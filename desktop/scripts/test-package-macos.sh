@@ -70,7 +70,7 @@ run() {
   set +e
   env -i PATH="$d/shims:/usr/bin:/bin" HOME="$d" TMPDIR="$d" RUNNER_TEMP="$d" \
     SHIM_LOG="$d/log" "$@" \
-    "$script" "$d/Wardmast.app" "$out" 1.2.3 arm64 >"$d/stdout" 2>"$d/stderr"
+    "$script" "$d/Wardmast.app" "$out" 1.2.3 "${ARCH:-arm64}" >"$d/stdout" 2>"$d/stderr"
   code=$?
   set -e
 }
@@ -87,6 +87,17 @@ run unsigned
 grep -q "^codesign .*--sign - .*Wardmast.app\$" "$log" \
   && ok "unsigned: app is ad hoc signed" || fail "unsigned: app not ad hoc signed"
 grep -q "unsigned" "$out/SIGNING_STATUS" && ok "unsigned: status file says so" || fail "unsigned: status file"
+
+[ -f "$out/Wardmast-1.2.3-macos-arm64-unsigned.dmg.sha256" ] \
+  && grep -q "Wardmast-1.2.3-macos-arm64-unsigned.dmg\$" "$out/Wardmast-1.2.3-macos-arm64-unsigned.dmg.sha256" \
+  && ok "dmg gets a .sha256 naming the dmg" || fail "unsigned: dmg .sha256"
+
+# --- 1b. Intel: same path, x86_64 in the name ------------------------------------
+ARCH=x86_64 run intel
+[ "$code" = 0 ] || fail "intel: exit $code: $(cat "$root/intel/stderr")"
+[ -f "$out/Wardmast-1.2.3-macos-x86_64-unsigned.dmg" ] && [ -f "$out/Wardmast-1.2.3-macos-x86_64-unsigned.dmg.sha256" ] \
+  && ok "x86_64 unsigned dmg + .sha256 on the same signing path" || fail "intel: $(ls "$out" 2>&1)"
+! ls "$out" | grep -q arm64 && ok "x86_64 build has no arm64 artifact" || fail "intel: arm64 in output"
 
 # --- 2. everything present: signed, notarised, stapled, verified --------------
 run full APPLE_CERTIFICATE=Zm9v APPLE_CERTIFICATE_PASSWORD=pw APPLE_ID=a@b.c \
