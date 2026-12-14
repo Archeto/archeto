@@ -167,10 +167,11 @@ say "sha256 OK: ${actual}"
 
 if command -v cosign >/dev/null 2>&1; then
   if fetch "${ASSET}.sigstore.json" "${WORK}/${ASSET}.sigstore.json" 2>/dev/null; then
+    repo_re="$(printf '%s' "$REPO" | sed 's/[.[\*^$()+?{}|]/\\&/g')"
     cosign verify-blob \
       --bundle "${WORK}/${ASSET}.sigstore.json" \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      --certificate-identity-regexp "^https://github\\.com/${REPO}/\\.github/workflows/release\\.yml@refs/(tags/v.+|heads/main)\$" \
+      --certificate-identity-regexp "^https://github\\.com/(?i:${repo_re})/\\.github/workflows/release\\.yml@refs/(tags/v.+|heads/main)\$" \
       "${WORK}/${ASSET}" >/dev/null 2>&1 \
       || die "cosign signature verification FAILED for ${ASSET}. Nothing was installed."
     say "cosign signature OK"
@@ -184,6 +185,7 @@ fi
 # ---- install ----------------------------------------------------------------
 
 mkdir -p "$DEST"
+DEST="$(cd "$DEST" && pwd)"
 case "$COMPONENT" in
   desktop)
     if [ "$use_deb" = 1 ]; then

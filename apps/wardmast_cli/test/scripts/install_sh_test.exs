@@ -9,8 +9,8 @@ defmodule WardmastCli.Scripts.InstallShTest do
   @script Path.expand("../../../../scripts/install.sh", __DIR__)
   @tag_name "v1.2.3"
 
-  defp run(args, env) do
-    System.cmd("bash", [@script | args], env: env, stderr_to_stdout: true)
+  defp run(args, env, opts \\ []) do
+    System.cmd("bash", [@script | args], [env: env, stderr_to_stdout: true] ++ opts)
   end
 
   defp sha(bin), do: :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower)
@@ -141,6 +141,83 @@ defmodule WardmastCli.Scripts.InstallShTest do
       assert out =~ "sha256 OK"
       assert out =~ "right-click"
       assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+    end
+
+    defp stub_cosign!(root, exit_code) do
+      bin = Path.join(root, "stubbin")
+      File.mkdir_p!(bin)
+      log = Path.join(root, "cosign.args")
+      path = Path.join(bin, "cosign")
+      File.write!(path, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '#{log}'\nexit #{exit_code}\n")
+      File.chmod!(path, 0o755)
+      {bin, log}
+    end
+
+    defp with_cosign(root, exit_code) do
+      {bin, log} = stub_cosign!(root, exit_code)
+
+      e =
+        List.keyreplace(
+          env(root, "Linux", "x86_64"),
+          "PATH",
+          0,
+          {"PATH", bin <> ":/usr/bin:/bin"}
+        )
+
+      {e, log}
+    end
+
+    test "cosign gets a case-insensitive, escaped repo identity regexp" do
+      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      {e, log} = with_cosign(root, 0)
+
+      {out, 0} = run(["--version", @tag_name, "--component", "cli"], e)
+      assert out =~ "cosign signature OK"
+      args = File.read!(log)
+      assert args =~ "(?i:wardmast/wardmast)"
+      assert args =~ "release\\.yml@refs/"
+    end
+
+    test "escapes regex metacharacters in WARDMAST_REPO" do
+      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      {e, log} = with_cosign(root, 0)
+
+      {_out, 0} =
+        run(["--version", @tag_name, "--component", "cli"], [{"WARDMAST_REPO", "a.b/c+d"} | e])
+
+      assert File.read!(log) =~ "(?i:a\\.b/c\\+d)"
+    end
+
+    test "refuses to install when cosign verification fails" do
+      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      {e, _log} = with_cosign(root, 1)
+
+      {out, status} = run(["--version", @tag_name, "--component", "cli"], e)
+      assert status != 0
+      assert out =~ "cosign signature verification FAILED"
+      refute File.exists?(Path.join(root, "home/.local/bin/ward"))
+    end
+
+    test "a relative --dest yields a working absolute ward symlink for the server" do
+      tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(tar_root, "bin"))
+      File.write!(Path.join(tar_root, "bin/ward"), "#!/bin/sh\n")
+      on_exit(fn -> File.rm_rf(tar_root) end)
+      tgz = Path.join(tar_root, "s.tar.gz")
+      {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
+
+      root = release!([{"arbiter-v1.2.3-linux.tar.gz", File.read!(tgz), nil}])
+      e = env(root, "Linux", "x86_64")
+
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "server", "--dest", "./wm"], e,
+          cd: Path.join(root, "home")
+        )
+
+      assert out =~ "Installed"
+      link = Path.join(root, "home/.local/bin/ward")
+      assert File.exists?(link)
+      assert Path.type(File.read_link!(link)) == :absolute
     end
 
     test "a missing release asset is an error" do
