@@ -146,7 +146,10 @@ defmodule WardmastCli.Scripts.InstallShTest do
     test "a missing release asset is an error" do
       root = release!([])
       File.mkdir_p!(Path.join(root, @tag_name))
-      {out, status} = run(["--version", @tag_name, "--component", "cli"], env(root, "Linux", "x86_64"))
+
+      {out, status} =
+        run(["--version", @tag_name, "--component", "cli"], env(root, "Linux", "x86_64"))
+
       assert status != 0
       assert out =~ "no asset for linux-x86_64/cli"
     end
