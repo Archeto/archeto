@@ -1,13 +1,18 @@
 cask "wardmast" do
   version "@VERSION@"
-  sha256 "@DMG_SHA256@"
 
-  url "https://github.com/@REPO@/releases/download/@TAG@/@DMG_NAME@"
+  on_arm do
+    sha256 "@DMG_SHA256@"
+    url "https://github.com/@REPO@/releases/download/@TAG@/@DMG_NAME@"
+  end
+  on_intel do
+    sha256 "@INTEL_DMG_SHA256@"
+    url "https://github.com/@REPO@/releases/download/@TAG@/@INTEL_DMG_NAME@"
+  end
   name "Wardmast"
   desc "Coordinator for AI coding agents (desktop app)"
   homepage "https://github.com/@REPO@"
 
-  depends_on arch: :arm64
   depends_on macos: ">= :ventura"
 
   app "Wardmast.app"

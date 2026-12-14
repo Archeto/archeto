@@ -8,6 +8,8 @@ defmodule WardmastCli.Scripts.RenderHomebrewTest do
   @moduletag :linux
   @script Path.expand("../../../../scripts/render-homebrew.sh", __DIR__)
   @dmg_sha String.duplicate("a1", 32)
+  @intel_sha String.duplicate("c3", 32)
+  @intel_dmg "Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
   @ward_sha String.duplicate("b2", 32)
   @dmg "Wardmast-1.2.3-macos-arm64-unsigned.dmg"
 
@@ -22,13 +24,25 @@ defmodule WardmastCli.Scripts.RenderHomebrewTest do
   end
 
   test "renders version, url and digests into the cask and formula", %{out: out} do
-    {_, 0} = render(["v1.2.3", @dmg, @dmg_sha, @ward_sha, out, "wardmast/wardmast"])
+    {_, 0} =
+      render([
+        "v1.2.3",
+        @dmg,
+        @dmg_sha,
+        @intel_dmg,
+        @intel_sha,
+        @ward_sha,
+        out,
+        "wardmast/wardmast"
+      ])
+
     cask = File.read!(Path.join(out, "wardmast.rb"))
     formula = File.read!(Path.join(out, "ward.rb"))
 
     assert cask =~ ~s(version "1.2.3")
-    assert cask =~ ~s(sha256 "#{@dmg_sha}")
-    assert cask =~ "https://github.com/wardmast/wardmast/releases/download/v1.2.3/#{@dmg}"
+    assert cask =~ ~r/on_arm do\s+sha256 "#{@dmg_sha}"\s+url "[^"]*\/v1\.2\.3\/#{@dmg}"/
+    assert cask =~ ~r/on_intel do\s+sha256 "#{@intel_sha}"\s+url "[^"]*\/v1\.2\.3\/#{@intel_dmg}"/
+    refute cask =~ "depends_on arch"
     assert formula =~ ~s(sha256 "#{@ward_sha}")
     assert formula =~ "releases/download/v1.2.3/ward"
     refute cask =~ ~r/@[A-Z_0-9]+@/
@@ -37,7 +51,7 @@ defmodule WardmastCli.Scripts.RenderHomebrewTest do
 
   test "rendered files are valid Ruby", %{out: out} do
     if System.find_executable("ruby") do
-      {_, 0} = render(["v1.2.3", @dmg, @dmg_sha, @ward_sha, out])
+      {_, 0} = render(["v1.2.3", @dmg, @dmg_sha, @intel_dmg, @intel_sha, @ward_sha, out])
 
       for f <- ~w(wardmast.rb ward.rb) do
         {msg, status} = System.cmd("ruby", ["-c", Path.join(out, f)], stderr_to_stdout: true)
@@ -47,9 +61,11 @@ defmodule WardmastCli.Scripts.RenderHomebrewTest do
   end
 
   test "rejects malformed digest and tag", %{out: out} do
-    {msg, status} = render(["v1.2.3", @dmg, "nothex", @ward_sha, out])
+    {msg, status} = render(["v1.2.3", @dmg, "nothex", @intel_dmg, @intel_sha, @ward_sha, out])
     assert status != 0 and msg =~ "bad dmg sha256"
-    {msg, status} = render(["latest", @dmg, @dmg_sha, @ward_sha, out])
+    {msg, status} = render(["v1.2.3", @dmg, @dmg_sha, @dmg, @intel_sha, @ward_sha, out])
+    assert status != 0 and msg =~ "bad intel dmg name"
+    {msg, status} = render(["latest", @dmg, @dmg_sha, @intel_dmg, @intel_sha, @ward_sha, out])
     assert status != 0 and msg =~ "bad tag"
   end
 end
