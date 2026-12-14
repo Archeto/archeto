@@ -441,9 +441,14 @@ defmodule Wardmast.Application do
         # install opts in with `config :wardmast, :board_autopilot, enabled: true`
         # — auto-dispatch spends money, so an upgrade must not discover it by
         # finding four agents running.
-        Wardmast.Board.Autopilot
+        Wardmast.Board.Autopilot,
+        shutdown_child(auto_start?)
       ] ++ preview_sweeper(auto_start?) ++ boot_tasks(auto_start?)
   end
+
+  # SIGTERM drain (bd-7hfxfx); the signal handler is installed only where timers run (not in test).
+  defp shutdown_child(true), do: Wardmast.Shutdown
+  defp shutdown_child(false), do: {Wardmast.Shutdown, install_handler: false}
 
   # The preview lifecycle sweep; gated off in test like the other timers.
   defp preview_sweeper(true), do: [Wardmast.Preview.Sweeper]

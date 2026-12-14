@@ -88,6 +88,12 @@ defmodule WardmastWeb.Router do
     post("/pair/poll", NodeController, :poll)
   end
 
+  # Kubernetes liveness / readiness probes (bd-7hfxfx): anonymous, no detail.
+  scope "/", WardmastWeb do
+    get("/healthz", HealthController, :healthz)
+    get("/readyz", HealthController, :readyz)
+  end
+
   # The same join script on the short path an operator types: `curl .../join`.
   scope "/", WardmastWeb do
     get("/join", NodeController, :join)

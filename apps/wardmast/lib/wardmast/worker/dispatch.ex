@@ -209,6 +209,15 @@ defmodule Wardmast.Worker.Dispatch do
 
   @spec dispatch(String.t(), dispatch_opts()) :: {:ok, dispatch_result()} | {:error, term()}
   def dispatch(task_id, opts \\ []) when is_binary(task_id) do
+    # bd-7hfxfx: a SIGTERM drain starts nothing new.
+    if Wardmast.Shutdown.draining?() do
+      {:error, :shutting_down}
+    else
+      do_dispatch_entry(task_id, opts)
+    end
+  end
+
+  defp do_dispatch_entry(task_id, opts) do
     case Keyword.pop(opts, :quota_resume) do
       {true, rest} ->
         quota_resume(task_id, rest)
@@ -563,6 +572,14 @@ defmodule Wardmast.Worker.Dispatch do
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
           | {:error, term()}
   def resume(task_id, opts \\ []) when is_binary(task_id) do
+    if Wardmast.Shutdown.draining?() do
+      {:error, :shutting_down}
+    else
+      do_resume_entry(task_id, opts)
+    end
+  end
+
+  defp do_resume_entry(task_id, opts) do
     # bd-9fgg04: until `Worker.start/1` registers, a dispatch in progress is
     # invisible to the worker supervisor — track it so a drain report sees it.
     Drain.track(:dispatch_pending, %{task_id: task_id}, fn ->
