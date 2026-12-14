@@ -112,7 +112,9 @@ defmodule Mix.Tasks.Wardmast.ContainerfileTest do
 
     test "only sign-and-attest and the image jobs hold id-token or attestations" do
       {:ok, workflow} = YamlElixir.read_from_string(@workflow)
-      allowed = ["sign-and-attest", "publish-oci", "publish-oci-fips"]
+      # "pages" calls the reusable pages.yml, whose deploy-pages step needs id-token: write
+      # (OIDC to Pages) and pages: write; it signs and attests nothing.
+      allowed = ["sign-and-attest", "publish-oci", "publish-oci-fips", "pages"]
 
       holders =
         for {job, spec} <- workflow["jobs"],

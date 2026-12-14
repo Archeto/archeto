@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download {{product_name}} {{version}}</title>
+  <meta name="description" content="{{tagline}}">
+  <link rel="stylesheet" href="assets/page.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Download {{product_name}}</h1>
+      <p>{{tagline}}</p>
+      <p class="version">Version <strong id="version">{{version}}</strong> ·
+        <a id="release-notes" href="{{release_url}}">release notes</a> ·
+        <a id="verify-link" href="{{verify_url}}">checksums &amp; signature verification</a></p>
+    </header>
+
+    <section id="desktop">
+      <h2>Desktop app</h2>
+      <p id="detected" class="detected" hidden></p>
+      {{unsigned_note}}
+      <div class="grid">
+{{downloads}}
+      </div>
+    </section>
+
+    <section id="cli">
+      <h2>Server and <code>{{cli_name}}</code> CLI</h2>
+      <h3>install.sh (Linux and macOS)</h3>
+      <div class="cmd"><code id="cmd-install">{{install_sh}}</code><button type="button" data-copy="cmd-install">Copy</button></div>
+      <h3>Homebrew</h3>
+      <p>Desktop app (cask)</p>
+      <div class="cmd"><code id="cmd-cask">{{brew_cask}}</code><button type="button" data-copy="cmd-cask">Copy</button></div>
+      <p>The <code>{{cli_name}}</code> CLI (formula)</p>
+      <div class="cmd"><code id="cmd-formula">{{brew_formula}}</code><button type="button" data-copy="cmd-formula">Copy</button></div>
+    </section>
+  </main>
+  <script src="assets/page.js"></script>
+</body>
+</html>

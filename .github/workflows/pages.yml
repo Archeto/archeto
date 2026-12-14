@@ -1,0 +1,77 @@
+name: Download page
+
+# Builds site/ from the release's asset list and deploys it to GitHub Pages.
+# `release: published` covers releases made by hand; releases made by
+# release.yml (GITHUB_TOKEN) do not fire that event, so release.yml calls this
+# workflow directly via workflow_call. See docs/release-process.md.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build the page for (empty = latest release)"
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Drafts and prereleases never overwrite the page.
+    if: ${{ github.event_name != 'release' || (!github.event.release.prerelease && !github.event.release.draft) }}
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29.1.1"
+          elixir-version: "1.20.4"
+
+      - name: Build the page from the release asset list
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isDraft,isPrerelease,assets > "$RUNNER_TEMP/release.json"
+          rc=0
+          elixir site/build.exs "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/site" || rc=$?
+          if [ "$rc" -eq 0 ]; then echo "built=true" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" -eq 3 ]; then echo "built=false" >> "$GITHUB_OUTPUT"
+          else exit "$rc"; fi
+
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ steps.build.outputs.built == 'true' }}
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: ${{ needs.build.outputs.built == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
