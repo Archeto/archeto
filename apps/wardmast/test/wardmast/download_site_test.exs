@@ -119,5 +119,9 @@ defmodule Wardmast.DownloadSiteTest do
       YamlElixir.read_from_string(File.read!(Path.join(@root, ".github/workflows/release.yml")))
 
     assert rel["jobs"]["pages"]["uses"] == "./.github/workflows/pages.yml"
+
+    for job <- ~w(build desktop-linux sign-and-attest homebrew) do
+      assert job in List.wrap(rel["jobs"]["pages"]["needs"])
+    end
   end
 end

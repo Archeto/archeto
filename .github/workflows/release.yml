@@ -1848,7 +1848,7 @@ jobs:
   # assets are published. Prereleases/drafts are skipped inside pages.yml.
   pages:
     name: Publish the download page
-    needs: [build, sign-and-attest, homebrew]
+    needs: [build, desktop-linux, sign-and-attest, homebrew]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     uses: ./.github/workflows/pages.yml
     with:
