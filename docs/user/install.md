@@ -15,6 +15,54 @@ Every install needs `git` and at least one agent CLI (Claude Code, Codex, …)
 on the machine. The [first-run wizard](first-run.md) checks for them and tells
 you what to install.
 
+
+## One-line install and Homebrew
+
+The release carries an `install.sh` that picks the right asset for your
+machine, checks its `.sha256` and refuses to install on a mismatch. Download it
+first and read it; it is never piped into a shell:
+
+```sh
+curl -fsSLO https://github.com/wardmast/wardmast/releases/latest/download/install.sh
+bash install.sh                       # or: bash install.sh --version vX.Y.Z
+```
+
+| Your machine | Default install | Other `--component` values |
+| --- | --- | --- |
+| Mac, Apple silicon | desktop `.dmg` (saved to `~/.wardmast/downloads`) | `server`, `cli` |
+| Mac, Intel | server tarball (there is no Intel desktop build) | `cli` |
+| Linux x86_64 | desktop `.deb` when `dpkg` exists, otherwise the `.AppImage` | `server`, `cli` |
+
+What it does and does not do:
+
+- It checks the `.sha256` and stops with `CHECKSUM MISMATCH` if it differs.
+  Nothing is installed in that case.
+- If `cosign` is on `PATH` and the release has a `.sigstore.json` bundle for the
+  asset, it verifies it; if either is missing it says that the signature check
+  was skipped and relies on the checksum alone.
+- It never runs `sudo`. For a `.deb` it downloads and verifies the file, then
+  prints the `sudo apt install` line for you to run.
+- The `.dmg` is not opened for you. An unsigned `.dmg` (name ends `-unsigned`
+  or `-unnotarised`) needs right-click > **Open** on first launch, until
+  signing lands.
+- `--component server` unpacks the tarball into `~/.wardmast/releases/<tag>`
+  and links `ward`, as in [Server tarball](#server-tarball-linux).
+  `--component cli` installs only `ward` into `~/.local/bin`; that file is an
+  Erlang escript, so it needs Erlang/OTP on `PATH`.
+- `--print-asset` shows which files it would fetch without downloading.
+
+With [Homebrew](https://brew.sh), once the project's tap is published:
+
+```sh
+brew install --cask wardmast/tap/wardmast    # desktop app (Apple silicon)
+brew install wardmast/tap/ward               # the ward CLI
+```
+
+The cask and formula are generated for each release from its real checksums.
+Until the tap exists, the release also carries them as `wardmast-cask.rb` and
+`ward-formula.rb`. An unsigned `.dmg` installed by the cask still needs
+right-click > **Open** on first launch.
+
 ## macOS app
 
 1. Download the `.dmg` for the latest release and its `.sha256`, then check it:

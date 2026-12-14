@@ -1,0 +1,154 @@
+defmodule WardmastCli.Scripts.InstallShTest do
+  @moduledoc """
+  `scripts/install.sh` (bd-dvonlz): asset selection per platform, checksum
+  verification and refusal on mismatch, run against a `file://` fake release.
+  """
+  use ExUnit.Case, async: true
+
+  @moduletag :linux
+  @script Path.expand("../../../../scripts/install.sh", __DIR__)
+  @tag_name "v1.2.3"
+
+  defp run(args, env) do
+    System.cmd("bash", [@script | args], env: env, stderr_to_stdout: true)
+  end
+
+  defp sha(bin), do: :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower)
+
+  defp release!(files) do
+    root = Path.join(System.tmp_dir!(), "wm-install-#{System.unique_integer([:positive])}")
+    dir = Path.join(root, @tag_name)
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf(root) end)
+
+    for {name, content, sha_override} <- files do
+      File.write!(Path.join(dir, name), content)
+      File.write!(Path.join(dir, name <> ".sha256"), "#{sha_override || sha(content)}  #{name}\n")
+    end
+
+    root
+  end
+
+  defp env(root, os, arch) do
+    home = Path.join(root, "home")
+    File.mkdir_p!(home)
+
+    [
+      {"HOME", home},
+      {"WARDMAST_BASE_URL", "file://" <> root},
+      {"WARDMAST_INSTALL_OS", os},
+      {"WARDMAST_INSTALL_ARCH", arch},
+      {"PATH", "/usr/bin:/bin"}
+    ]
+  end
+
+  describe "asset selection (--print-asset)" do
+    test "linux x86_64 picks a Linux desktop package" do
+      {out, 0} =
+        run(["--version", @tag_name, "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Linux"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert out =~ "platform=linux-x86_64"
+      assert out =~ ~r/asset=Wardmast-1\.2\.3-linux-x86_64\.(deb|AppImage)/
+    end
+
+    test "linux x86_64 server component picks the linux tarball" do
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "server", "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Linux"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert out =~ "asset=arbiter-v1.2.3-linux.tar.gz"
+    end
+
+    test "macos arm64 picks the arm64 dmg, signed name first" do
+      {out, 0} =
+        run(["--version", @tag_name, "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Darwin"},
+          {"WARDMAST_INSTALL_ARCH", "arm64"}
+        ])
+
+      assert out =~ "platform=macos-arm64"
+      assert out =~ "asset=Wardmast-1.2.3-macos-arm64.dmg\n"
+      assert out =~ "asset=Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+    end
+
+    test "macos x86_64 defaults to the darwin x86_64 server tarball" do
+      {out, 0} =
+        run(["--version", @tag_name, "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Darwin"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert out =~ "platform=macos-x86_64"
+      assert out =~ "component=server"
+      assert out =~ "asset=arbiter-v1.2.3-darwin-x86_64.tar.gz"
+    end
+
+    test "macos x86_64 desktop is refused (no Intel dmg)" do
+      {out, status} =
+        run(["--version", @tag_name, "--component", "desktop", "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Darwin"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert status != 0
+      assert out =~ "no Intel Mac desktop build"
+    end
+
+    test "unsupported platform is refused" do
+      {out, status} =
+        run(["--version", @tag_name, "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Linux"},
+          {"WARDMAST_INSTALL_ARCH", "aarch64"}
+        ])
+
+      assert status != 0
+      assert out =~ "no Wardmast build for linux-arm64"
+    end
+  end
+
+  describe "download and verification" do
+    test "installs the cli when the checksum matches (digest is the first field)" do
+      root = release!([{"ward", "#!/bin/sh\necho ward\n", nil}])
+      e = env(root, "Linux", "x86_64")
+
+      {out, 0} = run(["--version", @tag_name, "--component", "cli"], e)
+      assert out =~ "sha256 OK"
+      assert out =~ "signature check skipped"
+      assert File.read!(Path.join(root, "home/.local/bin/ward")) =~ "echo ward"
+    end
+
+    test "refuses a checksum mismatch and installs nothing" do
+      root = release!([{"ward", "payload", String.duplicate("0", 64)}])
+      e = env(root, "Linux", "x86_64")
+
+      {out, status} = run(["--version", @tag_name, "--component", "cli"], e)
+      assert status != 0
+      assert out =~ "CHECKSUM MISMATCH"
+      refute File.exists?(Path.join(root, "home/.local/bin/ward"))
+    end
+
+    test "macos arm64 falls back to the -unsigned dmg and says how to open it" do
+      name = "Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+      root = release!([{name, "dmgbytes", nil}])
+      e = env(root, "Darwin", "arm64")
+
+      {out, 0} = run(["--version", @tag_name], e)
+      assert out =~ "sha256 OK"
+      assert out =~ "right-click"
+      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+    end
+
+    test "a missing release asset is an error" do
+      root = release!([])
+      File.mkdir_p!(Path.join(root, @tag_name))
+      {out, status} = run(["--version", @tag_name, "--component", "cli"], env(root, "Linux", "x86_64"))
+      assert status != 0
+      assert out =~ "no asset for linux-x86_64/cli"
+    end
+  end
+end

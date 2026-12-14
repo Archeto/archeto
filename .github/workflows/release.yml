@@ -287,6 +287,7 @@ jobs:
             ward.sha256
             arb
             arb.sha256
+            scripts/install.sh
             ${{ env.SBOM }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -932,6 +933,12 @@ jobs:
             desktop/scripts/smoke.sh "${RUNNER_TEMP}/Wardmast.app/Contents/MacOS/wardmast-desktop"
           ls -la "${HOME}/Library/Application Support/Wardmast"
 
+      - name: Checksum the .dmg (install.sh and the Homebrew cask verify it)
+        run: |
+          cd "${RUNNER_TEMP}/dmg"
+          for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; done
+          cat ./*.dmg.sha256
+
       - name: Upload the .dmg as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -944,7 +951,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          files: ${{ runner.temp }}/dmg/*.dmg
+          files: |
+            ${{ runner.temp }}/dmg/*.dmg
+            ${{ runner.temp }}/dmg/*.dmg.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1074,6 +1083,62 @@ jobs:
           files: ${{ runner.temp }}/linux-desktop/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Homebrew packaging (bd-dvonlz, PKG 30): renders the cask (desktop .dmg) and the
+  # `ward` formula from packaging/homebrew/ with this release's real version and
+  # sha256 values, checks their Ruby syntax, and attaches them to the release.
+  # Pushing them to a tap repo is a separate, operator-enabled step (see
+  # docs/release-process.md, "Homebrew tap"); nothing here creates or writes a tap.
+  homebrew:
+    name: Render Homebrew cask and formula
+    needs: [build, desktop-macos]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.desktop-macos.result == 'success' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the checksums from the release
+        run: |
+          mkdir -p "${RUNNER_TEMP}/in"
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/in" \
+            --pattern "Wardmast-*-macos-arm64*.dmg.sha256" --pattern "ward.sha256"
+          ls -l "${RUNNER_TEMP}/in"
+
+      - name: Render the cask and formula
+        run: |
+          dmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Wardmast-*-macos-arm64*.dmg.sha256 | head -n 1)"
+          dmg_name="$(basename "${dmg_sha_file%.sha256}")"
+          dmg_sha="$(awk 'NR==1 {print $1}' "${dmg_sha_file}")"
+          ward_sha="$(awk 'NR==1 {print $1}' "${RUNNER_TEMP}/in/ward.sha256")"
+          scripts/render-homebrew.sh "${TAG}" "${dmg_name}" "${dmg_sha}" "${ward_sha}" \
+            "${RUNNER_TEMP}/homebrew" "${GITHUB_REPOSITORY}"
+          cat "${RUNNER_TEMP}"/homebrew/*.rb
+
+      - name: Check the rendered Ruby syntax
+        run: |
+          ruby -c "${RUNNER_TEMP}/homebrew/wardmast.rb"
+          ruby -c "${RUNNER_TEMP}/homebrew/ward.rb"
+
+      - name: Upload the rendered files as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: homebrew
+          path: ${{ runner.temp }}/homebrew/*.rb
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach the rendered files to the release
+        run: |
+          cp "${RUNNER_TEMP}/homebrew/wardmast.rb" "${RUNNER_TEMP}/homebrew/wardmast-cask.rb"
+          cp "${RUNNER_TEMP}/homebrew/ward.rb" "${RUNNER_TEMP}/homebrew/ward-formula.rb"
+          gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
+            "${RUNNER_TEMP}/homebrew/wardmast-cask.rb" "${RUNNER_TEMP}/homebrew/ward-formula.rb"
 
   # macOS Intel release (bd-5sp336): identical to build-macos but on GitHub's
   # Intel runner image, publishing arbiter-<tag>-darwin-x86_64.tar.gz (+ .sha256).
@@ -1605,6 +1670,7 @@ jobs:
             --pattern "arbiter-${TAG}-migrations.txt" \
             --pattern "wardmast-${TAG}-update.json" \
             --pattern "arbiter-${TAG}-update.json" \
+            --pattern "install.sh" \
             --pattern "ward" --pattern "ward.sha256" \
             --pattern "arb" --pattern "arb.sha256"
           ls -l "${RUNNER_TEMP}/assets"
