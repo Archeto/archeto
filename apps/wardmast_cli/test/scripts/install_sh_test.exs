@@ -32,9 +32,12 @@ defmodule WardmastCli.Scripts.InstallShTest do
   defp env(root, os, arch) do
     home = Path.join(root, "home")
     File.mkdir_p!(home)
+    tmp = Path.join(root, "tmp")
+    File.mkdir_p!(tmp)
 
     [
       {"HOME", home},
+      {"TMPDIR", tmp},
       {"WARDMAST_BASE_URL", "file://" <> root},
       {"WARDMAST_INSTALL_OS", os},
       {"WARDMAST_INSTALL_ARCH", arch},
