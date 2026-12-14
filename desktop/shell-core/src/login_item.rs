@@ -256,8 +256,8 @@ mod tests {
         let body = fs::read_to_string(it.plist_path()).unwrap();
         assert!(body.contains("<key>Label</key>\n    <string>dev.arbiter.desktop</string>"));
         assert!(body.contains("<key>RunAtLoad</key>\n    <true/>"));
-        assert!(body
-            .contains("<string>/Applications/Wardmast.app/Contents/MacOS/wardmast-desktop</string>"));
+        let want = "<string>/Applications/Wardmast.app/Contents/MacOS/wardmast-desktop</string>";
+        assert!(body.contains(want));
         it.disable().unwrap();
         assert!(!it.is_enabled());
         it.disable().unwrap(); // idempotent
@@ -381,7 +381,9 @@ mod tests {
         let dir = LoginItem::autostart_dir(None, &root);
 
         let prog = linux_program(
-            Some(std::ffi::OsStr::new("/home/me/Apps/Wardmast-0.1.0.AppImage")),
+            Some(std::ffi::OsStr::new(
+                "/home/me/Apps/Wardmast-0.1.0.AppImage",
+            )),
             Some(PathBuf::from(
                 "/tmp/.mount_Wardmas123/usr/bin/wardmast-desktop",
             )),

@@ -99,7 +99,11 @@ mod tests {
             "deb"
         );
         assert_eq!(
-            detect(false, None, Some(Path::new("/opt/Wardmast/wardmast-desktop"))),
+            detect(
+                false,
+                None,
+                Some(Path::new("/opt/Wardmast/wardmast-desktop")),
+            ),
             "deb"
         );
     }
