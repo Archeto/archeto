@@ -47,7 +47,7 @@ do not edit it by hand.
 | mdex_native | 0.3.6 | MIT |
 | meck | 1.2.0 | Apache-2.0 |
 | mime | 2.0.7 | Apache-2.0 |
-| mint | 1.11.0 | Apache-2.0 |
+| mint | 1.12.0 | Apache-2.0 |
 | mint_web_socket | 1.0.6 | Apache-2.0 |
 | multigraph | 0.16.1-mg.5 | MIT |
 | nimble_options | 1.2.0 | Apache-2.0 |
