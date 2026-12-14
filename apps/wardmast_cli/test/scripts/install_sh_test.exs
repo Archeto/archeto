@@ -79,7 +79,7 @@ defmodule WardmastCli.Scripts.InstallShTest do
       assert out =~ "asset=Wardmast-1.2.3-macos-arm64-unsigned.dmg"
     end
 
-    test "macos x86_64 defaults to the darwin x86_64 server tarball" do
+    test "macos x86_64 defaults to the x86_64 desktop dmg" do
       {out, 0} =
         run(["--version", @tag_name, "--print-asset"], [
           {"WARDMAST_INSTALL_OS", "Darwin"},
@@ -87,19 +87,20 @@ defmodule WardmastCli.Scripts.InstallShTest do
         ])
 
       assert out =~ "platform=macos-x86_64"
-      assert out =~ "component=server"
-      assert out =~ "asset=arbiter-v1.2.3-darwin-x86_64.tar.gz"
+      assert out =~ "component=desktop"
+      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64.dmg\n"
+      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64-unnotarised.dmg"
+      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
     end
 
-    test "macos x86_64 desktop is refused (no Intel dmg)" do
-      {out, status} =
-        run(["--version", @tag_name, "--component", "desktop", "--print-asset"], [
+    test "macos x86_64 server component picks the darwin x86_64 tarball" do
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "server", "--print-asset"], [
           {"WARDMAST_INSTALL_OS", "Darwin"},
           {"WARDMAST_INSTALL_ARCH", "x86_64"}
         ])
 
-      assert status != 0
-      assert out =~ "no Intel Mac desktop build"
+      assert out =~ "asset=arbiter-v1.2.3-darwin-x86_64.tar.gz"
     end
 
     test "unsupported platform is refused" do
@@ -144,6 +145,46 @@ defmodule WardmastCli.Scripts.InstallShTest do
       assert out =~ "sha256 OK"
       assert out =~ "right-click"
       assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+    end
+
+    test "macos x86_64 installs the unsigned x86_64 dmg" do
+      name = "Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
+      root = release!([{name, "dmgbytes", nil}])
+
+      {out, 0} = run(["--version", @tag_name], env(root, "Darwin", "x86_64"))
+      assert out =~ "sha256 OK"
+      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+    end
+
+    defp with_dpkg(root) do
+      bin = Path.join(root, "dpkgbin")
+      File.mkdir_p!(bin)
+      path = Path.join(bin, "dpkg")
+      File.write!(path, "#!/bin/sh\nexit 0\n")
+      File.chmod!(path, 0o755)
+      List.keyreplace(env(root, "Linux", "x86_64"), "PATH", 0, {"PATH", bin <> ":/usr/bin:/bin"})
+    end
+
+    test "linux desktop with dpkg saves the .deb and prints sudo apt install without running it" do
+      name = "Wardmast-1.2.3-linux-x86_64.deb"
+      root = release!([{name, "debbytes", nil}])
+
+      {out, 0} = run(["--version", @tag_name], with_dpkg(root))
+      assert out =~ "sha256 OK"
+      assert out =~ "sudo apt install #{root}/home/.wardmast/downloads/#{name}"
+      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+    end
+
+    test "linux desktop with WARDMAST_INSTALL_FORMAT=appimage installs the AppImage" do
+      name = "Wardmast-1.2.3-linux-x86_64.AppImage"
+      root = release!([{name, "appimagebytes", nil}])
+      e = [{"WARDMAST_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
+
+      {out, 0} = run(["--version", @tag_name], e)
+      assert out =~ "sha256 OK"
+      target = Path.join(root, "home/.local/bin/Wardmast.AppImage")
+      assert File.read!(target) == "appimagebytes"
+      assert File.stat!(target).mode |> Bitwise.band(0o100) != 0
     end
 
     defp stub_cosign!(root, exit_code) do

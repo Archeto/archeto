@@ -30,7 +30,7 @@ bash install.sh                       # or: bash install.sh --version vX.Y.Z
 | Your machine | Default install | Other `--component` values |
 | --- | --- | --- |
 | Mac, Apple silicon | desktop `.dmg` (saved to `~/.wardmast/downloads`) | `server`, `cli` |
-| Mac, Intel | server tarball (there is no Intel desktop build) | `cli` |
+| Mac, Intel | desktop `.dmg` (saved to `~/.wardmast/downloads`) | `server`, `cli` |
 | Linux x86_64 | desktop `.deb` when `dpkg` exists, otherwise the `.AppImage` | `server`, `cli` |
 
 What it does and does not do:

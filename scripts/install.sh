@@ -11,12 +11,11 @@
 # `sudo apt install` line and stops.
 #
 # Components (--component, default chosen per platform):
-#   desktop  the desktop app: macOS arm64 .dmg; Linux x86_64 .deb (when dpkg
+#   desktop  the desktop app: macOS arm64/x86_64 .dmg; Linux x86_64 .deb (when dpkg
 #            exists) or .AppImage
 #   server   the self-contained server tarball (Linux x86_64, macOS arm64/x86_64)
 #   cli      only the `ward` CLI escript (needs Erlang/OTP on PATH)
-# Default: desktop on linux-x86_64 and macos-arm64, server on macos-x86_64
-# (there is no Intel desktop build).
+# Default: desktop on every supported platform.
 #
 # Options:
 #   --version TAG      release tag (default: the latest release)
@@ -79,13 +78,8 @@ case "$PLATFORM" in
   *) die "no Wardmast build for ${PLATFORM} (builds: linux-x86_64, macos-arm64, macos-x86_64)" ;;
 esac
 
-if [ -z "$COMPONENT" ]; then
-  if [ "$PLATFORM" = "macos-x86_64" ]; then COMPONENT=server; else COMPONENT=desktop; fi
-fi
+if [ -z "$COMPONENT" ]; then COMPONENT=desktop; fi
 case "$COMPONENT" in desktop | server | cli) ;; *) die "unknown component '$COMPONENT'" ;; esac
-if [ "$COMPONENT" = desktop ] && [ "$PLATFORM" = "macos-x86_64" ]; then
-  die "there is no Intel Mac desktop build; use --component server (or cli)"
-fi
 
 # ---- release tag ------------------------------------------------------------
 
@@ -109,7 +103,7 @@ use_deb=0
 case "$COMPONENT" in
   desktop)
     if [ "$OS" = macos ]; then
-      CANDIDATES="Wardmast-${VERSION}-macos-arm64.dmg Wardmast-${VERSION}-macos-arm64-unnotarised.dmg Wardmast-${VERSION}-macos-arm64-unsigned.dmg"
+      CANDIDATES="Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
     elif command -v dpkg >/dev/null 2>&1 && [ "${WARDMAST_INSTALL_FORMAT:-}" != appimage ]; then
       use_deb=1
       CANDIDATES="Wardmast-${VERSION}-linux-x86_64.deb"
