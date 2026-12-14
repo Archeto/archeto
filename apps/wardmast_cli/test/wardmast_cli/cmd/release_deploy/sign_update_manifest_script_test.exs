@@ -80,6 +80,37 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.SignUpdateManifestScriptTest do
     assert {:error, :bad_signature, _} = AppUpdate.plan(manifest, {:linux, "x86_64"}, "2.0.0")
   end
 
+  test "the manifest lists one asset per architecture and each host picks its own",
+       %{dir: dir, pub: pub, pem: pem} do
+    for name <- ["linux", "darwin-arm64", "darwin-x86_64"] do
+      File.write!(Path.join(dir, "arbiter-v3.0.0-#{name}.tar.gz"), "bytes for #{name}")
+    end
+
+    {text, 0, out} = run_script(dir, "v3.0.0", [{"UPDATE_SIGNING_KEY", pem}])
+    assert text =~ "3 signed artifact(s)"
+
+    manifest = out |> File.read!() |> Jason.decode!()
+
+    assert manifest["artifacts"] |> Enum.map(& &1["platform"]) |> Enum.sort() ==
+             ["darwin-arm64", "darwin-x86_64", "linux-x86_64"]
+
+    Process.put(:arb_update_keys, [{"k1", pub}])
+
+    # What an Intel Mac and an Apple Silicon Mac report from the VM.
+    host = &WardmastCli.Cmd.ReleaseDeploy.HostCheck.parse_platform({:unix, :darwin}, &1)
+    intel = host.(~c"x86_64-apple-darwin24.0.0")
+    apple = host.(~c"aarch64-apple-darwin24.0.0")
+
+    assert {:ok, %{artifact: %{platform: "darwin-x86_64", asset: intel_asset}}} =
+             AppUpdate.plan(manifest, intel, "2.0.0")
+
+    assert {:ok, %{artifact: %{platform: "darwin-arm64", asset: arm_asset}}} =
+             AppUpdate.plan(manifest, apple, "2.0.0")
+
+    assert intel_asset == "arbiter-v3.0.0-darwin-x86_64.tar.gz"
+    assert arm_asset == "arbiter-v3.0.0-darwin-arm64.tar.gz"
+  end
+
   test "without the secret the release still publishes: warning, no manifest, exit 0",
        %{dir: dir} do
     File.write!(Path.join(dir, "arbiter-v3.0.0-linux.tar.gz"), "x")

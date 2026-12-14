@@ -159,6 +159,12 @@ if [ "$have_notary" = 1 ]; then
   spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
 fi
 
+# Checksum next to the .dmg, taken after signing/stapling so it matches what is published.
+(
+  cd "$out"
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$(basename "$dmg")"; else sha256sum "$(basename "$dmg")"; fi
+) >"$dmg.sha256"
+
 case "$status" in
   unsigned) note="UNSIGNED: not signed with a Developer ID and not notarised. Gatekeeper will warn; right-click > Open to run it." ;;
   signed) note="SIGNED but NOT NOTARISED: Developer ID signature only; Gatekeeper will still warn." ;;
