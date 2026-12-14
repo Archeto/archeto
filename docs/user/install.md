@@ -51,16 +51,17 @@ What it does and does not do:
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
 
-With [Homebrew](https://brew.sh), once the project's tap is published:
+With [Homebrew](https://brew.sh), from the `wardmast/tap` tap:
 
 ```sh
-brew install --cask wardmast/tap/wardmast    # desktop app (Apple silicon)
-brew install wardmast/tap/ward               # the ward CLI
+brew tap wardmast/tap
+brew install --cask wardmast    # desktop app
+brew install ward               # the ward CLI
 ```
 
-The cask and formula are generated for each release from its real checksums.
-Until the tap exists, the release also carries them as `wardmast-cask.rb` and
-`ward-formula.rb`. An unsigned `.dmg` installed by the cask still needs
+The tap is updated automatically for each full release (not drafts or
+prereleases) from its real checksums; the release also carries the files as
+`wardmast-cask.rb` and `ward-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
 
 ## macOS app
