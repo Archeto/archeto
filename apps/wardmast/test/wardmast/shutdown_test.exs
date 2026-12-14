@@ -22,6 +22,7 @@ defmodule Wardmast.ShutdownTest do
          name: nil,
          install_handler: false,
          drain_delay_ms: 0,
+         halt_fun: fn -> :ok end,
          stop_fun: fn -> send(test_pid, :stopped) end}
       )
 
@@ -43,6 +44,7 @@ defmodule Wardmast.ShutdownTest do
          name: nil,
          install_handler: false,
          drain_delay_ms: 0,
+         halt_fun: fn -> :ok end,
          stop_fun: fn -> send(test_pid, :stopped) end}
       )
 
