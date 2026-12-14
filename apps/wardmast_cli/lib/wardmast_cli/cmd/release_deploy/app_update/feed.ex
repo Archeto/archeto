@@ -6,7 +6,8 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
 
     * unset, or `github:owner/repo` — the public GitHub Releases of that repo
       (default `Wardmast/wardmast`). The newest non-draft, non-prerelease release
-      is "latest"; its `arbiter-<tag>-update.json` asset is the manifest and its
+      is "latest"; its `wardmast-<tag>-update.json` asset
+      (releases before the rename carry `arbiter-<tag>-update.json`, still read) is the manifest and its
       other assets carry the artifacts.
     * an `https://…` URL — a signed manifest (`AppUpdate.Manifest`) served from
       anywhere, e.g. our own site. Its artifacts must carry an absolute or
@@ -73,9 +74,9 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
     assets = if is_list(release["assets"]), do: release["assets"], else: []
 
     manifest_url =
-      asset_url(assets, "arbiter-#{rtag}-update.json") ||
+      Enum.find_value(manifest_names(rtag), &asset_url(assets, &1)) ||
         Output.die(
-          "release #{rtag} of #{repo} publishes no update manifest (arbiter-#{rtag}-update.json)",
+          "release #{rtag} of #{repo} publishes no update manifest (#{hd(manifest_names(rtag))})",
           "Releases built without the signing secret carry no signed update; download the " <>
             "new package from the release page instead."
         )
@@ -92,6 +93,15 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
        if art.url, do: url |> URI.merge(art.url) |> URI.to_string()
      end}
   end
+
+  @doc """
+  Manifest asset names for release `tag`, preferred first. Releases from the
+  Arbiter-to-Wardmast rename on publish both (the legacy name keeps builds that
+  only know `arbiter-` finding their next update); older releases have only the
+  legacy one.
+  """
+  @spec manifest_names(String.t()) :: [String.t()]
+  def manifest_names(tag), do: ["wardmast-#{tag}-update.json", "arbiter-#{tag}-update.json"]
 
   defp release_tag!(release, repo) do
     tag = release["tag_name"]

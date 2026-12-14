@@ -17,22 +17,22 @@ pub fn escape(s: &str) -> String {
 pub fn render(state: &State) -> String {
     let (title, detail, extra) = match state {
         State::Starting { port, attempt } => (
-            "Starting Arbiter…".to_string(),
+            "Starting Wardmast…".to_string(),
             format!("Launching the server on 127.0.0.1:{port} (attempt {attempt})."),
             String::new(),
         ),
         State::Running { port } => (
-            "Arbiter is running".to_string(),
+            "Wardmast is running".to_string(),
             format!("Dashboard: http://127.0.0.1:{port}/"),
             String::new(),
         ),
         State::Restarting { delay, reason } => (
-            "Arbiter stopped unexpectedly".to_string(),
+            "Wardmast stopped unexpectedly".to_string(),
             format!("{reason}. Restarting in {:.1}s.", delay.as_secs_f32()),
             String::new(),
         ),
         State::BootFailed { reason, log_tail } => (
-            "Arbiter could not start".to_string(),
+            "Wardmast could not start".to_string(),
             reason.clone(),
             format!(
                 "<pre id=\"log-tail\">{}</pre>\
@@ -42,18 +42,18 @@ pub fn render(state: &State) -> String {
             ),
         ),
         State::Stopping => (
-            "Stopping Arbiter…".to_string(),
+            "Stopping Wardmast…".to_string(),
             String::new(),
             String::new(),
         ),
         State::Stopped => (
-            "Arbiter is stopped".to_string(),
+            "Wardmast is stopped".to_string(),
             String::new(),
             String::new(),
         ),
     };
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Arbiter</title>\
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Wardmast</title>\
          <style>body{{font:14px system-ui;margin:2rem;max-width:48rem}}\
          pre{{background:#111;color:#ddd;padding:1rem;overflow:auto;max-height:20rem}}</style>\
          </head><body><h1 id=\"status-title\">{}</h1><p id=\"status-detail\">{}</p>{}</body></html>",

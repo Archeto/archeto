@@ -3,7 +3,7 @@ name = "arbiter-shell-core"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Lifecycle core of the Arbiter desktop shell prototype (bd-aisgkf)"
+description = "Lifecycle core of the Wardmast desktop shell prototype (bd-aisgkf)"
 
 [dependencies]
 libc = "0.2"

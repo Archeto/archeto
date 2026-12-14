@@ -25,7 +25,7 @@ make_app() {
   local app="$1"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/release/bin" \
     "$app/Contents/Resources/release/erts/bin" "$app/Contents/Resources/release/lib"
-  printf '\xcf\xfa\xed\xfe....' >"$app/Contents/MacOS/arbiter-desktop"
+  printf '\xcf\xfa\xed\xfe....' >"$app/Contents/MacOS/wardmast-desktop"
   printf '\xcf\xfa\xed\xfe....' >"$app/Contents/Resources/release/erts/bin/beam.smp"
   printf '\xcf\xfa\xed\xfe....' >"$app/Contents/Resources/release/lib/nif.so"
   printf '#!/bin/sh\n' >"$app/Contents/Resources/release/bin/wardmast"
@@ -62,7 +62,7 @@ run() {
   shift
   local d="$root/$name"
   mkdir -p "$d"
-  make_app "$d/Arbiter.app"
+  make_app "$d/Wardmast.app"
   make_shims "$d/shims"
   : >"$d/log"
   out="$d/out"
@@ -70,7 +70,7 @@ run() {
   set +e
   env -i PATH="$d/shims:/usr/bin:/bin" HOME="$d" TMPDIR="$d" RUNNER_TEMP="$d" \
     SHIM_LOG="$d/log" "$@" \
-    "$script" "$d/Arbiter.app" "$out" 1.2.3 arm64 >"$d/stdout" 2>"$d/stderr"
+    "$script" "$d/Wardmast.app" "$out" 1.2.3 arm64 >"$d/stdout" 2>"$d/stderr"
   code=$?
   set -e
 }
@@ -80,11 +80,11 @@ line_no() { grep -n -m1 -- "$1" "$log" | cut -d: -f1; }
 # --- 1. no secrets: unsigned, labelled, ad hoc only ---------------------------
 run unsigned
 [ "$code" = 0 ] || fail "unsigned: exit $code: $(cat "$root/unsigned/stderr")"
-[ -f "$out/Arbiter-1.2.3-macos-arm64-unsigned.dmg" ] \
+[ -f "$out/Wardmast-1.2.3-macos-arm64-unsigned.dmg" ] \
   && ok "unsigned dmg is labelled -unsigned" || fail "unsigned: dmg name: $(ls "$out" 2>&1)"
 ! grep -q "notarytool\|--timestamp\|security create-keychain" "$log" \
   && ok "unsigned: no keychain, no notarisation, no timestamp" || fail "unsigned: touched signing machinery"
-grep -q "^codesign .*--sign - .*Arbiter.app\$" "$log" \
+grep -q "^codesign .*--sign - .*Wardmast.app\$" "$log" \
   && ok "unsigned: app is ad hoc signed" || fail "unsigned: app not ad hoc signed"
 grep -q "unsigned" "$out/SIGNING_STATUS" && ok "unsigned: status file says so" || fail "unsigned: status file"
 
@@ -92,11 +92,11 @@ grep -q "unsigned" "$out/SIGNING_STATUS" && ok "unsigned: status file says so" |
 run full APPLE_CERTIFICATE=Zm9v APPLE_CERTIFICATE_PASSWORD=pw APPLE_ID=a@b.c \
   APPLE_PASSWORD=app-pw APPLE_TEAM_ID=TEAM123456
 [ "$code" = 0 ] || fail "full: exit $code: $(cat "$root/full/stderr")"
-[ -f "$out/Arbiter-1.2.3-macos-arm64.dmg" ] \
+[ -f "$out/Wardmast-1.2.3-macos-arm64.dmg" ] \
   && ok "notarised dmg has no label suffix" || fail "full: dmg name: $(ls "$out" 2>&1)"
 nested_beam="$(line_no "codesign .*release/erts/bin/beam.smp")"
 nested_nif="$(line_no "codesign .*release/lib/nif.so")"
-app_sign="$(line_no "codesign .*--entitlements .*Arbiter.app\$")"
+app_sign="$(line_no "codesign .*--entitlements .*Wardmast.app\$")"
 if [ -n "$nested_beam" ] && [ -n "$nested_nif" ] && [ -n "$app_sign" ] \
   && [ "$nested_beam" -lt "$app_sign" ] && [ "$nested_nif" -lt "$app_sign" ]; then
   ok "nested Mach-O files are signed before the app"
@@ -129,7 +129,7 @@ grep -q "security delete-keychain" "$log" \
 # --- 3. signed, but no notarisation credentials --------------------------------
 run signed APPLE_CERTIFICATE=Zm9v APPLE_CERTIFICATE_PASSWORD=pw
 [ "$code" = 0 ] || fail "signed: exit $code: $(cat "$root/signed/stderr")"
-[ -f "$out/Arbiter-1.2.3-macos-arm64-unnotarised.dmg" ] \
+[ -f "$out/Wardmast-1.2.3-macos-arm64-unnotarised.dmg" ] \
   && ok "signed-only dmg is labelled -unnotarised" || fail "signed: dmg name: $(ls "$out" 2>&1)"
 ! grep -q "notarytool" "$log" && ok "signed-only: no notarisation attempted" || fail "signed: notarised"
 

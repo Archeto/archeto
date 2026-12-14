@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Arbiter",
+  "productName": "Wardmast",
   "version": "0.0.0",
   "identifier": "dev.arbiter.desktop",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Arbiter",
+        "title": "Wardmast",
         "url": "index.html",
         "width": 1280,
         "height": 820

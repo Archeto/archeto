@@ -4,7 +4,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Manifest do
   signed.
 
   One manifest describes one release; it is published as the release asset
-  `arbiter-<tag>-update.json` (the default feed) or served as-is at a configured
+  `wardmast-<tag>-update.json` (the default feed) or served as-is at a configured
   feed URL:
 
       {"schema": 1, "tag": "v1.4.0", "prerelease": false,

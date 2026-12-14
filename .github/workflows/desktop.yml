@@ -209,12 +209,12 @@ jobs:
 
       - name: Install the .deb into a scratch root and check metadata
         run: |
-          deb="${RUNNER_TEMP}/linux-desktop/Arbiter-0.0.0-linux-x86_64.deb"
+          deb="${RUNNER_TEMP}/linux-desktop/Wardmast-0.0.0-linux-x86_64.deb"
           dpkg-deb -f "${deb}" Depends | grep -q "libsecret-tools"
           dpkg -x "${deb}" "${RUNNER_TEMP}/pkg"
-          test -x "${RUNNER_TEMP}/pkg/usr/bin/arbiter-desktop"
-          test -x "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release/bin/wardmast"
-          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release"
+          test -x "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
+          test -x "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release/bin/wardmast"
+          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
 
       - name: Smoke test .deb (start, dashboard, Quit stops the release)
         env:
@@ -229,8 +229,8 @@ jobs:
         run: |
           mkdir -p "${HOME}"
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/arbiter-desktop"
-          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
+          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
 
       - name: Smoke test AppImage (start, dashboard, Quit stops the release)
         env:
@@ -242,11 +242,11 @@ jobs:
         run: |
           mkdir -p "${HOME}"
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Arbiter-0.0.0-linux-x86_64.AppImage"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Wardmast-0.0.0-linux-x86_64.AppImage"
 
       - name: Upload the Linux desktop packages (.deb, AppImage, sha256)
         uses: actions/upload-artifact@v4
         with:
-          name: arbiter-desktop-linux
+          name: wardmast-desktop-linux
           path: ${{ runner.temp }}/linux-desktop/*
           retention-days: 7
