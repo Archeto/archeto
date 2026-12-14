@@ -236,7 +236,7 @@ to the same GitHub Release as the tarballs. It needs `build` and `build-macos`
 and nothing needs it, so a failure turns the run red but never holds back the
 other artifacts.
 
-* **Contents.** `Arbiter.app` is the Tauri shell with the `darwin-arm64` release
+* **Contents.** `Wardmast.app` is the Tauri shell with the `darwin-arm64` release
   published by `build-macos` under `Contents/Resources/release/` (fetched from
   the GitHub Release, checksum verified, staged by `scripts/stage-release.sh`).
   `tauri.macos.conf.json` (merged automatically on macOS) sets the minimum macOS
@@ -313,7 +313,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
 * **Data home and writable `RELEASE_TMP`.** With no `WARDMAST_DATA_HOME` /
   `ARB_DATA_HOME`, the shell resolves `~/.wardmast` (`shell-core/src/data_home.rs`),
   matching `Wardmast.Env.data_home/0` and the `arb` CLI — no split-brain between
-  desktop and CLI. Because an installed `.deb` (`/usr/lib/Arbiter/release`) is
+  desktop and CLI. Because an installed `.deb` (`/usr/lib/Wardmast/release`) is
   root-owned and an AppImage FUSE mount is read-only, the supervisor (and
   `rel/env.sh.eex` when `$RELEASE_ROOT` is unwritable) points `RELEASE_TMP` at
   `<data-home>/tmp`.

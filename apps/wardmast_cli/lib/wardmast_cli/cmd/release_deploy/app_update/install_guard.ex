@@ -48,19 +48,19 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
       if tag, do: "Wardmast-#{tag}-linux-x86_64.deb", else: "Wardmast-<version>-linux-x86_64.deb"
 
     {:refused, :deb,
-     "Arbiter was installed from a .deb package, which the app does not modify. " <>
+     "Wardmast was installed from a .deb package, which the app does not modify. " <>
        "Download #{file} from the release page and run `sudo apt install ./#{file}` to update."}
   end
 
   defp check_kind(nil, _tag) do
     {:refused, :not_desktop,
-     "This server was not started by the Arbiter desktop app, so the desktop updater does not apply. " <>
+     "This server was not started by the Wardmast desktop app, so the desktop updater does not apply. " <>
        "Update it with `arb server deploy`."}
   end
 
   defp check_kind(kind, _tag) do
     {:refused, :other,
-     "Arbiter was installed as #{inspect(kind)}, which the app cannot update itself. " <>
+     "Wardmast was installed as #{inspect(kind)}, which the app cannot update itself. " <>
        "Download the new package from the release page and install it the way you installed this one."}
   end
 

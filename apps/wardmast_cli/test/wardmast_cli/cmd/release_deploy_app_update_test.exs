@@ -454,7 +454,7 @@ defmodule WardmastCli.Cmd.ReleaseDeployAppUpdateTest do
       stub_cmds()
       {_out, err, code} = run_update()
       assert code == 1
-      assert err =~ "not started by the Arbiter desktop app"
+      assert err =~ "not started by the Wardmast desktop app"
       nothing_changed?(home)
     end
   end
