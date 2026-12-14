@@ -15,7 +15,6 @@ defmodule Wardmast.Shutdown do
        30s `terminationGracePeriodSeconds`) if the orderly stop has not finished.
 
   Config: `config :wardmast, :shutdown, grace_ms: 25_000, drain_delay_ms: 5_000`
-  (env `WARDMAST_SHUTDOWN_GRACE_MS` / `WARDMAST_SHUTDOWN_DRAIN_DELAY_MS` in releases).
   Raise `terminationGracePeriodSeconds` alongside `grace_ms`.
   """
 
@@ -79,7 +78,7 @@ defmodule Wardmast.Shutdown do
   def handle_call(:begin_drain, _from, state) do
     mark_draining()
     Process.send_after(self(), :stop, state.drain_delay_ms)
-    Process.send_after(self(), :halt, max(state.grace_ms, state.drain_delay_ms))
+    schedule_halt(max(state.grace_ms, state.drain_delay_ms), state.halt_fun)
     {:reply, :ok, %{state | started?: true}}
   end
 
@@ -94,23 +93,36 @@ defmodule Wardmast.Shutdown do
     {:noreply, state}
   end
 
-  def handle_info(:halt, state) do
-    state.halt_fun.()
-    {:noreply, state}
-  end
-
   def handle_info(_, state), do: {:noreply, state}
+
+  # The hard halt runs in an unlinked process so it survives `init:stop/0`
+  # terminating this (supervised) GenServer before a hung sibling finishes.
+  defp schedule_halt(ms, halt_fun) do
+    _ =
+      spawn(fn ->
+        Process.sleep(ms)
+        halt_fun.()
+      end)
+
+    :ok
+  end
 
   # Replace the VM's default SIGTERM handler (which calls init:stop at once)
   # with one that forwards to this process.
   defp install_handler(pid) do
-    :gen_event.swap_handler(
-      :erl_signal_server,
-      {:erl_signal_handler, []},
-      {Wardmast.Shutdown.SignalHandler, pid}
-    )
+    case :gen_event.swap_handler(
+           :erl_signal_server,
+           {:erl_signal_handler, []},
+           {Wardmast.Shutdown.SignalHandler, pid}
+         ) do
+      :ok ->
+        :ok
 
-    :ok
+      other ->
+        require Logger
+        Logger.warning("SIGTERM drain handler not installed: #{inspect(other)}")
+        :ok
+    end
   catch
     _, _ -> :ok
   end
@@ -121,7 +133,7 @@ defmodule Wardmast.Shutdown.SignalHandler do
   @behaviour :gen_event
 
   @impl true
-  def init({_old, pid}) when is_pid(pid), do: {:ok, pid}
+  def init({pid, _old}) when is_pid(pid), do: {:ok, pid}
   def init(pid) when is_pid(pid), do: {:ok, pid}
 
   @impl true

@@ -801,11 +801,15 @@ defmodule Wardmast.Worker.Dispatch do
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
           | {:error, term()}
   def resume_session(task_id, opts \\ []) when is_binary(task_id) do
-    # bd-9fgg04: until `Worker.start/1` registers, a dispatch in progress is
-    # invisible to the worker supervisor — track it so a drain report sees it.
-    Drain.track(:dispatch_pending, %{task_id: task_id}, fn ->
-      task_id |> do_resume_session(opts) |> clear_held_resume(task_id)
-    end)
+    if Wardmast.Shutdown.draining?() do
+      {:error, :shutting_down}
+    else
+      # bd-9fgg04: until `Worker.start/1` registers, a dispatch in progress is
+      # invisible to the worker supervisor — track it so a drain report sees it.
+      Drain.track(:dispatch_pending, %{task_id: task_id}, fn ->
+        task_id |> do_resume_session(opts) |> clear_held_resume(task_id)
+      end)
+    end
   end
 
   @doc """
