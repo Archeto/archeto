@@ -1225,8 +1225,8 @@ jobs:
   # Homebrew packaging (bd-dvonlz, PKG 30): renders the cask (desktop .dmg) and the
   # `ward` formula from packaging/homebrew/ with this release's real version and
   # sha256 values, checks their Ruby syntax, and attaches them to the release.
-  # Pushing them to a tap repo is a separate, operator-enabled step (see
-  # docs/release-process.md, "Homebrew tap"); nothing here creates or writes a tap.
+  # The final step publishes them to the tap repo (HOMEBREW_TAP, one place below)
+  # with the HOMEBREW_TAP_DEPLOY_KEY secret; see docs/release-process.md.
   homebrew:
     name: Render Homebrew cask and formula
     needs: [build, desktop-macos, desktop-macos-intel]
@@ -1238,6 +1238,7 @@ jobs:
     env:
       TAG: ${{ needs.build.outputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HOMEBREW_TAP: wardmast/homebrew-tap
     steps:
       - uses: actions/checkout@v4
 
@@ -1282,6 +1283,45 @@ jobs:
           cp "${RUNNER_TEMP}/homebrew/ward.rb" "${RUNNER_TEMP}/homebrew/ward-formula.rb"
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
             "${RUNNER_TEMP}/homebrew/wardmast-cask.rb" "${RUNNER_TEMP}/homebrew/ward-formula.rb"
+
+      - name: Publish the cask and formula to the tap
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_DEPLOY_KEY}" ]; then
+            echo "::notice::HOMEBREW_TAP_DEPLOY_KEY is not set; skipping the tap publish."
+            exit 0
+          fi
+          flags="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft,isPrerelease \
+            --jq '"\(.isDraft) \(.isPrerelease)"')"
+          if [ "${flags}" != "false false" ]; then
+            echo "::notice::${TAG} is a draft or prerelease (${flags}); the tap tracks full releases only."
+            exit 0
+          fi
+          version="${TAG#v}"
+          key_file="${RUNNER_TEMP}/tap_deploy_key"
+          known_hosts="${RUNNER_TEMP}/tap_known_hosts"
+          (umask 077; printf '%s\n' "${HOMEBREW_TAP_DEPLOY_KEY}" > "${key_file}")
+          chmod 600 "${key_file}"
+          : > "${known_hosts}"
+          export GIT_SSH_COMMAND="ssh -i ${key_file} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=${known_hosts}"
+          tap_dir="${RUNNER_TEMP}/tap"
+          git clone "git@github.com:${HOMEBREW_TAP}.git" "${tap_dir}"
+          mkdir -p "${tap_dir}/Casks" "${tap_dir}/Formula"
+          cp "${RUNNER_TEMP}/homebrew/wardmast.rb" "${tap_dir}/Casks/wardmast.rb"
+          cp "${RUNNER_TEMP}/homebrew/ward.rb" "${tap_dir}/Formula/ward.rb"
+          cd "${tap_dir}"
+          git add Casks/wardmast.rb Formula/ward.rb
+          if git diff --cached --quiet; then
+            echo "::notice::The tap already has ${version}; nothing to publish."
+            rm -f "${key_file}"
+            exit 0
+          fi
+          git -c user.name="wardmast-release-bot" -c user.email="release-bot@users.noreply.github.com" \
+            commit -m "wardmast ${version}"
+          git push origin HEAD:main
+          rm -f "${key_file}"
 
   # macOS Intel release (bd-5sp336): identical to build-macos but on GitHub's
   # Intel runner image, publishing arbiter-<tag>-darwin-x86_64.tar.gz (+ .sha256).
