@@ -75,22 +75,28 @@ If `ward server deploy` is unavailable, run the `cosign verify-blob` and
 `sha256sum -c` commands above on the downloaded tarball, then unpack it to
 `<data-home>/releases/<tag>/` and swap the `current` symlink as the deploy does.
 
-## Homebrew tap (operator steps)
+## Homebrew tap
 
 The release workflow's `homebrew` job renders `wardmast.rb` (cask for the
-Apple-silicon `.dmg`) and `ward.rb` (formula for the `ward` CLI) from
-`packaging/homebrew/` with the release's real version and sha256 values, checks
-`ruby -c`, and attaches them to the release as `wardmast-cask.rb` and
-`ward-formula.rb`. It does not publish to a tap. To enable one:
+`.dmg`s) and `ward.rb` (formula for the `ward` CLI) from `packaging/homebrew/`
+with the release's real version and sha256 values, checks `ruby -c`, and attaches
+them to the release as `wardmast-cask.rb` and `ward-formula.rb`. Its final step
+publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
+`HOMEBREW_TAP` env var at the top of the job): `Casks/wardmast.rb` and
+`Formula/ward.rb`, committed as `wardmast <version>` and pushed to `main`.
 
-1. Create the public repo `wardmast/homebrew-tap` (Homebrew requires the
-   `homebrew-` prefix) with `Casks/` and `Formula/` directories.
-2. Create a fine-grained token with contents write access to that repo only and
-   store it as the `HOMEBREW_TAP_TOKEN` secret here.
-3. Add a final step to the `homebrew` job that clones the tap with that token,
-   copies `wardmast.rb` to `Casks/wardmast.rb` and `ward.rb` to
-   `Formula/ward.rb`, commits and pushes.
-4. Until then, users can copy the two attached files into a tap by hand.
+- Auth is an SSH deploy key with write access to the tap repo only; the private
+  half is the repository secret `HOMEBREW_TAP_DEPLOY_KEY`. It is written to a
+  0600 file under `RUNNER_TEMP` and only referenced via `GIT_SSH_COMMAND`.
+- With the secret empty (forks) the step skips with a notice, not a failure.
+- Draft and prerelease releases are skipped; the tap tracks full releases.
+- Re-running for a version already in the tap is a no-op.
+
+**Rotating the deploy key:** generate a new pair
+(`ssh-keygen -t ed25519 -N "" -f key`), add `key.pub` as a write deploy key on
+the tap repo, replace the `HOMEBREW_TAP_DEPLOY_KEY` secret with the private
+`key`, re-run a release's `homebrew` job to confirm, then delete the old deploy
+key from the tap repo and the local key files.
 
 `scripts/install.sh` is attached to every release as `install.sh`; see
 `docs/user/install.md` for its behaviour.
