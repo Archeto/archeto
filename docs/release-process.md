@@ -94,3 +94,44 @@ Apple-silicon `.dmg`) and `ward.rb` (formula for the `ward` CLI) from
 
 `scripts/install.sh` is attached to every release as `install.sh`; see
 `docs/user/install.md` for its behaviour.
+
+## Download page (GitHub Pages)
+
+`site/` holds a single static download page. **Approach: generated at release
+time from the release's asset list** (no unversioned alias assets, no
+client-side GitHub API calls). `.github/workflows/pages.yml` runs
+`gh release view <tag> --json tagName,isDraft,isPrerelease,assets`, then
+`elixir site/build.exs <release.json> <out>` fills `site/index.html.tmpl`
+with links to the real, versioned asset names (macOS arm64/x86_64 `.dmg`,
+Linux `.AppImage`/`.deb`, their `.sha256`), the `install.sh` one-liner and the
+Homebrew cask/formula commands, and deploys it with `actions/upload-pages-artifact`
++ `actions/deploy-pages`. A small script highlights the visitor's OS/arch.
+
+- **One config file:** `site/site.json` holds the product name, repo slug,
+  asset prefix, Homebrew names and `cname`. The page source must not hard-code
+  the product name (`download_site_test.exs` fails if it does), so a rename is a
+  one-file edit.
+- **Unsigned notice:** shown only if a `.dmg` asset name contains `unsigned`;
+  it disappears by itself when signed dmgs ship.
+- **Triggers:** `release.yml` calls `pages.yml` after assets are published
+  (releases created with `GITHUB_TOKEN` do not fire `release: published`);
+  `pages.yml` also runs on `release: published` and `workflow_dispatch` (input
+  `tag`, empty = latest). Drafts, prereleases and `vX.Y.Z-suffix` tags are
+  skipped (build exits 3, nothing deploys), so they never overwrite the page.
+- **Local build:** `elixir site/build.exs site/test/fixtures/v0.6.61.json /tmp/site`.
+
+### Enabling Pages (operator)
+
+Repo **Settings → Pages → Build and deployment → Source: GitHub Actions**. The
+first deploy needs the `github-pages` environment to allow the `v*` tags (and
+the default branch for manual dispatch). Then run **Actions → Download page →
+Run workflow**.
+
+### Custom domain (operator)
+
+1. Set `"cname"` in `site/site.json` (for example `get.example.org`); the build
+   then writes a `CNAME` file. Empty = the default `https://<owner>.github.io/<repo>/`.
+2. At your DNS provider add a `CNAME` record from that host to `<owner>.github.io`
+   (apex domains use GitHub's `A`/`AAAA` records instead).
+3. Settings → Pages → Custom domain should show the same name; tick **Enforce HTTPS**
+   once the certificate is issued.

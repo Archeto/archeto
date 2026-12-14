@@ -1,0 +1,10 @@
+{"tagName":"v0.6.61","isDraft":false,"isPrerelease":false,"assets":[
+{"name":"Wardmast-0.6.61-macos-arm64-unsigned.dmg"},
+{"name":"Wardmast-0.6.61-macos-arm64-unsigned.dmg.sha256"},
+{"name":"Wardmast-0.6.61-macos-x86_64-unsigned.dmg"},
+{"name":"Wardmast-0.6.61-macos-x86_64-unsigned.dmg.sha256"},
+{"name":"Wardmast-0.6.61-linux-x86_64.AppImage"},
+{"name":"Wardmast-0.6.61-linux-x86_64.AppImage.sha256"},
+{"name":"Wardmast-0.6.61-linux-x86_64.deb"},
+{"name":"Wardmast-0.6.61-linux-x86_64.deb.sha256"},
+{"name":"install.sh"},{"name":"ward"}]}

@@ -1,0 +1,13 @@
+{
+  "product_name": "Wardmast",
+  "tagline": "Download the desktop app, or install the server and the CLI.",
+  "repo": "wardmast/wardmast",
+  "cname": "",
+  "asset_prefix": "Wardmast",
+  "cli_name": "ward",
+  "brew_tap": "wardmast/tap",
+  "brew_cask": "wardmast",
+  "brew_formula": "ward",
+  "verify_docs_path": "docs/release-process.md#verifying-a-download",
+  "unsigned_docs_path": "docs/user/install.md"
+}
