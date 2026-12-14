@@ -1229,8 +1229,8 @@ jobs:
   # docs/release-process.md, "Homebrew tap"); nothing here creates or writes a tap.
   homebrew:
     name: Render Homebrew cask and formula
-    needs: [build, desktop-macos]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.desktop-macos.result == 'success' }}
+    needs: [build, desktop-macos, desktop-macos-intel]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.desktop-macos.result == 'success' && needs.desktop-macos-intel.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
@@ -1245,7 +1245,8 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/in"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/in" \
-            --pattern "Wardmast-*-macos-arm64*.dmg.sha256" --pattern "ward.sha256"
+            --pattern "Wardmast-*-macos-arm64*.dmg.sha256" \
+            --pattern "Wardmast-*-macos-x86_64*.dmg.sha256" --pattern "ward.sha256"
           ls -l "${RUNNER_TEMP}/in"
 
       - name: Render the cask and formula
@@ -1253,8 +1254,12 @@ jobs:
           dmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Wardmast-*-macos-arm64*.dmg.sha256 | head -n 1)"
           dmg_name="$(basename "${dmg_sha_file%.sha256}")"
           dmg_sha="$(awk 'NR==1 {print $1}' "${dmg_sha_file}")"
+          idmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Wardmast-*-macos-x86_64*.dmg.sha256 | head -n 1)"
+          idmg_name="$(basename "${idmg_sha_file%.sha256}")"
+          idmg_sha="$(awk 'NR==1 {print $1}' "${idmg_sha_file}")"
           ward_sha="$(awk 'NR==1 {print $1}' "${RUNNER_TEMP}/in/ward.sha256")"
-          scripts/render-homebrew.sh "${TAG}" "${dmg_name}" "${dmg_sha}" "${ward_sha}" \
+          scripts/render-homebrew.sh "${TAG}" "${dmg_name}" "${dmg_sha}" \
+            "${idmg_name}" "${idmg_sha}" "${ward_sha}" \
             "${RUNNER_TEMP}/homebrew" "${GITHUB_REPOSITORY}"
           cat "${RUNNER_TEMP}"/homebrew/*.rb
 
