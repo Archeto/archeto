@@ -236,6 +236,17 @@ to the same GitHub Release as the tarballs. It needs `build` and `build-macos`
 and nothing needs it, so a failure turns the run red but never holds back the
 other artifacts.
 
+**Intel Macs (PKG 29, bd-8hri27).** The `desktop-macos-intel` job runs the same
+steps on `macos-15-intel` against the `darwin-x86_64` release from
+`build-macos-intel` and publishes `Wardmast-<version>-macos-x86_64[-label].dmg`.
+It is a separate .dmg rather than a universal app: each download carries one
+architecture's OTP release (a universal app would ship both), and there is no
+cross-compilation of the Erlang runtime. Both .dmg files get a `.sha256`
+(`shasum -a 256 -c Wardmast-<version>-macos-<arch>[-label].dmg.sha256`) and use the
+same opt-in signing. The in-app updater already lists one tarball per platform
+(`darwin-arm64`, `darwin-x86_64`) in `update.json` and the shell picks the one
+matching its host.
+
 * **Contents.** `Wardmast.app` is the Tauri shell with the `darwin-arm64` release
   published by `build-macos` under `Contents/Resources/release/` (fetched from
   the GitHub Release, checksum verified, staged by `scripts/stage-release.sh`).
@@ -297,7 +308,7 @@ other artifacts.
   to the repository. Until then every release gets an `-unsigned` `.dmg`.
 * **Known gaps.** The app icon is the 128 px placeholder PNG (Tauri derives the
   `.icns` from it), the `.dmg` has no background or window layout, there is no
-  `x86_64` app (`build-macos-intel` ships a tarball only), and nothing here has
+  universal app (Intel gets its own .dmg), and nothing here has
   been run on a Mac by a person: the first tagged release is the first real run.
 
 ## Linux app
