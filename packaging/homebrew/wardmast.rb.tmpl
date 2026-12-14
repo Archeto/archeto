@@ -1,0 +1,18 @@
+cask "wardmast" do
+  version "@VERSION@"
+  sha256 "@DMG_SHA256@"
+
+  url "https://github.com/@REPO@/releases/download/@TAG@/@DMG_NAME@"
+  name "Wardmast"
+  desc "Coordinator for AI coding agents (desktop app)"
+  homepage "https://github.com/@REPO@"
+
+  depends_on arch: :arm64
+  depends_on macos: ">= :ventura"
+
+  app "Wardmast.app"
+
+  zap trash: [
+    "~/Library/Application Support/Wardmast",
+  ]
+end

@@ -74,3 +74,23 @@ signature does not verify. It applies to the GitHub-release source only
 If `ward server deploy` is unavailable, run the `cosign verify-blob` and
 `sha256sum -c` commands above on the downloaded tarball, then unpack it to
 `<data-home>/releases/<tag>/` and swap the `current` symlink as the deploy does.
+
+## Homebrew tap (operator steps)
+
+The release workflow's `homebrew` job renders `wardmast.rb` (cask for the
+Apple-silicon `.dmg`) and `ward.rb` (formula for the `ward` CLI) from
+`packaging/homebrew/` with the release's real version and sha256 values, checks
+`ruby -c`, and attaches them to the release as `wardmast-cask.rb` and
+`ward-formula.rb`. It does not publish to a tap. To enable one:
+
+1. Create the public repo `wardmast/homebrew-tap` (Homebrew requires the
+   `homebrew-` prefix) with `Casks/` and `Formula/` directories.
+2. Create a fine-grained token with contents write access to that repo only and
+   store it as the `HOMEBREW_TAP_TOKEN` secret here.
+3. Add a final step to the `homebrew` job that clones the tap with that token,
+   copies `wardmast.rb` to `Casks/wardmast.rb` and `ward.rb` to
+   `Formula/ward.rb`, commits and pushes.
+4. Until then, users can copy the two attached files into a tap by hand.
+
+`scripts/install.sh` is attached to every release as `install.sh`; see
+`docs/user/install.md` for its behaviour.
