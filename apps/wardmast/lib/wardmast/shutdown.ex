@@ -47,6 +47,10 @@ defmodule Wardmast.Shutdown do
     GenServer.call(server, :begin_drain)
   end
 
+  @doc false
+  @spec hard_halt() :: no_return()
+  def hard_halt, do: :erlang.halt(1)
+
   def start_link(opts) do
     name = Keyword.get(opts, :name, __MODULE__)
     GenServer.start_link(__MODULE__, opts, if(name, do: [name: name], else: []))
@@ -61,7 +65,7 @@ defmodule Wardmast.Shutdown do
       grace_ms: get.(:grace_ms, @default_grace_ms),
       drain_delay_ms: get.(:drain_delay_ms, @default_drain_delay_ms),
       stop_fun: get.(:stop_fun, &:init.stop/0),
-      halt_fun: get.(:halt_fun, fn -> :erlang.halt(1) end),
+      halt_fun: get.(:halt_fun, &__MODULE__.hard_halt/0),
       started?: false
     }
 
