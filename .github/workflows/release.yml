@@ -589,7 +589,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # macOS arm64 release (bd-6uq02m, epic "Arbiter on macOS"): the same OTP
+  # macOS arm64 release (bd-6uq02m, epic "Wardmast on macOS"): the same OTP
   # release as `build`, compiled natively on Apple Silicon and published as
   # arbiter-<tag>-darwin-arm64.tar.gz (+ .sha256) onto the GitHub Release the
   # Linux job created.
@@ -802,7 +802,7 @@ jobs:
 
   # macOS desktop app (bd-5oa113, PKG 27, docs/desktop-shell.md): the Tauri shell
   # with the darwin-arm64 release from `build-macos` bundled inside, packaged as
-  # Arbiter-<version>-macos-arm64[...].dmg and attached to the same GitHub Release.
+  # Wardmast-<version>-macos-arm64[...].dmg and attached to the same GitHub Release.
   #
   # Signing is opt-in by secret. With APPLE_CERTIFICATE (+ _PASSWORD) the app and
   # every Mach-O file in it are signed with that Developer ID; with APPLE_ID,
@@ -872,8 +872,8 @@ jobs:
           PY
           npx --yes @tauri-apps/cli@2 build --ci --bundles app \
             --config tauri.release.version.conf.json
-          test -x target/release/bundle/macos/Arbiter.app/Contents/MacOS/arbiter-desktop
-          test -x target/release/bundle/macos/Arbiter.app/Contents/Resources/release/bin/wardmast
+          test -x target/release/bundle/macos/Wardmast.app/Contents/MacOS/wardmast-desktop
+          test -x target/release/bundle/macos/Wardmast.app/Contents/Resources/release/bin/wardmast
 
       - name: Sign and notarise (when the secrets exist), build the .dmg
         # Secrets are passed through the environment; package-macos.sh decides
@@ -887,7 +887,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           desktop/scripts/package-macos.sh \
-            desktop/src-tauri/target/release/bundle/macos/Arbiter.app \
+            desktop/src-tauri/target/release/bundle/macos/Wardmast.app \
             "${RUNNER_TEMP}/dmg" "${APP_VERSION}" arm64
           cat "${RUNNER_TEMP}/dmg/SIGNING_STATUS"
 
@@ -897,7 +897,7 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          app="${RUNNER_TEMP}/mnt/Arbiter.app"
+          app="${RUNNER_TEMP}/mnt/Wardmast.app"
           codesign --verify --deep --strict --verbose=2 "${app}"
           details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
           case "${status}" in
@@ -926,16 +926,16 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          ditto "${RUNNER_TEMP}/mnt/Arbiter.app" "${RUNNER_TEMP}/Arbiter.app"
+          ditto "${RUNNER_TEMP}/mnt/Wardmast.app" "${RUNNER_TEMP}/Wardmast.app"
           hdiutil detach "${RUNNER_TEMP}/mnt"
           SMOKE_EXPECT_DATA_HOME="${HOME}/Library/Application Support/Wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Arbiter.app/Contents/MacOS/arbiter-desktop"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Wardmast.app/Contents/MacOS/wardmast-desktop"
           ls -la "${HOME}/Library/Application Support/Wardmast"
 
       - name: Upload the .dmg as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: arbiter-desktop-dmg
+          name: wardmast-desktop-dmg
           path: ${{ runner.temp }}/dmg/*
           retention-days: 14
           if-no-files-found: error
@@ -950,8 +950,8 @@ jobs:
 
   # Linux x86_64 desktop packages (bd-a8ygv2, PKG 22, docs/desktop-shell.md):
   # the Tauri shell with the Linux x86_64 OTP release from `build` bundled
-  # inside, packaged as Arbiter-<version>-linux-x86_64.deb and
-  # Arbiter-<version>-linux-x86_64.AppImage (each with a .sha256) and attached
+  # inside, packaged as Wardmast-<version>-linux-x86_64.deb and
+  # Wardmast-<version>-linux-x86_64.AppImage (each with a .sha256) and attached
   # to the same GitHub Release.
   #
   # Built on ubuntu-22.04 (glibc 2.35 + webkit2gtk-4.1 floor) with NO_STRIP=true
@@ -1034,18 +1034,18 @@ jobs:
           RELEASE_NODE: desktop_smoke_deb
           PHX_SERVER: "true"
         run: |
-          deb="${RUNNER_TEMP}/linux-desktop/Arbiter-${APP_VERSION}-linux-x86_64.deb"
+          deb="${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.deb"
           dpkg-deb -f "${deb}" Depends | grep -q "libsecret-tools"
           dpkg -x "${deb}" "${RUNNER_TEMP}/pkg"
-          test -x "${RUNNER_TEMP}/pkg/usr/bin/arbiter-desktop"
-          test -x "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release/bin/wardmast"
-          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release"
+          test -x "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
+          test -x "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release/bin/wardmast"
+          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
           export HOME="${RUNNER_TEMP}/smoke-home-deb"
           mkdir -p "${HOME}"
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/arbiter-desktop"
-          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Arbiter/release"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
+          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
 
       - name: Smoke test the AppImage (data home, dashboard, Quit)
         env:
@@ -1057,12 +1057,12 @@ jobs:
           mkdir -p "${HOME}"
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Arbiter-${APP_VERSION}-linux-x86_64.AppImage"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.AppImage"
 
       - name: Upload the Linux desktop packages as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: arbiter-desktop-linux
+          name: wardmast-desktop-linux
           path: ${{ runner.temp }}/linux-desktop/*
           retention-days: 14
           if-no-files-found: error
@@ -1492,7 +1492,7 @@ jobs:
   # docs/self-update.md "Feed format and signing"). Fetches the server tarballs the
   # build jobs attached to the release, signs each one's (tag, platform, asset,
   # sha256, size) with the Ed25519 key in the UPDATE_SIGNING_KEY repository secret,
-  # and attaches arbiter-<tag>-update.json.
+  # and attaches wardmast-<tag>-update.json (plus a legacy arbiter-<tag>-update.json copy).
   #
   # The signing key is read from the secret only; it is never in the repo. With the
   # secret absent this job warns and publishes nothing: the release itself is
@@ -1536,6 +1536,9 @@ jobs:
             --pattern "arbiter-${TAG}-darwin-x86_64.tar.gz" || true
           scripts/sign-update-manifest.sh "${TAG}" "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/update.json"
           if [ -f "${RUNNER_TEMP}/update.json" ]; then
+            # wardmast- is canonical; arbiter- is the legacy name that builds from
+            # before the rename look for, so they still find their next update.
+            cp "${RUNNER_TEMP}/update.json" "wardmast-${TAG}-update.json"
             cp "${RUNNER_TEMP}/update.json" "arbiter-${TAG}-update.json"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
@@ -1547,7 +1550,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          files: arbiter-${{ needs.build.outputs.tag }}-update.json
+          files: |
+            wardmast-${{ needs.build.outputs.tag }}-update.json
+            arbiter-${{ needs.build.outputs.tag }}-update.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1598,6 +1603,7 @@ jobs:
             --pattern "arbiter-${TAG}-darwin-*.tar.gz*" \
             --pattern "arbiter-${TAG}-sbom.cdx.json" \
             --pattern "arbiter-${TAG}-migrations.txt" \
+            --pattern "wardmast-${TAG}-update.json" \
             --pattern "arbiter-${TAG}-update.json" \
             --pattern "ward" --pattern "ward.sha256" \
             --pattern "arb" --pattern "arb.sha256"

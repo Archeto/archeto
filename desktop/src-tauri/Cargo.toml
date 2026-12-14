@@ -4,7 +4,7 @@
 # `shell-core` and tested there; this crate only maps it onto a window and a
 # tray. See docs/desktop-shell.md for what has and has not been built/run.
 [package]
-name = "arbiter-desktop"
+name = "wardmast-desktop"
 version = "0.0.0"
 edition = "2021"
 publish = false

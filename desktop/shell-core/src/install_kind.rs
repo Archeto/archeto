@@ -4,7 +4,7 @@
 //! `<data home>/desktop-install.json` at every launch:
 //!
 //! ```json
-//! {"kind":"appimage","exe":"/home/me/Arbiter.AppImage","release_dir":"/tmp/.mount_x/usr/lib/Arbiter/release","shell_pid":4242,"shell_start":"123456"}
+//! {"kind":"appimage","exe":"/home/me/Wardmast.AppImage","release_dir":"/tmp/.mount_x/usr/lib/Wardmast/release","shell_pid":4242,"shell_start":"123456"}
 //! ```
 //!
 //! `shell_pid` / `shell_start` (the shell's pid and `release_lock::start_time`)
@@ -72,14 +72,14 @@ mod tests {
     #[test]
     fn macos_is_a_macos_app() {
         assert_eq!(
-            detect(true, None, Some(Path::new("/Applications/Arbiter.app"))),
+            detect(true, None, Some(Path::new("/Applications/Wardmast.app"))),
             "macos-app"
         );
     }
 
     #[test]
     fn appimage_env_wins_over_the_exe_path() {
-        let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/arbiter-desktop");
+        let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/wardmast-desktop");
         assert_eq!(
             detect(false, Some(OsStr::new("/home/me/A.AppImage")), Some(&exe)),
             "appimage"
@@ -88,25 +88,25 @@ mod tests {
 
     #[test]
     fn an_empty_appimage_var_is_not_an_appimage() {
-        let exe = Path::new("/usr/bin/arbiter-desktop");
+        let exe = Path::new("/usr/bin/wardmast-desktop");
         assert_eq!(detect(false, Some(OsStr::new("")), Some(exe)), "deb");
     }
 
     #[test]
     fn a_package_path_is_a_deb() {
         assert_eq!(
-            detect(false, None, Some(Path::new("/usr/bin/arbiter-desktop"))),
+            detect(false, None, Some(Path::new("/usr/bin/wardmast-desktop"))),
             "deb"
         );
         assert_eq!(
-            detect(false, None, Some(Path::new("/opt/Arbiter/arbiter-desktop"))),
+            detect(false, None, Some(Path::new("/opt/Wardmast/wardmast-desktop"))),
             "deb"
         );
     }
 
     #[test]
     fn anything_else_is_portable_and_never_updated() {
-        let exe = Path::new("/home/me/bin/arbiter-desktop");
+        let exe = Path::new("/home/me/bin/wardmast-desktop");
         assert_eq!(detect(false, None, Some(exe)), "portable");
         assert_eq!(detect(false, None, None), "portable");
     }

@@ -1,4 +1,4 @@
-//! A stand-in for the Arbiter release, used by the shell's tests and by
+//! A stand-in for the Wardmast release, used by the shell's tests and by
 //! `scripts/desktop-shell-smoke.sh`. It binds `$WARDMAST_PORT` on loopback and
 //! speaks just enough HTTP for the shell: `GET /api/version` and
 //! `GET /api/scheduler/status`.

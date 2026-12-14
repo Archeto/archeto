@@ -55,7 +55,7 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   `src-tauri/release-bundle/` as the app's `release/` resource).
   `desktop/scripts/smoke.sh` then drives the *installed* app under `xvfb`:
   the release comes up and answers `/api/version`, the webview reports it
-  loaded the dashboard URL, `arbiter-desktop --quit` (the tray's Quit path) is
+  loaded the dashboard URL, `wardmast-desktop --quit` (the tray's Quit path) is
   accepted, the app exits and the release's port stops answering. CI runs that
   against a real `mix release` (`build-linux` job); on macOS CI builds the app
   without bundling. Two things a CI runner lacks are supplied by the script, not
@@ -194,7 +194,7 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   deliberately well above that. A kill that lands mid-shutdown is still
   recoverable (the reconciler is the backstop, see its moduledoc), just noisier.
 * **Every** way out goes through `Shell::request_quit`: tray Quit, the
-  single-instance `quit` command (`arbiter-desktop --quit`) and an OS-level
+  single-instance `quit` command (`wardmast-desktop --quit`) and an OS-level
   exit request. The last one (Cmd+Q, dock menu, logout, `RunEvent::ExitRequested`)
   used to let the event loop tear down on its own, skipping the prompt and
   orphaning the release. Now `Shell::on_exit_requested` returns
@@ -231,7 +231,7 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
 ## macOS app
 
 PKG 27 (bd-5oa113). The `desktop-macos` job in `.github/workflows/release.yml`
-turns a tagged release into `Arbiter-<version>-macos-arm64[-label].dmg`, attached
+turns a tagged release into `Wardmast-<version>-macos-arm64[-label].dmg`, attached
 to the same GitHub Release as the tarballs. It needs `build` and `build-macos`
 and nothing needs it, so a failure turns the run red but never holds back the
 other artifacts.
@@ -303,8 +303,8 @@ other artifacts.
 ## Linux app
 
 PKG 22 (bd-a8ygv2). The `desktop-linux` job in `.github/workflows/release.yml`
-turns a tagged release into `Arbiter-<version>-linux-x86_64.deb` and
-`Arbiter-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
+turns a tagged release into `Wardmast-<version>-linux-x86_64.deb` and
+`Wardmast-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
 the same GitHub Release as the tarballs. It `needs: build` and nothing needs
 it, so a failed desktop build turns the run red without blocking or removing the
 server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
@@ -318,20 +318,20 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
   `rel/env.sh.eex` when `$RELEASE_ROOT` is unwritable) points `RELEASE_TMP` at
   `<data-home>/tmp`.
 * **Install:**
-  * **Debian / Ubuntu (`.deb`):** verify with `sha256sum -c Arbiter-<version>-linux-x86_64.deb.sha256`,
-    then `sudo apt install ./Arbiter-<version>-linux-x86_64.deb` (pulls
+  * **Debian / Ubuntu (`.deb`):** verify with `sha256sum -c Wardmast-<version>-linux-x86_64.deb.sha256`,
+    then `sudo apt install ./Wardmast-<version>-linux-x86_64.deb` (pulls
     `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`, and
     `libsecret-tools` for `secret-tool` per `tauri.linux.conf.json`).
   * **AppImage (any supported x86_64 distro):** verify with
-    `sha256sum -c Arbiter-<version>-linux-x86_64.AppImage.sha256`, then
-    `chmod +x Arbiter-<version>-linux-x86_64.AppImage && ./Arbiter-<version>-linux-x86_64.AppImage`.
+    `sha256sum -c Wardmast-<version>-linux-x86_64.AppImage.sha256`, then
+    `chmod +x Wardmast-<version>-linux-x86_64.AppImage && ./Wardmast-<version>-linux-x86_64.AppImage`.
     Requires FUSE 2 (`libfuse2` on Ubuntu 22.04 / Fedora, `libfuse2t64` on
     Ubuntu 24.04+) or `APPIMAGE_EXTRACT_AND_RUN=1` in containers without
     `/dev/fuse`, plus `secret-tool` (`libsecret-tools` / `libsecret`) and a
     running Secret Service daemon unless `WARDMAST_CLOAK_KEY_REF` and
     `SECRET_KEY_BASE_REF` are set in the environment.
 * **Upgrade:**
-  * **`.deb`:** `sudo apt install ./Arbiter-<new-version>-linux-x86_64.deb`.
+  * **`.deb`:** `sudo apt install ./Wardmast-<new-version>-linux-x86_64.deb`.
   * **`.AppImage`:** replace the `.AppImage` file, `chmod +x`, and launch it.
   * On launch, if an older desktop-managed release is still running on the same
     data home, `release_lock` drains it with `SIGTERM` and starts the new
@@ -371,7 +371,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
   of spawning or boot-looping the release; clicking *Try again* re-runs the
   check.
 * **Supported distributions / glibc floor:**
-  The desktop binary (`arbiter-desktop`) and AppImage are built on **Ubuntu
+  The desktop binary (`wardmast-desktop`) and AppImage are built on **Ubuntu
   22.04** (`x86_64`), setting a **glibc 2.35** floor and requiring
   `webkit2gtk-4.1` (`libsoup3`), `gtk3`, `libayatana-appindicator3`, and
   `secret-tool` (`libsecret`). Supported x86_64 distributions include Ubuntu
@@ -426,7 +426,7 @@ this is how the shell takes part.
   `shell_pid` and `shell_start`, so the CLI can tell a running shell from a record
   a past launch left behind). `appimage` and
   `macos-app` are updated in place. A **`.deb` is never overwritten by the
-  updater**: the banner and the CLI say `sudo apt install ./Arbiter-<tag>-linux-x86_64.deb`.
+  updater**: the banner and the CLI say `sudo apt install ./Wardmast-<tag>-linux-x86_64.deb`.
   A server managed by `wardmast.service` (or a launchd job) is refused too, with
   `arb server deploy`.
 * **`update_hold.rs`: no relaunch while the database is restored.** A rollback that
@@ -443,7 +443,7 @@ this is how the shell takes part.
   `WARDMAST_CLOAK_KEY_REF`, keychain refs, never values). The server passes those
   references (and `WARDMAST_UPDATE_FEED`) on to the detached updater.
 * **Release workflow.** The `update-manifest` job signs the release tarballs with
-  the `UPDATE_SIGNING_KEY` secret and attaches `arbiter-<tag>-update.json`. It
+  the `UPDATE_SIGNING_KEY` secret and attaches `wardmast-<tag>-update.json` (plus a legacy `arbiter-<tag>-update.json` copy for pre-rename builds). It
   never blocks the release: with the secret absent it warns and publishes nothing.
   Creating the key and the secret, and rotation, are in self-update.md.
 * **Not exercised.** The Rust here (`active_release`, `install_kind`,
@@ -482,3 +482,22 @@ this is how the shell takes part.
 8. ~~CI~~ Done: `.github/workflows/desktop.yml` (`cargo test` on ubuntu and
    macos, Tauri build on both, Linux `.deb` + `AppImage` smoke test against a
    real release).
+
+## Wardmast rename: bundle identifier and update continuity (bd-v5pxtz)
+
+* The shell, window titles, tray menu, status page, `.desktop`/login-item
+  entries, `Wardmast.app`, `/usr/lib/Wardmast`, the `wardmast-desktop` binary
+  and the `Wardmast-<version>-…` release assets carry the Wardmast name.
+* **The bundle identifier stays `dev.arbiter.desktop`.** All user data already
+  lives under `~/.wardmast` / `~/Library/Application Support/Wardmast` and the
+  keychain service is `dev.arbiter.wardmast`, so nothing depends on the
+  identifier except the login-item label (`login_item::LABEL`), which names the
+  launchd plist / autostart file. Changing it would orphan the login items of
+  existing installs (a second, stale entry launching a path that no longer
+  exists) and needs a macOS run to verify a migration. The identifier is not
+  shown to users.
+* **Update continuity:** releases publish the signed manifest as
+  `wardmast-<tag>-update.json` and an identical `arbiter-<tag>-update.json`, so
+  builds that only look for the old name still find their next update; new
+  builds read the `wardmast-` name first and fall back to `arbiter-`.
+* **Icons:** no Wardmast icon exists in the repo, so the current icons are kept.

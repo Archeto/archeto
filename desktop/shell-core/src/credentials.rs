@@ -441,7 +441,7 @@ impl SecretStore for OsStore {
             Os::MacOs => {
                 // `security -i` reads its commands from stdin.
                 let line = format!(
-                    "add-generic-password -U -s {service} -a {account} -l Arbiter-{account} -w {value}\n"
+                    "add-generic-password -U -s {service} -a {account} -l Wardmast-{account} -w {value}\n"
                 );
                 (self.runner)("security", &strings(&["-i"]), Some(&line))
             }
@@ -449,7 +449,7 @@ impl SecretStore for OsStore {
                 "secret-tool",
                 &strings(&[
                     "store",
-                    "--label=Arbiter",
+                    "--label=Wardmast",
                     "service",
                     service,
                     "account",

@@ -134,7 +134,7 @@ defmodule WardmastCli.Cmd.ReleaseDeployAppUpdateTest do
       "prerelease" => Keyword.get(opts, :prerelease, false),
       "assets" => [
         %{
-          "name" => "arbiter-#{tag}-update.json",
+          "name" => Keyword.get(opts, :manifest_asset, "wardmast-#{tag}-update.json"),
           "browser_download_url" => "https://dl.test/#{tag}/update.json"
         },
         %{"name" => asset, "browser_download_url" => "https://dl.test/#{tag}/#{asset}"}
@@ -243,6 +243,31 @@ defmodule WardmastCli.Cmd.ReleaseDeployAppUpdateTest do
 
       # The app's own bundle is untouched, it is what a rollback would return to.
       assert File.read!(Path.join(bundle, "bin/wardmast")) =~ "bundled 2.0.0"
+    end
+
+    test "a release that only carries the legacy arbiter-named manifest still updates (transition)",
+         %{home: home, priv: priv} do
+      bytes = tarball("2.1.0", [@m_old])
+      stub_feed(manifest(priv, bytes), bytes, manifest_asset: "arbiter-#{@vtag}-update.json")
+      stub_cmds()
+
+      {out, _err, code} = run_update()
+
+      assert code == 0
+      assert out =~ "Deployed release #{@vtag}"
+      assert {:ok, _} = current(home)
+    end
+
+    test "a release with neither manifest name says it publishes no update manifest",
+         %{priv: priv} do
+      bytes = tarball("2.1.0", [@m_old])
+      stub_feed(manifest(priv, bytes), bytes, manifest_asset: "something-else.json")
+      stub_cmds()
+
+      {_out, err, code} = run_update()
+
+      assert code == 1
+      assert err =~ "wardmast-#{@vtag}-update.json"
     end
 
     test "the desktop shell relaunches the release: the updater stops it and never starts a second",
@@ -410,7 +435,7 @@ defmodule WardmastCli.Cmd.ReleaseDeployAppUpdateTest do
       {_out, err, code} = run_update(["--version", @vtag])
 
       assert code == 1
-      assert err =~ "sudo apt install ./Arbiter-#{@vtag}-linux-x86_64.deb"
+      assert err =~ "sudo apt install ./Wardmast-#{@vtag}-linux-x86_64.deb"
       nothing_changed?(home)
     end
 

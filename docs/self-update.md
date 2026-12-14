@@ -227,7 +227,7 @@ the server themselves as usual.
 | Install | In-app updater | What it says |
 |---|---|---|
 | macOS `.app` (`macos-app`), Linux AppImage (`appimage`) | yes | |
-| Linux `.deb` (`deb`) | **no** | `sudo apt install ./Arbiter-<tag>-linux-x86_64.deb` (the banner shows this instead of a button) |
+| Linux `.deb` (`deb`) | **no** | `sudo apt install ./Wardmast-<tag>-linux-x86_64.deb` (the banner shows this instead of a button) |
 | a server run by `wardmast.service` (systemd) or a launchd job | **no** | update with `arb server deploy` or the dashboard button of that install |
 | no record (not started by the desktop app) | **no** | `arb server deploy` |
 | any other `kind` (e.g. `portable`) | **no** | download the package from the release page |
@@ -259,7 +259,7 @@ user's click, so with checking off nothing contacts the feed at all.
 #### Manifest format (`schema: 1`)
 
 One manifest describes one release. On GitHub it is the release asset
-`arbiter-<tag>-update.json` (the feed reads `releases/latest`, which GitHub
+`wardmast-<tag>-update.json` (plus a legacy `arbiter-<tag>-update.json` copy for pre-rename builds) (the feed reads `releases/latest`, which GitHub
 defines as the newest non-draft, non-prerelease release, then that asset); on a
 URL feed it is the document itself, and then each artifact needs a `url`.
 
