@@ -50,17 +50,17 @@ defmodule Wardmast.Tasks.Issue.Changes.GenerateId do
   """
   def unique_id(prefix, exists?, generator, attempt \\ 1) do
     id = "#{prefix}-#{generator.()}"
-    recent = Process.get(@recent_key, MapSet.new())
+    recent = Process.get(@recent_key, %{})
 
-    if MapSet.member?(recent, id) or exists?.(id) do
+    if Map.has_key?(recent, id) or exists?.(id) do
       if attempt >= @max_attempts do
         raise "could not generate a unique issue id after #{@max_attempts} attempts"
       end
 
       unique_id(prefix, exists?, generator, attempt + 1)
     else
-      recent = if MapSet.size(recent) >= @recent_max, do: MapSet.new(), else: recent
-      Process.put(@recent_key, MapSet.put(recent, id))
+      recent = if map_size(recent) >= @recent_max, do: %{}, else: recent
+      Process.put(@recent_key, Map.put(recent, id, true))
       id
     end
   end
