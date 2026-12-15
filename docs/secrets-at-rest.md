@@ -123,6 +123,28 @@ enough to verify a redeploy did not change a value, not to recover it.
 * Old copies of the env file (backups, snapshots, logs from older versions)
   are outside what Wardmast manages; rotate the secrets they hold.
 
+## The database connection (Postgres flavour)
+
+A `WARDMAST_DB_ADAPTER=postgres` build reads its connection from exactly one
+source family (`Wardmast.DbConfig`); setting more than one fails the boot and
+names the variables. A secret has an inline form and a `*_REF` pointer (the
+pointer wins):
+
+| Variable | `*_REF` form | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | `DATABASE_URL_REF` | `postgres://user:pass@host:port/db[?sslmode=...]`. The URI carries the password, so prefer the pointer. |
+| `WARDMAST_DB_PASSWORD` | `WARDMAST_DB_PASSWORD_REF` | With the parts below. |
+| `WARDMAST_DB_HOST`, `_PORT` (5432), `_USER`, `_NAME` | none | Parts family; host and name are required. |
+| `WARDMAST_DB_SSLMODE` | none | `disable` (default), `require`, `verify-ca`, `verify-full`. |
+| `WARDMAST_DB_SSL_CA_FILE` | none | CA bundle for the verify modes (system store if unset). |
+| `DATABASE_PATH` | none | SQLite flavour only. |
+| `POOL_SIZE` | none | Default 10 on Postgres, 5 on SQLite. |
+
+Refused at boot: the Postgres flavour with only `DATABASE_PATH` (or nothing),
+the SQLite flavour with a URL or parts, and `WARDMAST_DB_KEY[_REF]` with
+Postgres (SQLCipher is SQLite-only). `arb doctor` shows the host, port,
+database, user and SSL mode, never the password or the URI.
+
 ## The database itself
 
 The Cloak vault above encrypts secret *fields*. To encrypt the whole SQLite
