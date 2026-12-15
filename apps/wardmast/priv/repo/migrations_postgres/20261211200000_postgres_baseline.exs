@@ -15,7 +15,10 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
        once, against an empty snapshot, with `WARDMAST_DB_ADAPTER=postgres`).
        The partial indexes (`skills_unique_global_name_index`, ...) come from
        the resources' `custom_indexes`, so they are generated too.
-    3. Hand-written: `ticket_transitions.seq` (what SQLite calls `rowid`) and
+    3. Hand-written: `create_schema_beyond_the_resources/0` (what the frozen
+       SQLite history has that no Ash resource describes: three Ecto-schema
+       tables, hand-made indexes, a CHECK, a foreign key),
+       `ticket_transitions.seq` (what SQLite calls `rowid`) and
        the PL/pgSQL versions of the two `ticket_transitions` triggers SQLite
        creates in `20261001052317_create_ticket_transitions.exs`.
 
@@ -28,12 +31,14 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
   def up do
     install_extensions()
     create_resources()
+    create_schema_beyond_the_resources()
     add_ticket_transitions_seq()
     create_ticket_transition_triggers()
   end
 
   def down do
     drop_ticket_transition_triggers()
+    drop_schema_beyond_the_resources()
     drop_resources()
 
     execute(
@@ -503,7 +508,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :uuid,
           prefix: "public",
           on_delete: :delete_all
-        ), null: false)
+        ),
+        null: false
+      )
 
       add(:encrypted_worker_env, :binary, null: false)
     end
@@ -938,7 +945,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :uuid,
           prefix: "public",
           on_delete: :restrict
-        ), null: false)
+        ),
+        null: false
+      )
     end
 
     create table(:pairing_requests, primary_key: false) do
@@ -1251,7 +1260,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :text,
           prefix: "public",
           on_delete: :restrict
-        ), null: false)
+        ),
+        null: false
+      )
 
       add(
         :to_issue_id,
@@ -1261,7 +1272,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :text,
           prefix: "public",
           on_delete: :restrict
-        ), null: false)
+        ),
+        null: false
+      )
 
       add(:type, :text, null: false)
     end
@@ -1436,7 +1449,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :uuid,
           prefix: "public",
           on_delete: :delete_all
-        ), null: false)
+        ),
+        null: false
+      )
     end
 
     create(
@@ -1454,7 +1469,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :uuid,
           prefix: "public",
           on_delete: :delete_all
-        ), null: false)
+        ),
+        null: false
+      )
     end
 
     create table(:installation_settings, primary_key: false) do
@@ -1546,7 +1563,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           type: :uuid,
           prefix: "public",
           on_delete: :delete_all
-        ), null: false)
+        ),
+        null: false
+      )
     end
 
     create(unique_index(:skills_usage, [:skill_id], name: "skills_usage_unique_skill_index"))
@@ -1589,7 +1608,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           name: "loop_pending_writes_versions_version_source_id_fkey",
           type: :uuid,
           prefix: "public"
-        ), null: false)
+        ),
+        null: false
+      )
 
       add(:changes, :map)
 
@@ -1643,7 +1664,9 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
           name: "issues_versions_version_source_id_fkey",
           type: :text,
           prefix: "public"
-        ), null: false)
+        ),
+        null: false
+      )
 
       add(:changes, :map)
 
@@ -2264,10 +2287,161 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
     drop(table(:flake_events))
   end
 
+  # What SQLite's frozen history has that the resources do not describe, found
+  # by diffing the migrated SQLite schema against the generated baseline
+  # (tables, columns, indexes by columns/uniqueness/predicate, foreign keys,
+  # CHECKs): the three plain-Ecto tables, the indexes and constraints that were
+  # hand-written, and one self-referencing foreign key. Portable DSL where it
+  # exists; raw SQL where it does not.
+  #
+  # Left out on purpose: `usage_events_cast_*_index`, SQLite expression indexes
+  # over `CAST(col AS TEXT)` for its text-typed timestamps (Postgres compares
+  # real timestamps with the ordinary `usage_events_*_occurred_at` indexes).
+  defp create_schema_beyond_the_resources do
+    # `Wardmast.Preview.Lease`, `Wardmast.Attachments.Attachment`,
+    # `Wardmast.Screenshots.CaptureRecord`: Ecto schemas, not Ash resources,
+    # so `generate_migrations` does not see them. Their migrations were
+    # already portable.
+    create table(:preview_leases, primary_key: false) do
+      add(:id, :binary_id, primary_key: true)
+      add(:repo, :text, null: false)
+      add(:task_id, :text, null: false)
+      add(:workspace_id, :text)
+      add(:port, :integer)
+      add(:status, :text, null: false)
+      add(:os_pid, :integer)
+      add(:url, :text)
+      add(:log_path, :text)
+      add(:checkout_path, :text)
+      add(:checkout_kind, :text)
+      add(:checkout_note, :text)
+      add(:error, :text)
+      add(:started_at, :utc_datetime_usec)
+      add(:touched_at, :utc_datetime_usec)
+
+      timestamps(type: :utc_datetime_usec)
+    end
+
+    create(unique_index(:preview_leases, [:repo, :task_id]))
+    create(unique_index(:preview_leases, [:port]))
+
+    create table(:ticket_attachments, primary_key: false) do
+      add(:id, :binary_id, primary_key: true)
+      add(:task_id, :text, null: false)
+      add(:workspace_id, :text, null: false)
+      add(:filename, :text)
+      add(:caption, :text)
+      add(:content_type, :text, null: false)
+      add(:byte_size, :integer, null: false)
+      add(:width, :integer)
+      add(:height, :integer)
+      add(:sha256, :text, null: false)
+      add(:source, :text, null: false)
+      add(:role, :text)
+      add(:shot_id, :text)
+      add(:viewport, :text)
+      add(:theme, :text)
+      add(:capture_id, :text)
+      add(:head_sha, :text)
+      add(:base_sha, :text)
+      add(:pruned_at, :utc_datetime_usec)
+
+      timestamps(type: :utc_datetime_usec)
+    end
+
+    create(index(:ticket_attachments, [:task_id, :inserted_at]))
+    create(index(:ticket_attachments, [:workspace_id, :sha256]))
+
+    create table(:screenshot_captures, primary_key: false) do
+      add(:id, :binary_id, primary_key: true)
+      add(:task_id, :text, null: false)
+      add(:workspace_id, :text)
+      add(:head_sha, :text, null: false)
+      add(:base_sha, :text, null: false)
+      add(:plan_hash, :text)
+      add(:config_hash, :text, null: false)
+      add(:state, :text, null: false)
+      add(:reason, :text)
+      add(:failure_code, :text)
+      add(:pair_count, :integer)
+      add(:out_dir, :text)
+      add(:finished_at, :utc_datetime_usec)
+
+      timestamps(type: :utc_datetime_usec)
+    end
+
+    create(index(:screenshot_captures, [:task_id, :inserted_at]))
+    create(index(:screenshot_captures, [:task_id, :state]))
+
+    # Indexes the resources do not declare.
+    create(index(:account_logins, [:provider, :account, :ended_at]))
+    create(index(:cli_version_events, [:cli, :at]))
+    create(index(:codex_quota_snapshots, [:provider_account_id, :captured_at]))
+    create(index(:dependencies_versions, [:from_issue_id]))
+    create(index(:dependencies_versions, [:to_issue_id]))
+    create(index(:dependencies_versions, [:version_source_id]))
+    create(index(:guardrail_subjects, [:position]))
+    create(index(:issues_versions, [:version_inserted_at]))
+    create(index(:loop_pending_writes_versions, [:version_source_id]))
+    create(index(:messages, [:task_ref, :escalation_kind]))
+    create(index(:node_events, [:at]))
+    create(index(:node_events, [:node_id, :at]))
+    create(index(:pairing_requests, [:state, :expires_at]))
+    create(index(:permission_events, [:issue_id, :inserted_at]))
+
+    create(
+      index(:quota_snapshots, [:provider_account_id, :bucket, :window, :captured_at],
+        name: "quota_snapshots_provid_bucket_window_captur_index"
+      )
+    )
+
+    create(index(:quota_snapshots, [:provider_account_id, :captured_at]))
+    create(index(:quota_snapshots, [:provider_account_id, :window, :captured_at]))
+    create(index(:scheduler_changes, [:at]))
+    create(index(:system_alerts, [:cleared_at, :raised_at]))
+    create(index(:usage_events, [:worker_run_id]))
+    create(index(:worker_runs, [:base_task_id, :started_at]))
+    create(index(:worker_runs, [:node_id]))
+    create(index(:worker_runs, [:provider]))
+
+    # At most one active alert per (kind, key).
+    create(
+      unique_index(:system_alerts, [:kind, :key],
+        name: :system_alerts_one_active_per_kind_key,
+        where: "cleared_at IS NULL"
+      )
+    )
+
+    # `installation_settings` holds one row, ever (20261117210000).
+    execute(
+      "CREATE UNIQUE INDEX installation_settings_singleton_index ON installation_settings ((1))"
+    )
+
+    # 20261002120000: `issues.floor_priority` is NULL or 1..3.
+    create(
+      constraint(:issues, :issues_floor_priority_range,
+        check: "floor_priority IS NULL OR (floor_priority >= 1 AND floor_priority <= 3)"
+      )
+    )
+
+    # 20260914012526: a mechanical review row points at the row it derives from.
+    execute(
+      "ALTER TABLE review_coverage ADD CONSTRAINT review_coverage_derived_from_fkey " <>
+        "FOREIGN KEY (derived_from) REFERENCES review_coverage (id)"
+    )
+  end
+
+  defp drop_schema_beyond_the_resources do
+    drop(table(:screenshot_captures))
+    drop(table(:ticket_attachments))
+    drop(table(:preview_leases))
+    # The rest goes with the resources' tables.
+  end
+
   # SQLite orders a ticket's rows that share an `at` by `rowid`
   # (`Wardmast.Tasks.TicketTransition` `seq`, the invariant test's tiebreak);
   # Postgres has no rowid, so the table carries an identity column for it.
-  # Not an Ash attribute: the schema-equivalence test lists it as a database-only column.
+  # The resource's `seq` attribute (Postgres build only) reads it.
   defp add_ticket_transitions_seq do
     execute("ALTER TABLE ticket_transitions ADD COLUMN seq bigint GENERATED ALWAYS AS IDENTITY")
   end
@@ -2287,12 +2461,15 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
   END
   """
 
-  @columns "id, ticket_id, workspace_id, repo, from_state, to_state, transition, close_reason, at, source"
+  @columns "ticket_id, workspace_id, repo, from_state, to_state, transition, close_reason, at, source"
 
   # The database's clock as the `utc_datetime_usec` column stores it (a
-  # `timestamp` without a zone, in UTC) — the default the resources' own
-  # timestamps use.
-  @now "(now() AT TIME ZONE 'utc')"
+  # `timestamp` without a zone, in UTC). `clock_timestamp()`, not `now()`:
+  # SQLite's `strftime('now')` reads the clock per statement, while `now()` is
+  # the start of the surrounding transaction, which would stamp every row of
+  # a long transaction (a test sandbox, a batch) with one instant, earlier
+  # than the `created_at` Ash stamped.
+  @now "(clock_timestamp() AT TIME ZONE 'utc')"
 
   # The same rules as the SQLite triggers, statement for statement:
   #
@@ -2312,7 +2489,7 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
     CREATE FUNCTION ticket_transitions_on_issue_insert() RETURNS trigger
     LANGUAGE plpgsql AS $$
     BEGIN
-      INSERT INTO ticket_transitions (#{@columns |> String.replace("id, ", "")})
+      INSERT INTO ticket_transitions (#{@columns})
       VALUES (
         NEW.id, NEW.workspace_id, NEW.repo,
         NULL, NEW.state, 'create',
@@ -2335,7 +2512,7 @@ defmodule Wardmast.Repo.Migrations.PostgresBaseline do
     CREATE FUNCTION ticket_transitions_on_issue_state_update() RETURNS trigger
     LANGUAGE plpgsql AS $$
     BEGIN
-      INSERT INTO ticket_transitions (#{@columns |> String.replace("id, ", "")})
+      INSERT INTO ticket_transitions (#{@columns})
       VALUES (
         NEW.id, NEW.workspace_id, NEW.repo,
         OLD.state, NEW.state, #{@transition_name},
