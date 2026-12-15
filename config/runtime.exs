@@ -89,17 +89,22 @@ end
 # Until T7 (DB-copy cutover) completes, set DATABASE_PATH to point at the
 # live database so the server never boots against an empty file.
 if config_env() != :test and not agent? do
-  database_path =
-    System.get_env("DATABASE_PATH") ||
-      Path.join(Wardmast.Env.data_home(), "arbiter.sqlite3")
+  # PG-2: `Wardmast.DbConfig` picks the one source family (DATABASE_URL[_REF],
+  # the WARDMAST_DB_* parts, or DATABASE_PATH) for this build's flavour and
+  # refuses a mismatch or a mixed configuration.
+  db_flavour = Application.get_env(:wardmast, :db_adapter, :sqlite)
 
-  config :wardmast, Wardmast.Repo,
-    database: database_path,
-    journal_mode: :wal,
-    cache_size: -64_000,
-    temp_store: :memory,
-    busy_timeout: 5000,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "5")
+  db_config =
+    Wardmast.DbConfig.resolve!(db_flavour,
+      default_path: fn -> Path.join(Wardmast.Env.data_home(), "arbiter.sqlite3") end
+    )
+
+  sqlite_options =
+    if db_flavour == :sqlite,
+      do: [journal_mode: :wal, cache_size: -64_000, temp_store: :memory, busy_timeout: 5000],
+      else: []
+
+  config :wardmast, Wardmast.Repo, db_config ++ sqlite_options
 end
 
 # `WARDMAST_WORKER_JAIL_UNMASK`: colon- or comma-separated absolute paths the worker

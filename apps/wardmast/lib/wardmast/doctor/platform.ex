@@ -24,6 +24,7 @@ defmodule Wardmast.Doctor.Platform do
     {path, _appended} = SpawnEnv.darwin_baseline_path(base, os, home)
     path = path || ""
     find = Keyword.get(opts, :find, &find_executable/2)
+    db = Wardmast.DbConfig.describe(Keyword.get_lazy(opts, :repo_config, &Wardmast.Repo.config/0))
 
     %{
       os: os_name(os),
@@ -32,7 +33,9 @@ defmodule Wardmast.Doctor.Platform do
       # bd-dt5f6c: the server's own idea of its data home, live database and pid
       # file, so `arb doctor` can spot a data-home split-brain with the CLI/unit.
       data_home: Wardmast.Env.data_home(),
-      database_path: Wardmast.Repo.config()[:database],
+      database_path: if(db.flavour == :sqlite, do: db.path),
+      # PG-2: host/db (password and URI redacted) for a Postgres build.
+      database: db,
       pid_file_path: Wardmast.SingleInstance.lock_path(),
       tools: Map.new(@tools, &{&1, find.(&1, path)}),
       # bd-5wfsj7: each provider CLI's install state and version against its

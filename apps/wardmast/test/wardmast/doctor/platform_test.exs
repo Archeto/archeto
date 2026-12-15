@@ -37,6 +37,30 @@ defmodule Wardmast.Doctor.PlatformTest do
     assert report.database_path == Wardmast.Repo.config()[:database]
   end
 
+  test "a Postgres config shows host and database, never the password or the URI (PG-2)" do
+    cfg =
+      Wardmast.DbConfig.resolve!(:postgres,
+        env: fn
+          "DATABASE_URL" -> "postgres://arb:hunter2pw@pg.example:5433/wardmast"
+          _ -> nil
+        end
+      )
+
+    report =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        repo_config: cfg
+      )
+
+    assert %{host: "pg.example", port: 5433, database: "wardmast", user: "arb"} = report.database
+    assert report.database_path == nil
+    json = Jason.encode!(report.database)
+    refute json =~ "hunter2pw"
+    refute json =~ "postgres://"
+  end
+
   describe "provider CLI detection (bd-5wfsj7)" do
     @moduletag :linux
 
