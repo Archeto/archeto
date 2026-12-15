@@ -40,7 +40,10 @@ defmodule Wardmast.Release do
 
     for repo <- repos() do
       {:ok, _migrated_versions, _started_apps} =
-        Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :up, all: true))
+        Ecto.Migrator.with_repo(
+          repo,
+          &Ecto.Migrator.run(&1, Wardmast.Migrations.Paths.current(), :up, all: true)
+        )
     end
 
     :ok
@@ -443,7 +446,10 @@ defmodule Wardmast.Release do
     Application.load(@app)
 
     {:ok, _migrated_versions, _started_apps} =
-      Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :down, to: version))
+      Ecto.Migrator.with_repo(
+        repo,
+        &Ecto.Migrator.run(&1, Wardmast.Migrations.Paths.current(), :down, to: version)
+      )
 
     :ok
   end

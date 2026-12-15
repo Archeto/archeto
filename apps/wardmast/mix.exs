@@ -161,6 +161,25 @@ defmodule Wardmast.MixProject do
       # `ecto.migrate` are what CI already runs explicitly before `mix test`
       # (.github/workflows/ci.yml) and both work correctly from the root.
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]
-    ]
+    ] ++ migration_path_aliases()
+  end
+
+  # bd-6qgvtd: the flavour's migration directories (`Wardmast.Migrations.Paths`,
+  # docs/database-migrations.md) for the Ecto mix tasks, which only know
+  # `priv/repo/migrations` on their own. The same constants as
+  # `Wardmast.Migrations.Paths.relative/1`; a test keeps them in step. Each alias
+  # has its task's own name, so the task itself runs with the flags appended
+  # to whatever the caller passed.
+  defp migration_path_aliases do
+    paths =
+      if System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+        do: ["priv/repo/migrations_postgres", "priv/repo/migrations_common"],
+        else: ["priv/repo/migrations", "priv/repo/migrations_common"]
+
+    flags = Enum.map_join(paths, " ", &"--migrations-path #{&1}")
+
+    for task <- ["ecto.migrate", "ecto.rollback", "ecto.migrations"] do
+      {String.to_atom(task), ["#{task} #{flags}"]}
+    end
   end
 end

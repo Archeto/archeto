@@ -145,10 +145,19 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.ReleaseFiles do
   # no database connection, and therefore no second reader or writer against
   # the live SQLite file.
 
-  # Globs tried, in order, to locate a release tree's packaged migrations. The
-  # second is defensive: it covers a tarball that ships `priv/` at the release
-  # root rather than under `lib/<app>-<vsn>/`.
-  @migration_globs ["lib/*/priv/repo/migrations/*.exs", "priv/repo/migrations/*.exs"]
+  # Globs tried, in order, to locate a release tree's packaged migrations: the
+  # frozen legacy directory and `migrations_common/`, where every migration
+  # after the baseline goes (bd-6qgvtd, docs/database-migrations.md) — a new
+  # migration there must count as one a rollback would strand. (The SQLite
+  # release never ships `migrations_postgres/` to run.) The last two are
+  # defensive: they cover a tarball that ships `priv/` at the release root
+  # rather than under `lib/<app>-<vsn>/`.
+  @migration_globs [
+    "lib/*/priv/repo/migrations/*.exs",
+    "lib/*/priv/repo/migrations_common/*.exs",
+    "priv/repo/migrations/*.exs",
+    "priv/repo/migrations_common/*.exs"
+  ]
 
   @doc """
   The globs `migrations/1` searches, for error messages that need to name where

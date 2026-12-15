@@ -18,7 +18,7 @@ defmodule Mix.Tasks.Wardmast.Migrate do
       Enum.reduce(repos, 0, fn repo, acc ->
         {_ok, versions, _started} =
           Ecto.Migrator.with_repo(repo, fn r ->
-            Ecto.Migrator.run(r, :up, all: true)
+            Ecto.Migrator.run(r, Wardmast.Migrations.Paths.current(), :up, all: true)
           end)
 
         acc + length(versions)

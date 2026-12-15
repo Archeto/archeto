@@ -33,7 +33,19 @@ defmodule Wardmast.Migrations.PathsTest do
 
   test "mix-relative paths mirror the absolute ones" do
     assert Paths.relative(:sqlite) == ["priv/repo/migrations", "priv/repo/migrations_common"]
-    assert Paths.relative(:postgres) == ["priv/repo/migrations_postgres", "priv/repo/migrations_common"]
+
+    assert Paths.relative(:postgres) == [
+             "priv/repo/migrations_postgres",
+             "priv/repo/migrations_common"
+           ]
+  end
+
+  test "mix.exs hands the Ecto tasks the same directories" do
+    mix_exs = File.read!(Path.expand("../../../mix.exs", __DIR__))
+
+    for flavour <- [:sqlite, :postgres], path <- Paths.relative(flavour) do
+      assert mix_exs =~ ~s("#{path}"), "mix.exs does not name #{path}"
+    end
   end
 
   test "the legacy SQLite directory is frozen at the baseline version" do
