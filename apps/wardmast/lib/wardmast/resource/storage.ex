@@ -35,10 +35,11 @@ defmodule Wardmast.Resource.Storage do
   `custom_indexes`/`index` (`unique`, `where`, `name`, `include`, `using`,
   `message`) are spelled the same in `sqlite` and `postgres`, as are
   `custom_statements`, `migration_types`, `migration_defaults`,
-  `base_filter_sql` and the `*_names` options. `strict?` is SQLite-only and
-  `check_constraints`, `identity_wheres_to_sql` and friends are Postgres-only;
-  there is no per-flavour escape hatch yet. SQL strings (`where:`,
-  `base_filter_sql`, statements) pass through verbatim, so keep them portable.
+  `base_filter_sql` and the `*_names` options. `strict?` and the `references`
+  section's `polymorphic_name` are SQLite-only, and `check_constraints`,
+  `identity_wheres_to_sql` and friends Postgres-only; there is no per-flavour
+  escape hatch yet. SQL strings (`where:`, `base_filter_sql`, statements) pass
+  through verbatim, so keep them portable.
   """
 
   @flavours [:sqlite, :postgres]
