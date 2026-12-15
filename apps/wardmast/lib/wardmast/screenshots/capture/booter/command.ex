@@ -556,7 +556,7 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
   defp format_ms(ms), do: "#{ms} ms"
 
   defp with_tail(summary, tail) do
-    trimmed = String.trim(tail || "")
+    trimmed = String.trim(tail)
     if trimmed == "", do: summary, else: summary <> @output_marker <> trimmed
   end
 
