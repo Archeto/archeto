@@ -93,7 +93,7 @@ defmodule Wardmast.Workers.OutputOffload do
 
   require Logger
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.SingleInstance
   alias Wardmast.Worker.{OutputLog, SessionArchive}
 
@@ -125,7 +125,7 @@ defmodule Wardmast.Workers.OutputOffload do
     apply? = Keyword.get(opts, :apply?, true)
     days = Keyword.get(opts, :retention_days, cfg(:retention_days, @default_retention_days))
     now = Keyword.get(opts, :now, DateTime.utc_now())
-    cutoff = now |> DateTime.add(-days, :day) |> DateTime.to_iso8601()
+    cutoff = now |> DateTime.add(-days, :day) |> Dialect.datetime()
 
     %{
       apply?: apply?,
@@ -138,8 +138,8 @@ defmodule Wardmast.Workers.OutputOffload do
       steps_bytes: 0,
       steps_runs_no_file: 0
     }
-    |> offload_lines(cutoff, apply?, "")
-    |> offload_steps(cutoff, apply?, "")
+    |> offload_lines(cutoff, apply?, Dialect.min_id())
+    |> offload_steps(cutoff, apply?, Dialect.min_id())
   end
 
   @doc """
@@ -174,16 +174,29 @@ defmodule Wardmast.Workers.OutputOffload do
 
   # ---- output_lines ------------------------------------------------------------
 
-  # `length(output_lines) > 2` skips the `"[]"` an offloaded (or empty) row
-  # holds, without a separate marker column. Paged by id so a page of
-  # permanently-unfixable runs (no `.log`) cannot starve the ones after it.
+  # An offloaded (or empty) row holds `"[]"` on SQLite (a JSON text column, so
+  # `length(output_lines) > 2` skips it) and `'{}'` on Postgres (a `text[]`,
+  # where `cardinality(...) > 0` does), without a separate marker column.
+  # `length(output_lines)` is what the run's lines weigh: the JSON text's
+  # length on SQLite, the joined lines' bytes on Postgres. Paged by id so a page
+  # of permanently-unfixable runs (no `.log`) cannot starve the ones after it.
+  @lines_bytes Dialect.pick(%{
+                 sqlite: "length(output_lines)",
+                 postgres: "coalesce(octet_length(array_to_string(output_lines, '')), 0)"
+               })
+  @lines_present Dialect.pick(%{
+                   sqlite: "length(output_lines) > 2",
+                   postgres: "cardinality(output_lines) > 0"
+                 })
+  @lines_empty Dialect.pick(%{sqlite: "'[]'", postgres: "'{}'"})
+
   defp offload_lines(report, cutoff, apply?, after_id) do
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         """
-        SELECT id, length(output_lines) FROM worker_runs
+        SELECT id, #{@lines_bytes} FROM worker_runs
         WHERE state = 'finished' AND completed_at < ?1
-          AND length(output_lines) > 2 AND id > ?2
+          AND #{@lines_present} AND id > ?2
         ORDER BY id LIMIT #{@page}
         """,
         [cutoff, after_id]
@@ -201,11 +214,17 @@ defmodule Wardmast.Workers.OutputOffload do
     end
   end
 
-  defp offload_run_lines([id, bytes], acc, apply?) do
+  defp offload_run_lines([raw_id, bytes], acc, apply?) do
     acc = %{acc | lines_scanned: acc.lines_scanned + 1}
+    id = Dialect.load_uuid(raw_id)
 
     if file_present?(OutputLog.path_for(id)) do
-      if apply?, do: Repo.query!("UPDATE worker_runs SET output_lines = '[]' WHERE id = ?1", [id])
+      if apply? do
+        Dialect.query!("UPDATE worker_runs SET output_lines = #{@lines_empty} WHERE id = ?1", [
+          Dialect.uuid(id)
+        ])
+      end
+
       %{acc | lines_offloaded: acc.lines_offloaded + 1, lines_bytes: acc.lines_bytes + bytes}
     else
       %{acc | lines_no_file: acc.lines_no_file + 1}
@@ -218,7 +237,7 @@ defmodule Wardmast.Workers.OutputOffload do
 
   defp offload_steps(report, cutoff, apply?, after_run) do
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         """
         SELECT DISTINCT run_id FROM worker_run_steps
         WHERE occurred_at < ?1 AND output_summary IS NOT NULL AND output_summary <> ''
@@ -234,7 +253,8 @@ defmodule Wardmast.Workers.OutputOffload do
 
       _ ->
         report =
-          Enum.reduce(rows, report, fn [run_id], acc ->
+          Enum.reduce(rows, report, fn [raw_run_id], acc ->
+            run_id = Dialect.load_uuid(raw_run_id)
             acc = %{acc | steps_runs_scanned: acc.steps_runs_scanned + 1}
 
             if file_present?(SessionArchive.path_for(run_id)) do
@@ -260,18 +280,18 @@ defmodule Wardmast.Workers.OutputOffload do
 
   defp offload_run_steps(acc, run_id, cutoff, apply?) do
     %{rows: [[count, bytes]]} =
-      Repo.query!(
+      Dialect.query!(
         """
         SELECT count(*), coalesce(sum(length(output_summary)), 0)
         FROM worker_run_steps WHERE #{@step_where}
         """,
-        [run_id, cutoff]
+        [Dialect.uuid(run_id), cutoff]
       )
 
     if apply? and count > 0 do
-      Repo.query!(
+      Dialect.query!(
         "UPDATE worker_run_steps SET output_summary = NULL WHERE #{@step_where}",
-        [run_id, cutoff]
+        [Dialect.uuid(run_id), cutoff]
       )
     end
 

@@ -7,6 +7,7 @@ defmodule Wardmast.Vault.RotationTest do
 
   alias Wardmast.Accounts.{ProviderAccount, ProviderCredential}
   alias Wardmast.Tasks.Workspace
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Vault
   alias Wardmast.Vault.Rotation
 
@@ -78,20 +79,20 @@ defmodule Wardmast.Vault.RotationTest do
     Base.encode64(ciphertext)
   end
 
+  # Raw statements run through FlavourSql so the same test covers both flavours
+  # (`?` placeholders become `$N`; the `uuid` primary key takes 16 bytes on Postgres).
   defp write_raw_column!(table, column, id, value) do
-    Ecto.Adapters.SQL.query!(
-      Wardmast.Repo,
+    FlavourSql.query!(
       "UPDATE #{table} SET #{column} = ?1 WHERE id = ?2",
-      [value, id]
+      [value, FlavourSql.uuid(id)]
     )
   end
 
   defp read_raw_column!(table, column, id) do
     %{rows: [[raw]]} =
-      Ecto.Adapters.SQL.query!(
-        Wardmast.Repo,
+      FlavourSql.query!(
         "SELECT #{column} FROM #{table} WHERE id = ?1",
-        [id]
+        [FlavourSql.uuid(id)]
       )
 
     raw
