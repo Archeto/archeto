@@ -36,6 +36,27 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
   # A ready probe that passes must pass again this long after (a setup step that briefly binds
   # the port answers once and is gone). Overridable for tests: `:screenshots_ready_stable_ms`.
   @stable_ms 2_000
+  # An app that is already up and answering 500/501 on every probe is crashing on requests rather
+  # than warming up (502/503/504 keep waiting until ready.timeout_seconds); fail after this much
+  # continuous 500/501 instead of burning the whole ready timeout.
+  # Overridable for tests / operator config: `:screenshots_ready_5xx_grace_ms`.
+  @ready_5xx_grace_ms 10_000
+  @output_marker "\n--- server output ---\n"
+
+  @doc false
+  @spec split_output(term()) :: {String.t(), String.t() | nil}
+  def split_output(text) when is_binary(text) do
+    case String.split(text, @output_marker, parts: 2) do
+      [summary, log] ->
+        trimmed = String.trim(log)
+        {summary, if(trimmed == "", do: nil, else: trimmed)}
+
+      [summary] ->
+        {summary, nil}
+    end
+  end
+
+  def split_output(other), do: {inspect(other), nil}
 
   @impl true
   def boot(spec) do
@@ -101,8 +122,11 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
         reach = sandbox.reach(exposed)
 
         case probe(url, expect, reach) do
-          :ready -> :ok
-          {:not_ready, detail} -> reprobe(process, url, expect, reach, handle, detail)
+          :ready ->
+            :ok
+
+          {:not_ready, detail, status} ->
+            reprobe(process, url, expect, reach, handle, detail, status)
         end
     end
   end
@@ -111,27 +135,47 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
 
   # A port that went down after boot gets the ready timeout again to come back (the real server
   # may still be booting behind a setup step that briefly held the port), not the goto retries.
-  defp reprobe(process, url, expect, reach, handle, detail) do
-    deadline = System.monotonic_time(:millisecond) + Map.get(handle, :ready_timeout_ms, 0)
-    reprobe_until(process, url, expect, reach, deadline, detail)
+  defp reprobe(process, url, expect, reach, handle, detail, status) do
+    now = System.monotonic_time(:millisecond)
+    deadline = now + Map.get(handle, :ready_timeout_ms, 0)
+    first_5xx = if server_error_status?(status), do: now, else: nil
+    reprobe_until(process, url, expect, reach, deadline, detail, first_5xx)
   end
 
-  defp reprobe_until(process, url, expect, reach, deadline, detail) do
-    if System.monotonic_time(:millisecond) >= deadline do
-      {:error, "GET #{url}: #{detail}"}
-    else
-      Process.sleep(@probe_ms)
+  defp reprobe_until(process, url, expect, reach, deadline, detail, first_5xx) do
+    now = System.monotonic_time(:millisecond)
 
-      case AppProcess.status(process) do
-        {{:exited, code}, _tail} ->
-          {:error, "the app exited with status #{code}"}
+    cond do
+      now >= deadline ->
+        {:error, "GET #{url}: #{detail}"}
 
-        {:running, _tail} ->
-          case probe(url, expect, reach) do
-            :ready -> :ok
-            {:not_ready, detail} -> reprobe_until(process, url, expect, reach, deadline, detail)
-          end
-      end
+      expired_5xx?(first_5xx, now) ->
+        {:error, "GET #{url} kept answering #{detail} for #{format_ms(now - first_5xx)}"}
+
+      true ->
+        Process.sleep(@probe_ms)
+
+        case AppProcess.status(process) do
+          {{:exited, code}, _tail} ->
+            {:error, "the app exited with status #{code}"}
+
+          {:running, _tail} ->
+            case probe(url, expect, reach) do
+              :ready ->
+                :ok
+
+              {:not_ready, detail, status} ->
+                reprobe_until(
+                  process,
+                  url,
+                  expect,
+                  reach,
+                  deadline,
+                  detail,
+                  next_5xx(first_5xx, status)
+                )
+            end
+        end
     end
   end
 
@@ -315,10 +359,10 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
               :ok
 
             {:exited, code, tail} ->
-              {:error, {phase, "`#{command}` exited with status #{code}: #{tail}"}}
+              {:error, {phase, with_tail("`#{command}` exited with status #{code}", tail)}}
 
             {:timeout, tail} ->
-              {:error, {phase, "`#{command}` did not finish in #{timeout_s} s: #{tail}"}}
+              {:error, {phase, with_tail("`#{command}` did not finish in #{timeout_s} s", tail)}}
           end
         after
           AppProcess.stop(process)
@@ -404,26 +448,41 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
     timeout_s = ready["timeout_seconds"] || 120
     deadline = System.monotonic_time(:millisecond) + timeout_s * 1000
     url = base_url <> (ready["path"] || "/")
-    do_wait(process, url, ready["expect"] || "below_500", {deadline, timeout_s}, reach)
+    do_wait(process, url, ready["expect"] || "below_500", {deadline, timeout_s}, reach, nil)
   end
 
-  defp do_wait(process, url, expect, {deadline, timeout_s} = limit, reach) do
+  defp do_wait(process, url, expect, {deadline, timeout_s} = limit, reach, first_5xx) do
     case AppProcess.status(process) do
       {{:exited, code}, tail} ->
-        {:error, {:start, "the app exited with status #{code} before it was ready: #{tail}"}}
+        {:error,
+         {:start, with_tail("the app exited with status #{code} before it was ready", tail)}}
 
       {:running, tail} ->
         case probe(url, expect, reach) do
           :ready ->
             confirm_stable(process, url, expect, limit, reach)
 
-          {:not_ready, detail} ->
-            if System.monotonic_time(:millisecond) >= deadline do
-              {:error,
-               {:ready, "not ready after #{timeout_s} s (GET #{url}: #{detail}): #{tail}"}}
-            else
-              Process.sleep(@probe_ms)
-              do_wait(process, url, expect, limit, reach)
+          {:not_ready, detail, status} ->
+            now = System.monotonic_time(:millisecond)
+            next = next_5xx(first_5xx, status, now)
+
+            cond do
+              now >= deadline ->
+                {:error,
+                 {:ready,
+                  with_tail("not ready after #{timeout_s} s (GET #{url}: #{detail})", tail)}}
+
+              expired_5xx?(next, now) ->
+                {:error,
+                 {:ready,
+                  with_tail(
+                    "not ready (GET #{url} kept answering #{detail} for #{format_ms(now - next)})",
+                    tail
+                  )}}
+
+              true ->
+                Process.sleep(@probe_ms)
+                do_wait(process, url, expect, limit, reach, next)
             end
         end
     end
@@ -436,21 +495,27 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
 
     case AppProcess.status(process) do
       {{:exited, code}, tail} ->
-        {:error, {:start, "the app exited with status #{code} before it was ready: #{tail}"}}
+        {:error,
+         {:start, with_tail("the app exited with status #{code} before it was ready", tail)}}
 
       {:running, tail} ->
         case probe(url, expect, reach) do
           :ready ->
             :ok
 
-          {:not_ready, detail} ->
-            if System.monotonic_time(:millisecond) >= deadline do
+          {:not_ready, detail, status} ->
+            now = System.monotonic_time(:millisecond)
+
+            if now >= deadline do
               {:error,
                {:ready,
-                "not stable after #{timeout_s} s: it answered GET #{url} once, then: #{detail} " <>
-                  "(a setup or seed step may be briefly binding the port): #{tail}"}}
+                with_tail(
+                  "not stable after #{timeout_s} s: it answered GET #{url} once, then: #{detail} " <>
+                    "(a setup or seed step may be briefly binding the port)",
+                  tail
+                )}}
             else
-              do_wait(process, url, expect, limit, reach)
+              do_wait(process, url, expect, limit, reach, next_5xx(nil, status, now))
             end
         end
     end
@@ -463,11 +528,37 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
 
     case Req.get(url, opts) do
       {:ok, %{status: status}} ->
-        if ready_status?(status, expect), do: :ready, else: {:not_ready, "status #{status}"}
+        if ready_status?(status, expect),
+          do: :ready,
+          else: {:not_ready, "status #{status}", status}
 
       {:error, exception} ->
-        {:not_ready, Exception.message(exception)}
+        {:not_ready, Exception.message(exception), nil}
     end
+  end
+
+  defp ready_5xx_grace_ms,
+    do: Application.get_env(:wardmast, :screenshots_ready_5xx_grace_ms, @ready_5xx_grace_ms)
+
+  defp server_error_status?(status), do: status in [500, 501]
+
+  defp next_5xx(first_5xx, status, now \\ System.monotonic_time(:millisecond)) do
+    if server_error_status?(status), do: first_5xx || now, else: nil
+  end
+
+  defp expired_5xx?(nil, _now), do: false
+
+  defp expired_5xx?(first_5xx, now) do
+    grace_ms = ready_5xx_grace_ms()
+    grace_ms > 0 and now - first_5xx >= grace_ms
+  end
+
+  defp format_ms(ms) when ms >= 1000, do: "#{div(ms, 1000)} s"
+  defp format_ms(ms), do: "#{ms} ms"
+
+  defp with_tail(summary, tail) do
+    trimmed = String.trim(tail)
+    if trimmed == "", do: summary, else: summary <> @output_marker <> trimmed
   end
 
   # Only the status matters: an untrusted app's body is never read into the server, and

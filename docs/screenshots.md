@@ -432,6 +432,15 @@ going until `ready.timeout_seconds`. The probe is repeated right before each sid
 load too, and a port that is down then gets the ready timeout again to come back (it does not
 spend the browser's navigation retries).
 
+**Persistent `500`/`501` fast-fail vs `502`/`503`/`504` warmup:** an app that answers HTTP
+`502`, `503`, or `504` (e.g. a dev proxy or backend still warming up) is treated as "not ready
+yet" and keeps waiting until `ready.timeout_seconds`. An app that is already up and keeps
+answering `500` or `501` on every probe for `10 s` (configurable via application env
+`config :wardmast, :screenshots_ready_5xx_grace_ms, 10_000`, or `0` to disable) fast-fails as
+`boot_failed` instead of burning the entire ready timeout. Any `boot_failed` message puts the
+last non-stacktrace exception/error line on a single line (`server output: ...`) and preserves
+the full server output tail in the failure's `server_log` / detail output.
+
 **Pitfall: a setup or seed step that binds the port.** A `start_cmd` that first runs a seed
 mix task which briefly serves on `$PORT` (a task that starts the endpoint) answers the probe,
 closes, and only then does the real server boot. Keep the port free until the real server

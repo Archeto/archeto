@@ -66,8 +66,12 @@ defmodule WardmastCli.Cmd.Doctor.DataHome do
     }
   end
 
-  defp build([], [], cli_home, _pin, _server) do
-    %Result{name: @name, status: :ok, detail: "#{cli_home} (CLI, unit and server agree)"}
+  defp build([], [], cli_home, _pin, server) do
+    %Result{
+      name: @name,
+      status: :ok,
+      detail: "#{cli_home} (CLI, unit and server agree)" <> postgres_note(server)
+    }
   end
 
   defp pin_failures({:pinned, pin}, cli_home) do
@@ -125,6 +129,11 @@ defmodule WardmastCli.Cmd.Doctor.DataHome do
   end
 
   defp db_warnings(_, _, _), do: []
+
+  defp postgres_note(%{"database" => %{"flavour" => "postgres"}}),
+    do: "; Postgres flavour, no database file to locate under the data home"
+
+  defp postgres_note(_), do: ""
 
   defp inside?(path, home), do: String.starts_with?(norm(path) <> "/", home <> "/")
 

@@ -65,6 +65,27 @@ defmodule Wardmast.Screenshots.Capture.Failure do
     }
   end
 
+  @error_line_regex ~r/\*\* \(|\(EXIT\)|\berror\b|\bfailed\b|eaddrinuse|econnrefused|connection refused|socket closed|exited with status/i
+  @stacktrace_frame_regex ~r/\A\([^)]+\)\s+\S+:\d+:/
+
+  @doc """
+  The last non-stacktrace error line in `text`, or `nil` when none matches.
+
+  Skips Elixir/Erlang stacktrace frame lines (like `(plug 1.16.0) lib/plug/error.ex:12: ...`)
+  so a frame referencing an `error.ex` file never shadows the exception header above it.
+  """
+  @spec last_error_line(term()) :: String.t() | nil
+  def last_error_line(text) when is_binary(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == "" or &1 =~ @stacktrace_frame_regex))
+    |> Enum.filter(&(&1 =~ @error_line_regex))
+    |> List.last()
+  end
+
+  def last_error_line(_), do: nil
+
   # An app's or a service's output need not be UTF-8 (and a tail can cut a character in two):
   # what goes into `capture.json` always is.
   defp json(nil), do: nil

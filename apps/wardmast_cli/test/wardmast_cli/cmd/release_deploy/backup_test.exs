@@ -70,6 +70,38 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.BackupTest do
     end
   end
 
+  describe "take/2 on a Postgres-flavour server (PG-7)" do
+    setup do
+      on_exit(fn ->
+        for v <- ~w(DATABASE_URL DATABASE_URL_REF WARDMAST_DB_HOST), do: System.delete_env(v)
+      end)
+    end
+
+    test "DATABASE_URL: no SQLite file backup is attempted, even if a stale file exists",
+         %{release_dir: rd, db: db} do
+      File.write!(db, @magic <> "stale")
+      System.put_env("DATABASE_URL", "ecto://u:p@db.internal/wardmast")
+      backup_runner()
+
+      assert Backup.postgres?()
+      assert Backup.take(rd, "v2") == {:skipped, :postgres}
+      refute_received {:cmd, _, _, _}
+    end
+
+    test "the service's wardmast.env selecting Postgres is enough", %{home: home, release_dir: rd} do
+      File.write!(Path.join(home, "wardmast.env"), "WARDMAST_DB_HOST=db.internal\n")
+      backup_runner()
+
+      assert Backup.take(rd, "v2") == {:skipped, :postgres}
+      refute_received {:cmd, _, _, _}
+    end
+
+    test "a SQLite service is not mistaken for Postgres", %{release_dir: rd} do
+      refute Backup.postgres?()
+      assert Backup.take(rd, "v2") == :skipped
+    end
+  end
+
   describe "take/2" do
     test "is skipped when there is no database yet (fresh host)", %{release_dir: rd} do
       assert Backup.take(rd, "v2") == :skipped
