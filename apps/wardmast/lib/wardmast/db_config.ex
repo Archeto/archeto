@@ -113,44 +113,21 @@ defmodule Wardmast.DbConfig do
   # -- URL ---------------------------------------------------------------------
 
   defp resolve_url!(env, opts) do
-    cond do
-      present?(env.("DATABASE_URL_REF")) ->
-        ref = String.trim(env.("DATABASE_URL_REF"))
-        resolve_ref!("DATABASE_URL_REF", ref, opts)
-
-      true ->
-        env.("DATABASE_URL")
+    if present?(env.("DATABASE_URL_REF")) do
+      ref = String.trim(env.("DATABASE_URL_REF"))
+      resolve_ref!("DATABASE_URL_REF", ref, opts)
+    else
+      env.("DATABASE_URL")
     end
   end
 
   defp url_config!(url) do
     uri = URI.parse(String.trim(url))
+    validate_url_scheme!(uri)
 
-    unless uri.scheme in ["postgres", "postgresql"] and is_binary(uri.host) and uri.host != "" do
-      raise ArgumentError,
-            "DATABASE_URL must be a postgres:// or postgresql:// URL with a host " <>
-              "(the value is not shown)."
-    end
-
-    {user, password} =
-      case uri.userinfo do
-        nil ->
-          {nil, nil}
-
-        info ->
-          case String.split(info, ":", parts: 2) do
-            [u] -> {URI.decode(u), nil}
-            [u, p] -> {URI.decode(u), URI.decode(p)}
-          end
-      end
-
+    {user, password} = parse_userinfo(uri.userinfo)
     query = URI.decode_query(uri.query || "")
-    database = (uri.path || "") |> String.trim_leading("/") |> URI.decode()
-
-    if database == "" do
-      raise ArgumentError, "DATABASE_URL must name a database (postgres://host/<database>)."
-    end
-
+    database = url_database!(uri)
     mode = Map.get(query, "sslmode", "disable")
 
     [
@@ -164,36 +141,40 @@ defmodule Wardmast.DbConfig do
     |> Enum.reject(fn {_, v} -> is_nil(v) end)
   end
 
+  defp validate_url_scheme!(uri) do
+    unless uri.scheme in ["postgres", "postgresql"] and is_binary(uri.host) and uri.host != "" do
+      raise ArgumentError,
+            "DATABASE_URL must be a postgres:// or postgresql:// URL with a host " <>
+              "(the value is not shown)."
+    end
+  end
+
+  defp parse_userinfo(nil), do: {nil, nil}
+
+  defp parse_userinfo(info) do
+    case String.split(info, ":", parts: 2) do
+      [u] -> {URI.decode(u), nil}
+      [u, p] -> {URI.decode(u), URI.decode(p)}
+    end
+  end
+
+  defp url_database!(uri) do
+    database = (uri.path || "") |> String.trim_leading("/") |> URI.decode()
+
+    if database == "" do
+      raise ArgumentError, "DATABASE_URL must name a database (postgres://host/<database>)."
+    end
+
+    database
+  end
+
   # -- parts -------------------------------------------------------------------
 
   defp parts_config!(env, opts) do
     host = required!(env, "WARDMAST_DB_HOST")
     name = required!(env, "WARDMAST_DB_NAME")
-
-    password =
-      cond do
-        present?(env.("WARDMAST_DB_PASSWORD_REF")) ->
-          resolve_ref!(
-            "WARDMAST_DB_PASSWORD_REF",
-            String.trim(env.("WARDMAST_DB_PASSWORD_REF")),
-            opts
-          )
-
-        true ->
-          env.("WARDMAST_DB_PASSWORD")
-      end
-
-    port =
-      case env.("WARDMAST_DB_PORT") do
-        v when v in [nil, ""] ->
-          5432
-
-        v ->
-          case Integer.parse(v) do
-            {n, ""} when n in 1..65_535 -> n
-            _ -> raise ArgumentError, "WARDMAST_DB_PORT must be a port number (1-65535)."
-          end
-      end
+    password = parts_password(env, opts)
+    port = parts_port!(env.("WARDMAST_DB_PORT"))
 
     mode =
       if present?(env.("WARDMAST_DB_SSLMODE")), do: env.("WARDMAST_DB_SSLMODE"), else: "disable"
@@ -209,6 +190,24 @@ defmodule Wardmast.DbConfig do
       ssl: ssl!("WARDMAST_DB_SSLMODE", mode, host, ca)
     ]
     |> Enum.reject(fn {_, v} -> is_nil(v) or v == "" end)
+  end
+
+  defp parts_password(env, opts) do
+    if present?(env.("WARDMAST_DB_PASSWORD_REF")) do
+      ref = String.trim(env.("WARDMAST_DB_PASSWORD_REF"))
+      resolve_ref!("WARDMAST_DB_PASSWORD_REF", ref, opts)
+    else
+      env.("WARDMAST_DB_PASSWORD")
+    end
+  end
+
+  defp parts_port!(v) when v in [nil, ""], do: 5432
+
+  defp parts_port!(v) do
+    case Integer.parse(v) do
+      {n, ""} when n in 1..65_535 -> n
+      _ -> raise ArgumentError, "WARDMAST_DB_PORT must be a port number (1-65535)."
+    end
   end
 
   defp required!(env, name) do
