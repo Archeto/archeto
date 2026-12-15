@@ -57,7 +57,8 @@ defmodule Wardmast.Repo.OptimizeSweeper do
     state = %{
       enabled: cfg_opt(:enabled, opts, true),
       interval_ms: cfg_opt(:interval_ms, opts, @default_interval_ms),
-      primary?: Keyword.get(opts, :primary?, &SingleInstance.primary?/0)
+      primary?: Keyword.get(opts, :primary?, &SingleInstance.primary?/0),
+      flavour: Keyword.get(opts, :flavour, Wardmast.DbFlavour.current())
     }
 
     if state.enabled, do: schedule(state.interval_ms)
@@ -81,7 +82,7 @@ defmodule Wardmast.Repo.OptimizeSweeper do
 
   defp run_sweep(state) do
     if state.primary?.() do
-      Optimize.run()
+      Optimize.run(flavour: state.flavour)
     else
       Logger.info("Repo.OptimizeSweeper: not the primary instance — skipping PRAGMA optimize")
       :ok

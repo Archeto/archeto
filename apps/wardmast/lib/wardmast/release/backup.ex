@@ -37,12 +37,17 @@ defmodule Wardmast.Release.Backup do
   `key` defaults to `Wardmast.DbEncryption.configured_key/0`; `nil` means a
   plaintext database.
   """
-  @spec take(String.t(), String.t(), String.t() | nil | :configured) :: result()
-  def take(src, dest, key \\ :configured) do
-    key = if key == :configured, do: DbEncryption.configured_key(), else: key
+  @spec take(String.t(), String.t(), String.t() | nil | :configured, keyword()) :: result()
+  def take(src, dest, key \\ :configured, opts \\ []) do
     partial = dest <> ".partial"
 
-    with :ok <- check_source(src, key),
+    with :ok <-
+           Wardmast.DbFlavour.require_sqlite(
+             "the VACUUM INTO database backup",
+             Keyword.get(opts, :flavour, Wardmast.DbFlavour.current())
+           ),
+         key = if(key == :configured, do: DbEncryption.configured_key(), else: key),
+         :ok <- check_source(src, key),
          :ok <- check_dest(dest),
          :ok <- File.mkdir_p(Path.dirname(dest)),
          _ <- File.rm(partial),

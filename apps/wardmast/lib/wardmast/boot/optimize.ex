@@ -20,6 +20,7 @@ defmodule Wardmast.Boot.Optimize do
 
   require Logger
 
+  alias Wardmast.DbFlavour
   alias Wardmast.SingleInstance
 
   @doc """
@@ -57,7 +58,7 @@ defmodule Wardmast.Boot.Optimize do
         Logger.info("Boot.Optimize: not the primary instance — skipping PRAGMA optimize")
 
       true ->
-        run()
+        run(Keyword.take(opts, [:flavour]))
     end
 
     :ignore
@@ -67,8 +68,17 @@ defmodule Wardmast.Boot.Optimize do
   Execute `PRAGMA optimize` on all configured repos.
   Logs results and catches any errors.
   """
-  @spec run() :: :ok
-  def run do
+  @spec run(keyword()) :: :ok
+  def run(opts \\ []) do
+    if DbFlavour.sqlite?(Keyword.get(opts, :flavour, DbFlavour.current())) do
+      run_pragma()
+    else
+      Logger.info("Boot.Optimize: Postgres flavour — PRAGMA optimize is SQLite-only, skipping")
+      :ok
+    end
+  end
+
+  defp run_pragma do
     repos = Application.get_env(:wardmast, :ecto_repos, [Wardmast.Repo])
 
     for repo <- repos do

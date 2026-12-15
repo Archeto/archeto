@@ -141,3 +141,28 @@ Run workflow**.
    (apex domains use GitHub's `A`/`AAAA` records instead).
 3. Settings → Pages → Custom domain should show the same name; tick **Enforce HTTPS**
    once the certificate is issued.
+
+## Release flavours: SQLite vs Postgres
+
+A release is built for one storage flavour at compile time
+(`WARDMAST_DB_ADAPTER`, see `docs/database-migrations.md`). SQLite is the
+default and what every install path ships; Postgres is a second build for the
+server image and chart.
+
+| Artifact | Flavour | Used by |
+|---|---|---|
+| `arbiter-<tag>-linux.tar.gz`, `arbiter-<tag>-darwin-*.tar.gz`, `wardmast-<tag>-fips.tar.gz` | SQLite | `scripts/install.sh`, `ward server deploy`, systemd/launchd installs, Homebrew |
+| `.dmg`, `.AppImage`, `.deb` (desktop) | SQLite | desktop installs |
+| `arbiter-<tag>-linux-postgres.tar.gz` (+ `.sha256`) | Postgres | the Postgres server image (bd-a8ha4n) and the chart (bd-2n3eur) |
+
+The `build-postgres` job of `release.yml` builds the Postgres tarball into
+`_build_postgres` (the SQLite jobs keep `_build`, with names and contents
+unchanged), checks it for symlinks and the ubi8 glibc baseline, and smoke-boots
+it against a `postgres:17` service container: `Wardmast.Release.migrate`, then
+`bin/wardmast start` with `DATABASE_URL` and a poll of `GET /readyz` until it
+returns 200. It needs only `build`, so a failure turns the run red without
+holding back the SQLite assets. To dry-run it, dispatch `release.yml` with an
+existing tag. The Postgres tarball carries no `bin/ward` escript, is not signed
+by `sign-and-attest` yet, and is not an `install.sh` or `ward server deploy`
+target; point `DATABASE_URL` (or the `WARDMAST_DB_*` parts) at the database
+when running it.
