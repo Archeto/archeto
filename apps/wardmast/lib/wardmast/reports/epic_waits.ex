@@ -26,7 +26,7 @@ defmodule Wardmast.Reports.EpicWaits do
   `min(n - 1, trunc(0.9 * n))`.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @epoch ~U[0001-01-01 00:00:00Z]
   @min_children 3
@@ -317,7 +317,7 @@ defmodule Wardmast.Reports.EpicWaits do
       for {i, ws} <- issues, workspace == "" or ws == workspace, into: MapSet.new(), do: i.id
 
     dependencies =
-      "SELECT from_issue_id, to_issue_id, type FROM dependencies ORDER BY rowid"
+      "SELECT from_issue_id, to_issue_id, type FROM dependencies d ORDER BY #{Dialect.insertion_order_sql("d", "id")}"
       |> query([])
       |> Enum.map(fn [from, to, type] -> {from, to, type} end)
 
@@ -350,8 +350,7 @@ defmodule Wardmast.Reports.EpicWaits do
   end
 
   # Every caller passes a literal; the only dynamic part is bound.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params), do: Repo.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.query!(sql, params).rows
 
   defp parse(nil), do: nil
 

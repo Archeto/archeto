@@ -46,8 +46,11 @@ defmodule Wardmast.Reports.Flow do
   import Ecto.Query
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Reports.{Epics, Throughput}
   alias Wardmast.Tasks.Lifecycle
+
+  require Dialect
 
   @states Lifecycle.states()
   @state_names Map.new(@states, &{Atom.to_string(&1), &1})
@@ -146,7 +149,7 @@ defmodule Wardmast.Reports.Flow do
   defp transitions(ticket_ids) do
     from(t in "ticket_transitions",
       where: t.ticket_id in subquery(ticket_ids),
-      order_by: [t.ticket_id, t.at, fragment("rowid")],
+      order_by: [t.ticket_id, t.at, Dialect.insertion_order(t, :seq)],
       select: %{
         ticket_id: t.ticket_id,
         to_state: t.to_state,

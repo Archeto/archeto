@@ -44,15 +44,17 @@ defmodule Wardmast.Reports.ReviewHealth do
   cycle whose rounds reach the cap.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @provider_start ~D[2026-09-20]
   @outcomes [:converged, :resolved, :not_converged]
   @scope_filters ~w(workspace repo type difficulty epic)
 
   # `round` restarts on every automatic fix round: sort by attempt first, as
-  # `review_gate_rounds_list` does. `rowid` is the insertion-order tiebreak.
-  @round_order "r.fix_round_attempt DESC, r.round DESC, r.inserted_at DESC, r.rowid DESC"
+  # `review_gate_rounds_list` does. The row id is the insertion-order tiebreak
+  # (`Dialect.insertion_order_sql/2`; on Postgres the uuid, which only makes
+  # two rows stamped in the same microsecond deterministic).
+  @round_order "r.fix_round_attempt DESC, r.round DESC, r.inserted_at DESC, #{Dialect.insertion_order_sql("r", "id")} DESC"
 
   # Per task: the verdict of the last review row ('' if it has none), the
   # stamp of the last row of any role, and of the last review_gate resolution.
@@ -88,12 +90,10 @@ defmodule Wardmast.Reports.ReviewHealth do
         SELECT task_id FROM gate_resolutions WHERE gate = 'review_gate'
       ) t
       WHERE 1 = 1 %SCOPE%
-    )
-  )
+    ) per_task
+  ) outcomes
   WHERE 1 = 1 %RANGE%
   """
-
-  @week "date(substr(%COL%, 1, 10), 'weekday 0', '-6 days')"
 
   @doc "First day the provider charts cover (design §5.4)."
   @spec provider_start() :: Date.t()
@@ -153,7 +153,7 @@ defmodule Wardmast.Reports.ReviewHealth do
       FROM review_gate_rounds
       WHERE role = 'review' #{scope_sql}
       GROUP BY task_id, fix_round_attempt
-    ) WHERE 1 = 1 #{range_sql}
+    ) cycles WHERE 1 = 1 #{range_sql}
     GROUP BY rounds ORDER BY rounds
     """
     |> query(scope_params ++ range_params)
@@ -164,7 +164,7 @@ defmodule Wardmast.Reports.ReviewHealth do
     {range_sql, range_params} = range(cutoff, "inserted_at")
 
     """
-    SELECT #{week("inserted_at")} AS week, COUNT(*), COALESCE(SUM(verdict = 'approve'), 0)
+    SELECT #{week("inserted_at")} AS week, COUNT(*), COALESCE(SUM(CASE WHEN verdict = 'approve' THEN 1 ELSE 0 END), 0)
     FROM review_gate_rounds
     WHERE role = 'review' AND round = 1 #{scope_sql} #{range_sql}
     GROUP BY week ORDER BY week
@@ -187,9 +187,9 @@ defmodule Wardmast.Reports.ReviewHealth do
     [[rows, approve, unmet, timed_out]] =
       """
       SELECT COUNT(*),
-        COALESCE(SUM(verdict = 'approve'), 0),
-        COALESCE(SUM(verdict = 'approve' AND converged = 0), 0),
-        COALESCE(SUM(verdict = 'timed_out'), 0)
+        COALESCE(SUM(CASE WHEN verdict = 'approve' THEN 1 ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN verdict = 'approve' AND NOT converged THEN 1 ELSE 0 END), 0),
+        COALESCE(SUM(CASE WHEN verdict = 'timed_out' THEN 1 ELSE 0 END), 0)
       FROM review_gate_rounds
       WHERE role = 'review' #{scope_sql} #{range_sql}
       """
@@ -210,7 +210,7 @@ defmodule Wardmast.Reports.ReviewHealth do
     """
     SELECT #{week("activity")} AS week, outcome, COUNT(*) FROM (
     #{String.replace(@outcome_sql, "%SCOPE%", scope_sql) |> String.replace("%RANGE%", range_sql)}
-    ) WHERE activity IS NOT NULL
+    ) outcomes WHERE activity IS NOT NULL
     GROUP BY week, outcome ORDER BY week
     """
     |> query(scope_params ++ range_params)
@@ -275,7 +275,7 @@ defmodule Wardmast.Reports.ReviewHealth do
 
     [[passes, fallbacks]] =
       """
-      SELECT COUNT(same_family_fallback), COALESCE(SUM(same_family_fallback), 0)
+      SELECT COUNT(same_family_fallback), COALESCE(SUM(CASE WHEN same_family_fallback THEN 1 ELSE 0 END), 0)
       FROM review_gate_rounds
       WHERE role = 'review' AND inserted_at >= ? #{scope_sql} #{range_sql}
       """
@@ -303,10 +303,9 @@ defmodule Wardmast.Reports.ReviewHealth do
 
   # Every `?` is a bound parameter; what is interpolated into `sql` is this
   # module's own constant fragments and column names, never request input.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params), do: Repo.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.query!(sql, params).rows
 
-  defp week(column), do: String.replace(@week, "%COL%", column)
+  defp week(column), do: Dialect.week_bucket(column)
 
   defp rate(_part, 0), do: nil
   defp rate(part, whole), do: part / whole
@@ -366,12 +365,8 @@ defmodule Wardmast.Reports.ReviewHealth do
 
   defp cutoff(range, now) do
     days = range |> String.trim_trailing("d") |> String.to_integer()
-    now |> DateTime.add(-days * 86_400, :second) |> stamp()
+    DateTime.add(now, -days * 86_400, :second)
   end
 
-  defp provider_floor, do: stamp(DateTime.new!(@provider_start, ~T[00:00:00.000000], "Etc/UTC"))
-
-  # The stored width: six fractional digits, `Z`.
-  defp stamp(%DateTime{} = at),
-    do: DateTime.to_iso8601(%{at | microsecond: {elem(at.microsecond, 0), 6}})
+  defp provider_floor, do: DateTime.new!(@provider_start, ~T[00:00:00.000000], "Etc/UTC")
 end

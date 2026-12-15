@@ -80,18 +80,23 @@ defmodule Wardmast.Reports.Cost do
           fragment("COALESCE(NULLIF(?, ''), ?)", e.base_task_id, e.task_id),
           e.provider,
           e.model,
-          e.provider_account_id
+          type(e.provider_account_id, :string)
         ],
         select: %{
           raw_id: fragment("COALESCE(NULLIF(?, ''), ?)", e.base_task_id, e.task_id),
           provider: e.provider,
           model: e.model,
-          account_id: e.provider_account_id,
+          account_id: type(e.provider_account_id, :string),
           rows: count(e.id),
           priced_rows: count(e.cost_usd),
           cost_usd: sum(e.cost_usd),
           token_rows: fragment("COUNT(?)", e.tokens_in),
-          tokens: fragment("SUM(COALESCE(?, 0) + COALESCE(?, 0))", e.tokens_in, e.tokens_out),
+          # A `bigint` SUM is a `numeric` (a Decimal) on Postgres: cast it back.
+          tokens:
+            type(
+              fragment("SUM(COALESCE(?, 0) + COALESCE(?, 0))", e.tokens_in, e.tokens_out),
+              :integer
+            ),
           latest_priced:
             type(
               fragment("MAX(CASE WHEN ? IS NOT NULL THEN ? END)", e.cost_usd, e.occurred_at),

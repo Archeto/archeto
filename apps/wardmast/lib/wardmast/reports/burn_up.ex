@@ -22,8 +22,11 @@ defmodule Wardmast.Reports.BurnUp do
   import Ecto.Query
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Reports.Throughput
   alias Wardmast.Tasks.Lifecycle
+
+  require Dialect
 
   @state_names Map.new(Lifecycle.states(), &{Atom.to_string(&1), &1})
 
@@ -90,7 +93,7 @@ defmodule Wardmast.Reports.BurnUp do
   defp transitions(ids) do
     from(t in "ticket_transitions",
       where: t.ticket_id in ^ids,
-      order_by: [t.ticket_id, t.at, fragment("rowid")],
+      order_by: [t.ticket_id, t.at, Dialect.insertion_order(t, :seq)],
       select: %{
         ticket_id: t.ticket_id,
         to_state: t.to_state,
