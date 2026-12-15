@@ -731,6 +731,12 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
+      - name: Verify the Postgres release vendors playwright-core
+        run: |
+          scripts/check-release-capture.sh _build_postgres/prod/rel/wardmast "${RELEASE_VERSION}"
+        env:
+          RELEASE_VERSION: ${{ steps.tag.outputs.name }}
+
       - name: Package and checksum Postgres-flavour release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
@@ -747,6 +753,10 @@ jobs:
         run: |
           bash scripts/check-release-glibc.sh --baseline 2.28 "${TARBALL}"
 
+      - name: Check Postgres binaries only link always-present system libraries
+        run: |
+          bash scripts/check-release-shared-libs.sh "${TARBALL}"
+
       - name: Smoke-boot the Postgres release (migrate + /readyz)
         run: |
           SMOKE_ROOT="$(mktemp -d)"
@@ -762,13 +772,13 @@ jobs:
           trap cleanup EXIT
 
           tar -xzf "${TARBALL}" -C "$SMOKE_ROOT"
-          export DATABASE_URL="ecto://postgres:postgres@postgres:5432/postgres"
+          export DATABASE_URL="postgres://postgres:postgres@postgres:5432/postgres"
           export WARDMAST_DATA_HOME="$SMOKE_DATA"
           export WARDMAST_PORT=4950
           export RELEASE_DISTRIBUTION=none
           export RELEASE_NODE=wardmast_pg_smoke
-          export WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)"
-          export SECRET_KEY_BASE="$(openssl rand -hex 32)"
+          export WARDMAST_CLOAK_KEY="$(head -c 32 /dev/urandom | base64)"
+          export SECRET_KEY_BASE="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n")"
 
           # Apply the Postgres baseline migrations to the service default database.
           "$SMOKE_ROOT/bin/wardmast" eval 'Wardmast.Release.migrate()'
