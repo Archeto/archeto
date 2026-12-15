@@ -82,7 +82,7 @@ defmodule Wardmast.Reports.CostTest do
     %{rows: [[manual]]} =
       FlavourSql.query!(
         "SELECT SUM(cost_usd) FROM usage_events WHERE workspace_id = ?1 AND task_id NOT LIKE 'ext:%'",
-        [FlavourSql.uuid(ws.id)]
+        [ws.id]
       )
 
     # Postgres may return a SUM over a numeric column as a Decimal.

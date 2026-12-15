@@ -907,7 +907,7 @@ defmodule Wardmast.Loop.SubjectStatsTest do
                           tracker_type, state, rank, created_at, updated_at)
       VALUES (?1, ?2, ?1, ?3, ?4, 2, 'none', 'active', 1, ?5, ?5)
       """,
-      [task_id, ws, type, difficulty, created]
+      [task_id, FlavourSql.uuid(ws), type, difficulty, created]
     )
 
     case Keyword.get(opts, :closed) do

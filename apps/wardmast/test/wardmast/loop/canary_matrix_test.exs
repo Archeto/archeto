@@ -477,7 +477,7 @@ defmodule Wardmast.Loop.CanaryMatrixTest do
                               tracker_type, state, permissions, rank, created_at, updated_at)
           VALUES (?1, ?2, ?1, 'feature', 2, 2, 'none', 'active', ?4, 1, ?3, ?3)
           """,
-          [id, ws_id, DateTime.utc_now(), permissions]
+          [id, FlavourSql.uuid(ws_id), DateTime.utc_now(), permissions]
         )
       end
 
