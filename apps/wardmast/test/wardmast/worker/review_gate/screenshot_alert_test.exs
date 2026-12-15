@@ -93,4 +93,23 @@ defmodule Wardmast.Worker.ReviewGate.ScreenshotAlertTest do
     assert alert.subject =~ "(shot_failed)"
     assert alert.subject =~ "connection refused"
   end
+
+  test "boot_failed subject picks exception line over stacktrace frames referencing error.ex" do
+    log = """
+    05:23:20.252 [error] ** (Ash.Error.Framework.PendingCodegen) Pending Code Generation Detected for 2 files
+        (plug 1.16.0) lib/plug/error.ex:12: Plug.Error.call/2
+        (stdlib 8.1) proc_lib.erl:333: :proc_lib.init_p_do_apply/3
+    """
+
+    failure =
+      Failure.new(:boot_failed, "the app failed to boot at the merge-base (ready): status 500",
+        role: "before",
+        detail: %{phase: :ready, output: log},
+        server_log: log
+      )
+
+    alert = raise_with(failure)
+    assert alert.subject =~ "PendingCodegen"
+    refute alert.subject =~ "lib/plug/error.ex"
+  end
 end

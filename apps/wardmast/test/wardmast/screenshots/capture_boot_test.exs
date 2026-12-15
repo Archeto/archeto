@@ -281,8 +281,60 @@ defmodule Wardmast.Screenshots.CaptureBootTest do
           ready: %{"path" => "/", "timeout_seconds" => 1, "expect" => "below_500"}
         })
 
-      assert {:error, %{code: :boot_failed, detail: %{phase: :ready}}} =
+      assert {:error, %{code: :boot_failed, detail: %{phase: :ready}} = failure} =
                run(dir, repo, plan!(dir, [%{"id" => "home", "path" => "/"}]), cfg)
+
+      assert failure.message =~ "not ready after 1 s"
+      assert failure.message =~ "connection refused"
+      refute String.ends_with?(failure.message, ": ")
+    end
+
+    test "a boot ready failure surfaces the exception line in failure.message and keeps the full log in server_log",
+         %{tmp_dir: dir} do
+      old_grace = Application.get_env(:wardmast, :screenshots_ready_5xx_grace_ms)
+      Application.put_env(:wardmast, :screenshots_ready_5xx_grace_ms, 300)
+
+      on_exit(fn ->
+        if old_grace,
+          do: Application.put_env(:wardmast, :screenshots_ready_5xx_grace_ms, old_grace),
+          else: Application.delete_env(:wardmast, :screenshots_ready_5xx_grace_ms)
+      end)
+
+      repo = repo!(dir, ["/"], ["/", "/x"])
+      # Emit >4KB of output with an Ash PendingCodegen exception near the top of a big stacktrace,
+      # including a stacktrace frame referencing `error.ex`, while answering HTTP 500 on /sign-in.
+      cfg =
+        config(%{
+          start_cmd: """
+          exec perl -e '
+            use IO::Socket::INET;
+            my $p = $ENV{PORT};
+            my $srv = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $p, Listen => 16, ReuseAddr => 1) or die $!;
+            $| = 1;
+            print STDERR "05:23:20.252 [error] ** (Ash.Error.Framework.PendingCodegen) Pending Code Generation Detected for 2 files\\n";
+            for (1..60) {
+              print STDERR "    (ash_phoenix 2.3.22) lib/ash_phoenix/plug/error.ex:$_: Plug.Error.call/2\\n";
+            }
+            print STDERR "    (stdlib 8.1) proc_lib.erl:333: :proc_lib.init_p_do_apply/3\\n";
+            while (my $c = $srv->accept()) {
+              while (<$c>) { last if /^\\r?\\n$/; }
+              print $c "HTTP/1.1 500 Internal Server Error\\r\\nContent-Length: 4\\r\\nConnection: close\\r\\n\\r\\nboom";
+              close $c;
+            }
+          '
+          """,
+          ready: %{"path" => "/sign-in", "timeout_seconds" => 20, "expect" => "2xx"}
+        })
+
+      assert {:error, %{code: :boot_failed, detail: %{phase: :ready}} = failure} =
+               run(dir, repo, plan!(dir, [%{"id" => "home", "path" => "/"}]), cfg)
+
+      refute failure.message =~ "\n"
+      assert failure.message =~ "status 500"
+      assert failure.message =~ "PendingCodegen"
+      refute failure.message =~ "proc_lib.erl"
+      assert failure.server_log =~ "PendingCodegen"
+      assert failure.server_log =~ "proc_lib.erl"
     end
 
     test "a route that answers 500 is a route error", %{tmp_dir: dir} do
