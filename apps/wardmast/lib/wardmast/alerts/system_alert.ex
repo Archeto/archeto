@@ -23,10 +23,9 @@ defmodule Wardmast.Alerts.SystemAlert do
   row and announces each change.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Alerts,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Alerts
 
   @kinds [
     :budget_exceeded,
@@ -48,10 +47,7 @@ defmodule Wardmast.Alerts.SystemAlert do
   @spec kinds() :: [atom()]
   def kinds, do: @kinds
 
-  sqlite do
-    table "system_alerts"
-    repo Wardmast.Repo
-  end
+  storage "system_alerts"
 
   actions do
     defaults [:read]

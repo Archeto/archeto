@@ -34,17 +34,13 @@ defmodule Wardmast.Messages.MessageReceipt do
   one session clearing *its* copy can never re-arm a repeat page.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Messages,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Messages
 
   require Ash.Query
 
-  sqlite do
-    table "message_receipts"
-    repo Wardmast.Repo
-
+  storage "message_receipts" do
     custom_indexes do
       # "what has this reader still not addressed" — the per-render query behind
       # a session's unread/outstanding counts.

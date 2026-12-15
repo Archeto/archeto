@@ -14,15 +14,11 @@ defmodule Wardmast.Events.Record do
   Retention is handled by `Wardmast.Events.Retention`, not by this resource.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Events,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Events
 
-  sqlite do
-    table "events"
-    repo Wardmast.Repo
-
+  storage "events" do
     custom_indexes do
       # Powers `Wardmast.Events.replay/3`: "topic in (...) and seq > cursor,
       # scoped to a workspace (or unscoped for a workspace-agnostic

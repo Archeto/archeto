@@ -25,15 +25,11 @@ defmodule Wardmast.Quota.CodexQuota do
   plan share one row (`docs/provider-account-design.md` §6).
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Quota,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Quota
 
-  sqlite do
-    table "codex_quotas"
-    repo Wardmast.Repo
-  end
+  storage "codex_quotas"
 
   actions do
     defaults [:read, :destroy]

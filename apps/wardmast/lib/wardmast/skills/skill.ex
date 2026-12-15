@@ -77,10 +77,9 @@ defmodule Wardmast.Skills.Skill do
   constraint, so an operator can deliberately shadow a bundled skill.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Skills,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshPaperTrail.Resource]
 
   # Kebab-case: lowercase letters/digits, hyphen-separated, no leading/trailing
@@ -88,10 +87,7 @@ defmodule Wardmast.Skills.Skill do
   # accepts and the `/<name>` slash command.
   @name_format ~r/^[a-z0-9]+(-[a-z0-9]+)*$/
 
-  sqlite do
-    table "skills"
-    repo Wardmast.Repo
-
+  storage "skills" do
     references do
       # A scoped skill is owned by its workspace: deleting the workspace
       # removes its scoped skills. Globals (`workspace_id` nil) are unaffected.

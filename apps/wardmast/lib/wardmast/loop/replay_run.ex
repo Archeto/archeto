@@ -48,17 +48,13 @@ defmodule Wardmast.Loop.ReplayRun do
   checkout.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Loop,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Loop
 
   @states [:running, :scored, :unscored, :refused, :failed]
 
-  sqlite do
-    table "replay_runs"
-    repo Wardmast.Repo
-
+  storage "replay_runs" do
     custom_indexes do
       index [:state]
       index [:task_id]

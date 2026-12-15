@@ -88,10 +88,9 @@ defmodule Wardmast.Messages.Message do
   notification feed and mailbox views update in real time.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Messages,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Messages
 
   alias Wardmast.Messages.MessageReceipt
 
@@ -119,10 +118,7 @@ defmodule Wardmast.Messages.Message do
   # *address* rows are sent to; they share a literal only by coincidence.
   @coordinator_reader "coordinator"
 
-  sqlite do
-    table "messages"
-    repo Wardmast.Repo
-
+  storage "messages" do
     custom_indexes do
       # Pending query: "unread messages addressed to task X in workspace W"
       # (`read_at IS NULL`). Every dashboard render and every inbox fetch hits it.

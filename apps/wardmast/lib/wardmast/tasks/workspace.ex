@@ -63,16 +63,12 @@ defmodule Wardmast.Tasks.Workspace do
   they are handed; pass a `Wardmast.Mergers.scope/2`'d one for a specific repo.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshCloak, AshPaperTrail.Resource]
 
-  sqlite do
-    table "workspaces"
-    repo Wardmast.Repo
-  end
+  storage "workspaces"
 
   # Encrypt the `secrets` attribute at rest. ash_cloak renames the raw attribute
   # to `encrypted_secrets` (a binary/bytea column, public?: false, sensitive?:

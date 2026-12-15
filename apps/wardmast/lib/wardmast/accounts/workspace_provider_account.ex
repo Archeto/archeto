@@ -23,15 +23,11 @@ defmodule Wardmast.Accounts.WorkspaceProviderAccount do
   typed `:uuid` via `belongs_to` to match the actual schema.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Accounts,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Accounts
 
-  sqlite do
-    table "workspace_provider_accounts"
-    repo Wardmast.Repo
-
+  storage "workspace_provider_accounts" do
     references do
       reference :workspace, on_delete: :delete
       reference :provider_account, on_delete: :delete

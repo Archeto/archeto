@@ -72,18 +72,14 @@ defmodule Wardmast.ReviewGate.Resolution do
   Kept indefinitely, like `Wardmast.ReviewGate.Round`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.ReviewGate,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.ReviewGate
 
   @gates ~w(review_gate notes_gate commit_gate)a
   @decisions ~w(accept_as_is amend send_back reject)a
 
-  sqlite do
-    table "gate_resolutions"
-    repo Wardmast.Repo
-
+  storage "gate_resolutions" do
     custom_indexes do
       index [:task_id, :inserted_at]
       index [:workspace_id, :inserted_at]

@@ -17,6 +17,14 @@ defmodule Wardmast.Umbrella.MixProject do
   def project do
     [
       apps_path: "apps",
+      # A WARDMAST_DB_ADAPTER=postgres build (Wardmast.Resource.Storage) compiles
+      # every resource differently, so it gets its own tree, never `_build`.
+      # Each app's mix.exs makes the same choice.
+      build_path:
+        if(System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+          do: "_build_postgres",
+          else: "_build"
+        ),
       version: @version,
       start_permanent: Mix.env() == :prod,
       deps: deps(),

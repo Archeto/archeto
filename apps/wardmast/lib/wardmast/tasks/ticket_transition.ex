@@ -36,19 +36,15 @@ defmodule Wardmast.Tasks.TicketTransition do
   (`source: "backfill"` / `"backfill_reconcile"`, design §3).
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Tasks
 
   @states Wardmast.Tasks.Lifecycle.states()
   @close_reasons Wardmast.Tasks.Lifecycle.close_reasons()
   @sources ~w(live backfill backfill_reconcile)
 
-  sqlite do
-    table "ticket_transitions"
-    repo Wardmast.Repo
-
+  storage "ticket_transitions" do
     custom_indexes do
       index [:ticket_id, :at]
       index [:to_state, :at]

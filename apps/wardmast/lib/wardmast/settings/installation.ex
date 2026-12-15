@@ -60,15 +60,11 @@ defmodule Wardmast.Settings.Installation do
   existed.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Settings,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Settings
 
-  sqlite do
-    table "installation_settings"
-    repo Wardmast.Repo
-  end
+  storage "installation_settings"
 
   @settable [
     :local_cap_advisory,

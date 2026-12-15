@@ -26,28 +26,31 @@ config :ash,
   # length(). Values with multi-codepoint graphemes near a limit may be rejected.
   default_string_length_count: :codepoints
 
+resource_section_order = [
+  :sqlite,
+  :resource,
+  :code_interface,
+  :actions,
+  :policies,
+  :pub_sub,
+  :preparations,
+  :changes,
+  :validations,
+  :multitenancy,
+  :attributes,
+  :relationships,
+  :calculations,
+  :aggregates,
+  :identities
+]
+
 config :spark,
   formatter: [
     remove_parens?: true,
-    "Ash.Resource": [
-      section_order: [
-        :sqlite,
-        :resource,
-        :code_interface,
-        :actions,
-        :policies,
-        :pub_sub,
-        :preparations,
-        :changes,
-        :validations,
-        :multitenancy,
-        :attributes,
-        :relationships,
-        :calculations,
-        :aggregates,
-        :identities
-      ]
-    ],
+    "Ash.Resource": [section_order: resource_section_order],
+    # Every stored resource's base (bd-ikxop3). Its `storage` block is a macro,
+    # not a section, so the formatter leaves it where it is: first.
+    "Wardmast.Resource": [type: Ash.Resource, section_order: resource_section_order],
     "Ash.Domain": [section_order: [:resources, :policies, :authorization, :domain, :execution]]
   ]
 
@@ -73,6 +76,15 @@ config :wardmast,
     Wardmast.Sessions,
     Wardmast.Guardrails.Subjects
   ]
+
+# The storage build flavour (bd-ikxop3): which Ash data layer every resource
+# compiles against, `:sqlite` (the default) or `:postgres`, from
+# WARDMAST_DB_ADAPTER at build time. Read once, at compile time, by
+# Wardmast.Resource.Storage; a release keeps the value it was built with.
+Code.require_file("support/db_adapter_config.ex", __DIR__)
+db_adapter = Wardmast.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER"))
+
+config :wardmast, :db_adapter, db_adapter
 
 # Quota-aware dispatch throttle (bd-7cd38f). Governs what the fleet dispatcher
 # does when the workspace nears / crosses the Anthropic quota cap (the 7d weekly

@@ -15,7 +15,13 @@ defmodule WardmastWeb.MixProject do
               _ -> "0.0.0"
             end
         end,
-      build_path: "../../_build",
+      # A WARDMAST_DB_ADAPTER=postgres build (Wardmast.Resource.Storage) compiles
+      # every resource differently, so it gets its own tree, never `_build`.
+      build_path:
+        if(System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+          do: "../../_build_postgres",
+          else: "../../_build"
+        ),
       config_path: "../../config/config.exs",
       deps_path: "../../deps",
       lockfile: "../../mix.lock",

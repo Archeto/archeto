@@ -1,6 +1,9 @@
 # The directory Mix will write compiled artifacts to.
 /_build/
 
+# The Postgres storage flavour's build tree (WARDMAST_DB_ADAPTER=postgres).
+/_build_postgres/
+
 # Alternate MIX_BUILD_PATH used for isolated test compiles.
 /_build_t/
 

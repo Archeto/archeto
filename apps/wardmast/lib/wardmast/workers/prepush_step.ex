@@ -9,17 +9,13 @@ defmodule Wardmast.Workers.PrepushStep do
   run. Read back by `arb worker show` through `Wardmast.Workers.Serializer`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workers,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workers
 
   @statuses [:passed, :failed, :timeout, :skipped, :error]
 
-  sqlite do
-    table "worker_prepush_steps"
-    repo Wardmast.Repo
-
+  storage "worker_prepush_steps" do
     custom_indexes do
       index [:run_id, :occurred_at]
       index [:task_id]

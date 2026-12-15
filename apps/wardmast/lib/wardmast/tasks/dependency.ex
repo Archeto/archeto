@@ -66,18 +66,14 @@ defmodule Wardmast.Tasks.Dependency do
   itself is unchanged; the history lives in `dependencies_versions`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshPaperTrail.Resource]
 
   @types ~w(blocks depends_on relates_to discovered_from fixes parent_of conflicts_with)a
 
-  sqlite do
-    table "dependencies"
-    repo Wardmast.Repo
-
+  storage "dependencies" do
     references do
       reference :from_issue, on_delete: :restrict
       reference :to_issue, on_delete: :restrict

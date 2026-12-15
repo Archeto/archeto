@@ -37,17 +37,13 @@ defmodule Wardmast.Workflows.MachineState do
   caller decides whether to re-attach or resume.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workflows,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workflows
 
   @statuses ~w(idle running paused completed failed)a
 
-  sqlite do
-    table "workflow_machine_states"
-    repo Wardmast.Repo
-  end
+  storage "workflow_machine_states"
 
   actions do
     defaults [:read, :destroy]

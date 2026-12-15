@@ -32,15 +32,11 @@ defmodule Wardmast.Loop.FlakeEvent do
   No update or destroy action — a correction is a new row.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Loop,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Loop
 
-  sqlite do
-    table "flake_events"
-    repo Wardmast.Repo
-
+  storage "flake_events" do
     custom_indexes do
       index [:task_id]
       index [:repo, :signature]

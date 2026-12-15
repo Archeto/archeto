@@ -48,10 +48,9 @@ defmodule Wardmast.Loop.PendingWrite do
   the follow-up re-grading pass — not by this resource or by `Wardmast.Loop`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Loop,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshPaperTrail.Resource]
 
   # One list per vocabulary: the attribute constraints below, and every surface
@@ -85,10 +84,7 @@ defmodule Wardmast.Loop.PendingWrite do
   @spec states() :: [atom()]
   def states, do: @states
 
-  sqlite do
-    table "loop_pending_writes"
-    repo Wardmast.Repo
-
+  storage "loop_pending_writes" do
     references do
       # Every live row is owned by a workspace, `:fleet`-scoped included
       # (bd-3dasqm) — `scope: :fleet` is the sole fleet marker; a nil

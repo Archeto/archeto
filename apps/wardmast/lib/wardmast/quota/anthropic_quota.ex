@@ -36,15 +36,11 @@ defmodule Wardmast.Quota.AnthropicQuota do
   `capture_source` so a row says which one last wrote it.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Quota,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Quota
 
-  sqlite do
-    table "anthropic_quotas"
-    repo Wardmast.Repo
-  end
+  storage "anthropic_quotas"
 
   actions do
     defaults [:read, :destroy]

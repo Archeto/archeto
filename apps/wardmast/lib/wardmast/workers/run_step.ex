@@ -22,15 +22,11 @@ defmodule Wardmast.Workers.RunStep do
   warning and never fails the run.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workers,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workers
 
-  sqlite do
-    table "worker_run_steps"
-    repo Wardmast.Repo
-
+  storage "worker_run_steps" do
     custom_indexes do
       # Powers "all steps for run R, in order" — the per-run timeline query.
       index [:run_id, :occurred_at]

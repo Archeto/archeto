@@ -22,15 +22,11 @@ defmodule Wardmast.Accounts.ProviderAccount do
     without the `?` here for consistency.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Accounts,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Accounts
 
-  sqlite do
-    table "provider_accounts"
-    repo Wardmast.Repo
-  end
+  storage "provider_accounts"
 
   actions do
     defaults [:read, :destroy]

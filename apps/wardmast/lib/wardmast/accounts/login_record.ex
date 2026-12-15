@@ -14,17 +14,13 @@ defmodule Wardmast.Accounts.LoginRecord do
       stripped, device/auth codes and operator keystrokes blanked.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Accounts,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Accounts
 
   @outcomes [:succeeded, :failed, :timed_out, :cancelled]
 
-  sqlite do
-    table "account_logins"
-    repo Wardmast.Repo
-  end
+  storage "account_logins"
 
   actions do
     defaults [:read]

@@ -24,15 +24,11 @@ defmodule Wardmast.Skills.Usage do
   measurement goal (justifying skill materialization cost).
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Skills,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Skills
 
-  sqlite do
-    table "skills_usage"
-    repo Wardmast.Repo
-
+  storage "skills_usage" do
     references do
       reference :skill, on_delete: :delete
     end

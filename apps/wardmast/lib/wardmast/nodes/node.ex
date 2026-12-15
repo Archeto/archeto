@@ -15,10 +15,9 @@ defmodule Wardmast.Nodes.Node do
   the `NodeEvent` for each.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Nodes,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Nodes
 
   @statuses [:active, :draining, :revoked]
 
@@ -26,10 +25,7 @@ defmodule Wardmast.Nodes.Node do
   @spec statuses() :: [atom()]
   def statuses, do: @statuses
 
-  sqlite do
-    table "nodes"
-    repo Wardmast.Repo
-  end
+  storage "nodes"
 
   actions do
     defaults [:read, :destroy]

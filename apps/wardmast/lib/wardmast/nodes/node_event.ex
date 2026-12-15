@@ -17,10 +17,9 @@ defmodule Wardmast.Nodes.NodeEvent do
   Only `:create` and `:read` exist: there is no update or destroy action.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Nodes,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Nodes
 
   @kinds [
     :token_minted,
@@ -55,10 +54,7 @@ defmodule Wardmast.Nodes.NodeEvent do
   @spec kinds() :: [atom()]
   def kinds, do: @kinds
 
-  sqlite do
-    table "node_events"
-    repo Wardmast.Repo
-  end
+  storage "node_events"
 
   actions do
     defaults [:read]

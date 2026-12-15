@@ -15,7 +15,13 @@ defmodule Wardmast.MixProject do
               _ -> "0.0.0"
             end
         end,
-      build_path: "../../_build",
+      # A WARDMAST_DB_ADAPTER=postgres build (Wardmast.Resource.Storage) compiles
+      # every resource differently, so it gets its own tree, never `_build`.
+      build_path:
+        if(System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+          do: "../../_build_postgres",
+          else: "../../_build"
+        ),
       config_path: "../../config/config.exs",
       deps_path: "../../deps",
       lockfile: "../../mix.lock",
@@ -77,6 +83,11 @@ defmodule Wardmast.MixProject do
       {:ash_phoenix, "~> 2.0"},
       {:ash_paper_trail, "~> 0.8"},
       {:ash_sqlite, "~> 0.3"},
+      # The Postgres build flavour (WARDMAST_DB_ADAPTER=postgres, see
+      # Wardmast.Resource.Storage). Both data layers are always dependencies;
+      # the flavour picks one at compile time.
+      {:ash_postgres, "~> 2.16"},
+      {:postgrex, "~> 0.23"},
       {:ash, "~> 3.42"},
 
       # Encrypt sensitive Workspace attributes (tracker/merger secrets) at rest.

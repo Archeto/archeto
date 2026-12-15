@@ -184,10 +184,9 @@ defmodule Wardmast.ReviewGate.Round do
   Kept indefinitely, like `Wardmast.Reviews.Record`. No automatic purge.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.ReviewGate,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.ReviewGate
 
   @roles ~w(review impl conflict_review)a
   @verdicts ~w(approve request_changes timed_out)a
@@ -195,10 +194,7 @@ defmodule Wardmast.ReviewGate.Round do
                    advanced_non_file_fix escalated_no_changes_after_non_file_fix
                    reran_ci_after_no_changes rereviewed_unreviewed_head salvaged_timeout)a
 
-  sqlite do
-    table "review_gate_rounds"
-    repo Wardmast.Repo
-
+  storage "review_gate_rounds" do
     custom_indexes do
       index [:task_id, :inserted_at]
       index [:task_id, :round]

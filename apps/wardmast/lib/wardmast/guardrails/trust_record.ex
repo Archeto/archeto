@@ -23,10 +23,9 @@ defmodule Wardmast.Guardrails.TrustRecord do
   Written only by `Wardmast.Loop.Trust`; there is no destroy action.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Guardrails.Subjects,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Guardrails.Subjects
 
   @fields [
     :provider,
@@ -61,10 +60,7 @@ defmodule Wardmast.Guardrails.TrustRecord do
     :computed_at
   ]
 
-  sqlite do
-    table "trust_records"
-    repo Wardmast.Repo
-  end
+  storage "trust_records"
 
   actions do
     defaults [:read]

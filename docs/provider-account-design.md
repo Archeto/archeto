@@ -488,8 +488,8 @@ workspace-scoped. `splits` = part moves, part stays.
 | # | Surface | `file:line` | Keyed by today | Verdict | Note |
 |---|---|---|---|---|---|
 | 1 | `anthropic_quotas` table + identity | `apps/wardmast/lib/wardmast/quota/anthropic_quota.ex:25`, `:161` | `(workspace_id, provider)` | **moves** | → `(provider_account_id, provider)`; §6 |
-| 2 | `codex_quotas` table + identity | `apps/wardmast/lib/wardmast/quota/codex_quota.ex:31`, `:99` | `(workspace_id, provider)` | **moves** | same shape |
-| 3 | `cloud_code_quotas` table + identity | `apps/wardmast/lib/wardmast/quota/google_quota.ex:36`, `:118` | `(workspace_id, provider)` | **moves** | same shape |
+| 2 | `codex_quotas` table + identity | `apps/wardmast/lib/wardmast/quota/codex_quota.ex:32`, `:108` | `(workspace_id, provider)` | **moves** | same shape |
+| 3 | `cloud_code_quotas` table + identity | `apps/wardmast/lib/wardmast/quota/google_quota.ex:36`, `:114` | `(workspace_id, provider)` | **moves** | same shape |
 | 4 | `Quota.Gate.over_cap?/2` | `apps/wardmast/lib/wardmast/quota/gate.ex:310` | workspace + its snapshot | **splits** | snapshot moves to account; thresholds become `min(account, workspace)` (§4.2) |
 | 5 | `Gate.threshold/1`, `weekly_threshold/1`, `weekly_warning_policy/1` | `apps/wardmast/lib/wardmast/quota/gate.ex:97`, `:116`, `:139` | `workspace.config["quota"]` | **splits** | account default, workspace may tighten only |
 | 6 | `Gate.Snapshot.normalize/1` | `apps/wardmast/lib/wardmast/quota/gate/snapshot.ex:79` | — | **stays** | pure shape normaliser; takes whatever row it is handed |
@@ -541,7 +541,7 @@ by *two* actions with **disjoint** `upsert_fields` — `:upsert` (header capture
 and `:record_oauth_usage`
 (`apps/wardmast/lib/wardmast/quota/anthropic_quota.ex:32`, `:57`), which is why
 there are two independent timestamps, `captured_at` and `oauth_captured_at`
-(`apps/wardmast/lib/wardmast/quota/anthropic_quota.ex:113`, `:150`). Newest-row-wins
+(`apps/wardmast/lib/wardmast/quota/anthropic_quota.ex:109`, `:146`). Newest-row-wins
 can therefore silently discard a fresher oauth block. **Collapse per column
 group:** header columns from the row with the newest `captured_at`, oauth columns
 from the row with the newest `oauth_captured_at`. `codex_quotas` and
@@ -645,7 +645,7 @@ general, so the rule is conservative:
 | Risk | Control |
 |---|---|
 | Plan file | contains fingerprints and key *names* only. Asserted by a test that feeds a known token through the census and greps the emitted plan for it. Written mode `0600`; deleted after apply. |
-| New table | `provider_credentials.encrypted_secret` is `public? false, sensitive? true`, `ash_cloak`-encrypted, and added to the resource's audit `ignore_attributes` — mirroring `apps/wardmast/lib/wardmast/tasks/workspace.ex:95`, which already excludes `encrypted_secrets` and `encrypted_worker_env` from the audit trail. |
+| New table | `provider_credentials.encrypted_secret` is `public? false, sensitive? true`, `ash_cloak`-encrypted, and added to the resource's audit `ignore_attributes` — mirroring `apps/wardmast/lib/wardmast/tasks/workspace.ex:91`, which already excludes `encrypted_secrets` and `encrypted_worker_env` from the audit trail. |
 | Logs | run the migration with `Logger` at `:info`; the census prints fingerprints only. A test asserts the migration emits no log line containing the secret. |
 | Post-migration sweep | scan every `TEXT` column of `provider_accounts`, `provider_credentials` and `workspaces` for the secret's first 12 characters; assert zero hits. |
 | SQLite WAL / backups | contain the old **ciphertext** only, which is the pre-existing situation and unchanged by this work. Note however §7.6: that ciphertext is under a key currently considered exposed. |

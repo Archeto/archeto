@@ -29,15 +29,11 @@ defmodule Wardmast.Quota.GoogleQuota do
   reading.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Quota,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Quota
 
-  sqlite do
-    table "cloud_code_quotas"
-    repo Wardmast.Repo
-  end
+  storage "cloud_code_quotas"
 
   actions do
     defaults [:read, :destroy]

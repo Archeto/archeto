@@ -83,18 +83,14 @@ defmodule Wardmast.Usage.Event do
   visible — we never drop the row just because the numbers are missing.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Usage,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Usage
 
   @steps ~w(work review impl other loop_discovery transcript_distillation)a
   @sources ~w(task probe preflight coordinator_session terminal_session maintenance)a
 
-  sqlite do
-    table "usage_events"
-    repo Wardmast.Repo
-
+  storage "usage_events" do
     custom_indexes do
       # Powers the per-workspace / per-day / per-task dashboards. Keep narrow
       # — the table is small for now and we read it eagerly into memory in
