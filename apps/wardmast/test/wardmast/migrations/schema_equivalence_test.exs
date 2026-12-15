@@ -12,7 +12,7 @@ defmodule Wardmast.Migrations.SchemaEquivalenceTest do
   legacy history to the resources the same way.
 
   What the database has that no resource declares is listed in
-  `@database_only`, with the reason.
+  `database_only/1`, with the reason.
   """
   use Wardmast.DataCase, async: true
 
@@ -41,10 +41,12 @@ defmodule Wardmast.Migrations.SchemaEquivalenceTest do
     binary: "bytea"
   }
 
-  # Columns the database carries that no resource attribute names: none today.
-  # (`ticket_transitions.seq`, the Postgres stand-in for `rowid`, is the
-  # `seq` attribute there.)
-  @database_only %{}
+  # Columns the database carries that no resource attribute names, per table:
+  # none today. (`ticket_transitions.seq`, the Postgres stand-in for `rowid`,
+  # is the `seq` attribute there.) Add a clause per table, with the reason.
+  # A function rather than an empty map attribute so the type checker does
+  # not flag the lookup.
+  defp database_only(_table), do: []
 
   # Plain Ecto schemas on their own tables (not Ash resources): the columns
   # must match their fields.
@@ -122,7 +124,7 @@ defmodule Wardmast.Migrations.SchemaEquivalenceTest do
         acc ->
           expected = resource |> stored_attributes() |> Enum.map(&elem(&1, 0))
           actual = table |> database_columns() |> Map.keys()
-          allowed = expected ++ Map.get(@database_only, table, [])
+          allowed = expected ++ database_only(table)
           only_db = actual -- allowed
           missing = expected -- actual
 
