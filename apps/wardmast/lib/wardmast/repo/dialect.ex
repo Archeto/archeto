@@ -29,6 +29,9 @@ defmodule Wardmast.Repo.Dialect do
 
   @doc "Runs `sql` (SQLite style) with `params` through `Wardmast.Repo`; raises on error."
   @spec query!(String.t(), list()) :: Postgrex.Result.t() | Exqlite.Result.t()
+  # `sql` is a statement the calling module wrote (or text it generated from literals and
+  # `?N` placeholders); `translate/3` only renames placeholders. Every value is a bound param.
+  # sobelow_skip ["SQL.Query"]
   def query!(sql, params \\ []) do
     {sql, params} = translate(sql, params, Repo.adapter_flavour())
     Repo.query!(sql, params)
@@ -37,6 +40,8 @@ defmodule Wardmast.Repo.Dialect do
   @doc "Like `query!/2`, returning `{:ok, result}` or `{:error, exception}`."
   @spec query(String.t(), list()) ::
           {:ok, Postgrex.Result.t() | Exqlite.Result.t()} | {:error, Exception.t()}
+  # As `query!/2`: caller-written SQL, values bound.
+  # sobelow_skip ["SQL.Query"]
   def query(sql, params \\ []) do
     {sql, params} = translate(sql, params, Repo.adapter_flavour())
     Repo.query(sql, params)
