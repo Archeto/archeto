@@ -6,7 +6,7 @@ do not edit it by hand.
 
 | Package | Version | License(s) |
 | --- | --- | --- |
-| ash | 3.40.1 | MIT |
+| ash | 3.42.1 | MIT |
 | ash_cloak | 0.5.0 | MIT |
 | ash_paper_trail | 0.8.1 | MIT |
 | ash_phoenix | 2.3.26 | MIT |
@@ -59,10 +59,10 @@ do not edit it by hand.
 | phoenix_html | 4.4.0 | MIT |
 | phoenix_live_dashboard | 0.8.7 | MIT |
 | phoenix_live_reload | 1.6.2 | MIT |
-| phoenix_live_view | 1.1.35 | MIT |
+| phoenix_live_view | 1.1.36 | MIT |
 | phoenix_pubsub | 2.4.1 | MIT |
 | phoenix_template | 1.1.0 | MIT |
-| plug | 1.20.5 | Apache-2.0 |
+| plug | 1.20.6 | Apache-2.0 |
 | plug_crypto | 2.2.1 | Apache-2.0 |
 | postgrex | 0.23.0 | Apache-2.0 |
 | quantum | 3.5.3 | Apache-2.0 |
@@ -84,5 +84,5 @@ do not edit it by hand.
 | websock | 0.5.3 | MIT |
 | websock_adapter | 0.7.2 | MIT |
 | yamerl | 0.10.0 | BSD-2-Clause |
-| yaml_elixir | 2.13.0 | MIT |
+| yaml_elixir | 2.13.1 | MIT |
 | ymlr | 5.1.6 | MIT |

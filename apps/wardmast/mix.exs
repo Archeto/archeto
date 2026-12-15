@@ -88,7 +88,7 @@ defmodule Wardmast.MixProject do
       # the flavour picks one at compile time.
       {:ash_postgres, "~> 2.16"},
       {:postgrex, "~> 0.23"},
-      {:ash, "~> 3.40"},
+      {:ash, "~> 3.42"},
 
       # Encrypt sensitive Workspace attributes (tracker/merger secrets) at rest.
       # ash_cloak wires the Cloak vault into the Ash resource; cloak provides the
