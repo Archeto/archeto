@@ -178,11 +178,11 @@ defmodule Wardmast.Workers.OutputOffload do
   # `length(output_lines) > 2` skips it) and `'{}'` on Postgres (a `text[]`,
   # where `cardinality(...) > 0` does), without a separate marker column.
   # `length(output_lines)` is what the run's lines weigh: the JSON text's
-  # length on SQLite, the joined lines' bytes on Postgres. Paged by id so a page
+  # length on SQLite, the same JSON text's bytes on Postgres. Paged by id so a page
   # of permanently-unfixable runs (no `.log`) cannot starve the ones after it.
   @lines_bytes Dialect.pick(%{
                  sqlite: "length(output_lines)",
-                 postgres: "coalesce(octet_length(array_to_string(output_lines, '')), 0)"
+                 postgres: "octet_length(to_json(output_lines)::text)"
                })
   @lines_present Dialect.pick(%{
                    sqlite: "length(output_lines) > 2",

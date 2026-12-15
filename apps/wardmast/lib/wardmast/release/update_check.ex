@@ -50,6 +50,8 @@ defmodule Wardmast.Release.UpdateCheck do
   require Logger
 
   alias Wardmast.BoundaryMode
+  alias Wardmast.Migrations.Paths
+  alias Wardmast.Repo.Dialect
 
   @default_interval_ms :timer.hours(6)
   @default_initial_delay_ms :timer.minutes(1)
@@ -504,7 +506,7 @@ defmodule Wardmast.Release.UpdateCheck do
 
         Enum.reject(names, fn name ->
           {version, _} = Integer.parse(name)
-          MapSet.member?(applied, version)
+          MapSet.member?(applied, version) or baseline_covers?(version, applied)
         end)
 
       _ ->
@@ -512,11 +514,25 @@ defmodule Wardmast.Release.UpdateCheck do
     end
   end
 
+  # A Postgres database starts from one baseline migration (at the legacy
+  # SQLite head's version) instead of replaying the legacy history, so
+  # `schema_migrations` never lists the older versions a release manifest still
+  # names. The baseline stands for all of them. A SQLite database applied them
+  # one by one and has no such shortcut.
+  defp baseline_covers?(version, applied) do
+    baseline = Paths.baseline_version()
+
+    Dialect.pick(%{
+      sqlite: false,
+      postgres: version <= baseline and MapSet.member?(applied, baseline)
+    })
+  end
+
   @doc false
   # The versions recorded in this database's `schema_migrations`, or nil when
   # the read fails (the check must never crash on it).
   def applied_migrations do
-    case Ecto.Adapters.SQL.query(Wardmast.Repo, "SELECT version FROM schema_migrations", []) do
+    case Dialect.query("SELECT version FROM schema_migrations", []) do
       {:ok, %{rows: rows}} -> Enum.map(rows, fn [v] -> v end)
       _ -> nil
     end

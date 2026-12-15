@@ -345,6 +345,18 @@ defmodule Wardmast.Release.UpdateCheckTest do
       assert state.migrations_pending == ["20260303000000_c"]
     end
 
+    test "a Postgres database's baseline stands for every older manifest entry" do
+      name = :"uc_mig_#{System.unique_integer([:positive])}"
+      baseline = Wardmast.Migrations.Paths.baseline_version()
+      older = "20260101000000_legacy"
+      newer = "#{baseline + 1}_after_baseline"
+
+      start_check_with_manifest(name, "#{older}\n#{newer}\n", fn -> [baseline] end)
+
+      expected = Wardmast.Repo.Dialect.pick(%{sqlite: [older, newer], postgres: [newer]})
+      assert UpdateCheck.check_now(name).migrations_pending == expected
+    end
+
     test "an empty pending list means the update does not migrate" do
       name = :"uc_mig_#{System.unique_integer([:positive])}"
       start_check_with_manifest(name, "20260101000000_a\n", fn -> [20_260_101_000_000] end)
