@@ -136,4 +136,22 @@ defmodule WardmastCli.Cmd.Doctor.DataHomeTest do
   test "no installed unit and no reachable server: nothing to compare, green", %{tmp_dir: dir} do
     assert %Result{status: :ok} = run(cli_home: dir, unit_file: nil, server: nil)
   end
+
+  test "a Postgres-flavour server has no database file: no outside-home warning, says so", %{
+    tmp_dir: dir
+  } do
+    home = Path.join(dir, ".wardmast")
+
+    srv =
+      server(home, %{
+        "database_path" => nil,
+        "database" => %{"flavour" => "postgres", "host" => "db.internal"}
+      })
+
+    r = run(cli_home: home, unit_file: unit!(dir, home), server: srv)
+
+    assert r.status == :ok
+    assert r.detail =~ "Postgres"
+    assert r.detail =~ "no database file"
+  end
 end

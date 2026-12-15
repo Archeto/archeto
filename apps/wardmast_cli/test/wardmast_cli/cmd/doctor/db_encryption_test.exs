@@ -81,4 +81,12 @@ defmodule WardmastCli.Cmd.Doctor.DbEncryptionTest do
   test "an answer it cannot read is a warning, never ok" do
     assert DbEncryption.result(%{"weird" => true}).status == :warn
   end
+
+  test "a Postgres flavour server has no SQLCipher: ok, pointing at Postgres encryption" do
+    result = DbEncryption.result(%{"flavour" => "postgres", "mode" => "none"})
+
+    assert result.status == :ok
+    assert result.detail =~ "Postgres"
+    assert result.detail =~ "SQLCipher"
+  end
 end
