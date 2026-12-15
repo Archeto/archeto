@@ -47,6 +47,8 @@ defmodule Wardmast.Tasks.IssueUtf8Test do
     assert String.valid?(created.description)
   end
 
+  # SQLite only (bd-3twmnv): Postgres text columns refuse invalid UTF-8, so no legacy row can exist there.
+  @tag :sqlite_flavour
   test "serializer renders legacy invalid UTF-8 as encodable text", %{issue: issue} do
     plant_invalid!(issue)
     data = issue.id |> then(&Ash.get!(Issue, &1)) |> IssueSerializer.data()
@@ -54,6 +56,8 @@ defmodule Wardmast.Tasks.IssueUtf8Test do
     assert {:ok, _} = Jason.encode(data)
   end
 
+  # SQLite only (bd-3twmnv): Postgres text columns refuse invalid UTF-8, so no legacy row can exist there.
+  @tag :sqlite_flavour
   test "backfill repairs legacy rows", %{issue: issue} do
     plant_invalid!(issue)
     assert %{would_repair: n} = Utf8TextBackfill.backfill()

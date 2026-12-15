@@ -11,6 +11,8 @@ defmodule Wardmast.Tasks.AttentionSpansTest do
 
   alias Wardmast.Messages.{Escalation, Message}
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Attention, AttentionSpan, AttentionSpanBackfill, AttentionSpans}
   alias Wardmast.Tasks.{AttentionSweep, Issue, Workspace}
   alias Wardmast.Worker.Registry, as: PRegistry
@@ -346,14 +348,21 @@ defmodule Wardmast.Tasks.AttentionSpansTest do
   end
 
   defp insert_version(ticket_id, action, at, changes) do
-    Repo.query!(
+    # `changes` is JSON text on SQLite and a `jsonb` term on Postgres.
+    FlavourSql.query!(
       """
       INSERT INTO issues_versions
         (id, version_source_id, version_action_name, version_action_type, changes,
          version_action_inputs, version_inserted_at, version_updated_at)
       VALUES (?1, ?2, ?3, 'update', ?4, '{}', ?5, ?5)
       """,
-      [Ecto.UUID.generate(), ticket_id, action, Jason.encode!(changes), DateTime.to_iso8601(at)]
+      [
+        FlavourSql.uuid(Ecto.UUID.generate()),
+        ticket_id,
+        action,
+        Dialect.pick(%{sqlite: Jason.encode!(changes), postgres: changes}),
+        Dialect.datetime(at)
+      ]
     )
   end
 end

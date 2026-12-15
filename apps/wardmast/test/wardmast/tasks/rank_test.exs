@@ -11,6 +11,7 @@ defmodule Wardmast.Tasks.RankTest do
   require Ash.Query
 
   alias Wardmast.Tasks.{Issue, Rank, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   setup do
     {:ok, ws} =
@@ -60,8 +61,8 @@ defmodule Wardmast.Tasks.RankTest do
 
     # Force `a` and `b` adjacent so inserting `d` before `b` has no integer
     # gap and must renumber the whole workspace.
-    Wardmast.Repo.query!("UPDATE issues SET rank = 100 WHERE id = ?1", [a.id])
-    Wardmast.Repo.query!("UPDATE issues SET rank = 101 WHERE id = ?1", [b.id])
+    FlavourSql.query!("UPDATE issues SET rank = 100 WHERE id = ?1", [a.id])
+    FlavourSql.query!("UPDATE issues SET rank = 101 WHERE id = ?1", [b.id])
 
     before_state = ranks_and_values(ws)
 

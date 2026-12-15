@@ -1,7 +1,7 @@
 defmodule Wardmast.Usage.BaseTaskBackfillTest do
   use Wardmast.DataCase, async: false
 
-  alias Wardmast.Repo
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Usage.BaseTaskBackfill
   alias Wardmast.Usage.Budget
   alias Wardmast.Usage.Event
@@ -19,7 +19,7 @@ defmodule Wardmast.Usage.BaseTaskBackfillTest do
       )
 
     # Ash fills nothing here, but make the legacy shape explicit.
-    Repo.query!("UPDATE usage_events SET base_task_id = NULL, role = NULL WHERE id = ?1", [
+    FlavourSql.query!("UPDATE usage_events SET base_task_id = NULL, role = NULL WHERE id = ?1", [
       Ecto.UUID.dump!(ev.id)
     ])
 
@@ -46,7 +46,7 @@ defmodule Wardmast.Usage.BaseTaskBackfillTest do
 
   defp null_rows do
     %{rows: [[n]]} =
-      Repo.query!(
+      FlavourSql.query!(
         "SELECT COUNT(*) FROM usage_events WHERE source = 'task' AND base_task_id IS NULL AND task_id NOT LIKE 'ext:%'"
       )
 
@@ -65,7 +65,7 @@ defmodule Wardmast.Usage.BaseTaskBackfillTest do
     assert null_rows() == 0
 
     %{rows: [[ext]]} =
-      Repo.query!("SELECT base_task_id FROM usage_events WHERE task_id = 'ext:abc'")
+      FlavourSql.query!("SELECT base_task_id FROM usage_events WHERE task_id = 'ext:abc'")
 
     assert ext == nil
     assert %{scanned: 0, backfilled: 0} = BaseTaskBackfill.backfill(apply?: true)
@@ -75,7 +75,7 @@ defmodule Wardmast.Usage.BaseTaskBackfillTest do
     BaseTaskBackfill.backfill(apply?: true)
 
     roles =
-      Repo.query!("SELECT task_id, role FROM usage_events WHERE task_id LIKE 'bt-%'").rows
+      FlavourSql.query!("SELECT task_id, role FROM usage_events WHERE task_id LIKE 'bt-%'").rows
       |> Map.new(fn [id, role] -> {id, role} end)
 
     assert roles["bt-1"] == "base"
@@ -97,7 +97,9 @@ defmodule Wardmast.Usage.BaseTaskBackfillTest do
 
     for {ticket, total} <- [{"bt-1", 63.0}, {"bt-2", 192.0}] do
       %{rows: [[sum]]} =
-        Repo.query!("SELECT SUM(cost_usd) FROM usage_events WHERE base_task_id = ?1", [ticket])
+        FlavourSql.query!("SELECT SUM(cost_usd) FROM usage_events WHERE base_task_id = ?1", [
+          ticket
+        ])
 
       assert sum == total
       assert Budget.spend_so_far(ticket) == total
