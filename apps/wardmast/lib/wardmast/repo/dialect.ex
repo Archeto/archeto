@@ -99,6 +99,19 @@ defmodule Wardmast.Repo.Dialect do
     ).(at)
   end
 
+  @doc """
+  `at` for a schemaless `Repo.insert_all/3` row or a raw parameter, where Ecto
+  has no schema to dump through: the `DateTime` itself on SQLite (its adapter
+  stores it as ISO text), a `NaiveDateTime` on Postgres (`timestamp` columns).
+  `nil` passes through.
+  """
+  @spec timestamp(DateTime.t() | nil) :: DateTime.t() | NaiveDateTime.t() | nil
+  def timestamp(nil), do: nil
+
+  def timestamp(%DateTime{} = at) do
+    Map.fetch!(%{sqlite: & &1, postgres: &DateTime.to_naive/1}, Repo.adapter_flavour()).(at)
+  end
+
   # ---- placeholder rewrite -----------------------------------------------------
 
   defp renumber(sql, acc), do: renumber(sql, acc, 0)

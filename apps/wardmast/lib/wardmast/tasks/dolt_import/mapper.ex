@@ -6,6 +6,7 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
   needing a live Dolt DB.
   """
 
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Dependency
   alias Wardmast.Tasks.Issue
 
@@ -138,7 +139,10 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
   # the hyphenated *string* Ash itself writes — a 16-byte `Ecto.UUID.dump!/1`
   # or `Ash.UUIDv7.bingenerate/0` value lands as opaque text that no
   # `Ash.get/2` can find and no foreign key can match
-  # (`Wardmast.Tasks.DoltImport.RecordsTest`).
+  # (`Wardmast.Tasks.DoltImport.RecordsTest`). On Postgres the same columns are
+  # `uuid` and a schemaless insert has no schema to dump the string through, so
+  # `Dialect.uuid/1` (and `Dialect.timestamp/1` for the `timestamp` columns)
+  # hand it the raw form there and change nothing on SQLite.
 
   @doc false
   def issue_record(row, workspace_id, now) do
@@ -147,7 +151,7 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
 
     %{
       id: row["id"],
-      workspace_id: workspace_id,
+      workspace_id: Dialect.uuid(workspace_id),
       title: nonempty(row["title"]) || "(untitled)",
       description: compose_description(row),
       acceptance: row["acceptance_criteria"] || "",
@@ -168,9 +172,9 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
       issue_type: Atom.to_string(map_issue_type(row["issue_type"])),
       tracker_type: Atom.to_string(tracker_type),
       tracker_ref: tracker_ref,
-      created_at: parse_dt(row["created_at"]) || now,
-      updated_at: parse_dt(row["updated_at"]) || now,
-      closed_at: parse_dt(row["closed_at"])
+      created_at: Dialect.timestamp(parse_dt(row["created_at"]) || now),
+      updated_at: Dialect.timestamp(parse_dt(row["updated_at"]) || now),
+      closed_at: Dialect.timestamp(parse_dt(row["closed_at"]))
     }
   end
 
@@ -183,6 +187,13 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
   # The row is only touched when the Dolt status disagrees with the one the
   # ticket's current `state` projects to (or `closed_at` moved), so a re-run
   # is a no-op for tickets already in step.
+  # `pending_merge` is JSON text on SQLite and `jsonb` on Postgres, which has
+  # no `TRIM` on it: its text form is `{}` / `null` for the empty values.
+  @pending_merge_text Dialect.pick(%{
+                        sqlite: "TRIM(pending_merge)",
+                        postgres: "pending_merge::text"
+                      })
+
   @status_sync_sql """
   UPDATE issues SET
     state = CASE
@@ -190,7 +201,7 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
       WHEN $1 = 'in_progress'
            AND ((pr_ref IS NOT NULL AND TRIM(pr_ref) != '')
                 OR (pending_merge IS NOT NULL
-                    AND TRIM(pending_merge) NOT IN ('', '{}', 'null')))
+                    AND #{@pending_merge_text} NOT IN ('', '{}', 'null')))
         THEN 'merging'
       WHEN $1 = 'in_progress' THEN 'active'
       WHEN state IN ('backlog', 'queued') THEN state
@@ -220,21 +231,22 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
     closed_at = parse_dt(row["closed_at"])
     updated_at = parse_dt(row["updated_at"]) || now
 
-    {@status_sync_sql, [status, closed_at, updated_at, row["id"]]}
+    {@status_sync_sql,
+     [status, Dialect.timestamp(closed_at), Dialect.timestamp(updated_at), row["id"]]}
   end
 
   @doc false
   def dependency_record(row, type, now) do
     %{
       # Dependency.id is Ash.Type.UUIDv7 — v7, and in string form (see above).
-      id: Ash.UUIDv7.generate(),
+      id: Dialect.uuid(Ash.UUIDv7.generate()),
       from_issue_id: row["issue_id"],
       to_issue_id: row["depends_on_id"],
       type: Atom.to_string(type),
       created_by: nonempty(row["created_by"]),
       notes: "",
-      created_at: parse_dt(row["created_at"]) || now,
-      updated_at: parse_dt(row["created_at"]) || now
+      created_at: Dialect.timestamp(parse_dt(row["created_at"]) || now),
+      updated_at: Dialect.timestamp(parse_dt(row["created_at"]) || now)
     }
   end
 end

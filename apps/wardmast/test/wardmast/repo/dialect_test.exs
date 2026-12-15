@@ -63,6 +63,15 @@ defmodule Wardmast.Repo.DialectTest do
                  postgres: ~N[2026-10-01 12:00:00.000000]
                })
     end
+
+    test "timestamp/1 keeps a DateTime on SQLite, a NaiveDateTime on Postgres, nil as nil" do
+      at = ~U[2026-10-01 12:00:00.123456Z]
+
+      assert Dialect.timestamp(at) ==
+               Dialect.pick(%{sqlite: at, postgres: ~N[2026-10-01 12:00:00.123456]})
+
+      assert Dialect.timestamp(nil) == nil
+    end
   end
 
   describe "query!/2" do

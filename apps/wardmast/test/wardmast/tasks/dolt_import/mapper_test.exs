@@ -188,12 +188,14 @@ defmodule Wardmast.Tasks.DoltImport.MapperTest do
           @now
         )
 
-      assert rec.id =~ @v7
+      # SQLite keeps the hyphenated string; Postgres gets the 16 raw bytes.
+      assert Wardmast.Repo.Dialect.load_uuid(rec.id) =~ @v7
     end
 
-    test "issue_record/3 keeps workspace_id as the hyphenated string" do
+    test "issue_record/3 keeps workspace_id as the hyphenated string (raw bytes on Postgres)" do
       ws_id = Ash.UUIDv7.generate()
-      assert Mapper.issue_record(%{"id" => "hq-1"}, ws_id, @now).workspace_id == ws_id
+      workspace_id = Mapper.issue_record(%{"id" => "hq-1"}, ws_id, @now).workspace_id
+      assert Wardmast.Repo.Dialect.load_uuid(workspace_id) == ws_id
     end
 
     # bd-1ozks5: the local assignee column is gone; the import record must not
