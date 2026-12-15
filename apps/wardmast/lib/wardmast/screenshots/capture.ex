@@ -535,12 +535,19 @@ defmodule Wardmast.Screenshots.Capture do
         end
 
       {:error, {phase, detail}} ->
+        {summary, log_tail} = Booter.Command.split_output(detail)
+
         {:error,
          Failure.new(
            :boot_failed,
-           "the app failed to boot at the #{describe_role(role)} (#{phase}): #{detail_text(detail)}",
+           append_reason(
+             "the app failed to boot at the #{describe_role(role)} (#{phase}): #{summary}",
+             nil,
+             log_tail
+           ),
            role: role,
-           detail: %{phase: phase, output: detail_text(detail)}
+           detail: %{phase: phase, output: log_tail || summary},
+           server_log: log_tail
          )}
     end
   end
@@ -782,27 +789,19 @@ defmodule Wardmast.Screenshots.Capture do
   defp server_log_snippet(nil), do: nil
 
   defp server_log_snippet(log) when is_binary(log) do
-    lines =
-      log
-      |> String.split("\n")
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == ""))
-
-    line =
-      lines
-      |> Enum.filter(
-        &(&1 =~
-            ~r/\*\* \(|\(EXIT\)|\berror\b|\bfailed\b|eaddrinuse|econnrefused|connection refused|exited with status/i)
-      )
-      |> List.last()
-      |> case do
-        nil -> List.last(lines)
-        match -> match
-      end
+    line = Failure.last_error_line(log) || last_nonempty_line(log)
 
     if is_binary(line) and line != "",
       do: "server output: " <> String.slice(line, 0, 200),
       else: nil
+  end
+
+  defp last_nonempty_line(log) do
+    log
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> List.last()
   end
 
   defp host_probe(st, spec, target, probe_path) do

@@ -160,4 +160,93 @@ defmodule Wardmast.Screenshots.Capture.Booter.CommandReadyTest do
       assert :ok = Task.await(task, 10_000)
     end
   end
+
+  describe "persistent 5xx fast-fail (bd-bimkot)" do
+    setup do
+      old_grace = Application.get_env(:wardmast, :screenshots_ready_5xx_grace_ms)
+      old_stable = Application.get_env(:wardmast, :screenshots_ready_stable_ms)
+      Application.put_env(:wardmast, :screenshots_ready_5xx_grace_ms, 500)
+      Application.put_env(:wardmast, :screenshots_ready_stable_ms, 100)
+
+      on_exit(fn ->
+        if old_grace,
+          do: Application.put_env(:wardmast, :screenshots_ready_5xx_grace_ms, old_grace),
+          else: Application.delete_env(:wardmast, :screenshots_ready_5xx_grace_ms)
+
+        if old_stable,
+          do: Application.put_env(:wardmast, :screenshots_ready_stable_ms, old_stable),
+          else: Application.delete_env(:wardmast, :screenshots_ready_stable_ms)
+      end)
+    end
+
+    test "wait_ready/4 fails fast when the app continuously answers 500 instead of burning the full timeout" do
+      bandit =
+        start_supervised!({Bandit, plug: Wardmast.Test.CdpFixtureApp, port: 0, ip: :loopback})
+
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
+
+      h =
+        handle(
+          "echo '05:23:20.252 [error] ** (Ash.Error.Framework.PendingCodegen) Pending Code Generation Detected for 2 files'; sleep 30",
+          "http://127.0.0.1:#{port}/boom"
+        )
+
+      {us, result} =
+        :timer.tc(fn ->
+          Command.wait_ready(
+            h.process,
+            "http://127.0.0.1:#{port}",
+            %{"path" => "/boom", "timeout_seconds" => 30, "expect" => "2xx"},
+            []
+          )
+        end)
+
+      assert {:error, {:ready, msg}} = result
+      assert us < 3_000_000
+      assert msg =~ "status 500"
+      assert msg =~ "PendingCodegen"
+    end
+
+    test "ready/2 fails fast when a booted app keeps answering 500" do
+      bandit =
+        start_supervised!({Bandit, plug: Wardmast.Test.CdpFixtureApp, port: 0, ip: :loopback})
+
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
+
+      h =
+        "sleep 30"
+        |> handle("http://127.0.0.1:#{port}/boom")
+        |> Map.put(:expect, "2xx")
+        |> Map.put(:ready_timeout_ms, 30_000)
+
+      {us, result} = :timer.tc(fn -> Command.ready(%{}, h) end)
+      assert {:error, msg} = result
+      assert us < 3_000_000
+      assert msg =~ "status 500"
+    end
+
+    test "wait_ready/4 still succeeds if a transient 500 recovers within the grace window" do
+      counter = :atomics.new(1, [])
+
+      plug = fn conn, _opts ->
+        if :atomics.add_get(counter, 1, 1) == 1 do
+          Plug.Conn.send_resp(conn, 500, "warming up")
+        else
+          Plug.Conn.send_resp(conn, 200, "ok")
+        end
+      end
+
+      bandit = start_supervised!({Bandit, plug: plug, port: 0, ip: :loopback})
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
+      h = handle("sleep 30", "http://127.0.0.1:#{port}/sign-in")
+
+      assert :ok =
+               Command.wait_ready(
+                 h.process,
+                 "http://127.0.0.1:#{port}",
+                 %{"path" => "/sign-in", "timeout_seconds" => 10, "expect" => "2xx"},
+                 []
+               )
+    end
+  end
 end
