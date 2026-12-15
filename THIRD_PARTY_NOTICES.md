@@ -10,6 +10,7 @@ do not edit it by hand.
 | ash_cloak | 0.5.0 | MIT |
 | ash_paper_trail | 0.8.1 | MIT |
 | ash_phoenix | 2.3.26 | MIT |
+| ash_postgres | 2.16.0 | MIT |
 | ash_sql | 0.9.2 | MIT |
 | ash_sqlite | 0.3.1 | MIT |
 | bandit | 1.15.0 | MIT |
@@ -63,6 +64,7 @@ do not edit it by hand.
 | phoenix_template | 1.1.0 | MIT |
 | plug | 1.20.5 | Apache-2.0 |
 | plug_crypto | 2.2.1 | Apache-2.0 |
+| postgrex | 0.23.0 | Apache-2.0 |
 | quantum | 3.5.3 | Apache-2.0 |
 | reactor | 1.0.8 | MIT |
 | req | 0.7.3 | Apache-2.0 |
