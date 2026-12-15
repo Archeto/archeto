@@ -42,6 +42,24 @@ defmodule Wardmast.Repo.Dialect do
     Repo.query(sql, params)
   end
 
+  @doc """
+  Refuses, by raising, to run `what` on a flavour other than `:sqlite`: the
+  guard of code that only exists for the frozen SQLite migration history
+  (`priv/repo/migrations`, which a Postgres database never replays — it starts
+  from its own baseline), so a stray call on Postgres fails loudly instead of
+  running SQLite-dialect SQL against it. `flavour` is the build's own; tests pass
+  the other to see the refusal.
+  """
+  @spec ensure_sqlite!(String.t(), flavour()) :: :ok
+  def ensure_sqlite!(what, flavour \\ Repo.adapter_flavour())
+  def ensure_sqlite!(_what, :sqlite), do: :ok
+
+  def ensure_sqlite!(what, flavour) do
+    raise ArgumentError,
+          "#{what} is SQLite-only (it backs a migration in the frozen SQLite history, " <>
+            "which a #{flavour} database never replays); refusing to run it on #{flavour}"
+  end
+
   @doc "The value `choices` holds for this build's flavour."
   @spec pick(%{required(flavour()) => value}) :: value when value: var
   def pick(%{} = choices), do: Map.fetch!(choices, Repo.adapter_flavour())

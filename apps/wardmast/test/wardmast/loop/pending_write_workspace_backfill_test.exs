@@ -9,6 +9,11 @@ defmodule Wardmast.Loop.PendingWriteWorkspaceBackfillTest do
 
   use Wardmast.DataCase, async: false
 
+  # bd-3twmnv: SQLite only. The module backs a migration in the frozen SQLite
+  # history (a Postgres database never replays it) and refuses to run on
+  # Postgres (`Repo.Dialect.ensure_sqlite!/2`, tested in `repo/dialect_test.exs`).
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Loop.{PendingWrite, PendingWriteWorkspaceBackfill}
   alias Wardmast.Tasks.{Issue, Workspace}
 

@@ -74,6 +74,20 @@ defmodule Wardmast.Repo.DialectTest do
     end
   end
 
+  describe "ensure_sqlite!/2" do
+    test "lets SQLite-only code run on SQLite" do
+      assert Dialect.ensure_sqlite!("Some.Backfill", :sqlite) == :ok
+    end
+
+    test "refuses, naming the code and the flavour, on Postgres" do
+      assert_raise ArgumentError,
+                   ~r/Some.Backfill is SQLite-only.*refusing to run it on postgres/,
+                   fn ->
+                     Dialect.ensure_sqlite!("Some.Backfill", :postgres)
+                   end
+    end
+  end
+
   describe "query!/2" do
     test "runs SQLite-style placeholders on whichever flavour this is" do
       assert %{rows: [[3]]} = Dialect.query!("SELECT ?1 + ?2", [1, 2])

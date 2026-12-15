@@ -75,6 +75,7 @@ defmodule Wardmast.Loop.PendingWriteTargetBackfill do
   alias Wardmast.Loop
   alias Wardmast.Loop.{FindingBuckets, Proposals}
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @actor "loop:backfill:bd-5w8h0r"
 
@@ -93,6 +94,7 @@ defmodule Wardmast.Loop.PendingWriteTargetBackfill do
   """
   @spec run() :: report()
   def run do
+    Dialect.ensure_sqlite!("Wardmast.Loop.PendingWriteTargetBackfill")
     rows = live_targetless_rows()
 
     Enum.reduce(
