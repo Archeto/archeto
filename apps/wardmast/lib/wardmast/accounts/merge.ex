@@ -43,6 +43,7 @@ defmodule Wardmast.Accounts.Merge do
   alias Wardmast.Accounts.{ProviderAccount, ProviderCredential}
   alias Wardmast.Quota.Rekey
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @anthropic_columns ~w(
     utilization_5h reset_5h_at status_5h utilization_7d reset_7d_at status_7d
@@ -112,10 +113,15 @@ defmodule Wardmast.Accounts.Merge do
 
   # ---- usage_events --------------------------------------------------------
 
+  # Schemaless, so the ids carry an explicit `Ecto.UUID` type: on Postgres the
+  # column is `uuid` and a bare string would be sent as text.
   defp repoint_usage_events(from_id, into_id) do
     Repo.update_all(
-      from(e in "usage_events", where: e.provider_account_id == ^from_id),
-      set: [provider_account_id: into_id]
+      from(e in "usage_events",
+        where: e.provider_account_id == type(^from_id, Ecto.UUID),
+        update: [set: [provider_account_id: type(^into_id, Ecto.UUID)]]
+      ),
+      []
     )
 
     :ok
@@ -210,9 +216,9 @@ defmodule Wardmast.Accounts.Merge do
     col_list = Enum.join(cols, ", ")
 
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         "SELECT #{col_list} FROM #{table} WHERE provider_account_id IN (?1, ?2) AND provider = ?3",
-        [from_id, into_id, provider]
+        [Dialect.uuid(from_id), Dialect.uuid(into_id), provider]
       )
 
     case rows do
@@ -220,9 +226,9 @@ defmodule Wardmast.Accounts.Merge do
         :ok
 
       [_single] ->
-        Repo.query!(
+        Dialect.query!(
           "UPDATE #{table} SET provider_account_id = ?1 WHERE provider_account_id = ?2 AND provider = ?3",
-          [into_id, from_id, provider]
+          [Dialect.uuid(into_id), Dialect.uuid(from_id), provider]
         )
 
         :ok
@@ -232,9 +238,9 @@ defmodule Wardmast.Accounts.Merge do
         maps = Enum.map(rows, &(keys |> Enum.zip(&1) |> Map.new()))
         merged = collapse_fun.(maps) |> Map.put(:updated_at, timestamp())
 
-        Repo.query!(
+        Dialect.query!(
           "DELETE FROM #{table} WHERE provider_account_id IN (?1, ?2) AND provider = ?3",
-          [from_id, into_id, provider]
+          [Dialect.uuid(from_id), Dialect.uuid(into_id), provider]
         )
 
         insert_cols = ["id", "provider_account_id", "provider"] ++ Enum.map(columns, &to_string/1)
@@ -243,9 +249,10 @@ defmodule Wardmast.Accounts.Merge do
           insert_cols |> Enum.with_index(1) |> Enum.map_join(", ", fn {_c, i} -> "?#{i}" end)
 
         values =
-          [Ecto.UUID.generate(), into_id, provider] ++ Enum.map(columns, &Map.get(merged, &1))
+          [Dialect.uuid(Ecto.UUID.generate()), Dialect.uuid(into_id), provider] ++
+            Enum.map(columns, &Map.get(merged, &1))
 
-        Repo.query!(
+        Dialect.query!(
           "INSERT INTO #{table} (#{Enum.join(insert_cols, ", ")}) VALUES (#{placeholders})",
           values
         )
@@ -265,9 +272,9 @@ defmodule Wardmast.Accounts.Merge do
   # `into` share a provider (validated above) — so no workspace can already be
   # linked to both, and this plain re-point can never collide.
   defp repoint_workspace_links(from_id, into_id) do
-    Repo.query!(
+    Dialect.query!(
       "UPDATE workspace_provider_accounts SET provider_account_id = ?1 WHERE provider_account_id = ?2",
-      [into_id, from_id]
+      [Dialect.uuid(into_id), Dialect.uuid(from_id)]
     )
 
     :ok
@@ -288,9 +295,9 @@ defmodule Wardmast.Accounts.Merge do
   # `into_account` — otherwise `a.merged_into_id` still names a merged-away
   # row instead of the current survivor.
   defp repoint_merge_chain(from_id, into_id) do
-    Repo.query!(
+    Dialect.query!(
       "UPDATE provider_accounts SET merged_into_id = ?1 WHERE merged_into_id = ?2",
-      [into_id, from_id]
+      [Dialect.uuid(into_id), Dialect.uuid(from_id)]
     )
 
     {:ok, into_account} = Accounts.get_account(into_id)
