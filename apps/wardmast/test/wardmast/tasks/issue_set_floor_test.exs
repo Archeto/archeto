@@ -51,6 +51,8 @@ defmodule Wardmast.Tasks.IssueSetFloorTest do
       assert {:error, _} = Ash.update(epic, %{floor_priority: 1})
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: raw `?1` SQL and an Exqlite.Error CHECK message (dialect port: PG-4b, bd-3twmnv).
+    @tag :sqlite_flavour
     test "the database refuses a value outside 1..3", %{ws: ws} do
       epic = ticket(ws, %{issue_type: :epic})
 

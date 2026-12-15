@@ -1,6 +1,9 @@
 defmodule Wardmast.Repo.OptimizeSweeperTest do
   use Wardmast.DataCase, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: PRAGMA optimize; a no-op or ANALYZE on Postgres (PG-7 bd-c9uk4e).
+  @moduletag :sqlite_flavour
+
   import ExUnit.CaptureLog
   alias Wardmast.Repo.OptimizeSweeper
 

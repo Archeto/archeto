@@ -73,6 +73,15 @@ linux_exclude =
   |> elem(0)
   |> then(& &1.(System.get_env(), :os.type()))
 
+# bd-6qgvtd / bd-9c6x1r: the storage flavour the suite was built for
+# (WARDMAST_DB_ADAPTER). `:postgres_flavour` tests need the Postgres build,
+# `:sqlite_flavour` ones rely on SQLite itself. Exactly one of the two runs.
+flavour_exclude =
+  Map.fetch!(
+    %{postgres: [:sqlite_flavour], sqlite: [:postgres_flavour]},
+    Wardmast.Repo.adapter_flavour()
+  )
+
 # bd-6tx1xv (RW2 spike): the remote-workers go/no-go prototypes move real bytes
 # over real sockets (and, for some, `tc netem` / `tailscale serve`); opt in with
 # `mix test --include spike_rw <file>`. See docs/design/remote-workers.md §17.
@@ -84,7 +93,7 @@ ExUnit.start(
   [
     exclude:
       [:podman, :spike_rw, :spike_serve, :spike_k8s, :node_agent] ++
-        node_exclude ++ browser_exclude ++ tmux_exclude ++ linux_exclude
+        node_exclude ++ browser_exclude ++ tmux_exclude ++ linux_exclude ++ flavour_exclude
   ] ++
     host_tuning.ex_unit_opts.(System.get_env(), :os.type()) ++ max_cases_opts
 )

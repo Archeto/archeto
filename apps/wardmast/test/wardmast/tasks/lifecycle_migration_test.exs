@@ -10,6 +10,9 @@ defmodule Wardmast.Tasks.LifecycleMigrationTest do
   """
   use ExUnit.Case, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: replays the SQLite migration history against its own database file.
+  @moduletag :sqlite_flavour
+
   alias Wardmast.RekeyMigrationRepo, as: Repo
 
   @migration_id 20_260_927_184_052

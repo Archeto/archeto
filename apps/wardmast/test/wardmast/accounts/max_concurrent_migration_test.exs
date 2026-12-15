@@ -11,6 +11,9 @@ defmodule Wardmast.Accounts.MaxConcurrentMigrationTest do
   """
   use ExUnit.Case, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: replays the SQLite migration history against its own database file.
+  @moduletag :sqlite_flavour
+
   import ExUnit.CaptureIO
 
   alias Wardmast.RekeyMigrationRepo, as: Repo

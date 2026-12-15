@@ -101,22 +101,327 @@ schema), no table without a resource, the named indexes exist and, on Postgres,
 `NOT NULL` and the column type each attribute's storage type implies are read
 from `information_schema`. It runs on whichever flavour the build is.
 
-## Running the Postgres flavour locally
+## Testing on Postgres
+
+The suite builds for either storage flavour (`WARDMAST_DB_ADAPTER`) and runs on
+it. SQLite is the default; the Postgres flavour builds into `_build_postgres`, so
+the two never disturb each other.
+
+### Locally
+
+Reuse the `postgres:17` of `compose.yml` (host port 5433, role `arbiter`, a
+superuser, so it can create the per-partition databases):
 
 ```sh
-podman run -d --rm --name wardmast-pg -p 55433:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+docker compose up -d postgres        # or: podman compose up -d postgres
 cd apps/wardmast
 export WARDMAST_DB_ADAPTER=postgres MIX_ENV=test \
-       WARDMAST_TEST_DATABASE_URL=ecto://postgres:postgres@127.0.0.1:55433
+       WARDMAST_TEST_DATABASE_URL=ecto://arbiter:arbiter_dev_password@127.0.0.1:5433
 mix test test/wardmast/migrations test/wardmast/tasks/ticket_transition_test.exs
 ```
 
-The `test` alias creates the (per-partition) database and migrates it to head on
-the Postgres paths first. `WARDMAST_DB_ADAPTER=postgres` selects `_build_postgres`,
-so it never disturbs the SQLite build. CI runs the same files in the
-`test-postgres` job. Tests tagged `:postgres_flavour` run only on this build,
-`:sqlite_flavour` only on the default one; the rest of the suite is still
-SQLite-only (raw SQLite SQL), which is what later Postgres tasks port.
+Any server works; a throwaway one is
+`podman run -d --rm -p 127.0.0.1:55433:5432 -e POSTGRES_PASSWORD=postgres postgres:17`
+with `ecto://postgres:postgres@127.0.0.1:55433`. The URL's path is ignored: each
+`MIX_TEST_PARTITION` (or, unset, each worktree) gets its own database,
+`wardmast_test_<partition>`, so concurrent runs never share one. The `test`
+alias creates it and migrates it to head on the Postgres paths first. The pool
+is a normal one (10 connections) behind Ecto's SQL sandbox, so `async: true`
+tests really run in parallel; SQLite keeps `pool_size: 1`.
+
+### Tagging a test that is about one flavour
+
+| Tag | Excluded on | Use for |
+|---|---|---|
+| `@tag :sqlite_flavour` / `@moduletag :sqlite_flavour` | Postgres | `PRAGMA`, the SQLite database file, `VACUUM INTO`, SQLCipher, `Repo` boot, replaying the SQLite migration history, `sqlite_master` |
+| `@tag :postgres_flavour` / `@moduletag :postgres_flavour` | SQLite | anything that needs Postgres itself (advisory locks, `FOR UPDATE`, PL/pgSQL) |
+
+The wardmast and wardmast_web `test_helper.exs` exclude the other flavour's tag.
+Give every tag a one-line reason and the ticket that owns the port where there
+is one. A test that is meaningful on both flavours but whose SQL text differs is
+not tagged: it picks the statement per `Repo.adapter_flavour()` (a map keyed by
+flavour, as in `ticket_transition_test.exs`), or runs its raw SQL through
+`Wardmast.Test.FlavourSql` (`?` placeholders, `rowid`, uuid and datetime
+parameters, `selects_raw_column?/1`). Do not compare `adapter_flavour()` to a
+literal: the type checker knows the one value the build returns.
+
+A test that only uses SQLite as a *file format* is not tagged: the agent session
+archive reads and `VACUUM INTO`s the agent's own database through `Exqlite`,
+which both flavours keep.
+
+### CI
+
+`ci.yml`'s `test-postgres` job is the same shard matrix as `test-shard`, built
+with the Postgres flavour against a `services: postgres:17` container: **wardmast
+x3 and wardmast_web x2** (`wardmast_cli` has no database).
+
+| Trigger | Runs |
+|---|---|
+| `pull_request` | only if it changes `apps/wardmast/lib/**`, `apps/wardmast/priv/repo/**`, `config/**` or `mix.lock` (the `pg-changes` job decides; otherwise `test-postgres` is skipped) |
+| `push` to `main` | always |
+| `schedule` | nightly 03:17 UTC; the trigger is workflow-wide, so every job of `ci.yml` runs |
+
+**A failing shard does not fail the check yet.** The merger reads every check
+run's conclusion and treats a non-success as a failed pipeline, and the lists
+below are not empty. A shard writes its result and failing tests to the job
+summary, uploads the full log (`pg-test-log-<app>-<partition>`) and exits 0.
+Once every failure is fixed or tagged, set the repository variable
+`PG_TESTS_BLOCKING=true` and a failing shard fails its job.
+
+### What still fails on Postgres
+
+Measured on 2026-12-15 against `postgres:17` on the PG-3 baseline: `mix test`
+per app, unsharded, on a loaded host (wardmast 29 min, wardmast_web 7.5 min).
+
+| App | Passed | Failed | Excluded |
+|---|---|---|---|
+| `apps/wardmast` | 20761 / 21624 | 863 | 205 |
+| `apps/wardmast_web` | 3164 / 3580 | 416 | 41 |
+
+Every failure is grouped by cause below and linked to the ticket that owns the
+fix. None is hidden by a tag: a tag would make the failure invisible on the
+flavour that needs it fixed, so `:sqlite_flavour` is used only where the test is
+about SQLite itself (the tagged files are the ones the groups do not list). The
+last group is the only one without a Postgres error of its own; most of it is a
+knock-on of the groups above (for example a LiveView whose async read hits
+`json_valid` and then fails on a missing element), so re-triage it once PG-4a and
+PG-4b land.
+
+| Cause | Tests | Files | Owner |
+|---|---|---|---|
+| Raw SQL in SQLite dialect (`?` placeholders, string ids bound to uuid columns, `instr`, array/length functions, `INSERT OR`...) | 971 | 116 | PG-4b bd-3twmnv |
+| SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov |
+| Runtime/boot config still reading a SQLite `DATABASE_PATH` or `Repo.config()[:database]` | 9 | 2 | PG-2 bd-de2cmd |
+| Code that opens or hides the SQLite database file (`Jail.Hide.database_files/1`, `Doctor.Platform` database path) | 51 | 9 | PG-7 bd-c9uk4e |
+| Assertion/runtime failures without a Postgres error of their own (knock-on of the rows above, sandbox-owner teardown noise, async timing) | 90 | 37 | re-triage after PG-4a/4b; remainder PG-5 bd-5isz7d |
+| Fails on SQLite too in this environment (not Postgres) | 2 | 2 | baseline |
+
+<details><summary>Raw SQL in SQLite dialect (971 tests, 116 files; PG-4b bd-3twmnv)</summary>
+
+- `apps/wardmast/test/wardmast/nodes/session_test.exs` (74)
+- `apps/wardmast/test/wardmast/nodes/session_cluster_test.exs` (42)
+- `apps/wardmast/test/wardmast/loop/replay_test.exs` (38)
+- `apps/wardmast/test/wardmast/loop/subject_stats_test.exs` (30)
+- `apps/wardmast/test/wardmast/loop/trust_test.exs` (28)
+- `apps/wardmast/test/wardmast/nodes/overview_test.exs` (28)
+- `apps/wardmast_web/test/wardmast_web/node_channel_test.exs` (28)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/node_controller_test.exs` (26)
+- `apps/wardmast/test/wardmast/nodes_test.exs` (23)
+- `apps/wardmast/test/wardmast/nodes/recovery_test.exs` (22)
+- `apps/wardmast_web/test/wardmast_web/live/nodes_live_test.exs` (22)
+- `apps/wardmast/test/wardmast/nodes/session_credential_grant_test.exs` (21)
+- `apps/wardmast/test/wardmast/nodes/cluster_upgrade_test.exs` (20)
+- `apps/wardmast/test/wardmast/nodes/pairing_test.exs` (17)
+- `apps/wardmast_web/test/wardmast_web/node_checkout_test.exs` (17)
+- `apps/wardmast/test/wardmast/loop/corpus_test.exs` (16)
+- `apps/wardmast/test/wardmast/tasks/ticket_transition_backfill_test.exs` (15)
+- `apps/wardmast_web/test/wardmast_web/node_credential_test.exs` (15)
+- `apps/wardmast_web/test/wardmast_web/remote_restart_test.exs` (15)
+- `apps/wardmast/test/wardmast/nodes/update_test.exs` (14)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/loop_controller_test.exs` (14)
+- `apps/wardmast/test/wardmast/loop/trust_promotion_test.exs` (13)
+- `apps/wardmast/test/wardmast/quota/seats_test.exs` (13)
+- `apps/wardmast/test/wardmast/reports/review_health_test.exs` (13)
+- `apps/wardmast_web/test/wardmast_web/node_tier_guard_test.exs` (13)
+- `apps/wardmast_web/test/wardmast_web/remote_run_test.exs` (13)
+- `apps/wardmast/test/wardmast/loop/replay/subject_test.exs` (11)
+- `apps/wardmast/test/wardmast/workers/output_offload_test.exs` (11)
+- `apps/wardmast_web/test/wardmast_web/live/reports_live_test.exs` (11)
+- `apps/wardmast_web/test/wardmast_web/node_bridge_test.exs` (11)
+- `apps/wardmast_web/test/wardmast_web/node_join_test.exs` (11)
+- `apps/wardmast_web/test/wardmast_web/node_bridge_e2e_test.exs` (10)
+- `apps/wardmast_web/test/wardmast_web/node_join_script_run_test.exs` (10)
+- `apps/wardmast_web/test/wardmast_web/plugs/node_auth_test.exs` (10)
+- `apps/wardmast/test/wardmast/loop/corpus_scarcity_test.exs` (9)
+- `apps/wardmast/test/wardmast/nodes/operator_test.exs` (9)
+- `apps/wardmast_web/test/wardmast_web/remote_git_credential_test.exs` (9)
+- `apps/wardmast/test/wardmast/loop/canary_cycle_test.exs` (8)
+- `apps/wardmast/test/wardmast/loop/operator_canary_test.exs` (8)
+- `apps/wardmast/test/wardmast/worker/placement_timeout_test.exs` (8)
+- `apps/wardmast/test/wardmast/boot/config_migrator_test.exs` (7)
+- `apps/wardmast/test/wardmast/loop/pending_write_target_backfill_test.exs` (7)
+- `apps/wardmast/test/wardmast/reports/flow_test.exs` (7)
+- `apps/wardmast/test/wardmast/skills/invocation_parser_test.exs` (7)
+- `apps/wardmast/test/wardmast/worker/repo_cap_test.exs` (7)
+- `apps/wardmast_web/test/wardmast_web/node_cluster_join_test.exs` (7)
+- `apps/wardmast_web/test/wardmast_web/remote_credential_sync_test.exs` (7)
+- `apps/wardmast/test/wardmast/boot/reconcile_sweep_test.exs` (6)
+- `apps/wardmast/test/wardmast/loop/canary_matrix_test.exs` (6)
+- `apps/wardmast/test/wardmast/loop/corpus_ci_test.exs` (6)
+- `apps/wardmast/test/wardmast/loop/detector_backfill_test.exs` (6)
+- `apps/wardmast/test/wardmast/loop/discovery_test.exs` (6)
+- `apps/wardmast/test/wardmast/skills_test.exs` (6)
+- `apps/wardmast/test/wardmast/usage/provider_account_backfill_test.exs` (6)
+- `apps/wardmast/test/wardmast/usage/workspace_backfill_test.exs` (6)
+- `apps/wardmast/test/wardmast/worker/dispatch_resume_placement_test.exs` (6)
+- `apps/wardmast_web/test/wardmast_web/node_pairing_test.exs` (6)
+- `apps/wardmast_web/test/wardmast_web/remote_research_read_test.exs` (6)
+- `apps/wardmast/test/wardmast/attachments_test.exs` (5)
+- `apps/wardmast/test/wardmast/tasks/attention_spans_test.exs` (5)
+- `apps/wardmast/test/wardmast/vault/rotation_test.exs` (5)
+- `apps/wardmast/test/wardmast/worker/dispatch_adopt_test.exs` (5)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/node_pairing_test.exs` (5)
+- `apps/wardmast/test/wardmast/boot/ticket_transitions_test.exs` (4)
+- `apps/wardmast/test/wardmast/loop/analysis_competence_feed_test.exs` (4)
+- `apps/wardmast/test/wardmast/loop/analysis_difficulty_feed_test.exs` (4)
+- `apps/wardmast/test/wardmast/mcp/loop_analysis_tools_test.exs` (4)
+- `apps/wardmast/test/wardmast/release_test.exs` (4)
+- `apps/wardmast/test/wardmast/usage/base_task_backfill_test.exs` (4)
+- `apps/wardmast/test/wardmast/loop/canary_metrics_floor_test.exs` (3)
+- `apps/wardmast/test/wardmast/loop/pass_integration_test.exs` (3)
+- `apps/wardmast/test/wardmast/loop/pending_write_workspace_backfill_test.exs` (3)
+- `apps/wardmast/test/wardmast/loop/proposals_test.exs` (3)
+- `apps/wardmast/test/wardmast/quota_test.exs` (3)
+- `apps/wardmast/test/wardmast/worker/executor/node_test.exs` (3)
+- `apps/wardmast/test/wardmast/worker/prepush_check_gate_test.exs` (3)
+- `apps/wardmast_web/test/wardmast_web/remote_checkout_test.exs` (3)
+- `apps/wardmast_web/test/wardmast_web/remote_pull_test.exs` (3)
+- `apps/wardmast/test/wardmast/loop/canary_ticker_test.exs` (2)
+- `apps/wardmast/test/wardmast/loop/scarcity_pass_integration_test.exs` (2)
+- `apps/wardmast/test/wardmast/reports/attention_waits_test.exs` (2)
+- `apps/wardmast/test/wardmast/tasks/issue_lifecycle_test.exs` (2)
+- `apps/wardmast/test/wardmast/tasks/issue_utf8_test.exs` (2)
+- `apps/wardmast/test/wardmast/utf8_text_tables_test.exs` (2)
+- `apps/wardmast/test/wardmast/worker/container_spawn_node_kind_test.exs` (2)
+- `apps/wardmast/test/wardmast/worker/dispatch_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/message_utf8_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/worker_resume_held_by_node_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/nodes_live_pairing_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/run_detail_live_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/task_detail_attachments_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/remote_pass_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/remote_resume_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/remote_task_test.exs` (2)
+- `apps/wardmast/test/integration/budget_watch_tmux_test.exs` (1)
+- `apps/wardmast/test/wardmast/accounts_test.exs` (1)
+- `apps/wardmast/test/wardmast/attachments/retention_test.exs` (1)
+- `apps/wardmast/test/wardmast/board/autopilot_integration_test.exs` (1)
+- `apps/wardmast/test/wardmast/board/snapshot_load_test.exs` (1)
+- `apps/wardmast/test/wardmast/doctor/spawn_canary_test.exs` (1)
+- `apps/wardmast/test/wardmast/loop/replay/prompt_test.exs` (1)
+- `apps/wardmast/test/wardmast/preview_test.exs` (1)
+- `apps/wardmast/test/wardmast/quota/cloud_probe_test.exs` (1)
+- `apps/wardmast/test/wardmast/reports/burn_up_test.exs` (1)
+- `apps/wardmast/test/wardmast/reports/cost_test.exs` (1)
+- `apps/wardmast/test/wardmast/reports/epic_waits_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/dolt_import/records_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/issue_engagement_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/issue_set_rank_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/rank_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/container_spawn_remote_codex_test.exs` (1)
+- `apps/wardmast/test/wardmast/workers/prepush_steps_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/account_controller_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/review_index_live_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live_hooks_chrome_queries_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/remote_review_test.exs` (1)
+
+</details>
+
+<details><summary>SQLite JSON functions (156 tests, 31 files; PG-4a bd-b7cvov)</summary>
+
+- `apps/wardmast_web/test/wardmast_web/live/providers_live_test.exs` (25)
+- `apps/wardmast/test/wardmast/usage_test.exs` (19)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/usage_controller_test.exs` (14)
+- `apps/wardmast_web/test/wardmast_web/live/providers_edit_test.exs` (12)
+- `apps/wardmast/test/wardmast/accounts/overview_test.exs` (10)
+- `apps/wardmast_web/test/wardmast_web/live/usage_live_test.exs` (10)
+- `apps/wardmast/test/wardmast/usage/summarize_projection_test.exs` (8)
+- `apps/wardmast_web/test/wardmast_web/live/providers_login_test.exs` (8)
+- `apps/wardmast/test/wardmast/mcp/tools_test.exs` (6)
+- `apps/wardmast/test/wardmast/usage/provider_account_rollup_test.exs` (6)
+- `apps/wardmast/test/wardmast/quota/account_wide_hold_test.exs` (5)
+- `apps/wardmast/test/wardmast/workers/step_stats_test.exs` (5)
+- `apps/wardmast/test/wardmast/usage/source_test.exs` (4)
+- `apps/wardmast_web/test/wardmast_web/live/session_index_live_test.exs` (3)
+- `apps/wardmast/test/wardmast/sessions/usage_ingest_test.exs` (2)
+- `apps/wardmast/test/wardmast/worker/usage_ledger_terminate_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/workspace_resolution_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/session_dock_live_test.exs` (2)
+- `apps/wardmast/test/wardmast/agents/preflight_usage_test.exs` (1)
+- `apps/wardmast/test/wardmast/mcp/read_gaps_test.exs` (1)
+- `apps/wardmast/test/wardmast/quota/spend_cache_test.exs` (1)
+- `apps/wardmast/test/wardmast/sessions/session_final_usage_ingest_test.exs` (1)
+- `apps/wardmast/test/wardmast/workers/step_backfill_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/dependency_controller_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/issue_controller_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/nodes_live_pairing_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/node_bridge_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/remote_pass_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/remote_restart_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/remote_review_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/research_tier_test.exs` (1)
+
+</details>
+
+<details><summary>Runtime/boot config still reading a SQLite `DATABASE_PATH` or `Repo.config()[:database]` (9 tests, 2 files; PG-2 bd-de2cmd)</summary>
+
+- `apps/wardmast_web/test/wardmast_web/endpoint_config_test.exs` (6)
+- `apps/wardmast/test/wardmast/node_agent/runtime_config_test.exs` (3)
+
+</details>
+
+<details><summary>Code that opens or hides the SQLite database file (51 tests, 9 files; PG-7 bd-c9uk4e)</summary>
+
+- `apps/wardmast/test/wardmast/agents/gemini_test.exs` (17)
+- `apps/wardmast/test/wardmast/agents/qwen/jail_test.exs` (16)
+- `apps/wardmast/test/wardmast/agents/grok_test.exs` (10)
+- `apps/wardmast/test/wardmast/agents/grok/jail_test.exs` (2)
+- `apps/wardmast/test/wardmast/agents/qwen/jail_bwrap_test.exs` (2)
+- `apps/wardmast/test/wardmast/agents/gemini/jail_bwrap_test.exs` (1)
+- `apps/wardmast/test/wardmast/doctor/platform_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/jail_git_key_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/jail_test.exs` (1)
+
+</details>
+
+<details><summary>Assertion/runtime failures without a Postgres error of their own (90 tests, 37 files; re-triage after PG-4a/4b; remainder PG-5 bd-5isz7d)</summary>
+
+- `apps/wardmast/test/wardmast/accounts_test.exs` (12)
+- `apps/wardmast_web/test/wardmast_web/remote_cluster_test.exs` (12)
+- `apps/wardmast/test/wardmast/tasks/dependencies_test.exs` (6)
+- `apps/wardmast/test/wardmast/tasks/dolt_import/records_test.exs` (6)
+- `apps/wardmast/test/wardmast/mcp/tools_test.exs` (4)
+- `apps/wardmast_web/test/wardmast_web/node_join_script_run_test.exs` (4)
+- `apps/wardmast/test/wardmast/quota/account_wide_hold_test.exs` (3)
+- `apps/wardmast/test/wardmast/tasks/bulk_edges_test.exs` (3)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/account_controller_test.exs` (3)
+- `apps/wardmast/test/wardmast/tasks/batch_create_test.exs` (2)
+- `apps/wardmast/test/wardmast/tasks/bulk_read_test.exs` (2)
+- `apps/wardmast/test/wardmast/worker/completion_merge_test.exs` (2)
+- `apps/wardmast/test/wardmast/worker/worker_env_test.exs` (2)
+- `apps/wardmast/test/wardmast/workers/output_offload_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/dependency_controller_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/issue_batch_create_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/review_index_live_test.exs` (2)
+- `apps/wardmast_web/test/wardmast_web/live/task_index_live_test.exs` (2)
+- `apps/wardmast/test/wardmast/accounts/overview_test.exs` (1)
+- `apps/wardmast/test/wardmast/loop/canary_cycle_test.exs` (1)
+- `apps/wardmast/test/wardmast/quota/overage_test.exs` (1)
+- `apps/wardmast/test/wardmast/reports/cost_test.exs` (1)
+- `apps/wardmast/test/wardmast/skills/invocation_parser_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/dependency_test.exs` (1)
+- `apps/wardmast/test/wardmast/tasks/ticket_transition_backfill_test.exs` (1)
+- `apps/wardmast/test/wardmast/vault/rotation_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/dispatch_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/jail_hide_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/usage_ledger_terminate_test.exs` (1)
+- `apps/wardmast/test/wardmast/workflows/dispatch_queue_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/controllers/api/issue_controller_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/providers_live_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/reports_live_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/task_detail_live_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/task_detail_relationships_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live/usage_live_test.exs` (1)
+- `apps/wardmast_web/test/wardmast_web/live_hooks_chrome_queries_test.exs` (1)
+
+</details>
+
+<details><summary>Fails on SQLite too in this environment (2 tests, 2 files; baseline)</summary>
+
+- `apps/wardmast/test/wardmast/test_support/qwen_cli_test.exs` (1)
+- `apps/wardmast/test/wardmast/worker/withholding_test.exs` (1)
+
+</details>
 
 ## Release deploys
 

@@ -1,6 +1,9 @@
 defmodule Wardmast.Boot.OptimizeTest do
   use Wardmast.DataCase, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: PRAGMA optimize; a no-op or ANALYZE on Postgres (PG-7 bd-c9uk4e).
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Boot.Optimize
 
   describe "child_spec/1" do

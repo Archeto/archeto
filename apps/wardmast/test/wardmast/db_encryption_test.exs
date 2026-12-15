@@ -2,6 +2,9 @@ defmodule Wardmast.DbEncryptionTest do
   # Not async: the key comes from process-wide env vars.
   use ExUnit.Case, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: SQLCipher and the SQLite database file: PRAGMA key, rekey, file header.
+  @moduletag :sqlite_flavour
+
   alias Exqlite.Sqlite3
   alias Wardmast.DbEncryption
 

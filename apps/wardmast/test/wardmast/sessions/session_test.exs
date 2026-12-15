@@ -129,6 +129,8 @@ defmodule Wardmast.Sessions.SessionTest do
     # migration is hand-written with no committed `resource_snapshots` entry
     # (see its moduledoc for why), so nothing else would notice the two
     # drifting apart. Asserted against the live schema rather than the DSL.
+    # bd-9c6x1r (PG-6): SQLite only: reads the table shape through PRAGMA table_info/index_list.
+    @tag :sqlite_flavour
     test "has exactly the columns RFC §7.4 item 4, phase 3, phase 10, HC T10 and HC T12 name, and no others" do
       columns =
         Repo.query!("PRAGMA table_info(sessions)").rows
@@ -175,6 +177,8 @@ defmodule Wardmast.Sessions.SessionTest do
              ]
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: reads the table shape through PRAGMA table_info/index_list.
+    @tag :sqlite_flavour
     test "indexes the two columns that are read by key" do
       indexes =
         Repo.query!("PRAGMA index_list(sessions)").rows
@@ -203,6 +207,8 @@ defmodule Wardmast.Sessions.SessionTest do
       assert {:ok, %Session{}} = Ash.create(Session, %{issue_id: issue_id})
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: raw `?` SQL and an Exqlite.Error message (dialect port: PG-4b, bd-3twmnv).
+    @tag :sqlite_flavour
     test "one row per scope is enforced by the database, not just by the id" do
       session = create!(%{})
 

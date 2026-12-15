@@ -7,6 +7,9 @@ defmodule Wardmast.Usage.EventIndexPlanTest do
   # from the 20261001160000 migration match the CAST verbatim.
   use Wardmast.DataCase, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: asserts SQLite EXPLAIN QUERY PLAN output for CAST-expression indexes.
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Repo
   alias Wardmast.Usage.Event
   require Ash.Query

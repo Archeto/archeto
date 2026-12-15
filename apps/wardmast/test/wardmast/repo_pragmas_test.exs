@@ -1,6 +1,9 @@
 defmodule Wardmast.RepoPragmasTest do
   use Wardmast.DataCase, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: asserts SQLite connection PRAGMAs (cache_size, temp_store).
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Repo
 
   test "SQLite connection pragmas cache_size and temp_store are configured" do

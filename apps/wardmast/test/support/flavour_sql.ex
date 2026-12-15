@@ -43,6 +43,26 @@ defmodule Wardmast.Test.FlavourSql do
     Map.fetch!(%{postgres: &Ecto.UUID.dump!/1, sqlite: & &1}, Repo.adapter_flavour()).(id)
   end
 
+  @doc """
+  Whether a captured `usage_events` read selects the `raw` column itself, rather
+  than only feeding it to the flavour's JSON accessors (`json_extract`/`json_valid`
+  on SQLite, `->`/`->>`/`#>`/`#>>` on Postgres). The ledger's `raw` payload is the
+  heavy column, so the read tests assert it is never selected as a value.
+  """
+  @spec selects_raw_column?(String.t()) :: boolean()
+  def selects_raw_column?(sql) when is_binary(sql) do
+    pattern =
+      Map.fetch!(
+        %{
+          sqlite: ~r/(?<!json_valid\(|json_extract\()u0\."raw"/,
+          postgres: ~r/u0\."raw"(?!\s*(?:->|#>))/
+        },
+        Repo.adapter_flavour()
+      )
+
+    Regex.match?(pattern, sql)
+  end
+
   defp param(%DateTime{} = at), do: DateTime.to_naive(at)
   defp param(other), do: other
 end

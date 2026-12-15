@@ -124,6 +124,8 @@ defmodule Wardmast.ReleaseAccountsTest do
       refute @start_release_vault_body =~ "Wardmast.Repo.start_link"
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: boots a fresh node on its own SQLite database file (the runtime DB config is PG-2, bd-de2cmd).
+    @tag :sqlite_flavour
     test "at runtime, in a fresh node, runs census → migrate → rollback without the app tree",
          ctx do
       # Same shape as `Wardmast.ReleaseTest`'s peer check: `mix test` boots the

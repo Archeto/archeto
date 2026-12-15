@@ -308,7 +308,7 @@ defmodule WardmastWeb.UsageLiveTest do
     assert length(rollup_reads) == 1, "expected one rollup read, got: #{inspect(rollup_reads)}"
 
     for sql <- queries do
-      refute sql =~ ~r/(?<!json_valid\(|json_extract\()u0\."raw"/, "selected raw: #{sql}"
+      refute raw_selected?(sql), "selected raw: #{sql}"
     end
   end
 
@@ -360,6 +360,16 @@ defmodule WardmastWeb.UsageLiveTest do
     refute has_element?(view, "#usage-loading")
     refute has_element?(view, "#usage-by-task")
   end
+
+  # The ledger's heavy `raw` payload may only appear inside the flavour's JSON
+  # accessors (json_extract/json_valid on SQLite, -> / #> on Postgres).
+  @raw_selected %{
+    sqlite: ~r/(?<!json_valid\(|json_extract\()u0\."raw"/,
+    postgres: ~r/u0\."raw"(?!\s*(?:->|#>))/
+  }
+
+  defp raw_selected?(sql),
+    do: Regex.match?(Map.fetch!(@raw_selected, Wardmast.Repo.adapter_flavour()), sql)
 
   defp collect_usage_sql(ref, acc) do
     receive do
