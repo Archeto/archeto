@@ -10,6 +10,7 @@ defmodule Wardmast.Test.FlavourSql do
   """
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @doc "Runs `sql` with `params` through `Wardmast.Repo`."
   @spec query!(String.t(), list()) :: Postgrex.Result.t() | Exqlite.Result.t()
@@ -23,15 +24,10 @@ defmodule Wardmast.Test.FlavourSql do
   def translate(sql, params, :sqlite), do: {sql, params}
 
   def translate(sql, params, :postgres) do
-    {numbered, _} =
-      sql
-      |> String.split("?")
-      |> Enum.reduce({"", 0}, fn
-        part, {"", 0} -> {part, 1}
-        part, {acc, n} -> {acc <> "$#{n}" <> part, n + 1}
-      end)
-
-    {String.replace(numbered, ~r/\browid\b/, "seq"), Enum.map(params, &param/1)}
+    # Placeholder rewriting (`?1` keeps its number, bare `?` count in order, `'...'`
+    # literals are skipped) and DateTime params are the production seam's job.
+    {numbered, params} = Dialect.translate(sql, params, :postgres)
+    {String.replace(numbered, ~r/\browid\b/, "seq"), params}
   end
 
   @doc """
@@ -62,7 +58,4 @@ defmodule Wardmast.Test.FlavourSql do
 
     Regex.match?(pattern, sql)
   end
-
-  defp param(%DateTime{} = at), do: DateTime.to_naive(at)
-  defp param(other), do: other
 end

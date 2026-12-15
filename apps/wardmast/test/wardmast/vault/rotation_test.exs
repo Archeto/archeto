@@ -7,6 +7,7 @@ defmodule Wardmast.Vault.RotationTest do
 
   alias Cloak.Ciphers.AES.GCM
   alias Wardmast.Accounts.{ProviderAccount, ProviderCredential}
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Workspace
   alias Wardmast.Test.FlavourSql
   alias Wardmast.Vault
@@ -97,6 +98,14 @@ defmodule Wardmast.Vault.RotationTest do
       )
 
     raw
+  end
+
+  # The table an Ash resource maps to, from the build's own data layer.
+  defp table_of(resource) do
+    Dialect.pick(%{
+      sqlite: &AshSqlite.DataLayer.Info.table/1,
+      postgres: &AshPostgres.DataLayer.Info.table/1
+    }).(resource)
   end
 
   defp tag_of(raw) do
@@ -240,7 +249,7 @@ defmodule Wardmast.Vault.RotationTest do
         |> Enum.flat_map(fn resource ->
           resource
           |> AshCloak.Info.cloak_attributes!()
-          |> Enum.map(&{resource, AshSqlite.DataLayer.Info.table(resource), &1})
+          |> Enum.map(&{resource, table_of(resource), &1})
         end)
         |> MapSet.new()
 

@@ -161,12 +161,14 @@ defmodule Wardmast.Tasks.DoltImport.Mapper do
       # bd-842qio: written around Ash, so nothing else sets the lifecycle
       # state the Dolt status implies (an open row is backlog — Dolt has no
       # notion of a refined ticket). Ecto.insert_all needs the raw DB type, so
-      # the atom goes in as a string. `rank` stays at the column's 0 — an
-      # imported ticket predates everything created here.
+      # the atom goes in as a string. `rank` is 0 — an imported ticket predates
+      # everything created here (set explicitly: the Postgres baseline's column
+      # is NOT NULL with no default, unlike SQLite's).
       # bd-5gkqdr: the insert trigger on `issues` writes this row's creation
       # `ticket_transitions` row (`nil → state`, at `created_at`), and the
       # update trigger records every state `status_sync/2` moves.
       state: Atom.to_string(state_for(status)),
+      rank: 0,
       close_reason: if(status == :closed, do: "completed"),
       priority: parse_priority(row["priority"]),
       issue_type: Atom.to_string(map_issue_type(row["issue_type"])),
