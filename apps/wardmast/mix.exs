@@ -77,6 +77,11 @@ defmodule Wardmast.MixProject do
       {:ash_phoenix, "~> 2.0"},
       {:ash_paper_trail, "~> 0.8"},
       {:ash_sqlite, "~> 0.3"},
+      # The Postgres build flavour (WARDMAST_DB_ADAPTER=postgres, see
+      # Wardmast.Resource.Storage). Both data layers are always dependencies;
+      # the flavour picks one at compile time.
+      {:ash_postgres, "~> 2.16"},
+      {:postgrex, "~> 0.23"},
       {:ash, "~> 3.40"},
 
       # Encrypt sensitive Workspace attributes (tracker/merger secrets) at rest.

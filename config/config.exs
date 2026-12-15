@@ -74,6 +74,10 @@ config :wardmast,
     Wardmast.Guardrails.Subjects
   ]
 
+# The storage build flavour (bd-ikxop3): which Ash data layer every resource
+# compiles against. Read once, at compile time, by Wardmast.Resource.Storage.
+config :wardmast, :db_adapter, :sqlite
+
 # Quota-aware dispatch throttle (bd-7cd38f). Governs what the fleet dispatcher
 # does when the workspace nears / crosses the Anthropic quota cap (the 7d weekly
 # window — Anthropic retired the 5h window, so for Claude only the weekly
