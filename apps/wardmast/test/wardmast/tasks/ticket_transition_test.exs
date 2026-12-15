@@ -9,6 +9,7 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
   require Ash.Query
 
   alias Wardmast.Repo
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Issue, Lifecycle, TicketTransition, Workspace}
   alias Wardmast.TicketTransitionsInvariant
 
@@ -30,11 +31,28 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
 
   # Makes every insert into `ticket_transitions` fail for the rest of the test
   # (the sandbox rolls the trigger back with everything else).
+  @break_the_writer %{
+    sqlite: [
+      """
+      CREATE TRIGGER test_ticket_transitions_fail BEFORE INSERT ON ticket_transitions
+      BEGIN SELECT RAISE(ABORT, 'ticket_transitions insert failed'); END
+      """
+    ],
+    postgres: [
+      """
+      CREATE FUNCTION test_ticket_transitions_fail() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ticket_transitions insert failed'; END $$
+      """,
+      """
+      CREATE TRIGGER test_ticket_transitions_fail BEFORE INSERT ON ticket_transitions
+      FOR EACH ROW EXECUTE FUNCTION test_ticket_transitions_fail()
+      """
+    ]
+  }
+
   defp break_the_writer! do
-    Repo.query!("""
-    CREATE TRIGGER test_ticket_transitions_fail BEFORE INSERT ON ticket_transitions
-    BEGIN SELECT RAISE(ABORT, 'ticket_transitions insert failed'); END
-    """)
+    for statement <- Map.fetch!(@break_the_writer, Repo.adapter_flavour()),
+        do: Repo.query!(statement)
   end
 
   describe "creation" do
@@ -174,8 +192,8 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
     test "a raw state write is recorded, named by the table when the move is in it", %{ws: ws} do
       issue = ticket(ws)
 
-      Repo.query!("UPDATE issues SET state = 'queued' WHERE id = ?", [issue.id])
-      Repo.query!("UPDATE issues SET state = 'verifying' WHERE id = ?", [issue.id])
+      FlavourSql.query!("UPDATE issues SET state = 'queued' WHERE id = ?", [issue.id])
+      FlavourSql.query!("UPDATE issues SET state = 'verifying' WHERE id = ?", [issue.id])
 
       assert [_create, promote, raw] = rows(issue)
 
@@ -193,7 +211,7 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
          %{ws: ws} do
       {:ok, queued} = ws |> ticket() |> Ash.update(%{}, action: :promote)
 
-      Repo.query!("UPDATE issues SET state = 'active', updated_at = ? WHERE id = ?", [
+      FlavourSql.query!("UPDATE issues SET state = 'active', updated_at = ? WHERE id = ?", [
         ~U[2020-01-01 00:00:00.000000Z],
         queued.id
       ])
@@ -207,7 +225,7 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
 
     test "a raw write that leaves state alone is not recorded", %{ws: ws} do
       issue = ticket(ws)
-      Repo.query!("UPDATE issues SET state = state, title = 'x' WHERE id = ?", [issue.id])
+      FlavourSql.query!("UPDATE issues SET state = state, title = 'x' WHERE id = ?", [issue.id])
       assert [%{transition: "create"}] = rows(issue)
     end
   end
@@ -221,8 +239,12 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
         from <- sources do
       issue = ticket(ws)
 
-      Repo.query!("UPDATE issues SET state = ? WHERE id = ?", [Atom.to_string(from), issue.id])
-      Repo.query!("UPDATE issues SET state = ? WHERE id = ?", [Atom.to_string(to), issue.id])
+      FlavourSql.query!("UPDATE issues SET state = ? WHERE id = ?", [
+        Atom.to_string(from),
+        issue.id
+      ])
+
+      FlavourSql.query!("UPDATE issues SET state = ? WHERE id = ?", [Atom.to_string(to), issue.id])
 
       assert List.last(rows(issue)).transition == Atom.to_string(transition),
              "#{from} → #{to} should be named #{transition}"
@@ -232,11 +254,17 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
   # SQLite drops a table's triggers with the table, so a later migration that
   # rebuilds `issues` (create-copy-drop-rename) would silently stop the
   # history. This fails it instead.
+  @triggers_sql %{
+    sqlite:
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'issues' ORDER BY name",
+    postgres: """
+    SELECT tgname FROM pg_trigger
+    WHERE tgrelid = 'public.issues'::regclass AND NOT tgisinternal ORDER BY tgname
+    """
+  }
+
   test "both writer triggers are installed on issues" do
-    %{rows: rows} =
-      Repo.query!(
-        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'issues' ORDER BY name"
-      )
+    %{rows: rows} = Repo.query!(Map.fetch!(@triggers_sql, Repo.adapter_flavour()))
 
     assert ["ticket_transitions_on_issue_insert", "ticket_transitions_on_issue_state_update"] --
              List.flatten(rows) == []
@@ -244,8 +272,8 @@ defmodule Wardmast.Tasks.TicketTransitionTest do
 
   test "deleting a ticket keeps its history", %{ws: ws} do
     issue = ticket(ws)
-    Repo.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
-    Repo.query!("DELETE FROM issues WHERE id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM issues WHERE id = ?", [issue.id])
 
     assert [%{transition: "create"}] = TicketTransition.for_ticket!(issue.id)
   end

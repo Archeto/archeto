@@ -11,8 +11,9 @@ defmodule Wardmast.Tasks.TicketTransition do
 
   ## Who writes it
 
-  Live rows (`source: "live"`) are written by two SQLite triggers on `issues`
-  (migration `20261001052317_create_ticket_transitions`), not by Ash: AshSqlite
+  Live rows (`source: "live"`) are written by two triggers on `issues`
+  (SQLite: migration `20261001052317_create_ticket_transitions`; Postgres: the
+  PL/pgSQL versions in `priv/repo/migrations_postgres/`), not by Ash: AshSqlite
   opens no transaction around an action, so a row inserted from an Ash hook
   would be a write of its own and a failing insert could not roll the
   transition back. A trigger runs inside the state write's own statement, so
@@ -141,11 +142,27 @@ defmodule Wardmast.Tasks.TicketTransition do
       public? true
       description "The paper trail's `change_origin`, when a backfilled row has one."
     end
+
+    # Postgres only (bd-6qgvtd): the identity column the baseline migration
+    # adds in place of SQLite's `rowid`, the insertion-order tiebreak
+    # (`seq` below, as a calculation, on SQLite). The database assigns it.
+    if Wardmast.Resource.Storage.flavour() == :postgres do
+      attribute :seq, :integer do
+        allow_nil? false
+        writable? false
+        generated? true
+        select_by_default? true
+      end
+    end
   end
 
   calculations do
     # Insertion order: the tiebreak for two rows with the same `at` (only a
     # raw write, stamped by the millisecond database clock, can make one).
-    calculate :seq, :integer, expr(fragment("rowid"))
+    # SQLite's `rowid`; Postgres has no such thing, so there it is a stored
+    # column instead (the `seq` attribute above).
+    if Wardmast.Resource.Storage.flavour() == :sqlite do
+      calculate :seq, :integer, expr(fragment("rowid"))
+    end
   end
 end

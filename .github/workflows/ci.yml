@@ -338,6 +338,89 @@ jobs:
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
 
+  # bd-6qgvtd: the Postgres build flavour (WARDMAST_DB_ADAPTER=postgres, built
+  # into _build_postgres) against a real Postgres. It migrates an EMPTY database
+  # to head through the flavour's paths (priv/repo/migrations_postgres + _common,
+  # the `ecto.migrate` alias in apps/wardmast/mix.exs), then runs the
+  # schema-equivalence test (resources vs information_schema), the
+  # ticket_transitions trigger/invariant test and the migration policy tests.
+  # The rest of the suite is not Postgres-ready yet (raw SQLite SQL); this job
+  # grows as it is ported. docs/database-migrations.md.
+  test-postgres:
+    name: mix test (postgres flavour)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MIX_ENV: test
+      WARDMAST_DB_ADAPTER: postgres
+      WARDMAST_TEST_DATABASE_URL: ecto://postgres:postgres@localhost:5432
+      # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+      WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Erlang/Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29.1.1"
+          elixir-version: "1.20.4"
+
+      # The Postgres flavour builds into `_build_postgres`, so it has a cache
+      # of its own; PR runs only restore.
+      - name: Restore deps/build cache
+        id: cache-pg
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            deps
+            _build_postgres
+          key: ${{ runner.os }}-otp29.1.1-elixir1.20.4-postgres-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-otp29.1.1-elixir1.20.4-postgres-
+
+      - name: Install hex/rebar
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      # The `test` alias runs ecto.create + ecto.migrate first: an empty
+      # database to head, on the Postgres paths.
+      - name: Run the Postgres-flavour tests
+        working-directory: apps/wardmast
+        run: |
+          mix test --slowest 10 \
+            test/wardmast/migrations \
+            test/wardmast/tasks/ticket_transition_test.exs
+
+      - name: Save deps/build cache
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.cache-pg.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            deps
+            _build_postgres
+          key: ${{ runner.os }}-otp29.1.1-elixir1.20.4-postgres-${{ hashFiles('**/mix.lock') }}
+
   # bd-bwlop5: the desktop shell-core crate (lifecycle + keychain credential
   # generation). It has no GUI dependency, so plain `cargo test` covers it; the
   # `src-tauri` crate is not a workspace member (needs the webview toolchain)

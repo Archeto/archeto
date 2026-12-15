@@ -110,6 +110,16 @@ linux_exclude =
   |> elem(0)
   |> then(& &1.(System.get_env(), :os.type()))
 
+# bd-6qgvtd: the storage flavour the suite was built for (WARDMAST_DB_ADAPTER).
+# `:postgres_flavour` tests need the Postgres build and a server
+# (WARDMAST_TEST_DATABASE_URL, docs/database-migrations.md); `:sqlite_flavour`
+# tests rely on SQLite-only SQL. Exactly one of the two runs.
+flavour_exclude =
+  Map.fetch!(
+    %{postgres: [:sqlite_flavour], sqlite: [:postgres_flavour]},
+    Wardmast.Repo.adapter_flavour()
+  )
+
 # bd-90vo7y: ARB_TEST_MAX_CASES / worker-default cap on async cases.
 max_cases_opts =
   "../../../scripts/test_max_cases.exs"
@@ -131,7 +141,8 @@ ExUnit.start(
         :spike_rw,
         :k8s
       ] ++
-        tmux_exclude ++ qwen_exclude ++ linux_exclude ++ sqlcipher_exclude
+        tmux_exclude ++
+        qwen_exclude ++ linux_exclude ++ sqlcipher_exclude ++ flavour_exclude
   ] ++
     host_tuning.ex_unit_opts.(System.get_env(), :os.type()) ++ max_cases_opts
 )

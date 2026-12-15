@@ -73,7 +73,7 @@ defmodule Wardmast.Migrations do
 
   defp safe_get_migrations(repo) do
     Ecto.Migrator.with_repo(repo, fn _repo ->
-      {:ok, Ecto.Migrator.migrations(repo)}
+      {:ok, Ecto.Migrator.migrations(repo, Wardmast.Migrations.Paths.current())}
     end)
   rescue
     _ -> {:error, :unreachable}

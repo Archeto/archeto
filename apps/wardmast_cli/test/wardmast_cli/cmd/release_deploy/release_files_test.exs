@@ -44,6 +44,22 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.ReleaseFilesTest do
              }
     end
 
+    test "counts migrations_common (bd-6qgvtd) so a rollback past one is detected" do
+      dir = release_dir("v2.0.0", ["20260101000000_create_things"])
+
+      common = Path.join(dir, "lib/wardmast-2.0.0/priv/repo/migrations_common")
+      File.mkdir_p!(common)
+      File.write!(Path.join(common, "20270101000000_add_widgets.exs"), "defmodule X do end")
+
+      assert ReleaseFiles.migrations(dir) == %{
+               "20260101000000" => "20260101000000_create_things",
+               "20270101000000" => "20270101000000_add_widgets"
+             }
+
+      prior = release_dir("v1.0.0", ["20260101000000_create_things"])
+      assert ReleaseFiles.crossed_migrations(dir, prior) == ["20270101000000_add_widgets"]
+    end
+
     test "is empty for a release tree with no packaged migrations" do
       dir = release_dir("v2.0.0", [])
       assert ReleaseFiles.migrations(dir) == %{}

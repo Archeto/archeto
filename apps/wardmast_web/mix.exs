@@ -138,6 +138,27 @@ defmodule WardmastWeb.MixProject do
         "esbuild wardmast_web --minify",
         "phx.digest"
       ]
-    ]
+    ] ++ migration_path_aliases()
+  end
+
+  # bd-6qgvtd: the Repo lives in the `wardmast` app, so `ecto.migrate` run from
+  # here would otherwise only see the default `priv/repo/migrations` (SQLite
+  # history, no `migrations_common`). Mirror `apps/wardmast/mix.exs`'s aliases
+  # with absolute paths into that app's priv dir (flags are resolved against
+  # the cwd, which is this app).
+  defp migration_path_aliases do
+    dirs =
+      if System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+        do: ["migrations_postgres", "migrations_common"],
+        else: ["migrations", "migrations_common"]
+
+    flags =
+      Enum.map_join(dirs, " ", fn dir ->
+        "--migrations-path #{Path.expand("../wardmast/priv/repo/#{dir}", __DIR__)}"
+      end)
+
+    for task <- ["ecto.migrate", "ecto.rollback", "ecto.migrations"] do
+      {String.to_atom(task), ["#{task} #{flags}"]}
+    end
   end
 end

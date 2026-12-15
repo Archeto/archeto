@@ -8,9 +8,10 @@ defmodule Wardmast.TicketTransitionsInvariant do
 
   import ExUnit.Assertions
 
-  alias Wardmast.Repo
+  alias Wardmast.Test.FlavourSql
 
-  # "Last" is the latest `at`, ties broken by insertion order.
+  # "Last" is the latest `at`, ties broken by insertion order (`rowid`, which
+  # `FlavourSql` spells `seq` on Postgres).
   @mismatches """
   SELECT i.id, i.state, (
     SELECT t.to_state FROM ticket_transitions t
@@ -25,7 +26,7 @@ defmodule Wardmast.TicketTransitionsInvariant do
   @doc "Asserts the invariant for every ticket in `workspace_id`; returns how many were checked."
   @spec assert_holds!(String.t()) :: non_neg_integer()
   def assert_holds!(workspace_id) do
-    %{rows: rows} = Repo.query!(@mismatches, [workspace_id])
+    %{rows: rows} = FlavourSql.query!(@mismatches, [FlavourSql.uuid(workspace_id)])
 
     assert rows != [], "no tickets in workspace #{workspace_id} to check"
 

@@ -24,51 +24,77 @@ db_file_suffix =
      do: "_sqlcipher",
      else: ""
 
-config :wardmast, Wardmast.Repo,
-  database:
-    Path.join(
-      System.tmp_dir!(),
-      "arbiter_test_#{test_db_partition}#{db_file_suffix}.sqlite3"
-    ),
-  journal_mode: :wal,
-  cache_size: -64_000,
-  temp_store: :memory,
-  # SQLite allows only one writer at a time, and a *second* class of failure
-  # is invisible to `busy_timeout`: under WAL, a connection that began its
-  # read snapshot before another connection committed a write cannot silently
-  # upgrade to a writer against that stale snapshot — SQLite returns
-  # SQLITE_BUSY_SNAPSHOT immediately, without ever invoking the busy handler
-  # `busy_timeout` installs (this is documented SQLite WAL behavior, not an
-  # Exqlite bug). Ecto.Adapters.SQL.Sandbox holds each test's transaction open
-  # for that test's whole lifetime, so with `pool_size: schedulers_online() *
-  # 2` (many) concurrent sandboxed connections all taking snapshots and
-  # writing against the same on-disk file, that race was common enough to
-  # show up as flaky `(Exqlite.Error) Database busy` failures scattered across
-  # unrelated test modules (bd-9j4znl) — not a bug in any of those tests.
-  # `busy_timeout` still buys headroom for the *ordinary* one-writer-at-a-time
-  # queueing case, so it stays generous; `pool_size: 1` closes the
-  # snapshot race by ensuring there is only ever one live sandboxed
-  # connection, so concurrent `async: true` tests queue for that single
-  # connection (via DBConnection's own queue, not SQLite's busy handler)
-  # instead of racing each other's WAL snapshots.
-  busy_timeout: 60_000,
-  pool: Ecto.Adapters.SQL.Sandbox,
-  pool_size: 1,
-  # bd-2xvwew: with `pool_size: 1`, the whole async suite serializes through
-  # one connection — fine under light load, but DBConnection's queue sheds
-  # load *before* the nominal checkout timeout once the queue's average wait
-  # exceeds `:queue_target` within `:queue_interval` (defaults: 50ms/1000ms).
-  # Several `mix test` invocations genuinely competing for CPU (e.g. one per
-  # concurrently-dispatched worker, each in its own worktree) legitimately
-  # pushes the single connection's queue past that default in bursts, and
-  # DBConnection was failing checkouts after 2-4s with `:queue_timeout` on
-  # tests that never touched the code under test (the exact failure mode this
-  # config predicted when pool_size was first dropped to 1 — see bd-9j4znl).
-  # Raising these gives the queue room to drain a legitimate burst instead of
-  # rejecting it; it does NOT add a second live connection, so it can't
-  # reintroduce the SQLITE_BUSY_SNAPSHOT race pool_size: 1 exists to prevent.
-  queue_target: 5_000,
-  queue_interval: 15_000
+if Wardmast.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER")) == :postgres do
+  # bd-6qgvtd: the Postgres flavour's test database. WARDMAST_TEST_DATABASE_URL
+  # names a server (the CI job's service container, a local podman one); each
+  # partition/worktree gets its own database on it, like the SQLite file above.
+  # Sandbox ownership works as on SQLite, with a real pool: Postgres has no
+  # single-writer limit to work around.
+  pg_uri =
+    URI.parse(
+      System.get_env("WARDMAST_TEST_DATABASE_URL") || "ecto://postgres:postgres@localhost:5432"
+    )
+
+  [pg_user, pg_password] = String.split(pg_uri.userinfo || "postgres:postgres", ":", parts: 2)
+
+  # The URL's own path is ignored: the database name is per partition.
+  config :wardmast, Wardmast.Repo,
+    hostname: pg_uri.host,
+    port: pg_uri.port || 5432,
+    username: pg_user,
+    password: pg_password,
+    database: "wardmast_test_#{test_db_partition}",
+    pool: Ecto.Adapters.SQL.Sandbox,
+    pool_size: 10,
+    queue_target: 5_000,
+    queue_interval: 15_000
+else
+  config :wardmast, Wardmast.Repo,
+    database:
+      Path.join(
+        System.tmp_dir!(),
+        "arbiter_test_#{test_db_partition}#{db_file_suffix}.sqlite3"
+      ),
+    journal_mode: :wal,
+    cache_size: -64_000,
+    temp_store: :memory,
+    # SQLite allows only one writer at a time, and a *second* class of failure
+    # is invisible to `busy_timeout`: under WAL, a connection that began its
+    # read snapshot before another connection committed a write cannot silently
+    # upgrade to a writer against that stale snapshot — SQLite returns
+    # SQLITE_BUSY_SNAPSHOT immediately, without ever invoking the busy handler
+    # `busy_timeout` installs (this is documented SQLite WAL behavior, not an
+    # Exqlite bug). Ecto.Adapters.SQL.Sandbox holds each test's transaction open
+    # for that test's whole lifetime, so with `pool_size: schedulers_online() *
+    # 2` (many) concurrent sandboxed connections all taking snapshots and
+    # writing against the same on-disk file, that race was common enough to
+    # show up as flaky `(Exqlite.Error) Database busy` failures scattered across
+    # unrelated test modules (bd-9j4znl) — not a bug in any of those tests.
+    # `busy_timeout` still buys headroom for the *ordinary* one-writer-at-a-time
+    # queueing case, so it stays generous; `pool_size: 1` closes the
+    # snapshot race by ensuring there is only ever one live sandboxed
+    # connection, so concurrent `async: true` tests queue for that single
+    # connection (via DBConnection's own queue, not SQLite's busy handler)
+    # instead of racing each other's WAL snapshots.
+    busy_timeout: 60_000,
+    pool: Ecto.Adapters.SQL.Sandbox,
+    pool_size: 1,
+    # bd-2xvwew: with `pool_size: 1`, the whole async suite serializes through
+    # one connection — fine under light load, but DBConnection's queue sheds
+    # load *before* the nominal checkout timeout once the queue's average wait
+    # exceeds `:queue_target` within `:queue_interval` (defaults: 50ms/1000ms).
+    # Several `mix test` invocations genuinely competing for CPU (e.g. one per
+    # concurrently-dispatched worker, each in its own worktree) legitimately
+    # pushes the single connection's queue past that default in bursts, and
+    # DBConnection was failing checkouts after 2-4s with `:queue_timeout` on
+    # tests that never touched the code under test (the exact failure mode this
+    # config predicted when pool_size was first dropped to 1 — see bd-9j4znl).
+    # Raising these gives the queue room to drain a legitimate burst instead of
+    # rejecting it; it does NOT add a second live connection, so it can't
+    # reintroduce the SQLITE_BUSY_SNAPSHOT race pool_size: 1 exists to prevent.
+    queue_target: 5_000,
+    queue_interval: 15_000
+end
 
 config :wardmast_web, WardmastWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],

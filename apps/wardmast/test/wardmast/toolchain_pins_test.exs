@@ -41,9 +41,10 @@ defmodule Wardmast.ToolchainPinsTest do
   test "ci.yml installs the pinned toolchain in every job and keys caches on it" do
     ci = read!(".github/workflows/ci.yml")
 
-    # Four jobs install it: `audit`, `test-shard`, `test-sqlcipher` (BND-8) and `jail` (bd-bzhpgi).
-    assert scan(ci, ~r/otp-version: "([^"]+)"/) == List.duplicate(erlang(), 4)
-    assert scan(ci, ~r/elixir-version: "([^"]+)"/) == List.duplicate(elixir(), 4)
+    # Five jobs install it: `audit`, `test-shard`, `test-sqlcipher` (BND-8),
+    # `test-postgres` (bd-6qgvtd) and `jail` (bd-bzhpgi).
+    assert scan(ci, ~r/otp-version: "([^"]+)"/) == List.duplicate(erlang(), 5)
+    assert scan(ci, ~r/elixir-version: "([^"]+)"/) == List.duplicate(elixir(), 5)
 
     keys = scan(ci, ~r/\$\{\{ runner\.os \}\}-(otp[^-]+-elixir[^-]+)-/)
     assert keys != []

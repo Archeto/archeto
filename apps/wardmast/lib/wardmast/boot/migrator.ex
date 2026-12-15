@@ -55,7 +55,8 @@ defmodule Wardmast.Boot.Migrator do
   in the running supervision tree (dev `mix phx.server` and prod release alike)
   `Wardmast.Repo` is started earlier in the tree, so `with_repo/2` finds it
   `:already_started` and reuses the live pool rather than standing up a second
-  one. The migration files ship in `priv/repo/migrations` and are packaged into
+  one. The migration files ship in `priv/repo/` (`Wardmast.Migrations.Paths`: the
+  build flavour's directories) and are packaged into
   the release, so `all: true` finds them in both environments.
 
   Supersedes any per-command migration logic in `arb start` / `arb restart` /
@@ -130,7 +131,10 @@ defmodule Wardmast.Boot.Migrator do
   def migrate! do
     for repo <- Application.fetch_env!(:wardmast, :ecto_repos) do
       {:ok, _migrated_versions, _started_apps} =
-        Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :up, all: true))
+        Ecto.Migrator.with_repo(
+          repo,
+          &Ecto.Migrator.run(&1, Wardmast.Migrations.Paths.current(), :up, all: true)
+        )
     end
 
     :ok
