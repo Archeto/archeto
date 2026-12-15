@@ -2,6 +2,7 @@ defmodule Wardmast.Loop.CorpusTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Loop.Corpus
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Worker.OutputLog
   alias Wardmast.Workers.Run
 
@@ -235,9 +236,9 @@ defmodule Wardmast.Loop.CorpusTest do
       assert count_events() == before + 1
 
       %{rows: [[task_id, source, step, model]]} =
-        Repo.query!(
+        FlavourSql.query!(
           "SELECT task_id, source, step, model FROM usage_events WHERE id = ?1",
-          [id]
+          [FlavourSql.uuid(id)]
         )
 
       # bd-adyhvn: no synthetic `loop-analyze` task id any more — the pass

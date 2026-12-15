@@ -13,9 +13,11 @@ defmodule Wardmast.Loop.CanaryMatrixTest do
   alias Wardmast.Loop
   alias Wardmast.Loop.{Canary, PendingWrite}
   alias Wardmast.Quota.{AnthropicQuota, CodexQuota}
+  alias Wardmast.Repo
   alias Wardmast.ReviewGate.Round
   alias Wardmast.Settings
   alias Wardmast.Tasks.{Issue, Workspace}
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Usage.Event
   alias Wardmast.Workers.Run
 
@@ -465,13 +467,17 @@ defmodule Wardmast.Loop.CanaryMatrixTest do
       ws_id = ws.id
 
       for id <- Enum.take(ids, 2) do
-        Wardmast.Repo.query!(
+        # `permissions` is JSON text on SQLite and a `text[]` on Postgres.
+        permissions =
+          Map.fetch!(%{sqlite: ~s(["net"]), postgres: ["net"]}, Repo.adapter_flavour())
+
+        FlavourSql.query!(
           """
           INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority,
-                              tracker_type, state, permissions, created_at, updated_at)
-          VALUES (?1, ?2, ?1, 'feature', 2, 2, 'none', 'active', '["net"]', ?3, ?3)
+                              tracker_type, state, permissions, rank, created_at, updated_at)
+          VALUES (?1, ?2, ?1, 'feature', 2, 2, 'none', 'active', ?4, 1, ?3, ?3)
           """,
-          [id, ws_id, DateTime.to_iso8601(DateTime.utc_now())]
+          [id, ws_id, DateTime.utc_now(), permissions]
         )
       end
 

@@ -1944,8 +1944,8 @@ defmodule WardmastWeb.TaskDetailLive do
   defp refresh_relationship_candidates(socket), do: assign(socket, :rel_candidates, [])
 
   # Server-side `LIKE` over id + title, the same shape `AuditLogLive` uses;
-  # SQLite's `LIKE` is ASCII-case-insensitive, so no extra capability is
-  # needed. Scoped to the issue's own workspace (§2.4 — a cross-workspace edge
+  # SQLite's `LIKE` is ASCII-case-insensitive and Postgres' is not, so there
+  # it is `ILIKE` (`text_match/2`). Scoped to the issue's own workspace (§2.4 — a cross-workspace edge
   # is refused anyway, so offering one would be a trap) and with the issue
   # itself excluded (a self-edge is refused by the resource).
   defp search_relationship_targets(%Issue{} = task, query) do
@@ -1955,7 +1955,7 @@ defmodule WardmastWeb.TaskDetailLive do
 
     Issue
     |> Ash.Query.filter(workspace_id == ^workspace_id and id != ^self_id)
-    |> Ash.Query.filter(like(id, ^pattern) or like(title, ^pattern))
+    |> text_match(pattern)
     |> Ash.Query.sort(id: :asc)
     |> Ash.Query.limit(@relationship_search_slice)
     |> Ash.read!()
@@ -1963,7 +1963,20 @@ defmodule WardmastWeb.TaskDetailLive do
     |> Enum.take(@relationship_candidate_limit)
   end
 
+  if Wardmast.Repo.Dialect.flavour() == :postgres do
+    defp text_match(query, pattern),
+      do:
+        Ash.Query.filter(
+          query,
+          fragment("? ILIKE ?", id, ^pattern) or fragment("? ILIKE ?", title, ^pattern)
+        )
+  else
+    defp text_match(query, pattern),
+      do: Ash.Query.filter(query, like(id, ^pattern) or like(title, ^pattern))
+  end
+
   defp relationship_rank(%Issue{state: :closed}), do: 1
+
   defp relationship_rank(_issue), do: 0
 
   defp relationship_candidate_entry(%Issue{} = candidate, socket),

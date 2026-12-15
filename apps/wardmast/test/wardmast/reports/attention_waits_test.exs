@@ -3,15 +3,12 @@ defmodule Wardmast.Reports.AttentionWaitsTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.AttentionWaits
-  alias Wardmast.Repo
   alias Wardmast.Tasks.{Issue, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   @now ~U[2026-10-02 12:00:00.000000Z]
 
   defp ago(hours), do: DateTime.add(@now, -round(hours * 3600), :second)
-
-  defp ts(%DateTime{} = at),
-    do: DateTime.to_iso8601(%{at | microsecond: {elem(at.microsecond, 0), 6}})
 
   defp span(cause, from_h, to_h, extra \\ %{}) do
     Map.merge(
@@ -108,25 +105,25 @@ defmodule Wardmast.Reports.AttentionWaitsTest do
     end
 
     defp insert_span!(s, ws_id) do
-      Repo.query!(
+      FlavourSql.query!(
         """
         INSERT INTO ticket_attention_spans
           (id, ticket_id, workspace_id, cause, owner, owner_changed_at, owner_at_close,
            opened_at, cleared_at, derived, source, inserted_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'live', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, 'live', ?, ?)
         """,
         [
-          Ecto.UUID.generate(),
+          FlavourSql.uuid(Ecto.UUID.generate()),
           s.ticket_id,
           ws_id,
           s.cause,
           Atom.to_string(s.owner),
-          s.owner_changed_at && ts(s.owner_changed_at),
+          s.owner_changed_at,
           s.owner_at_close && Atom.to_string(s.owner_at_close),
-          ts(s.opened_at),
-          s.cleared_at && ts(s.cleared_at),
-          ts(@now),
-          ts(@now)
+          s.opened_at,
+          s.cleared_at,
+          @now,
+          @now
         ]
       )
     end
@@ -150,19 +147,19 @@ defmodule Wardmast.Reports.AttentionWaitsTest do
     test "verifying dwell comes from transitions; a still-verifying ticket is open", %{
       issue: issue
     } do
-      Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+      FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
 
       for {from, to, state, at} <- [
             {"active", "verifying", "verifying", ago(10)},
             {"verifying", "closed", "closed", ago(4)},
             {"closed", "verifying", "verifying", ago(2)}
           ] do
-        Repo.query!(
+        FlavourSql.query!(
           """
           INSERT INTO ticket_transitions (id, ticket_id, from_state, to_state, transition, at, source)
           VALUES (?, ?, ?, ?, 'test', ?, 'live')
           """,
-          [Ecto.UUID.generate(), issue.id, from, to || state, ts(at)]
+          [FlavourSql.uuid(Ecto.UUID.generate()), issue.id, from, to || state, at]
         )
       end
 

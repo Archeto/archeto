@@ -15,6 +15,7 @@ defmodule Wardmast.Loop.SubjectStatsTest do
   alias Wardmast.Loop.SubjectStats
   alias Wardmast.Repo
   alias Wardmast.Tasks.Workspace
+  alias Wardmast.Test.FlavourSql
 
   @from ~U[2026-08-24 00:00:00.000000Z]
   @until ~U[2026-10-01 12:00:00.000000Z]
@@ -208,7 +209,7 @@ defmodule Wardmast.Loop.SubjectStatsTest do
     test "each task names its first attempt: run id, start and repo", %{tasks: tasks} do
       %{rows: [[first_id]]} =
         Repo.query!(
-          "SELECT id FROM worker_runs WHERE task_id = 't2' AND kind = 'implement' ORDER BY started_at LIMIT 1"
+          "SELECT CAST(id AS TEXT) FROM worker_runs WHERE task_id = 't2' AND kind = 'implement' ORDER BY started_at LIMIT 1"
         )
 
       t2 = Enum.find(tasks, &(&1.task_id == "t2"))
@@ -889,10 +890,10 @@ defmodule Wardmast.Loop.SubjectStatsTest do
     end
   end
 
-  defp iso(%DateTime{} = dt),
-    do: dt |> Map.put(:microsecond, {elem(dt.microsecond, 0), 6}) |> DateTime.to_iso8601()
-
   defp id, do: Ecto.UUID.generate()
+
+  # The raw fixtures below are `FlavourSql`'s: a uuid column wants `FlavourSql.uuid/1`.
+  defp sql!(sql, params), do: FlavourSql.query!(sql, params)
 
   # An issue. `closed:` walks it active -> closed through real UPDATEs so the
   # `ticket_transitions` triggers write the rows production would; `edited:`
@@ -900,37 +901,37 @@ defmodule Wardmast.Loop.SubjectStatsTest do
   defp issue(task_id, ws, type, difficulty, opts) do
     created = ~U[2026-08-01 00:00:00.000000Z]
 
-    Repo.query!(
+    sql!(
       """
       INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority,
-                          tracker_type, state, created_at, updated_at)
-      VALUES (?1, ?2, ?1, ?3, ?4, 2, 'none', 'active', ?5, ?5)
+                          tracker_type, state, rank, created_at, updated_at)
+      VALUES (?1, ?2, ?1, ?3, ?4, 2, 'none', 'active', 1, ?5, ?5)
       """,
-      [task_id, ws, type, difficulty, iso(created)]
+      [task_id, ws, type, difficulty, created]
     )
 
     case Keyword.get(opts, :closed) do
       nil ->
         if state = opts[:state] do
-          Repo.query!("UPDATE issues SET state = ?2 WHERE id = ?1", [task_id, state])
+          sql!("UPDATE issues SET state = ?2 WHERE id = ?1", [task_id, state])
         end
 
       closed_at ->
-        Repo.query!(
+        sql!(
           """
           UPDATE issues SET state = 'closed', close_reason = ?2, closed_at = ?3, updated_at = ?3
           WHERE id = ?1
           """,
-          [task_id, Keyword.get(opts, :close_reason, "completed"), iso(closed_at)]
+          [task_id, Keyword.get(opts, :close_reason, "completed"), closed_at]
         )
     end
 
     if edited = opts[:edited] do
       # `closed_at` is moved too, so the close transition is the only place the
       # real close time survives.
-      Repo.query!("UPDATE issues SET updated_at = ?2, closed_at = ?2 WHERE id = ?1", [
+      sql!("UPDATE issues SET updated_at = ?2, closed_at = ?2 WHERE id = ?1", [
         task_id,
-        iso(edited)
+        edited
       ])
     end
   end
@@ -938,38 +939,62 @@ defmodule Wardmast.Loop.SubjectStatsTest do
   defp run(task_id, base, ws, kind, role, model, provider, difficulty, tier, started_at) do
     run_id = id()
 
-    Repo.query!(
+    sql!(
       """
       INSERT INTO worker_runs (id, task_id, base_task_id, workspace_id, repo, kind, role, model,
                                provider, difficulty_at_dispatch, model_tier, state, outcome,
                                started_at, inserted_at, updated_at)
       VALUES (?1, ?2, ?3, ?4, 'arbiter', ?5, ?6, ?7, ?8, ?9, ?10, 'finished', 'succeeded', ?11, ?11, ?11)
       """,
-      [run_id, task_id, base, ws, kind, role, model, provider, difficulty, tier, iso(started_at)]
+      [
+        FlavourSql.uuid(run_id),
+        task_id,
+        base,
+        ws,
+        kind,
+        role,
+        model,
+        provider,
+        difficulty,
+        tier,
+        started_at
+      ]
     )
 
     run_id
   end
 
   defp round(task_id, role, round, converged, at) do
-    Repo.query!(
+    sql!(
       """
       INSERT INTO review_gate_rounds (id, task_id, round, role, converged, inserted_at)
       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
       """,
-      [id(), task_id, round, role, if(converged, do: 1, else: 0), iso(at)]
+      [FlavourSql.uuid(id()), task_id, round, role, FlavourSql.bool(converged == true), at]
     )
   end
 
   defp usage(task_id, base, role, provider, model, tin, tout, cost, at, run_id \\ nil) do
-    Repo.query!(
+    sql!(
       """
       INSERT INTO usage_events (id, task_id, base_task_id, role, source, step, provider, model,
                                 tokens_in, tokens_out, cost_usd, worker_run_id,
                                 occurred_at, inserted_at, updated_at)
       VALUES (?1, ?2, ?3, ?4, 'task', 'run', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?11)
       """,
-      [id(), task_id, base, role, provider, model, tin, tout, cost, run_id, iso(at)]
+      [
+        FlavourSql.uuid(id()),
+        task_id,
+        base,
+        role,
+        provider,
+        model,
+        tin,
+        tout,
+        cost,
+        run_id && FlavourSql.uuid(run_id),
+        at
+      ]
     )
   end
 end

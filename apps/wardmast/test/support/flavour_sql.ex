@@ -10,6 +10,7 @@ defmodule Wardmast.Test.FlavourSql do
   """
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @doc "Runs `sql` with `params` through `Wardmast.Repo`."
   @spec query!(String.t(), list()) :: Postgrex.Result.t() | Exqlite.Result.t()
@@ -18,20 +19,16 @@ defmodule Wardmast.Test.FlavourSql do
     Repo.query!(sql, params)
   end
 
-  @doc "The statement and parameters as `flavour` takes them."
+  @doc """
+  The statement and parameters as `flavour` takes them: `Wardmast.Repo.Dialect`'s
+  translation (`?` numbering, `DateTime` binding), plus `rowid` read as `seq`.
+  """
   @spec translate(String.t(), list(), :sqlite | :postgres) :: {String.t(), list()}
-  def translate(sql, params, :sqlite), do: {sql, params}
+  def translate(sql, params, :sqlite), do: Dialect.translate(sql, params, :sqlite)
 
   def translate(sql, params, :postgres) do
-    {numbered, _} =
-      sql
-      |> String.split("?")
-      |> Enum.reduce({"", 0}, fn
-        part, {"", 0} -> {part, 1}
-        part, {acc, n} -> {acc <> "$#{n}" <> part, n + 1}
-      end)
-
-    {String.replace(numbered, ~r/\browid\b/, "seq"), Enum.map(params, &param/1)}
+    {sql, params} = Dialect.translate(sql, params, :postgres)
+    {String.replace(sql, ~r/\browid\b/, "seq"), params}
   end
 
   @doc """
@@ -41,6 +38,15 @@ defmodule Wardmast.Test.FlavourSql do
   @spec uuid(String.t()) :: String.t() | binary()
   def uuid(id) do
     Map.fetch!(%{postgres: &Ecto.UUID.dump!/1, sqlite: & &1}, Repo.adapter_flavour()).(id)
+  end
+
+  @doc """
+  `value` as a parameter for a boolean column: `true`/`false` on Postgres, `1`/`0`
+  on SQLite, which has no boolean type and whose driver binds a boolean as text.
+  """
+  @spec bool(boolean()) :: boolean() | 0 | 1
+  def bool(value) when is_boolean(value) do
+    Map.fetch!(%{postgres: value, sqlite: if(value, do: 1, else: 0)}, Repo.adapter_flavour())
   end
 
   @doc """
@@ -62,7 +68,4 @@ defmodule Wardmast.Test.FlavourSql do
 
     Regex.match?(pattern, sql)
   end
-
-  defp param(%DateTime{} = at), do: DateTime.to_naive(at)
-  defp param(other), do: other
 end
