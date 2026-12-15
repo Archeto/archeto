@@ -70,7 +70,8 @@ defmodule Wardmast.Repo.DialectTest do
 
   describe "query!/2 and rows!/2" do
     test "runs one SQLite-style statement and returns normalised maps" do
-      assert [%{"a" => 1, "b" => "x"}] = Dialect.rows!("SELECT ?1 AS a, ?2 AS b", [1, "x"])
+      assert [%{"a" => 1, "b" => "x"}] =
+               Dialect.rows!("SELECT CAST(?1 AS INTEGER) AS a, CAST(?2 AS TEXT) AS b", [1, "x"])
     end
 
     test "a SUM over integers is an integer, not a Decimal" do

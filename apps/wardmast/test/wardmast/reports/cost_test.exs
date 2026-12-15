@@ -3,8 +3,8 @@ defmodule Wardmast.Reports.CostTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.Cost
-  alias Wardmast.Repo
   alias Wardmast.Tasks.{Issue, Workspace}
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Usage.{Estimate, Event}
 
   @now ~U[2026-09-15 12:00:00.000000Z]
@@ -80,10 +80,13 @@ defmodule Wardmast.Reports.CostTest do
     report = Cost.load(%{"workspace" => ws.id}, now: @now)
 
     %{rows: [[manual]]} =
-      Repo.query!(
+      FlavourSql.query!(
         "SELECT SUM(cost_usd) FROM usage_events WHERE workspace_id = ?1 AND task_id NOT LIKE 'ext:%'",
-        [ws.id]
+        [FlavourSql.uuid(ws.id)]
       )
+
+    # Postgres may return a SUM over a numeric column as a Decimal.
+    manual = if is_struct(manual, Decimal), do: Decimal.to_float(manual), else: manual
 
     assert_in_delta d2_row(report).cost_usd, manual, 0.001
     assert d2_row(report).tickets == 12
