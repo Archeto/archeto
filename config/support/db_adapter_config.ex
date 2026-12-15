@@ -26,7 +26,7 @@ defmodule Wardmast.DbAdapterConfig do
 
       other ->
         raise ArgumentError,
-              "WARDMAST_DB_ADAPTER must be \"sqlite\" (the default) or \"postgres\", " <>
+              ~s[WARDMAST_DB_ADAPTER must be "sqlite" (the default) or "postgres", ] <>
                 "got: #{inspect(other)}"
     end
   end
