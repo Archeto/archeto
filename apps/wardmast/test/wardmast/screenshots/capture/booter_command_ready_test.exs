@@ -248,5 +248,30 @@ defmodule Wardmast.Screenshots.Capture.Booter.CommandReadyTest do
                  []
                )
     end
+
+    test "wait_ready/4 keeps waiting on 503 past the 500/501 grace window and succeeds on 200" do
+      started_at = System.monotonic_time(:millisecond)
+
+      plug = fn conn, _opts ->
+        # Stay 503 past the 500 ms grace window, then switch to 200 well before the 10 s timeout.
+        if System.monotonic_time(:millisecond) - started_at < 800 do
+          Plug.Conn.send_resp(conn, 503, "warming up")
+        else
+          Plug.Conn.send_resp(conn, 200, "ok")
+        end
+      end
+
+      bandit = start_supervised!({Bandit, plug: plug, port: 0, ip: :loopback})
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
+      h = handle("sleep 30", "http://127.0.0.1:#{port}/sign-in")
+
+      assert :ok =
+               Command.wait_ready(
+                 h.process,
+                 "http://127.0.0.1:#{port}",
+                 %{"path" => "/sign-in", "timeout_seconds" => 10, "expect" => "2xx"},
+                 []
+               )
+    end
   end
 end

@@ -36,9 +36,10 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
   # A ready probe that passes must pass again this long after (a setup step that briefly binds
   # the port answers once and is gone). Overridable for tests: `:screenshots_ready_stable_ms`.
   @stable_ms 2_000
-  # An app that is already up and answering 5xx on every probe is crashing on requests rather than
-  # still booting; fail after this much continuous 5xx instead of burning the whole ready timeout.
-  # Overridable for tests: `:screenshots_ready_5xx_grace_ms`.
+  # An app that is already up and answering 500/501 on every probe is crashing on requests rather
+  # than warming up (502/503/504 keep waiting until ready.timeout_seconds); fail after this much
+  # continuous 500/501 instead of burning the whole ready timeout.
+  # Overridable for tests / operator config: `:screenshots_ready_5xx_grace_ms`.
   @ready_5xx_grace_ms 10_000
   @output_marker "\n--- server output ---\n"
 
@@ -539,7 +540,7 @@ defmodule Wardmast.Screenshots.Capture.Booter.Command do
   defp ready_5xx_grace_ms,
     do: Application.get_env(:wardmast, :screenshots_ready_5xx_grace_ms, @ready_5xx_grace_ms)
 
-  defp server_error_status?(status), do: is_integer(status) and status >= 500 and status < 600
+  defp server_error_status?(status), do: status in [500, 501]
 
   defp next_5xx(first_5xx, status, now \\ System.monotonic_time(:millisecond)) do
     if server_error_status?(status), do: first_5xx || now, else: nil
