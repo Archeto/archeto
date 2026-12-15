@@ -47,7 +47,8 @@ defmodule Wardmast.ReleaseTest do
       refute @start_release_repo_body =~ "app.start"
     end
 
-    # bd-9c6x1r (PG-6): SQLite only: boots a fresh node on its own SQLite database file (the runtime DB config is PG-2, bd-de2cmd).
+    # bd-9c6x1r (PG-6): SQLite only: boots a fresh node on its own SQLite database file
+    # (the runtime DB config is PG-2, bd-de2cmd).
     @tag :sqlite_flavour
     test "at runtime, in a fresh node, boots the Repo but not the endpoint, Autopilot, or :wardmast itself" do
       # No `name:` and a `:standard_io` control connection: the peer runs

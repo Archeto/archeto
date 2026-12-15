@@ -5,6 +5,7 @@ defmodule Wardmast.Vault.RotationTest do
   # both on exit.
   use Wardmast.DataCase, async: false
 
+  alias Cloak.Ciphers.AES.GCM
   alias Wardmast.Accounts.{ProviderAccount, ProviderCredential}
   alias Wardmast.Tasks.Workspace
   alias Wardmast.Test.FlavourSql
@@ -70,7 +71,7 @@ defmodule Wardmast.Vault.RotationTest do
 
   defp encrypt_under_old_cipher(old_key, old_tag, term) do
     {:ok, ciphertext} =
-      Cloak.Ciphers.AES.GCM.encrypt(:erlang.term_to_binary(term),
+      GCM.encrypt(:erlang.term_to_binary(term),
         tag: old_tag,
         key: old_key,
         iv_length: 12

@@ -10,8 +10,8 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
   import ExUnit.CaptureLog
 
   alias Wardmast.Repo.Dialect
-  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Issue, TicketTransition, TicketTransitionBackfill, Workspace}
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.TicketTransitionsInvariant
 
   @refined_cutover ~U[2026-08-24 17:16:09.000000Z]

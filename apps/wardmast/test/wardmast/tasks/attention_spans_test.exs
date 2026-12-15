@@ -12,9 +12,9 @@ defmodule Wardmast.Tasks.AttentionSpansTest do
   alias Wardmast.Messages.{Escalation, Message}
   alias Wardmast.Repo
   alias Wardmast.Repo.Dialect
-  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Attention, AttentionSpan, AttentionSpanBackfill, AttentionSpans}
   alias Wardmast.Tasks.{AttentionSweep, Issue, Workspace}
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Worker.Registry, as: PRegistry
   alias Wardmast.Worker.Watchdog
 

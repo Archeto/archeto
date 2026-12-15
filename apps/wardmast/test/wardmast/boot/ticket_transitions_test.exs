@@ -8,8 +8,8 @@ defmodule Wardmast.Boot.TicketTransitionsTest do
   import ExUnit.CaptureLog
 
   alias Wardmast.Boot.TicketTransitions
-  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Issue, TicketTransition, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   setup do
     {:ok, ws} =
