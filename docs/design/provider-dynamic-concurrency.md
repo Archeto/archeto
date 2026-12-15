@@ -192,7 +192,7 @@ node cap.
 | Install `conductor_system_max_concurrent` | `Wardmast.Settings` (`apps/wardmast/lib/wardmast/settings.ex:50`); `Snapshot.concurrency_ceiling/0` (`snapshot.ex:657`) | Unset, meaning the node sum. `system_max_concurrent/0` fills in 16 (`snapshot.ex:105`) as the primary's default local cap, which isn't enforced | Tickets In progress | The board plan only |
 | Workspace `conductor.max_concurrent` | `Workspace.max_concurrent/1` (`apps/wardmast/lib/wardmast/tasks/workspace.ex:723`) | Unset | Tickets In progress | The board plan only |
 | Account `max_concurrent` | `ProviderAccount` (`apps/wardmast/lib/wardmast/accounts/provider_account.ex:146-150`) | `nil` from the migration; 3 on `claude:default` (the filing) | Live workers (registry) | `Admission`, and the board's clamp |
-| Link `share` | `WorkspaceProviderAccount` (`apps/wardmast/lib/wardmast/accounts/workspace_provider_account.ex:77-82`) | `nil` | Live workers | As above |
+| Link `share` | `WorkspaceProviderAccount` (`apps/wardmast/lib/wardmast/accounts/workspace_provider_account.ex:74-79`) | `nil` | Live workers | As above |
 | Node caps | `Nodes.Capacity.breakdown/1` (`apps/wardmast/lib/wardmast/nodes/capacity.ex:84`), `LocalCapacity.cap/0` (`apps/wardmast/lib/wardmast/nodes/local_capacity.ex:102-110`) | The node's suggestion. The primary is unenforced unless overridden | Live runs on the machine | `ensure_node_capacity/2` |
 | The paced gate | `Gate.gating_window/3` (`gate.ex:1179`) | — | Binary | `apply_quota_gate/5` → `DispatchQueue` |
 
