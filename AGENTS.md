@@ -201,7 +201,7 @@ custom classes must fully style the input
 - `Ecto.Changeset.validate_number/2` **DOES NOT SUPPORT the `:allow_nil` option**. By default, Ecto validations only run if a change for the given field exists and the change value is not nil, so such as option is never needed
 - You **must** use `Ecto.Changeset.get_field(changeset, :field)` to access changeset fields
 - Fields which are set programatically, such as `user_id`, must not be listed in `cast` calls or similar for security purposes. Instead they must be explicitly set when creating the struct
-- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores` when generating migration files, so the correct timestamp and conventions are applied
+- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores --migrations-path priv/repo/migrations_common` (from `apps/wardmast`) when generating migration files, so the correct timestamp and conventions are applied. **New migrations go in `priv/repo/migrations_common/`, written in portable Ecto DSL only** (no raw SQL without an adapter branch; a test lints it). `priv/repo/migrations/` is the frozen SQLite history and `priv/repo/migrations_postgres/` the Postgres baseline: never add to either. See `docs/database-migrations.md`
 <!-- phoenix:ecto-end -->
 
 <!-- phoenix:html-start -->
