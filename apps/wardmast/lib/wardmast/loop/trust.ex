@@ -44,7 +44,7 @@ defmodule Wardmast.Loop.Trust do
   alias Wardmast.Loop.Trust.Criteria
   alias Wardmast.Loop.Trust.Sample
   alias Wardmast.Messages.Escalation
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Worker
   alias Wardmast.Worker.StopReason
 
@@ -130,7 +130,7 @@ defmodule Wardmast.Loop.Trust do
   @spec cutover() :: DateTime.t()
   def cutover do
     %{rows: rows} =
-      Repo.query!("SELECT inserted_at FROM schema_migrations WHERE version = ?1", [
+      Dialect.query!("SELECT inserted_at FROM schema_migrations WHERE version = ?1", [
         @cutover_migration
       ])
 

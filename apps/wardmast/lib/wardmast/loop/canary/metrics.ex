@@ -19,7 +19,7 @@ defmodule Wardmast.Loop.Canary.Metrics do
       revert trigger. A tier change that buys convergence with money is a
       judgement call, not a regression.
 
-  Reads follow the Corpus discipline: raw `Repo.query!/2` with bound
+  Reads follow the Corpus discipline: raw `Wardmast.Repo.Dialect.rows!/2` with bound
   parameters, scoped to the canary's own window and workspace, `IN` lists
   chunked so a long-running canary cannot build an unbounded statement.
   """
@@ -28,7 +28,7 @@ defmodule Wardmast.Loop.Canary.Metrics do
   alias Wardmast.Agents.Routing.ByDifficulty
   alias Wardmast.Loop.Canary
   alias Wardmast.Loop.Scarcity
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   # SQLite's default parameter ceiling is 999; 200 keeps each statement small
   # with room to spare for the fixed params.
@@ -124,15 +124,15 @@ defmodule Wardmast.Loop.Canary.Metrics do
   # policy's own `effective_difficulty/1` so a run dispatched with no recorded
   # difficulty is counted in the tier routing actually gave it, not dropped.
   defp dispatches(workspace_id, %Canary{} = canary) do
-    query(
+    Dialect.rows!(
       """
-      SELECT id AS run_id, task_id, difficulty_at_dispatch, floor_clamped
+      SELECT CAST(id AS TEXT) AS run_id, task_id, difficulty_at_dispatch, floor_clamped
       FROM worker_runs
       WHERE workspace_id = ?1
         AND kind = 'implement' AND COALESCE(role, 'base') = 'base'
         AND started_at >= ?2
       """,
-      [workspace_id, DateTime.to_iso8601(canary.started_at)]
+      [workspace_id, canary.started_at]
     )
     |> Enum.reject(&is_nil(&1["task_id"]))
     |> Enum.filter(
@@ -156,7 +156,7 @@ defmodule Wardmast.Loop.Canary.Metrics do
   defp review_rounds(task_ids) do
     task_ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
         SELECT task_id, round, converged
         FROM review_gate_rounds
@@ -189,11 +189,11 @@ defmodule Wardmast.Loop.Canary.Metrics do
   defp permissioned_task_ids(task_ids) do
     task_ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
         SELECT id FROM issues
         WHERE id IN (#{placeholders})
-          AND permissions IS NOT NULL AND permissions NOT IN ('', '[]', 'null')
+          AND #{Dialect.array_nonempty_sql("permissions")}
         """,
         chunk
       )
@@ -207,9 +207,9 @@ defmodule Wardmast.Loop.Canary.Metrics do
   defp draw_by_run(run_ids) do
     run_ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
-        SELECT worker_run_id AS run_id, provider, model,
+        SELECT CAST(worker_run_id AS TEXT) AS run_id, provider, model,
                SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out,
                SUM(cache_creation_tokens) AS cache_creation_tokens,
                SUM(cache_read_tokens) AS cache_read_tokens
@@ -217,7 +217,7 @@ defmodule Wardmast.Loop.Canary.Metrics do
         WHERE worker_run_id IN (#{placeholders})
         GROUP BY worker_run_id, provider, model
         """,
-        chunk
+        Enum.map(chunk, &Dialect.uuid/1)
       )
     end)
     |> Enum.group_by(& &1["run_id"], fn r ->
@@ -239,14 +239,14 @@ defmodule Wardmast.Loop.Canary.Metrics do
   defp cost_by_run(run_ids) do
     run_ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
-        SELECT worker_run_id AS run_id, SUM(cost_usd) AS cost
+        SELECT CAST(worker_run_id AS TEXT) AS run_id, SUM(cost_usd) AS cost
         FROM usage_events
         WHERE worker_run_id IN (#{placeholders})
         GROUP BY worker_run_id
         """,
-        chunk
+        Enum.map(chunk, &Dialect.uuid/1)
       )
     end)
     |> Map.new(fn r -> {r["run_id"], flt(r["cost"])} end)
@@ -263,7 +263,9 @@ defmodule Wardmast.Loop.Canary.Metrics do
     inner =
       placeholders
       |> String.split(", ")
-      |> Enum.map_join(" OR ", fn p -> "(task_id = #{p} OR task_id LIKE #{p} || '#%')" end)
+      |> Enum.map_join(" OR ", fn p ->
+        "(task_id = #{p} OR task_id #{Dialect.like_operator()} #{p} || '#%')"
+      end)
 
     "(" <> inner <> ")"
   end
@@ -273,18 +275,8 @@ defmodule Wardmast.Loop.Canary.Metrics do
     |> Enum.uniq()
     |> Enum.chunk_every(@chunk)
     |> Enum.flat_map(fn chunk ->
-      placeholders = Enum.map_join(1..length(chunk), ", ", &"?#{&1}")
-      fun.(chunk, placeholders)
+      fun.(chunk, Dialect.placeholders(length(chunk)))
     end)
-  end
-
-  # The only interpolation reaching this helper is the `?1, ?2, …` placeholder
-  # list `in_chunks/2` builds from `1..length(chunk)` — integers this module
-  # generated. Every value is a bound parameter in `params`.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params) do
-    %{columns: cols, rows: rows} = Repo.query!(sql, params)
-    Enum.map(rows, fn row -> cols |> Enum.zip(row) |> Map.new() end)
   end
 
   defp base_task_id(nil), do: nil
