@@ -7,7 +7,7 @@ defmodule Wardmast.Tasks.Utf8TextBackfill do
   to the table so no lifecycle side effects fire.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Text
 
   @tables [
@@ -50,7 +50,7 @@ defmodule Wardmast.Tasks.Utf8TextBackfill do
   # never user input.
   # sobelow_skip ["SQL.Query"]
   defp run(table, columns, apply?) do
-    %{rows: rows} = Repo.query!("SELECT id, #{Enum.join(columns, ", ")} FROM #{table}", [])
+    %{rows: rows} = Dialect.query!("SELECT id, #{Enum.join(columns, ", ")} FROM #{table}", [])
 
     Enum.reduce(rows, %{scanned: 0, repaired: 0, would_repair: 0}, fn [id | values], acc ->
       acc = %{acc | scanned: acc.scanned + 1}
@@ -65,7 +65,7 @@ defmodule Wardmast.Tasks.Utf8TextBackfill do
 
         apply? ->
           Enum.each(bad, fn {col, v} ->
-            Repo.query!("UPDATE #{table} SET #{col} = ?1 WHERE id = ?2", [Text.scrub(v), id])
+            Dialect.query!("UPDATE #{table} SET #{col} = ?1 WHERE id = ?2", [Text.scrub(v), id])
           end)
 
           %{acc | repaired: acc.repaired + 1}

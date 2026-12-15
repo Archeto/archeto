@@ -47,6 +47,7 @@ defmodule Wardmast.Vault.Rotation do
   operator re-runs `--sweep` to pick up anything reported as skipped.
   """
 
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Vault
 
   @columns [
@@ -160,11 +161,7 @@ defmodule Wardmast.Vault.Rotation do
   # sobelow_skip ["SQL.Query"]
   defp select_rows(table, column) do
     %{rows: rows} =
-      Ecto.Adapters.SQL.query!(
-        Wardmast.Repo,
-        "SELECT id, #{column} FROM #{table} WHERE #{column} IS NOT NULL",
-        []
-      )
+      Dialect.query!("SELECT id, #{column} FROM #{table} WHERE #{column} IS NOT NULL", [])
 
     Enum.map(rows, fn [id, raw] -> {id, raw} end)
   end
@@ -194,11 +191,23 @@ defmodule Wardmast.Vault.Rotation do
     # valid text. SQLite never considers a TEXT value equal to a BLOB value
     # even with identical bytes, so both sides are CAST to BLOB here to
     # compare on raw bytes regardless of how each was originally stored.
+    #
+    # Postgres has no such split: the columns are `bytea`, so a plain `=` against
+    # a binary parameter compares raw bytes, and `UPDATE ... WHERE col = old`
+    # re-checks the row after a concurrent writer commits (READ COMMITTED), so a
+    # lost race matches no row exactly as it does on SQLite. `id` is a `uuid`
+    # there: `select_rows/2` hands back the 16 raw bytes, direct callers may pass
+    # the string form, and `Dialect.uuid/1` accepts both.
+    same_bytes =
+      Dialect.pick(%{
+        sqlite: "CAST(#{column} AS BLOB) = CAST(?3 AS BLOB)",
+        postgres: "#{column} = ?3"
+      })
+
     %{num_rows: n} =
-      Ecto.Adapters.SQL.query!(
-        Wardmast.Repo,
-        "UPDATE #{table} SET #{column} = ?1 WHERE id = ?2 AND CAST(#{column} AS BLOB) = CAST(?3 AS BLOB)",
-        [new_value, id, old_value]
+      Dialect.query!(
+        "UPDATE #{table} SET #{column} = ?1 WHERE id = ?2 AND #{same_bytes}",
+        [new_value, Dialect.uuid(id), old_value]
       )
 
     if n == 1, do: :rotated, else: :changed_under_us

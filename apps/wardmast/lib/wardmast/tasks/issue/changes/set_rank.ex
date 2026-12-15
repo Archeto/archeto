@@ -30,6 +30,7 @@ defmodule Wardmast.Tasks.Issue.Changes.SetRank do
   require Ash.Query
 
   alias Ash.Changeset
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Issue
   alias Wardmast.Tasks.Issue.Changes.AssignRank
 
@@ -178,7 +179,7 @@ defmodule Wardmast.Tasks.Issue.Changes.SetRank do
     |> Enum.with_index(1)
     |> Enum.reduce(nil, fn {id, position}, moved_rank ->
       rank = position * step
-      Wardmast.Repo.query!("UPDATE issues SET rank = ?1 WHERE id = ?2", [rank, id])
+      Dialect.query!("UPDATE issues SET rank = ?1 WHERE id = ?2", [rank, id])
       if id == issue_id, do: rank, else: moved_rank
     end)
   end

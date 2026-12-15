@@ -147,7 +147,7 @@ defmodule Wardmast.Tasks.DoltImport.RecordsTest do
 
     a_id = a.id
     b_id = b.id
-    id = rec.id
+    id = Wardmast.Repo.Dialect.load_uuid(rec.id)
 
     assert %Dependency{id: ^id, from_issue_id: ^a_id, to_issue_id: ^b_id} =
              Ash.get!(Dependency, id)

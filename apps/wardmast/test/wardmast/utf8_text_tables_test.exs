@@ -56,6 +56,8 @@ defmodule Wardmast.Utf8TextTablesTest do
     assert String.valid?(row.output) and row.output =~ "�"
   end
 
+  # SQLite only (bd-3twmnv): Postgres text columns refuse invalid UTF-8, so no legacy row can exist there.
+  @tag :sqlite_flavour
   test "PrepushSteps.to_map scrubs a legacy invalid row" do
     run_id = Ash.UUID.generate()
     :ok = PrepushSteps.record(run_id, "bd-1", 1, [step("fine")])
@@ -66,6 +68,8 @@ defmodule Wardmast.Utf8TextTablesTest do
     assert {:ok, _} = raw |> PrepushSteps.to_map() |> Jason.encode()
   end
 
+  # SQLite only (bd-3twmnv): Postgres text columns refuse invalid UTF-8, so no legacy row can exist there.
+  @tag :sqlite_flavour
   test "backfill reports per table, repairs only invalid rows, and is idempotent" do
     {:ok, ws} =
       Ash.create(Workspace, %{name: "u8-#{System.unique_integer([:positive])}", prefix: "u8"})

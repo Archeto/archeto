@@ -38,6 +38,7 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
 
   alias Wardmast.Messages.EscalationKind
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.AttentionSpan
   alias Wardmast.Tasks.AttentionSpans
 
@@ -93,21 +94,26 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
 
   # ---- the paper trail ------------------------------------------------------
 
+  # `changes` is JSON text on SQLite and `jsonb` on Postgres (no `LIKE` on it;
+  # its text form still holds each key as `"key"`).
+  @changes_text Dialect.pick(%{sqlite: "changes", postgres: "changes::text"})
+
   defp load_versions(since) do
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         """
         SELECT version_source_id, version_action_name, version_inserted_at, changes
         FROM issues_versions
         WHERE version_inserted_at >= ?1
-          AND (changes LIKE '%attention_%' OR changes LIKE '%review_park_reason%')
+          AND (#{@changes_text} LIKE '%attention_%'
+               OR #{@changes_text} LIKE '%review_park_reason%')
         ORDER BY version_source_id, version_inserted_at, id
         """,
-        [iso(since)]
+        [Dialect.datetime(since)]
       )
 
     for [ticket_id, action, at, changes] <- rows,
-        {:ok, changes} <- [Jason.decode(changes || "{}")],
+        {:ok, changes} <- [decode_changes(changes)],
         is_map(changes),
         do: %{ticket_id: ticket_id, action: action, at: parse!(at), changes: changes}
   end
@@ -226,7 +232,7 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
           do: {Atom.to_string(kind), Atom.to_string(cause)}
 
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         """
         SELECT task_ref, escalation_kind, inserted_at, resolved_at
         FROM messages
@@ -234,7 +240,7 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
           AND escalation_kind IS NOT NULL
         ORDER BY task_ref, inserted_at
         """,
-        [iso(since)]
+        [Dialect.datetime(since)]
       )
 
     for [ticket_id, kind, inserted_at, resolved_at] <- rows,
@@ -324,8 +330,10 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
   defp key(span), do: {span.ticket_id, span.cause, DateTime.to_unix(span.opened_at, :microsecond)}
 
   defp attach_tickets(spans) do
-    %{rows: rows} = Repo.query!("SELECT id, workspace_id, repo FROM issues")
-    tickets = Map.new(rows, fn [id, ws_id, repo] -> {id, {ws_id, repo}} end)
+    %{rows: rows} = Dialect.query!("SELECT id, workspace_id, repo FROM issues")
+
+    # `issues.workspace_id` is a `uuid` column: raw bytes on Postgres.
+    tickets = Map.new(rows, fn [id, ws_id, repo] -> {id, {Dialect.load_uuid(ws_id), repo}} end)
 
     Enum.map(spans, fn span ->
       {ws_id, repo} = Map.get(tickets, span.ticket_id, {nil, nil})
@@ -333,9 +341,13 @@ defmodule Wardmast.Tasks.AttentionSpanBackfill do
     end)
   end
 
-  defp iso(%DateTime{} = dt), do: DateTime.to_iso8601(dt)
+  # JSON text on SQLite, an already-decoded map on Postgres (`jsonb`).
+  defp decode_changes(%{} = changes), do: {:ok, changes}
+  defp decode_changes(text), do: Jason.decode(text || "{}")
 
   defp parse(nil), do: nil
+  defp parse(%DateTime{} = dt), do: usec(dt)
+  defp parse(%NaiveDateTime{} = naive), do: naive |> DateTime.from_naive!("Etc/UTC") |> usec()
 
   defp parse(text) when is_binary(text) do
     case DateTime.from_iso8601(text) do

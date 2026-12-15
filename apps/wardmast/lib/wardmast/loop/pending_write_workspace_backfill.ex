@@ -35,6 +35,7 @@ defmodule Wardmast.Loop.PendingWriteWorkspaceBackfill do
   """
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @type report :: %{
           scope: String.t(),
@@ -45,7 +46,10 @@ defmodule Wardmast.Loop.PendingWriteWorkspaceBackfill do
 
   @doc "Backfill every NULL-`workspace_id` row. Returns one report per scope."
   @spec run() :: [report()]
-  def run, do: [backfill_task_scoped(), backfill_fleet_scoped()]
+  def run do
+    Dialect.ensure_sqlite!("Wardmast.Loop.PendingWriteWorkspaceBackfill")
+    [backfill_task_scoped(), backfill_fleet_scoped()]
+  end
 
   # `target` is the task id a task-scoped row was raised against (see
   # `Wardmast.Loop.Proposals.misestimate_candidates/3`).

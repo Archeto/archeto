@@ -5,8 +5,11 @@ defmodule Wardmast.Vault.RotationTest do
   # both on exit.
   use Wardmast.DataCase, async: false
 
+  alias Cloak.Ciphers.AES.GCM
   alias Wardmast.Accounts.{ProviderAccount, ProviderCredential}
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Workspace
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Vault
   alias Wardmast.Vault.Rotation
 
@@ -69,7 +72,7 @@ defmodule Wardmast.Vault.RotationTest do
 
   defp encrypt_under_old_cipher(old_key, old_tag, term) do
     {:ok, ciphertext} =
-      Cloak.Ciphers.AES.GCM.encrypt(:erlang.term_to_binary(term),
+      GCM.encrypt(:erlang.term_to_binary(term),
         tag: old_tag,
         key: old_key,
         iv_length: 12
@@ -78,23 +81,31 @@ defmodule Wardmast.Vault.RotationTest do
     Base.encode64(ciphertext)
   end
 
+  # Raw statements run through FlavourSql so the same test covers both flavours
+  # (`?` placeholders become `$N`; the `uuid` primary key takes 16 bytes on Postgres).
   defp write_raw_column!(table, column, id, value) do
-    Ecto.Adapters.SQL.query!(
-      Wardmast.Repo,
+    FlavourSql.query!(
       "UPDATE #{table} SET #{column} = ?1 WHERE id = ?2",
-      [value, id]
+      [value, FlavourSql.uuid(id)]
     )
   end
 
   defp read_raw_column!(table, column, id) do
     %{rows: [[raw]]} =
-      Ecto.Adapters.SQL.query!(
-        Wardmast.Repo,
+      FlavourSql.query!(
         "SELECT #{column} FROM #{table} WHERE id = ?1",
-        [id]
+        [FlavourSql.uuid(id)]
       )
 
     raw
+  end
+
+  # The table an Ash resource maps to, from the build's own data layer.
+  defp table_of(resource) do
+    Dialect.pick(%{
+      sqlite: &AshSqlite.DataLayer.Info.table/1,
+      postgres: &AshPostgres.DataLayer.Info.table/1
+    }).(resource)
   end
 
   defp tag_of(raw) do
@@ -238,7 +249,7 @@ defmodule Wardmast.Vault.RotationTest do
         |> Enum.flat_map(fn resource ->
           resource
           |> AshCloak.Info.cloak_attributes!()
-          |> Enum.map(&{resource, AshSqlite.DataLayer.Info.table(resource), &1})
+          |> Enum.map(&{resource, table_of(resource), &1})
         end)
         |> MapSet.new()
 
