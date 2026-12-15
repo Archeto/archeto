@@ -9,7 +9,8 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
 
   import ExUnit.CaptureLog
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Issue, TicketTransition, TicketTransitionBackfill, Workspace}
   alias Wardmast.TicketTransitionsInvariant
 
@@ -34,13 +35,13 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
   defp historic(ws, state, created_at, versions, extra \\ %{}) do
     issue = Ash.create!(Issue, %{title: "t", workspace_id: ws.id, acceptance: "- ok"})
 
-    Repo.query!(
+    FlavourSql.query!(
       "UPDATE issues SET state = ?1, close_reason = ?2, created_at = ?3, repo = ?4 WHERE id = ?5",
-      [state, extra[:close_reason], DateTime.to_iso8601(created_at), extra[:repo], issue.id]
+      [state, extra[:close_reason], Dialect.datetime(created_at), extra[:repo], issue.id]
     )
 
-    Repo.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
-    Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
 
     for {action, at, changes} <- versions, do: insert_version(issue.id, action, at, changes)
 
@@ -48,16 +49,26 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
   end
 
   defp insert_version(ticket_id, action, at, changes) do
-    Repo.query!(
+    FlavourSql.query!(
       """
       INSERT INTO issues_versions
         (id, version_source_id, version_action_name, version_action_type, changes,
          version_action_inputs, version_inserted_at, version_updated_at)
       VALUES (?1, ?2, ?3, 'update', ?4, '{}', ?5, ?5)
       """,
-      [Ecto.UUID.generate(), ticket_id, action, Jason.encode!(changes), DateTime.to_iso8601(at)]
+      [
+        FlavourSql.uuid(Ecto.UUID.generate()),
+        ticket_id,
+        action,
+        json(changes),
+        Dialect.datetime(at)
+      ]
     )
   end
+
+  # A JSON column's parameter: the text SQLite stores, the term Postgrex encodes
+  # for a `jsonb` column.
+  defp json(term), do: Dialect.pick(%{sqlite: Jason.encode!(term), postgres: term})
 
   defp rows(ticket_id) do
     ticket_id
@@ -126,10 +137,10 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
   # The §5.1 CFD query over the table: on `day`, every ticket sits in exactly
   # one band, so Σ bands must equal the tickets created by then.
   defp cfd(ws, day) do
-    day_end = DateTime.new!(day, ~T[23:59:59.999999]) |> DateTime.to_iso8601()
+    day_end = DateTime.new!(day, ~T[23:59:59.999999]) |> Dialect.datetime()
 
     %{rows: [[banded, created]]} =
-      Repo.query!(
+      FlavourSql.query!(
         """
         WITH intervals AS (
           SELECT t.ticket_id, t.to_state, t.at,
@@ -141,13 +152,55 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
           (SELECT COUNT(*) FROM intervals WHERE at <= ?2 AND (next_at IS NULL OR next_at > ?2)),
           (SELECT COUNT(*) FROM issues WHERE workspace_id = ?1 AND created_at <= ?2)
         """,
-        [ws.id, day_end]
+        [FlavourSql.uuid(ws.id), day_end]
       )
 
     {banded, created}
   end
 
   defp run(opts \\ []), do: TicketTransitionBackfill.backfill(Keyword.merge(@cutovers, opts))
+
+  # A trigger that makes inserting ticket `id`'s `verifying` row fail.
+  defp create_failing_trigger!(id) do
+    case Dialect.pick(%{
+           sqlite: [
+             """
+             CREATE TRIGGER test_backfill_fails BEFORE INSERT ON ticket_transitions
+             WHEN NEW.ticket_id = '#{id}' AND NEW.to_state = 'verifying'
+             BEGIN SELECT RAISE(ABORT, 'backfill insert failed'); END
+             """
+           ],
+           postgres: [
+             """
+             CREATE FUNCTION test_backfill_fails_fn() RETURNS trigger AS $$
+             BEGIN
+               IF NEW.ticket_id = '#{id}' AND NEW.to_state = 'verifying' THEN
+                 RAISE EXCEPTION 'backfill insert failed';
+               END IF;
+               RETURN NEW;
+             END
+             $$ LANGUAGE plpgsql
+             """,
+             """
+             CREATE TRIGGER test_backfill_fails BEFORE INSERT ON ticket_transitions
+             FOR EACH ROW EXECUTE FUNCTION test_backfill_fails_fn()
+             """
+           ]
+         }) do
+      statements -> Enum.each(statements, &FlavourSql.query!/1)
+    end
+  end
+
+  defp drop_failing_trigger! do
+    Dialect.pick(%{
+      sqlite: ["DROP TRIGGER test_backfill_fails"],
+      postgres: [
+        "DROP TRIGGER test_backfill_fails ON ticket_transitions",
+        "DROP FUNCTION test_backfill_fails_fn()"
+      ]
+    })
+    |> Enum.each(&FlavourSql.query!/1)
+  end
 
   # ---- the fixture DB ---------------------------------------------------------
 
@@ -242,11 +295,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
     test "a ticket whose insert fails is rolled back whole, logged and counted", %{ws: ws} do
       ids = fixture_db(ws)
 
-      Repo.query!("""
-      CREATE TRIGGER test_backfill_fails BEFORE INSERT ON ticket_transitions
-      WHEN NEW.ticket_id = '#{ids.b}' AND NEW.to_state = 'verifying'
-      BEGIN SELECT RAISE(ABORT, 'backfill insert failed'); END
-      """)
+      create_failing_trigger!(ids.b)
 
       {result, log} = with_log(fn -> run(apply?: true) end)
 
@@ -255,7 +304,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
       assert rows(ids.b) == []
       assert log =~ ids.b
 
-      Repo.query!("DROP TRIGGER test_backfill_fails")
+      drop_failing_trigger!()
       assert %{pending: 1, inserted: 4} = run(apply?: true)
     end
 
@@ -349,7 +398,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
       # A ticket from before the triggers (its paper trail, no rows), then a
       # real promote through Ash once they are live.
       issue = Ash.create!(Issue, %{title: "t", workspace_id: ws.id, acceptance: "- ok"})
-      Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+      FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
       {:ok, _} = Ash.update(issue, %{}, action: :promote_to_ready)
 
       result = run(apply?: true)
@@ -373,12 +422,12 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
         ])
 
       # Deployed triggers, no backfill yet: a reopen lands as a live row.
-      Repo.query!("UPDATE issues SET state = 'closed' WHERE id = ?", [id])
-      Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [id])
+      FlavourSql.query!("UPDATE issues SET state = 'closed' WHERE id = ?", [id])
+      FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [id])
 
-      Repo.query!("UPDATE issues SET state = 'queued', updated_at = ?2 WHERE id = ?1", [
+      FlavourSql.query!("UPDATE issues SET state = 'queued', updated_at = ?2 WHERE id = ?1", [
         id,
-        "2026-10-01T09:00:00.000000Z"
+        Dialect.datetime(~U[2026-10-01 09:00:00.000000Z])
       ])
 
       # ...and its paper trail version lands a moment after the live row.
@@ -402,12 +451,30 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
   end
 
   describe "the per-install cutovers" do
+    # A Postgres database starts from one baseline migration, so its
+    # `schema_migrations` has neither version: record them as an install that
+    # ran them would hold them (a no-op on SQLite, which has both).
+    defp record_cutover_migrations! do
+      for version <- [20_260_824_170_000, 20_260_927_184_052] do
+        FlavourSql.query!(
+          "INSERT INTO schema_migrations (version, inserted_at) VALUES (?1, ?2) ON CONFLICT (version) DO NOTHING",
+          [version, Dialect.datetime(~U[2026-09-01 12:00:00Z])]
+        )
+      end
+    end
+
     test "are read from schema_migrations by default" do
+      record_cutover_migrations!()
+
       %{rows: [[refined]]} =
-        Repo.query!("SELECT inserted_at FROM schema_migrations WHERE version = 20260824170000")
+        FlavourSql.query!(
+          "SELECT inserted_at FROM schema_migrations WHERE version = 20260824170000"
+        )
 
       %{rows: [[state]]} =
-        Repo.query!("SELECT inserted_at FROM schema_migrations WHERE version = 20260927184052")
+        FlavourSql.query!(
+          "SELECT inserted_at FROM schema_migrations WHERE version = 20260927184052"
+        )
 
       assert TicketTransitionBackfill.cutovers() == %{
                refined_cutover: to_utc(refined),
@@ -416,7 +483,8 @@ defmodule Wardmast.Tasks.TicketTransitionBackfillTest do
     end
 
     test "a migration missing from schema_migrations is no cutover" do
-      Repo.query!("DELETE FROM schema_migrations WHERE version = 20260824170000")
+      record_cutover_migrations!()
+      FlavourSql.query!("DELETE FROM schema_migrations WHERE version = 20260824170000")
       assert %{refined_cutover: nil} = TicketTransitionBackfill.cutovers()
     end
 

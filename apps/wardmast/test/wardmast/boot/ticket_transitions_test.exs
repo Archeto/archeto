@@ -8,7 +8,7 @@ defmodule Wardmast.Boot.TicketTransitionsTest do
   import ExUnit.CaptureLog
 
   alias Wardmast.Boot.TicketTransitions
-  alias Wardmast.Repo
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.Tasks.{Issue, TicketTransition, Workspace}
 
   setup do
@@ -17,7 +17,7 @@ defmodule Wardmast.Boot.TicketTransitionsTest do
 
     # A ticket from before the triggers: no rows yet.
     issue = Ash.create!(Issue, %{title: "t", workspace_id: ws.id, acceptance: "- ok"})
-    Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
 
     {:ok, issue: issue}
   end
@@ -43,7 +43,7 @@ defmodule Wardmast.Boot.TicketTransitionsTest do
   end
 
   test "a failing backfill is logged and does not abort the boot" do
-    Repo.query!("ALTER TABLE ticket_transitions RENAME TO ticket_transitions_gone")
+    FlavourSql.query!("ALTER TABLE ticket_transitions RENAME TO ticket_transitions_gone")
 
     log = capture_log(fn -> assert TicketTransitions.start_link(primary?: true) == :ignore end)
 
