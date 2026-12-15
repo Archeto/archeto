@@ -17,7 +17,13 @@ defmodule WardmastReleaseEnv.MixProject do
     [
       app: :wardmast_release_env,
       version: "0.1.0",
-      build_path: "../../_build",
+      # A WARDMAST_DB_ADAPTER=postgres build (Wardmast.Resource.Storage) compiles
+      # every resource differently, so it gets its own tree, never `_build`.
+      build_path:
+        if(System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+          do: "../../_build_postgres",
+          else: "../../_build"
+        ),
       config_path: "../../config/config.exs",
       deps_path: "../../deps",
       lockfile: "../../mix.lock",

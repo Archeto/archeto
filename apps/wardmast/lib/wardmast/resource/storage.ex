@@ -19,8 +19,14 @@ defmodule Wardmast.Resource.Storage do
     * a resource's `storage "table" do ... end` expands to `sqlite do ... end`
       or `postgres do ... end`, with `table "table"` and `repo Wardmast.Repo`
       filled in;
-    * `Wardmast.Repo` is built on `repo_base/1` of the flavour, and
-      `Wardmast.Repo.adapter_flavour/0` reports the flavour at runtime.
+    * `Wardmast.Repo` is built on the flavour's `repo_base/1`
+      (`Wardmast.Repo.Flavour`), and `Wardmast.Repo.adapter_flavour/0` reports
+      the flavour at runtime.
+
+  Code that differs by flavour picks its branch when it compiles, as
+  `Wardmast.Repo` does, or looks the flavour up in a map. A runtime `case` on
+  `flavour/0` draws a type warning: the type checker knows it is one constant
+  per build, so the other flavour's clause can never match.
 
   ## What goes in a `storage` block
 
@@ -61,6 +67,11 @@ defmodule Wardmast.Resource.Storage do
   def data_layer(:sqlite), do: AshSqlite.DataLayer
   def data_layer(:postgres), do: AshPostgres.DataLayer
 
+  @doc "The Ash repo `Wardmast.Repo` is built on in `flavour` (`Wardmast.Repo.Flavour`)."
+  @spec repo_base(flavour()) :: module()
+  def repo_base(:sqlite), do: AshSqlite.Repo
+  def repo_base(:postgres), do: AshPostgres.Repo
+
   @doc """
   A resource's storage on this build's data layer: its `table`, in
   `Wardmast.Repo`, plus the optional block (see "What goes in a `storage`
@@ -79,39 +90,42 @@ defmodule Wardmast.Resource.Storage do
   is `sqlite do table "skills"; repo Wardmast.Repo; references ...; custom_indexes ... end`
   in the SQLite flavour and the same `postgres do ... end` in the Postgres one.
   """
-  defmacro storage(table, body \\ []), do: section_ast(@flavour, table, body)
+  defmacro storage(table, opts \\ []) do
+    section_ast(@flavour, table, Wardmast.Repo, block!(opts))
+  end
 
   @doc """
-  `storage/2` for an explicit `flavour` instead of this build's. Only for
-  compiling a fixture resource against the other data layer, as the spike test
-  does to prove the Postgres expansion in a SQLite build; resources use
-  `storage/2`.
+  `storage/2` for an explicit `flavour` instead of this build's, and a `repo:`
+  of that flavour's kind (`Wardmast.Repo` by default; AshSqlite asks its repo
+  about transactions while the resource compiles). Only for compiling a fixture
+  resource against the other data layer, as the spike test does to prove the
+  Postgres expansion in a SQLite build; resources use `storage/2`.
   """
-  defmacro section(flavour, table, body \\ []), do: section_ast(flavour, table, body)
+  # `section :sqlite, "t", repo: R do ... end` passes the do-block as a fourth
+  # argument, apart from the options.
+  defmacro section(flavour, table, opts \\ [], body \\ []) do
+    {repo, rest} = Keyword.pop(opts ++ body, :repo, Wardmast.Repo)
+    section_ast(flavour, table, repo, block!(rest))
+  end
 
-  defp section_ast(flavour, table, body) do
+  defp block!([]), do: nil
+  defp block!(do: block), do: block
+
+  defp block!(other) do
+    raise ArgumentError,
+          "storage takes a table and an optional do-block, got: #{Macro.to_string(other)}"
+  end
+
+  defp section_ast(flavour, table, repo, block) do
     if flavour not in @flavours do
       raise ArgumentError,
             "storage flavour must be one of #{inspect(@flavours)}, got: #{Macro.to_string(flavour)}"
     end
 
-    block =
-      case body do
-        [] ->
-          nil
-
-        [do: block] ->
-          block
-
-        other ->
-          raise ArgumentError,
-                "storage takes a table and an optional do-block, got: #{Macro.to_string(other)}"
-      end
-
     contents =
       quote do
         table unquote(table)
-        repo Wardmast.Repo
+        repo unquote(repo)
         unquote(block)
       end
 

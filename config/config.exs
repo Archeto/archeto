@@ -78,8 +78,13 @@ config :wardmast,
   ]
 
 # The storage build flavour (bd-ikxop3): which Ash data layer every resource
-# compiles against. Read once, at compile time, by Wardmast.Resource.Storage.
-config :wardmast, :db_adapter, :sqlite
+# compiles against, `:sqlite` (the default) or `:postgres`, from
+# WARDMAST_DB_ADAPTER at build time. Read once, at compile time, by
+# Wardmast.Resource.Storage; a release keeps the value it was built with.
+Code.require_file("support/db_adapter_config.ex", __DIR__)
+db_adapter = Wardmast.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER"))
+
+config :wardmast, :db_adapter, db_adapter
 
 # Quota-aware dispatch throttle (bd-7cd38f). Governs what the fleet dispatcher
 # does when the workspace nears / crosses the Anthropic quota cap (the 7d weekly

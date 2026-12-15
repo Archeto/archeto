@@ -43,7 +43,7 @@ defmodule Wardmast.Resource.StorageTest do
 
       assert Ash.DataLayer.data_layer(PostgresWidget) == AshPostgres.DataLayer
       assert info.table(PostgresWidget) == "storage_spike_widgets"
-      assert info.repo(PostgresWidget) == Wardmast.Repo
+      assert info.repo(PostgresWidget) == Wardmast.Test.StorageSpike.PostgresRepo
       assert references(info, PostgresWidget) == @declared_references
       assert indexes(info, PostgresWidget) == @declared_indexes
     end
@@ -53,7 +53,7 @@ defmodule Wardmast.Resource.StorageTest do
 
       assert Ash.DataLayer.data_layer(SqliteWidget) == AshSqlite.DataLayer
       assert info.table(SqliteWidget) == "storage_spike_widgets"
-      assert info.repo(SqliteWidget) == Wardmast.Repo
+      assert info.repo(SqliteWidget) == Wardmast.Test.StorageSpike.SqliteRepo
       assert references(info, SqliteWidget) == @declared_references
       assert indexes(info, SqliteWidget) == @declared_indexes
     end
@@ -136,6 +136,20 @@ defmodule Wardmast.Resource.StorageTest do
           quote do
             defmodule Wardmast.Resource.StorageTest.ExplicitDataLayer do
               use Wardmast.Resource, domain: nil, data_layer: Ash.DataLayer.Ets
+            end
+          end
+        )
+      end
+    end
+
+    test "storage takes only a table and a block: a resource cannot pick its repo" do
+      assert_raise ArgumentError, ~r/optional do-block/, fn ->
+        Code.compile_quoted(
+          quote do
+            defmodule Wardmast.Resource.StorageTest.ExplicitRepo do
+              use Wardmast.Resource, domain: nil
+
+              storage "explicit_repos", repo: Wardmast.Test.StorageSpike.SqliteRepo
             end
           end
         )
