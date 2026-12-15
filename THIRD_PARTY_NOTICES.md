@@ -64,7 +64,7 @@ do not edit it by hand.
 | phoenix_template | 1.1.0 | MIT |
 | plug | 1.20.6 | Apache-2.0 |
 | plug_crypto | 2.2.1 | Apache-2.0 |
-| postgrex | 0.23.0 | Apache-2.0 |
+| postgrex | 0.23.1 | Apache-2.0 |
 | quantum | 3.5.3 | Apache-2.0 |
 | reactor | 1.0.8 | MIT |
 | req | 0.7.3 | Apache-2.0 |
