@@ -27,6 +27,18 @@ defmodule WardmastCli.Cmd.Doctor.DbEncryption do
   @doc_path "docs/database-encryption.md"
 
   @spec result(map()) :: Result.t()
+  def result(%{"flavour" => "postgres"}) do
+    %Result{
+      name: @name,
+      status: :ok,
+      detail:
+        "Postgres flavour: there is no SQLite database file and no SQLCipher. Encrypt the " <>
+          "Postgres server's volume or use its managed at-rest encryption; " <>
+          "WARDMAST_DB_KEY is refused on this flavour.",
+      meta: %{mode: "postgres"}
+    }
+  end
+
   def result(%{"mode" => "sqlcipher"} = body) do
     cipher = body["cipher"] || %{}
 

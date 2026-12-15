@@ -42,7 +42,8 @@ defmodule Wardmast.Release.DbEncrypt do
   def encrypt(opts \\ []) do
     db = db_path(opts)
 
-    with :ok <- require_cipher(),
+    with :ok <- DbEncryption.check_flavour(flavour(opts)),
+         :ok <- require_cipher(),
          {:ok, key} <- require_key(DbEncryption.configured_key(), :no_key),
          :ok <- require_state(db, :plaintext),
          do: swap(db, nil, key, "plaintext")
@@ -53,7 +54,8 @@ defmodule Wardmast.Release.DbEncrypt do
   def rekey(opts \\ []) do
     db = db_path(opts)
 
-    with :ok <- require_cipher(),
+    with :ok <- DbEncryption.check_flavour(flavour(opts)),
+         :ok <- require_cipher(),
          {:ok, new} <- require_key(DbEncryption.configured_key(), :no_key),
          {:ok, old} <- require_key(DbEncryption.old_key(), :no_old_key),
          :ok <- require_state(db, :encrypted),
@@ -66,7 +68,8 @@ defmodule Wardmast.Release.DbEncrypt do
   def decrypt(opts \\ []) do
     db = db_path(opts)
 
-    with :ok <- require_cipher(),
+    with :ok <- DbEncryption.check_flavour(flavour(opts)),
+         :ok <- require_cipher(),
          {:ok, key} <- require_key(DbEncryption.configured_key(), :no_key),
          :ok <- require_state(db, :encrypted),
          :ok <- verify_old(db, key),
@@ -88,6 +91,8 @@ defmodule Wardmast.Release.DbEncrypt do
   end
 
   # ---- internals -------------------------------------------------------------
+
+  defp flavour(opts), do: Keyword.get(opts, :flavour, Wardmast.DbFlavour.current())
 
   defp db_path(opts), do: Keyword.get_lazy(opts, :database, &DbEncryption.database_path/0)
 

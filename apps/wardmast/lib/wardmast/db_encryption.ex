@@ -92,6 +92,16 @@ defmodule Wardmast.DbEncryption do
   # ---- repo boot ------------------------------------------------------------
 
   @doc """
+  `:ok` on SQLite; on Postgres a refusal, as SQLCipher and `WARDMAST_DB_KEY`
+  do not exist there (encrypt the Postgres server or its volume instead).
+  """
+  @spec check_flavour(Wardmast.DbFlavour.flavour()) ::
+          :ok | {:error, {:postgres_flavour, String.t()}}
+  def check_flavour(flavour \\ Wardmast.DbFlavour.current()) do
+    Wardmast.DbFlavour.require_sqlite("SQLCipher database encryption (WARDMAST_DB_KEY)", flavour)
+  end
+
+  @doc """
   Called from `Wardmast.Repo.init/2`: add the `:key` exqlite option when a key
   is configured, and refuse to boot on any mismatch between the key and the
   file on disk (plaintext file + key, encrypted file + no key, key + a NIF that
@@ -449,6 +459,7 @@ defmodule Wardmast.DbEncryption do
 
     %{
       mode: mode,
+      flavour: Atom.to_string(Wardmast.DbFlavour.current()),
       encrypted_at_rest: sqlcipher?,
       database: path,
       file: Atom.to_string(state),

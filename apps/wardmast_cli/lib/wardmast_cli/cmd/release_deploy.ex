@@ -593,6 +593,14 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
         log("No database at #{Backup.db_path()} — skipping the pre-deploy backup.")
         nil
 
+      {:skipped, :postgres} ->
+        log(
+          "Postgres flavour — not taking a SQLite file backup. Rely on your Postgres " <>
+            "backups (pg_dump / managed snapshots); a failed deploy is not rolled back to a database snapshot."
+        )
+
+        nil
+
       {:ok, info} ->
         log("Backed up #{info.db} to #{info.path} (integrity_check ok).")
         info
