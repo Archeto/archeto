@@ -9,15 +9,11 @@ defmodule Wardmast.Nodes.JoinToken do
   the enrolling node inherits.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Nodes,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Nodes
 
-  sqlite do
-    table "join_tokens"
-    repo Wardmast.Repo
-  end
+  storage "join_tokens"
 
   actions do
     defaults [:read]

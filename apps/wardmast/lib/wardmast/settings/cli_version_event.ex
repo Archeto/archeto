@@ -7,15 +7,11 @@ defmodule Wardmast.Settings.CliVersionEvent do
   `Wardmast.Settings.record_cli_version_event/1`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Settings,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Settings
 
-  sqlite do
-    table "cli_version_events"
-    repo Wardmast.Repo
-  end
+  storage "cli_version_events"
 
   actions do
     defaults [:read]

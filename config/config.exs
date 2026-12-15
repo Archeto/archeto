@@ -26,28 +26,31 @@ config :ash,
   # length(). Values with multi-codepoint graphemes near a limit may be rejected.
   default_string_length_count: :codepoints
 
+resource_section_order = [
+  :sqlite,
+  :resource,
+  :code_interface,
+  :actions,
+  :policies,
+  :pub_sub,
+  :preparations,
+  :changes,
+  :validations,
+  :multitenancy,
+  :attributes,
+  :relationships,
+  :calculations,
+  :aggregates,
+  :identities
+]
+
 config :spark,
   formatter: [
     remove_parens?: true,
-    "Ash.Resource": [
-      section_order: [
-        :sqlite,
-        :resource,
-        :code_interface,
-        :actions,
-        :policies,
-        :pub_sub,
-        :preparations,
-        :changes,
-        :validations,
-        :multitenancy,
-        :attributes,
-        :relationships,
-        :calculations,
-        :aggregates,
-        :identities
-      ]
-    ],
+    "Ash.Resource": [section_order: resource_section_order],
+    # Every stored resource's base (bd-ikxop3). Its `storage` block is a macro,
+    # not a section, so the formatter leaves it where it is: first.
+    "Wardmast.Resource": [type: Ash.Resource, section_order: resource_section_order],
     "Ash.Domain": [section_order: [:resources, :policies, :authorization, :domain, :execution]]
   ]
 

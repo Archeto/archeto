@@ -117,10 +117,9 @@ defmodule Wardmast.Sessions.Session do
   foreign key would be wrong as well as expensive.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Sessions,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Sessions
 
   alias Wardmast.Sessions.Layout
   alias Wardmast.Sessions.Naming
@@ -145,10 +144,7 @@ defmodule Wardmast.Sessions.Session do
   @spec statuses() :: [atom()]
   def statuses, do: @statuses
 
-  sqlite do
-    table "sessions"
-    repo Wardmast.Repo
-
+  storage "sessions" do
     custom_indexes do
       # One row per scope — enforced, not merely implied by `id`.
       index [:scope_unit], unique: true

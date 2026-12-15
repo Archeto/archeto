@@ -25,16 +25,12 @@ defmodule Wardmast.Accounts.ProviderAccountMigrationBackup do
   what a rollback addresses.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Accounts,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshCloak]
 
-  sqlite do
-    table "provider_account_migration_backups"
-    repo Wardmast.Repo
-
+  storage "provider_account_migration_backups" do
     references do
       reference :workspace, on_delete: :delete
     end

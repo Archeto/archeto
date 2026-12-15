@@ -32,10 +32,9 @@ defmodule Wardmast.Workers.Run do
   of scope — nil means "predates provenance," not "nothing applied").
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workers,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workers
 
   # bd-1uu19b (ticket lifecycle 5/13): the run vocabulary is shared with the
   # worker GenServer — see `Wardmast.Workers.RunState`. A run is one attempt at
@@ -56,10 +55,7 @@ defmodule Wardmast.Workers.Run do
   @states Wardmast.Workers.RunState.states()
   @outcomes Wardmast.Workers.RunState.outcomes()
 
-  sqlite do
-    table "worker_runs"
-    repo Wardmast.Repo
-
+  storage "worker_runs" do
     custom_indexes do
       # Powers "finished runs for workspace W, optionally filtered by
       # state, newest first" — the dashboard's primary query shape.

@@ -19,10 +19,9 @@ defmodule Wardmast.Guardrails.Event do
   outlive the run. Append-only: only `:create` and `:read` exist.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workers,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workers
 
   @kinds [
     :public_upload_attempt,
@@ -54,10 +53,7 @@ defmodule Wardmast.Guardrails.Event do
   @spec sources() :: [atom()]
   def sources, do: @sources
 
-  sqlite do
-    table "guardrail_events"
-    repo Wardmast.Repo
-
+  storage "guardrail_events" do
     custom_indexes do
       index [:run_id, :inserted_at]
       index [:task_id, :inserted_at]

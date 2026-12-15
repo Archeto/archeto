@@ -52,10 +52,9 @@ defmodule Wardmast.Reviews.Record do
   is always visible. The default Claude invoker populates all four fields.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Reviews,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Reviews
 
   @verdicts ~w(approve request_changes)a
   # bd-2o4b8f: :completed_unposted — the review ran to completion (findings +
@@ -67,10 +66,7 @@ defmodule Wardmast.Reviews.Record do
   @modes ~w(auto report_only)a
   @greenlight_statuses ~w(pending posted none)a
 
-  sqlite do
-    table "external_review_records"
-    repo Wardmast.Repo
-
+  storage "external_review_records" do
     custom_indexes do
       index [:workspace_id, :started_at]
       index [:pr_ref]

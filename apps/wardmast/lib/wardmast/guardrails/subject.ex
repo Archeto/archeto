@@ -10,15 +10,11 @@ defmodule Wardmast.Guardrails.Subject do
   orders rules; the most specific match wins and ties go to the lower position.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Guardrails.Subjects,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Guardrails.Subjects
 
-  sqlite do
-    table "guardrail_subjects"
-    repo Wardmast.Repo
-  end
+  storage "guardrail_subjects"
 
   actions do
     defaults [:read, :destroy]

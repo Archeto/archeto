@@ -9,15 +9,11 @@ defmodule Wardmast.Worker.Egress.Event do
   operator should look at before turning enforcement on. Append-only.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Workers,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Workers
 
-  sqlite do
-    table "egress_events"
-    repo Wardmast.Repo
-
+  storage "egress_events" do
     custom_indexes do
       index [:run_id, :inserted_at]
       index [:task_id, :inserted_at]

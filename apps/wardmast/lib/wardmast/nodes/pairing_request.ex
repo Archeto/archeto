@@ -14,10 +14,9 @@ defmodule Wardmast.Nodes.PairingRequest do
     * `state` — `:pending`, `:approved`, `:redeemed`, `:denied` or `:expired`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Nodes,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Nodes
 
   @states [:pending, :approved, :redeemed, :denied, :expired]
 
@@ -25,10 +24,7 @@ defmodule Wardmast.Nodes.PairingRequest do
   @spec states() :: [atom()]
   def states, do: @states
 
-  sqlite do
-    table "pairing_requests"
-    repo Wardmast.Repo
-  end
+  storage "pairing_requests"
 
   actions do
     defaults [:read]

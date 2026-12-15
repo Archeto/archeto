@@ -24,16 +24,12 @@ defmodule Wardmast.Accounts.ProviderCredential do
   `(provider_account_id, kind)`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Accounts,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshCloak]
 
-  sqlite do
-    table "provider_credentials"
-    repo Wardmast.Repo
-
+  storage "provider_credentials" do
     references do
       reference :provider_account, on_delete: :delete
     end

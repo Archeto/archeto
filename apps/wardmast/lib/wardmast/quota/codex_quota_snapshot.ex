@@ -10,15 +10,11 @@ defmodule Wardmast.Quota.CodexQuotaSnapshot do
   `Wardmast.Quota.Codex.history/2`. Old rows are pruned on write.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Quota,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Quota
 
-  sqlite do
-    table "codex_quota_snapshots"
-    repo Wardmast.Repo
-  end
+  storage "codex_quota_snapshots"
 
   actions do
     defaults [:read, :destroy]

@@ -24,15 +24,11 @@ defmodule Wardmast.Quota.QuotaSnapshot do
   the plan-window pacing work, bd-afvsnc.)
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Quota,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Quota
 
-  sqlite do
-    table "quota_snapshots"
-    repo Wardmast.Repo
-  end
+  storage "quota_snapshots"
 
   actions do
     defaults [:read, :destroy]

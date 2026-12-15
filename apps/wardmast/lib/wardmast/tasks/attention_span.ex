@@ -34,19 +34,15 @@ defmodule Wardmast.Tasks.AttentionSpan do
     * `source` — `:live` or `:backfill`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Tasks
 
   @owners [:coordinator, :operator]
   @cleared_by [:transition, :clear, :resume, :replaced, :sweep_gone]
   @sources [:live, :backfill]
 
-  sqlite do
-    table "ticket_attention_spans"
-    repo Wardmast.Repo
-
+  storage "ticket_attention_spans" do
     custom_indexes do
       index [:ticket_id, :cause, :opened_at], unique: true
       index [:workspace_id, :opened_at]

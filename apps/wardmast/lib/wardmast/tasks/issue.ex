@@ -85,10 +85,9 @@ defmodule Wardmast.Tasks.Issue do
   produces a paper-trail version row capturing the diff + actor.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
     domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer,
     extensions: [AshPaperTrail.Resource]
 
   require Ash.Query
@@ -121,10 +120,7 @@ defmodule Wardmast.Tasks.Issue do
   # than redeclaring it — see `non_dispatchable_types/0`.
   @non_dispatchable_types ~w(epic)a
 
-  sqlite do
-    table "issues"
-    repo Wardmast.Repo
-
+  storage "issues" do
     references do
       reference :workspace, on_delete: :restrict
     end

@@ -6,15 +6,11 @@ defmodule Wardmast.Settings.SchedulerChange do
   `Wardmast.Board.Autopilot` through `Wardmast.Settings.record_scheduler_change/3`.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Settings,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Settings
 
-  sqlite do
-    table "scheduler_changes"
-    repo Wardmast.Repo
-  end
+  storage "scheduler_changes"
 
   actions do
     defaults [:read]

@@ -34,19 +34,15 @@ defmodule Wardmast.Reviews.Coverage.Entry do
   edit — the table is the audit trail the design doc argues for.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Reviews,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Reviews
 
   @kinds ~w(reviewed mechanical operator)a
   @sources ~w(review_gate review_patrol external_review watchdog cli)a
   @head_sha_format ~r/^[0-9a-f]{40}$/
 
-  sqlite do
-    table "review_coverage"
-    repo Wardmast.Repo
-
+  storage "review_coverage" do
     custom_indexes do
       index [:task_id]
     end

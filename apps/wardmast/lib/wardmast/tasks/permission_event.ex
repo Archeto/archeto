@@ -19,10 +19,9 @@ defmodule Wardmast.Tasks.PermissionEvent do
   Only `:create` and `:read` exist: there is no update or destroy action.
   """
 
-  use Ash.Resource,
+  use Wardmast.Resource,
     otp_app: :wardmast,
-    domain: Wardmast.Tasks,
-    data_layer: AshSqlite.DataLayer
+    domain: Wardmast.Tasks
 
   @events [:declared, :defaulted, :suggested, :requested, :granted, :denied, :revoked]
   @sources [:filer, :workspace_default, :repo_default, :request, :system, :refine]
@@ -35,10 +34,7 @@ defmodule Wardmast.Tasks.PermissionEvent do
   @spec sources() :: [atom()]
   def sources, do: @sources
 
-  sqlite do
-    table "permission_events"
-    repo Wardmast.Repo
-  end
+  storage "permission_events"
 
   actions do
     defaults [:read]
