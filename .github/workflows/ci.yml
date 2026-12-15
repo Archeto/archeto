@@ -10,6 +10,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # bd-9c6x1r: nightly, so the Postgres flavour (`test-postgres`) is exercised
+  # even on a day with no push to main. Runs every job of this workflow.
+  schedule:
+    - cron: "17 3 * * *"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -338,16 +342,65 @@ jobs:
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
 
-  # bd-6qgvtd: the Postgres build flavour (WARDMAST_DB_ADAPTER=postgres, built
-  # into _build_postgres) against a real Postgres. It migrates an EMPTY database
-  # to head through the flavour's paths (priv/repo/migrations_postgres + _common,
-  # the `ecto.migrate` alias in apps/wardmast/mix.exs), then runs the
-  # schema-equivalence test (resources vs information_schema), the
-  # ticket_transitions trigger/invariant test and the migration policy tests.
-  # The rest of the suite is not Postgres-ready yet (raw SQLite SQL); this job
-  # grows as it is ported. docs/database-migrations.md.
+  # bd-6qgvtd / bd-9c6x1r (PG-6): the Postgres build flavour
+  # (WARDMAST_DB_ADAPTER=postgres, built into _build_postgres) against a real
+  # `postgres:17` service container. The test `alias` creates this partition's
+  # database and migrates it to head through the flavour's paths
+  # (priv/repo/migrations_postgres + _common, docs/database-migrations.md) before
+  # the suite runs; config/test.exs names the database `wardmast_test_<partition>`.
+  #
+  # It is the same shard matrix as `test-shard` minus wardmast_cli (no database):
+  # wardmast x3 and wardmast_web x2, each job its own VM with its own service.
+  #
+  # WHEN IT RUNS (the design's cost control, bd-d13eer section 4): on pull
+  # requests only when a path that can change the data layer moves
+  # (`pg-changes` below: apps/wardmast/lib/**, apps/wardmast/priv/repo/**,
+  # config/**, mix.lock); always on a push to main and on the nightly schedule.
+  # NOTE the nightly trigger is workflow-wide: `schedule` runs every job of this
+  # file against main, not just this one.
+  #
+  # WHY A FAILURE DOES NOT FAIL THE CHECK (yet). The merger reads every check run's
+  # conclusion on the PR head SHA and treats a non-success as a failed pipeline (the
+  # NOTE on `test` below). Not all of the suite is Postgres-ready (dialect ports
+  # PG-4a/4b, multi-writer PG-5, flavour gates PG-7), so a shard REPORTS its failures
+  # (job summary + the full log as an artifact) and exits 0 until the repository
+  # variable PG_TESTS_BLOCKING=true is set; flip it once every remaining failure is
+  # fixed or tagged. docs/database-migrations.md ("Testing on Postgres") lists what still fails, by owner.
+  pg-changes:
+    name: Postgres flavour needed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - name: Decide from the changed paths
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "$EVENT: always runs"
+            exit 0
+          fi
+          files="$(gh api "repos/${{ github.repository }}/pulls/$PR/files" --paginate --jq '.[].filename')"
+          if printf '%s\n' "$files" | grep -Eq '^(apps/wardmast/lib/|apps/wardmast/priv/repo/|config/|mix\.lock$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "a data-layer path changed: running the Postgres flavour"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "no data-layer path changed: skipping the Postgres flavour"
+          fi
+
   test-postgres:
-    name: mix test (postgres flavour)
+    name: mix test on Postgres (${{ matrix.app }} ${{ matrix.partition }}/${{ matrix.partitions }})
+    needs: pg-changes
+    if: ${{ needs.pg-changes.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -359,7 +412,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -369,6 +422,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: wardmast, partition: 1, partitions: 3 }
+          - { app: wardmast, partition: 2, partitions: 3 }
+          - { app: wardmast, partition: 3, partitions: 3 }
+          - { app: wardmast_web, partition: 1, partitions: 2 }
+          - { app: wardmast_web, partition: 2, partitions: 2 }
 
     steps:
       - uses: actions/checkout@v4
@@ -403,17 +466,70 @@ jobs:
       - name: Compile (warnings as errors)
         run: mix compile --warnings-as-errors
 
-      # The `test` alias runs ecto.create + ecto.migrate first: an empty
-      # database to head, on the Postgres paths.
-      - name: Run the Postgres-flavour tests
-        working-directory: apps/wardmast
-        run: |
-          mix test --slowest 10 \
-            test/wardmast/migrations \
-            test/wardmast/tasks/ticket_transition_test.exs
+      # bd-485ts3: the wardmast shards' CDP capture tests need Node + Chrome, as in
+      # `test-shard`.
+      - name: Set up Node (CDP capture runner)
+        if: ${{ matrix.app == 'wardmast' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
 
+      - name: Install the capture runner's dependencies
+        if: ${{ matrix.app == 'wardmast' }}
+        working-directory: apps/wardmast/priv/capture
+        run: |
+          npm ci --ignore-scripts
+          test -x /usr/bin/google-chrome
+
+      # A failing run is REPORTED, and only fails the job once PG_TESTS_BLOCKING=true.
+      - name: Run the Postgres-flavour tests
+        id: tests
+        working-directory: apps/${{ matrix.app }}
+        env:
+          MIX_TEST_PARTITION: ${{ matrix.partition }}
+          PG_TESTS_BLOCKING: ${{ vars.PG_TESTS_BLOCKING }}
+          ARB_REQUIRE_CDP: ${{ matrix.app == 'wardmast' && '1' || '' }}
+          ARB_CHROME: ${{ matrix.app == 'wardmast' && '/usr/bin/google-chrome' || '' }}
+        run: |
+          log="$RUNNER_TEMP/pg-test-${{ matrix.app }}-${{ matrix.partition }}.log"
+          echo "log=$log" >> "$GITHUB_OUTPUT"
+          set +e
+          mix test --partitions ${{ matrix.partitions }} --slowest 25 > "$log" 2>&1
+          status=$?
+          set -e
+          tail -n 60 "$log"
+          {
+            echo "### ${{ matrix.app }} ${{ matrix.partition }}/${{ matrix.partitions }} on Postgres: exit $status"
+            echo
+            echo '```'
+            grep -E '^[0-9]+ (doctests?, )?[0-9]+ tests?, |^Finished in ' "$log" || echo "(no test summary: the run did not reach ExUnit, see the log artifact)"
+            echo '```'
+            if [ "$status" -ne 0 ]; then
+              echo
+              echo "Failures, by test file (first 40):"
+              echo '```'
+              grep -oE '^ +[0-9]+\) test .*|^ +test/[^ :]+_test\.exs:[0-9]+' "$log" | head -n 40 || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ] && [ "$PG_TESTS_BLOCKING" != "true" ]; then
+            echo "::notice::Postgres run exited $status; not failing the job while PG_TESTS_BLOCKING is unset (see the test-postgres comment in ci.yml)."
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Upload the full test log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-test-log-${{ matrix.app }}-${{ matrix.partition }}
+          path: ${{ steps.tests.outputs.log }}
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Only one shard saves, so shards do not race on the identical key.
       - name: Save deps/build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && steps.cache-pg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.app == 'wardmast' && matrix.partition == 1 && steps.cache-pg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |

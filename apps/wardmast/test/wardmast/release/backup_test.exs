@@ -1,6 +1,9 @@
 defmodule Wardmast.Release.BackupTest do
   use ExUnit.Case, async: true
 
+  # bd-9c6x1r (PG-6): SQLite only: VACUUM INTO / integrity_check snapshot of the SQLite database file (Postgres backup is pg_dump, PG-7 bd-c9uk4e).
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Release.Backup
   alias Exqlite.Sqlite3
 

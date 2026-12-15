@@ -7,6 +7,8 @@ defmodule Wardmast.Settings.SingletonTest do
 
   defp count, do: Repo.query!("SELECT count(*) FROM installation_settings").rows |> hd() |> hd()
 
+  # bd-9c6x1r (PG-6): SQLite only: raw SQL with randomblob/datetime('now') and an Exqlite.Error (dialect port: PG-4b, bd-3twmnv).
+  @tag :sqlite_flavour
   test "the database refuses a second installation row" do
     assert {:ok, 4} = Settings.set_nodes_local_max_workers(4)
     assert count() == 1

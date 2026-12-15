@@ -65,6 +65,9 @@ end
 defmodule Wardmast.MigrationsIndexTest do
   use Wardmast.DataCase, async: false
 
+  # bd-9c6x1r (PG-6): SQLite only: PRAGMA index_list of the SQLite migration history.
+  @moduletag :sqlite_flavour
+
   alias Wardmast.Repo
 
   describe "issues_versions indexes" do

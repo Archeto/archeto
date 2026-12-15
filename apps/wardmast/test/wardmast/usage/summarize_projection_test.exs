@@ -308,7 +308,7 @@ defmodule Wardmast.Usage.SummarizeProjectionTest do
         queries = usage_event_queries(fn -> {:ok, _} = Usage.summarize(by: by) end)
 
         assert [sql] = queries, "#{by}: expected one usage_events read, got #{inspect(queries)}"
-        refute sql =~ ~r/(?<!json_valid\(|json_extract\()u0\."raw"/, "#{by} selected raw: #{sql}"
+        refute Wardmast.Test.FlavourSql.selects_raw_column?(sql), "#{by} selected raw: #{sql}"
 
         for unused <- ~w(cost_note exit_status worker_run_id inserted_at role) do
           refute sql =~ ~s("#{unused}"), "#{by} selected #{unused}: #{sql}"

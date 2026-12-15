@@ -1,6 +1,9 @@
 defmodule Wardmast.RepoBootTest do
   use ExUnit.Case, async: true
 
+  # bd-9c6x1r (PG-6): SQLite only: Wardmast.Repo.init/2 SQLite boot: creates the database file, refuses a 0-byte one (Postgres keeps AshPostgres.Repo init).
+  @moduletag :sqlite_flavour
+
   @moduletag :tmp_dir
 
   defp config(path), do: [database: path, pool_size: 5, journal_mode: :wal]

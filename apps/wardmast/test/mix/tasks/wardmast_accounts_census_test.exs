@@ -272,11 +272,16 @@ defmodule Mix.Tasks.Wardmast.Accounts.CensusTest do
     end
   end
 
+  @tables_sql %{
+    sqlite: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    postgres:
+      "SELECT table_name FROM information_schema.tables " <>
+        "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
+  }
+
   defp table_counts do
     %{rows: rows} =
-      Repo.query!(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-      )
+      Repo.query!(Map.fetch!(@tables_sql, Repo.adapter_flavour()))
 
     Map.new(rows, fn [table] ->
       %{rows: [[count]]} = Repo.query!(~s|SELECT COUNT(*) FROM "#{table}"|)

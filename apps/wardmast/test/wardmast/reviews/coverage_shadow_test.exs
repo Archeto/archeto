@@ -340,6 +340,8 @@ defmodule Wardmast.Reviews.CoverageShadowTest do
       assert event.payload["site"] == "watchdog"
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: the documented readout is SQLite json_extract SQL (ported in PG-4a, bd-b7cvov).
+    @tag :sqlite_flavour
     test "the documented SQL readout groups the durable rows by result" do
       # The query the design doc's §6.3 tells a coordinator to run after a
       # restart. Asserted here so a payload shape change cannot quietly break

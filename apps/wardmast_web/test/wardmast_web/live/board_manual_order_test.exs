@@ -138,6 +138,8 @@ defmodule WardmastWeb.BoardManualOrderTest do
       assert card_order(live_board(conn), "ready") == [x.id, b.id, a.id, y.id]
     end
 
+    # bd-9c6x1r (PG-6): SQLite only: PRAGMA defer_foreign_keys + `?1` SQL (Postgres: SET CONSTRAINTS ... DEFERRED, PG-4b bd-3twmnv).
+    @tag :sqlite_flavour
     test "a move that fails part-way leaves the cards above the drop unpinned", %{
       conn: conn,
       ws: ws
