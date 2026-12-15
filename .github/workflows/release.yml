@@ -1847,8 +1847,10 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/bundles"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/assets" \
-            --pattern "arbiter-${TAG}-linux.tar.gz*" \
-            --pattern "arbiter-${TAG}-darwin-*.tar.gz*" \
+            --pattern "arbiter-${TAG}-linux.tar.gz" \
+            --pattern "arbiter-${TAG}-linux.tar.gz.sha256" \
+            --pattern "arbiter-${TAG}-darwin-*.tar.gz" \
+            --pattern "arbiter-${TAG}-darwin-*.tar.gz.sha256" \
             --pattern "arbiter-${TAG}-sbom.cdx.json" \
             --pattern "arbiter-${TAG}-migrations.txt" \
             --pattern "wardmast-${TAG}-update.json" \
@@ -1868,6 +1870,7 @@ jobs:
         # command in docs/release-process.md (or `ward server deploy --verify-signature`).
         run: |
           for f in "${RUNNER_TEMP}"/assets/*; do
+            case "$f" in *.sigstore.json) continue ;; esac
             cosign sign-blob --yes --bundle "${RUNNER_TEMP}/bundles/$(basename "$f").sigstore.json" "$f"
           done
           ls -l "${RUNNER_TEMP}/bundles"

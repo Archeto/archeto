@@ -136,5 +136,18 @@ defmodule Mix.Tasks.Wardmast.ContainerfileTest do
       assert sign["permissions"]["attestations"] == "write"
       assert Enum.all?(builds, &(&1 in sign["needs"]))
     end
+
+    test "sign-and-attest never downloads or signs its own .sigstore.json bundles" do
+      {:ok, workflow} = YamlElixir.read_from_string(@workflow)
+      steps = workflow["jobs"]["sign-and-attest"]["steps"]
+
+      download = Enum.find(steps, &(&1["name"] == "Download the release assets"))["run"]
+      patterns = Regex.scan(~r/--pattern "([^"]+)"/, download) |> Enum.map(&List.last/1)
+
+      refute Enum.any?(patterns, &String.ends_with?(&1, "*"))
+
+      sign = Enum.find(steps, &String.starts_with?(&1["name"] || "", "Sign the release assets"))
+      assert sign["run"] =~ "*.sigstore.json) continue"
+    end
   end
 end
