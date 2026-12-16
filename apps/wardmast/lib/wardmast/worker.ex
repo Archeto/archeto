@@ -2173,12 +2173,18 @@ defmodule Wardmast.Worker do
   defp clear_attention_on_restart(%State{task_id: task_id, meta: meta}) do
     prior = resumed_from_run_id(meta)
 
-    if prior != nil and is_nil(role_from_meta(meta)) and
+    if is_nil(role_from_meta(meta)) and
          Wardmast.Worker.ReviewGate.base_task_id(task_id) == task_id do
-      _ =
-        Wardmast.Tasks.Attention.clear(task_id, :run_restarted,
-          resumed_from_failure: prior_run_failed?(prior)
-        )
+      if prior != nil do
+        _ =
+          Wardmast.Tasks.Attention.clear(task_id, :run_restarted,
+            resumed_from_failure: prior_run_failed?(prior)
+          )
+      else
+        # A fresh run (dispatch, Autopilot claim) supersedes only the causes
+        # that were about the previous run itself.
+        _ = Wardmast.Tasks.Attention.clear_run_causes(task_id)
+      end
     end
 
     :ok

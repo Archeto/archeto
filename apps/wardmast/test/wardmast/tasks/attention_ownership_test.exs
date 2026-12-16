@@ -38,6 +38,17 @@ defmodule Wardmast.Tasks.AttentionOwnershipTest do
 
   defp raise_crash(task), do: {:ok, _} = Attention.raise_cause(task.id, :run_crashed, "boom")
 
+  defp start_fresh_worker(ctx) do
+    {:ok, pid} = Worker.start(task_id: ctx.task.id, repo: "arbiter", workspace_id: ctx.ws.id)
+    pid
+  end
+
+  defp stop_worker(pid) do
+    ref = Process.monitor(pid)
+    GenServer.stop(pid, :normal)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _}
+  end
+
   defp attention_event(event, task_id) do
     receive do
       {:event, %{topic: "inbox", kind: "attention", event: ^event, task_id: ^task_id} = payload} ->
@@ -358,6 +369,53 @@ defmodule Wardmast.Tasks.AttentionOwnershipTest do
         GenServer.stop(pid, :normal)
         assert_receive {:DOWN, ^ref, :process, ^pid, _}
       end
+    end
+
+    test "a fresh run (dispatch) clears run_crashed and drops it from the queue", ctx do
+      raise_crash(ctx.task)
+      assert Enum.any?(Attention.items(workspace_id: ctx.ws.id), &(&1.ticket_id == ctx.task.id))
+
+      stop_worker(start_fresh_worker(ctx))
+
+      assert Ash.get!(Issue, ctx.task.id).attention_cause == nil
+      refute Enum.any?(Attention.items(workspace_id: ctx.ws.id), &(&1.ticket_id == ctx.task.id))
+    end
+
+    test "a fresh run clears run_asked_question", ctx do
+      {:ok, _} = Attention.raise_cause(ctx.task.id, :run_asked_question, "q?")
+      stop_worker(start_fresh_worker(ctx))
+      assert Ash.get!(Issue, ctx.task.id).attention_cause == nil
+    end
+
+    test "a resumed run clears run_crashed", ctx do
+      raise_crash(ctx.task)
+
+      prior =
+        Ash.create!(Run, %{
+          task_id: ctx.task.id,
+          repo: "arbiter",
+          workspace_id: ctx.ws.id,
+          state: :finished,
+          outcome: :failed,
+          started_at: DateTime.add(DateTime.utc_now(), -600, :second)
+        })
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: ctx.task.id,
+          repo: "arbiter",
+          workspace_id: ctx.ws.id,
+          meta: %{resume: true, resumed_from_run_id: prior.id}
+        )
+
+      stop_worker(pid)
+      assert Ash.get!(Issue, ctx.task.id).attention_cause == nil
+    end
+
+    test "a fresh run leaves a cause it does not supersede alone", ctx do
+      {:ok, _} = Attention.raise_cause(ctx.task.id, :review_gate_not_converged, "no gate")
+      stop_worker(start_fresh_worker(ctx))
+      assert Ash.get!(Issue, ctx.task.id).attention_cause == :review_gate_not_converged
     end
 
     test "a transition resets the resume attempts", ctx do
