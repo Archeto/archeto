@@ -230,7 +230,7 @@ defmodule Wardmast.ObjectStore.Config do
     segments = String.split(raw, "/", trim: true)
 
     if Enum.any?(segments, &(&1 in [".", ".."])) do
-      invalid("#{@prefix}_PREFIX must not contain \".\" or \"..\" segments, got #{inspect(raw)}")
+      invalid(~s(#{@prefix}_PREFIX must not contain "." or ".." segments, got #{inspect(raw)}))
     else
       {:ok, Enum.join(segments, "/")}
     end
