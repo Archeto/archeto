@@ -121,11 +121,10 @@ defmodule Wardmast.AuditToolingTest do
   end
 
   describe "mix audit alias" do
-    test "runs format, hex.audit, compile-as-errors, credo --strict, sobelow and dialyzer" do
+    test "runs format, compile-as-errors, credo --strict, sobelow and dialyzer" do
       alias_body = audit_alias_body()
 
       assert alias_body =~ "format --check-formatted"
-      assert alias_body =~ "hex.audit"
       assert alias_body =~ "compile --warnings-as-errors"
       assert alias_body =~ "credo"
       assert alias_body =~ "--strict"
@@ -133,18 +132,9 @@ defmodule Wardmast.AuditToolingTest do
       assert alias_body =~ "dialyzer"
     end
 
-    test "runs hex.audit before tasks that load formatter plugins or compile the app" do
-      alias_body = audit_alias_body()
-
-      {hex_idx, _} = :binary.match(alias_body, "\"hex.audit\"")
-      {format_idx, _} = :binary.match(alias_body, "\"format --check-formatted\"")
-      {compile_idx, _} = :binary.match(alias_body, "\"compile --warnings-as-errors\"")
-
-      assert hex_idx < format_idx,
-             "hex.audit must run before format --check-formatted (Phoenix.LiveView.HTMLFormatter compiles/loads deps and prunes :hex)"
-
-      assert hex_idx < compile_idx,
-             "hex.audit must run before compile --warnings-as-errors"
+    test "does not run hex.audit: dependency advisories are report-only" do
+      refute audit_alias_body() =~ "hex.audit"
+      assert read!("mix.exs") =~ ~s("audit.deps": ["hex.audit"])
     end
 
     test "is registered on the umbrella root project" do
@@ -155,6 +145,26 @@ defmodule Wardmast.AuditToolingTest do
   end
 
   describe "CI" do
+    test "the audit job runs hex.audit as a non-blocking step with a warning annotation" do
+      workflow = read!(".github/workflows/ci.yml")
+
+      assert workflow =~ "mix hex.audit"
+      assert workflow =~ "continue-on-error: true"
+      assert workflow =~ "::warning title=hex.audit::"
+      assert workflow =~ "GITHUB_STEP_SUMMARY"
+    end
+
+    test "a scheduled workflow reports advisories in a single security issue" do
+      workflow = read!(".github/workflows/dependency-advisories.yml")
+
+      assert workflow =~ "cron:"
+      assert workflow =~ "workflow_dispatch"
+      assert workflow =~ "mix hex.audit"
+      assert workflow =~ "contents: read"
+      assert workflow =~ "issues: write"
+      assert workflow =~ "security"
+    end
+
     test "a job runs mix audit on every pull request" do
       workflow = read!(".github/workflows/ci.yml")
 
