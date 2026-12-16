@@ -80,7 +80,8 @@ defmodule WardmastCli.Cmd.ServerDb do
     end
 
     bin = release_bin(opts[:release])
-    env = Enum.to_list(Backup.service_env()) ++ import_env(source, opts)
+    service_env = Enum.to_list(Backup.service_env())
+    env = service_env ++ import_env(source, opts)
 
     {out, code} =
       try do
@@ -90,7 +91,8 @@ defmodule WardmastCli.Cmd.ServerDb do
           {~s({"ok":false,"error":"could not run #{bin}: #{inspect(e.original)}"}), 127}
       end
 
-    report(Backup.redact(out, env), code, mode)
+    # Redact only the service's secrets: not the --from path, which the report names.
+    report(Backup.redact(out, service_env), code, mode)
   end
 
   defp import_env(source, opts) do

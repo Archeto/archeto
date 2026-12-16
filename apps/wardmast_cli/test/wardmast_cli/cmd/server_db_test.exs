@@ -91,6 +91,42 @@ defmodule WardmastCli.Cmd.ServerDbTest do
     assert out =~ "checksums: ok"
   end
 
+  defp big_report do
+    tables =
+      for n <- 1..54,
+          do: %{table: "table_number_#{n}", rows: n, checksum: String.duplicate("ab", 16)}
+
+    report(%{tables: tables, checksums: tables, rows: 1485})
+  end
+
+  test "a report past 600 bytes is summarised in full", %{from: from, release: release} do
+    big = big_report()
+    assert byte_size(big) > 600
+    Process.put(:bd2_cmd_runner, fn _, _, _ -> {big, 0} end)
+
+    {out, err, code} =
+      capture(fn -> Server.run(["db", "import-sqlite", "--from", from, "--release", release]) end)
+
+    assert code == 0
+    assert err == ""
+    assert out =~ "1485 rows in 54 tables"
+    assert out =~ "checksums: ok"
+  end
+
+  test "--json prints a report past 600 bytes intact", %{from: from, release: release} do
+    big = big_report()
+    Process.put(:bd2_cmd_runner, fn _, _, _ -> {big, 0} end)
+
+    {out, _err, code} =
+      capture(fn ->
+        Server.run(["db", "import-sqlite", "--from", from, "--release", release, "--json"])
+      end)
+
+    assert code == 0
+    assert {:ok, %{"ok" => true, "report" => %{"tables" => tables}}} = Jason.decode(out)
+    assert length(tables) == 54
+  end
+
   test "--no-backup and --reset reach the release", %{from: from, release: release} do
     test = self()
 

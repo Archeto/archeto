@@ -277,6 +277,7 @@ defmodule Wardmast.Release.DbImport do
   defp progress({:table_skipped, table}), do: IO.puts(:stderr, "  #{table}: already copied")
   defp progress(_), do: :ok
 
+  @spec emit({:ok, term()} | {:error, term()}) :: no_return()
   defp emit({:ok, report}) do
     IO.puts(Jason.encode!(%{ok: true, report: encode(report)}))
     System.halt(0)
