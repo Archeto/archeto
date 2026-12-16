@@ -58,7 +58,7 @@ defmodule Wardmast.Usage.ProviderAccountBackfill do
         SET provider_account_id = (
           SELECT wpa.provider_account_id
           FROM workspace_provider_accounts wpa
-          WHERE wpa.workspace_id = usage_events.workspace_id
+          WHERE CAST(wpa.workspace_id AS TEXT) = usage_events.workspace_id
             AND (
               wpa.provider = usage_events.provider
               OR (usage_events.provider = 'anthropic' AND wpa.provider = 'claude')
@@ -71,7 +71,7 @@ defmodule Wardmast.Usage.ProviderAccountBackfill do
           AND provider IS NOT NULL
           AND EXISTS (
             SELECT 1 FROM workspace_provider_accounts wpa
-            WHERE wpa.workspace_id = usage_events.workspace_id
+            WHERE CAST(wpa.workspace_id AS TEXT) = usage_events.workspace_id
               AND (
                 wpa.provider = usage_events.provider
                 OR (usage_events.provider = 'anthropic' AND wpa.provider = 'claude')
