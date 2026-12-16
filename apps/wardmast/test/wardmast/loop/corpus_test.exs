@@ -2,6 +2,7 @@ defmodule Wardmast.Loop.CorpusTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Loop.Corpus
+  alias Wardmast.Tasks.{Issue, Workspace}
   alias Wardmast.Test.FlavourSql
   alias Wardmast.Worker.OutputLog
   alias Wardmast.Workers.Run
@@ -287,9 +288,6 @@ defmodule Wardmast.Loop.CorpusTest do
     # `issues.workspace_id` is a `uuid` column on Postgres; the corpus reads it
     # as text so the run-less fallback is a printable, JSON-encodable string.
     test "the ci task falls back to the issue's workspace id, as a string" do
-      alias Wardmast.Tickets.Issue
-      alias Wardmast.Workspaces.Workspace
-
       {:ok, ws} =
         Ash.create(Workspace, %{name: "cp-#{System.unique_integer([:positive])}", prefix: "cp"})
 
