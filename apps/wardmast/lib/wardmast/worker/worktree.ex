@@ -1,6 +1,7 @@
 defmodule Wardmast.Worker.Worktree do
   require Logger
 
+  alias Wardmast.MCP.AgentConfig
   alias Wardmast.Worker.DepsRelocate
   alias Wardmast.Worker.PathGuard
   alias Wardmast.Worker.PortableCp
@@ -292,7 +293,7 @@ defmodule Wardmast.Worker.Worktree do
   # exit 1 ("MCP config file not found") before the agent starts. Carry it over
   # (0600: it holds a bearer) and keep it out of `git add -A`.
   defp carry_injected_config(aside, clone) do
-    name = Wardmast.MCP.AgentConfig.Claude.filename()
+    name = AgentConfig.Claude.filename()
     src = Path.join(aside, name)
     dest = Path.join(clone, name)
 
@@ -300,7 +301,7 @@ defmodule Wardmast.Worker.Worktree do
          {:ok, body} <- File.read(src),
          :ok <- File.write(dest, body),
          :ok <- File.chmod(dest, 0o600) do
-      _ = Wardmast.MCP.AgentConfig.add_to_git_exclude(clone, [name])
+      _ = AgentConfig.add_to_git_exclude(clone, [name])
       :ok
     else
       _ -> :ok
@@ -769,7 +770,7 @@ defmodule Wardmast.Worker.Worktree do
   # is enabled. Best-effort: `add_to_git_exclude/2` already swallows its own
   # errors so a git hiccup never blocks worktree provisioning.
   @spec ensure_arbiter_exclude(path()) :: :ok
-  defp ensure_arbiter_exclude(path), do: Wardmast.MCP.AgentConfig.exclude_arbiter_dir(path)
+  defp ensure_arbiter_exclude(path), do: AgentConfig.exclude_arbiter_dir(path)
 
   @doc """
   Refresh `repo_path`'s remote-tracking ref for `base_branch` from `origin`.
