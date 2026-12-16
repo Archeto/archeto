@@ -797,6 +797,12 @@ defmodule WardmastCli.Cmd.ReleaseDeployTest do
       # The pre-flight warning itself routes through `log/1` → `Start.log_text/1`,
       # a no-op in tests (bd2_sleep is stubbed in setup/0) — assert its exact
       # content directly rather than relying on it reaching stdout/stderr.
+      pg = ReleaseDeploy.flavour_conflict_warning(:postgres, :sqlite)
+      assert pg =~ "postgres" and pg =~ "sqlite" and pg =~ "DATABASE_URL"
+      lite = ReleaseDeploy.flavour_conflict_warning(:sqlite, :postgres)
+      assert lite =~ "sqlite" and lite =~ "postgres" and lite =~ "DATABASE_PATH"
+      refute lite =~ "DATABASE_URL"
+
       assert ReleaseDeploy.preflight_warning(["at least one workspace exists"], @vsn) =~
                "warning: 1 readiness-blocking health check(s) already failing before this " <>
                  "deploy started (at least one workspace exists). Run `arb doctor` to " <>

@@ -188,7 +188,8 @@ defmodule Wardmast.Repo.DialectTest do
 
   describe "query!/2" do
     test "runs SQLite-style placeholders on whichever flavour this is" do
-      assert %{rows: [[3]]} = Dialect.query!("SELECT ?1 + ?2", [1, 2])
+      assert %{rows: [[3]]} =
+               Dialect.query!("SELECT CAST(?1 AS INTEGER) + CAST(?2 AS INTEGER)", [1, 2])
     end
   end
 end

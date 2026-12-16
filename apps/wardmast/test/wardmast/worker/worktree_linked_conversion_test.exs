@@ -61,6 +61,18 @@ defmodule Wardmast.Worker.WorktreeLinkedConversionTest do
       refute git!(ctx.checkout, ["worktree", "list", "--porcelain"]) =~ path
     end
 
+    test "the injected .mcp.json survives the conversion, git-excluded (bd-kpohmt)", ctx do
+      mcp = Path.join(ctx.linked, ".mcp.json")
+      File.write!(mcp, ~s({"mcpServers": {}}))
+      Wardmast.MCP.AgentConfig.add_to_git_exclude(ctx.linked, [".mcp.json"])
+
+      assert {:ok, path} = Worktree.convert_linked_to_clone(ctx.linked, base: "main")
+
+      assert File.read!(Path.join(path, ".mcp.json")) == ~s({"mcpServers": {}})
+      # still untracked-and-ignored: `git add -A` must never stage the token file
+      assert git!(path, ["status", "--porcelain"]) == ""
+    end
+
     test "is a no-op for a path that already is a private clone", ctx do
       assert {:ok, path} = Worktree.convert_linked_to_clone(ctx.linked, base: "main")
       before = snapshot(path)
