@@ -72,9 +72,9 @@ defmodule Wardmast.TrustFixtures do
 
     FlavourSql.query!(
       """
-      INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority,
+      INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority, rank,
                           tracker_type, state, created_at, updated_at)
-      VALUES (?1, ?2, ?1, 'feature', ?3, 2, 'none', 'active', ?4, ?4)
+      VALUES (?1, ?2, ?1, 'feature', ?3, 2, 0, 'none', 'active', ?4, ?4)
       """,
       [id, FlavourSql.uuid(ws.id), difficulty, created]
     )
