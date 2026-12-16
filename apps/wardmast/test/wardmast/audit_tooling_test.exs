@@ -134,7 +134,7 @@ defmodule Wardmast.AuditToolingTest do
 
     test "does not run hex.audit: dependency advisories are report-only" do
       refute audit_alias_body() =~ "hex.audit"
-      assert read!("mix.exs") =~ ~s(audit.deps: ["hex.audit"])
+      assert read!("mix.exs") =~ ~s("audit.deps": ["hex.audit"])
     end
 
     test "is registered on the umbrella root project" do
