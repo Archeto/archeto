@@ -144,15 +144,16 @@ defmodule Wardmast.Release.DbImport.Preflight do
   end
 
   defp head_check(source) do
-    with {:ok, conn} <- Source.open(source) do
-      try do
-        expected = expected_versions(:sqlite)
-        actual = Source.versions(conn)
-        version_failures(:schema_not_at_head, "the SQLite database", actual, expected)
-      after
-        Source.close(conn)
-      end
-    else
+    case Source.open(source) do
+      {:ok, conn} ->
+        try do
+          expected = expected_versions(:sqlite)
+          actual = Source.versions(conn)
+          version_failures(:schema_not_at_head, "the SQLite database", actual, expected)
+        after
+          Source.close(conn)
+        end
+
       {:error, reason} ->
         [failure(:source_unreadable, "could not open #{source}: #{inspect(reason)}")]
     end
@@ -315,7 +316,7 @@ defmodule Wardmast.Release.DbImport.Preflight do
         [
           failure(
             :target_not_empty,
-            "the Postgres database is not empty (rows in: #{full |> Enum.map(& &1.name) |> Enum.join(", ")}). " <>
+            "the Postgres database is not empty (rows in: #{Enum.map_join(full, ", ", & &1.name)}). " <>
               "The import only fills a freshly migrated, empty database."
           )
         ]
@@ -479,28 +480,26 @@ defmodule Wardmast.Release.DbImport.Preflight do
   # NULLs in a column Postgres declares NOT NULL: fine where a constant default
   # stands in, otherwise a refusal. One scan per table.
   defp null_checks(conn, tables, source_tables) do
-    Enum.reduce(tables, {[], %{}}, fn table, {failures, defaulted} ->
+    Enum.reduce(tables, {[], %{}}, fn table, acc ->
       source_columns = Map.get(source_tables, table.name, [])
       checked = Enum.filter(table.columns, &(&1.not_null and &1.name in source_columns))
 
       if checked == [] do
-        {failures, defaulted}
+        acc
       else
         counts = null_counts(conn, table.name, checked)
-
-        Enum.zip(checked, counts)
-        |> Enum.reduce({failures, defaulted}, fn
-          {_column, 0}, acc ->
-            acc
-
-          {column, n}, {fails, defs} ->
-            if column.default == :none,
-              do: {[null_failure(table.name, column.name, n) | fails], defs},
-              else: {fails, Map.put(defs, {table.name, column.name}, n)}
-        end)
+        checked |> Enum.zip(counts) |> Enum.reduce(acc, &note_nulls(table.name, &1, &2))
       end
     end)
   end
+
+  defp note_nulls(_table, {_column, 0}, acc), do: acc
+
+  defp note_nulls(table, {%{default: :none} = column, n}, {failures, defaulted}),
+    do: {[null_failure(table, column.name, n) | failures], defaulted}
+
+  defp note_nulls(table, {column, n}, {failures, defaulted}),
+    do: {failures, Map.put(defaulted, {table, column.name}, n)}
 
   defp null_counts(conn, table, columns) do
     select =

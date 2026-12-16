@@ -330,6 +330,16 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end)
   end
 
+  @doc false
+  # The service's environment file as a map, for the other host-local evals
+  # (`arb server db import-sqlite`).
+  @spec service_env() :: %{String.t() => String.t()}
+  def service_env, do: env_file()
+
+  @doc false
+  @spec redact(String.t(), [{String.t(), String.t()}]) :: String.t()
+  def redact(out, env), do: scrub(out, env)
+
   # The service's `EnvironmentFile=` (KEY=VALUE lines): what the eval needs to
   # get through `runtime.exs`. systemd's quoting is a superset of this; the file
   # `arb install service` writes only ever holds plain or single/double-quoted

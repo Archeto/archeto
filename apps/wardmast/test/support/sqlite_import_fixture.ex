@@ -195,43 +195,26 @@ defmodule Wardmast.Test.SqliteImportFixture do
 
   defp scalar_value(table, type, column, index) do
     case type do
-      :uuid ->
-        Ecto.UUID.generate()
-
-      type when type in [:timestamp, :timestamptz] ->
-        timestamp(column, index)
-
-      :boolean ->
-        index - 1
-
-      :integer ->
-        integer(table, column, index)
-
-      :float ->
-        1.5 * index
-
-      :numeric ->
-        "#{index}.25"
-
-      :bytea ->
-        {:blob, ciphertext(column.name, index)}
-
-      :json ->
-        json(index)
-
-      {:array, :json} ->
-        Jason.encode!([%{"k" => index, "u" => "é✓"}, %{"nested" => [index, 2.5, nil]}])
-
-      {:array, :text} ->
-        Jason.encode!(["a#{index}", "é✓", "c"])
-
-      {:array, _} ->
-        Jason.encode!([])
-
-      :text ->
-        "#{table}.#{column.name} #{index} é✓ \"quoted\" 'single'"
+      {:array, element} -> array_value(element, index)
+      :bytea -> {:blob, ciphertext(column.name, index)}
+      type when type in [:timestamp, :timestamptz] -> timestamp(column, index)
+      :integer -> integer(table, column, index)
+      :json -> json(index)
+      :text -> "#{table}.#{column.name} #{index} é✓ \"quoted\" 'single'"
+      other -> plain_value(other, index)
     end
   end
+
+  defp plain_value(:uuid, _index), do: Ecto.UUID.generate()
+  defp plain_value(:boolean, index), do: index - 1
+  defp plain_value(:float, index), do: 1.5 * index
+  defp plain_value(:numeric, index), do: "#{index}.25"
+
+  defp array_value(:json, index),
+    do: Jason.encode!([%{"k" => index, "u" => "é✓"}, %{"nested" => [index, 2.5, nil]}])
+
+  defp array_value(:text, index), do: Jason.encode!(["a#{index}", "é✓", "c"])
+  defp array_value(_element, _index), do: Jason.encode!([])
 
   # A `timestamp(0)` column (Ash `:utc_datetime`) holds whole seconds; rounding a
   # fraction into it would change the value, which the import's verification refuses.
@@ -270,19 +253,21 @@ defmodule Wardmast.Test.SqliteImportFixture do
 
     params = Enum.map(names, &Map.fetch!(row, &1))
 
-    with {:ok, stmt} <- Sqlite3.prepare(conn, sql) do
-      try do
-        with :ok <- Sqlite3.bind(stmt, params),
-             :done <- Sqlite3.step(conn, stmt) do
-          :ok
-        else
-          _ -> :error
+    case Sqlite3.prepare(conn, sql) do
+      {:ok, stmt} ->
+        try do
+          with :ok <- Sqlite3.bind(stmt, params),
+               :done <- Sqlite3.step(conn, stmt) do
+            :ok
+          else
+            _ -> :error
+          end
+        after
+          Sqlite3.release(conn, stmt)
         end
-      after
-        Sqlite3.release(conn, stmt)
-      end
-    else
-      _ -> :error
+
+      _ ->
+        :error
     end
   end
 end

@@ -51,6 +51,12 @@ defmodule WardmastCli.Cmd.Server do
                           worker guard.
                           When the server is down: runs migrations standalone
                           (safe — no competing connection).
+      arb server db import-sqlite --from PATH [--dry-run] [--resume|--reset]
+                          [--no-backup] [--release DIR] [--json]
+                          move a stopped SQLite install into a migrated, empty
+                          Postgres database, with verification (see
+                          `ward server db --help` and
+                          docs/sqlite-to-postgres-import.md).
       arb server doctor   [--all|-v] [--json]
                           health checks: ok / warn / fail (exit 1 only on
                           fail). Default output is the failing and warning
@@ -103,6 +109,7 @@ defmodule WardmastCli.Cmd.Server do
       ["restart" | rest] -> Cmd.Restart.run(rest)
       ["deploy" | rest] -> deploy(rest)
       ["migrate" | rest] -> migrate(rest)
+      ["db" | rest] -> Cmd.ServerDb.run(rest)
       ["doctor" | rest] -> Cmd.Doctor.run(rest)
       ["version" | rest] -> Cmd.Version.run(rest)
       ["update-check" | rest] -> Cmd.UpdateCheck.run(rest)
@@ -217,6 +224,6 @@ defmodule WardmastCli.Cmd.Server do
   defp emit_migrate(count, :text), do: IO.puts("Applied #{count} migration(s).")
 
   defp usage_hint do
-    "verbs: start, restart, deploy, migrate, doctor, version"
+    "verbs: start, restart, deploy, migrate, db, doctor, version"
   end
 end

@@ -14,6 +14,7 @@ defmodule Wardmast.Release.DbImportTest do
   alias Wardmast.Release.DbImport.Scratch
   alias Wardmast.Release.DbImport.Source
   alias Wardmast.Release.DbImport.Target
+  alias Wardmast.Release.DbImport.Verify
   alias Wardmast.Test.SqliteImportFixture
 
   # Postgres, plus the SQLite *file* built by SqliteImportFixture (no SQLite repo).
@@ -250,7 +251,7 @@ defmodule Wardmast.Release.DbImportTest do
           "UPDATE workspaces SET name = name || 'x' WHERE id = (SELECT id FROM workspaces LIMIT 1)"
         )
 
-        {checks, _} = Wardmast.Release.DbImport.Verify.run(source, pg, plan)
+        {checks, _} = Verify.run(source, pg, plan)
         assert Enum.find(checks, &(&1.name == :checksums)).status == :failed
         assert Enum.find(checks, &(&1.name == :row_counts)).status == :ok
       end)
@@ -268,7 +269,7 @@ defmodule Wardmast.Release.DbImportTest do
           "DELETE FROM ticket_transitions WHERE id = (SELECT id FROM ticket_transitions LIMIT 1)"
         )
 
-        {checks, _} = Wardmast.Release.DbImport.Verify.run(source, pg, plan)
+        {checks, _} = Verify.run(source, pg, plan)
         assert Enum.find(checks, &(&1.name == :row_counts)).status == :failed
         assert Enum.find(checks, &(&1.name == :ticket_transitions)).status == :failed
       end)
@@ -287,7 +288,7 @@ defmodule Wardmast.Release.DbImportTest do
           "DELETE FROM workspaces WHERE id = (SELECT workspace_id FROM skills LIMIT 1)"
         )
 
-        {checks, _} = Wardmast.Release.DbImport.Verify.run(source, pg, plan)
+        {checks, _} = Verify.run(source, pg, plan)
         assert Enum.find(checks, &(&1.name == :foreign_keys)).status == :failed
       end)
     end
@@ -300,7 +301,7 @@ defmodule Wardmast.Release.DbImportTest do
         {:ok, plan} = fresh_plan(source, pg)
 
         {checks, _} =
-          Wardmast.Release.DbImport.Verify.run(source, pg, plan, decrypt: fn _ -> false end)
+          Verify.run(source, pg, plan, decrypt: fn _ -> false end)
 
         assert %{status: :failed, detail: %{failed: [_ | _]}} =
                  Enum.find(checks, &(&1.name == :cloak_decrypt))

@@ -244,15 +244,25 @@ defmodule Wardmast.Release.DbImport.Verify do
     columns = for t <- plan.tables, c <- t.columns, c.type == :bytea, do: {t.name, c.name}
     samples = Enum.flat_map(columns, &sample(pg, &1))
 
-    cond do
-      samples == [] ->
-        %{name: :cloak_decrypt, status: :skipped, detail: :no_encrypted_rows}
+    if samples == [] do
+      %{name: :cloak_decrypt, status: :skipped, detail: :no_encrypted_rows}
+    else
+      decrypt = Keyword.get(opts, :decrypt, &default_decrypt/1)
+      failed = for {table, column, raw} <- samples, not decrypt.(raw), do: "#{table}.#{column}"
 
-      true ->
-        decrypt = Keyword.get(opts, :decrypt, &default_decrypt/1)
-        failed = for {table, column, raw} <- samples, not decrypt.(raw), do: "#{table}.#{column}"
+      detail = %{sampled: length(samples), failed: Enum.uniq(failed)}
 
-        check(:cloak_decrypt, failed == [], %{sampled: length(samples), failed: Enum.uniq(failed)})
+      detail =
+        if failed == [],
+          do: detail,
+          else:
+            Map.put(
+              detail,
+              :hint,
+              "is WARDMAST_CLOAK_KEY (or _REF) the key the SQLite install used?"
+            )
+
+      check(:cloak_decrypt, failed == [], detail)
     end
   end
 

@@ -20,6 +20,9 @@ and the `ecto.migrate` / `ecto.rollback` / `ecto.migrations` Mix aliases
 either flavour. Because the Postgres baseline sits at the legacy head, both
 flavours share every `schema_migrations` version from H on.
 
+Moving an existing SQLite install onto Postgres is
+`ward server db import-sqlite` (runbook: `docs/sqlite-to-postgres-import.md`).
+
 ## Adding a migration
 
 ```sh
