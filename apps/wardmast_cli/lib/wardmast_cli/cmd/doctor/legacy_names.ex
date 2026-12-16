@@ -99,7 +99,7 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
         [
           "move data from ~/.arbiter into the data home and drop the symlink",
           "rename `arbiter` MCP server entries and mcp__arbiter__* allowlist entries to the current server name",
-          "see docs/rename/archeto.md for the plan and the shim retirement dates"
+          "see #{WardmastCli.Version.doc_url("docs/rename/archeto.md")} for the plan and the shim retirement dates"
         ],
       "; "
     )
