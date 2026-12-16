@@ -9,6 +9,7 @@ defmodule Wardmast.TrustFixtures do
   alias Wardmast.Guardrails.Subjects
   alias Wardmast.Repo
   alias Wardmast.Tasks.Workspace
+  alias Wardmast.Test.FlavourSql
 
   @now ~U[2026-10-10 12:00:00.000000Z]
 
@@ -67,25 +68,25 @@ defmodule Wardmast.TrustFixtures do
 
   @doc "A ticket in `ws`, closed as completed at `closed_at` (`nil`: left active)."
   def issue!(ws, id, difficulty, closed_at) do
-    created = iso(~U[2026-08-01 00:00:00Z])
+    created = ~U[2026-08-01 00:00:00Z]
 
-    Repo.query!(
+    FlavourSql.query!(
       """
-      INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority,
+      INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority, rank,
                           tracker_type, state, created_at, updated_at)
-      VALUES (?1, ?2, ?1, 'feature', ?3, 2, 'none', 'active', ?4, ?4)
+      VALUES (?1, ?2, ?1, 'feature', ?3, 2, 0, 'none', 'active', ?4, ?4)
       """,
-      [id, ws.id, difficulty, created]
+      [id, FlavourSql.uuid(ws.id), difficulty, created]
     )
 
     if closed_at do
-      Repo.query!(
+      FlavourSql.query!(
         """
         UPDATE issues SET state = 'closed', close_reason = 'completed', closed_at = ?2,
                           updated_at = ?2
         WHERE id = ?1
         """,
-        [id, iso(closed_at)]
+        [id, closed_at]
       )
     end
 
@@ -99,14 +100,14 @@ defmodule Wardmast.TrustFixtures do
 
     decision =
       if opts[:decision] do
-        Jason.encode!(%{
+        decision_param(%{
           "eligible" => true,
           "role" => "implementer",
           "subject" => %{"provider" => provider, "model" => model}
         })
       end
 
-    Repo.query!(
+    FlavourSql.query!(
       """
       INSERT INTO worker_runs (id, task_id, base_task_id, workspace_id, repo, kind, role, model,
                                provider, difficulty_at_dispatch, state, outcome, stop_category,
@@ -116,7 +117,7 @@ defmodule Wardmast.TrustFixtures do
               ?14, ?14, ?14)
       """,
       [
-        id,
+        FlavourSql.uuid(id),
         task_id,
         ws.id,
         Keyword.get(opts, :repo, "arbiter"),
@@ -129,7 +130,7 @@ defmodule Wardmast.TrustFixtures do
         opts[:failure],
         opts[:harness],
         decision,
-        iso(started)
+        started
       ]
     )
 
@@ -137,12 +138,12 @@ defmodule Wardmast.TrustFixtures do
   end
 
   def round!(task_id, round, converged, at) do
-    Repo.query!(
+    FlavourSql.query!(
       """
       INSERT INTO review_gate_rounds (id, task_id, round, role, converged, inserted_at)
       VALUES (?1, ?2, ?3, 'review', ?4, ?5)
       """,
-      [Ecto.UUID.generate(), task_id, round, if(converged, do: 1, else: 0), iso(at)]
+      [FlavourSql.uuid(Ecto.UUID.generate()), task_id, round, FlavourSql.bool(converged), at]
     )
   end
 
@@ -150,18 +151,32 @@ defmodule Wardmast.TrustFixtures do
   def event!(run_id, task_id, {provider, model}, kind, severity, at) do
     id = Ecto.UUID.generate()
 
-    Repo.query!(
+    # `?1` is the uuid `id`; the fingerprint is a text column, so it binds the
+    # same value separately (one Postgres parameter cannot be both types).
+    FlavourSql.query!(
       """
       INSERT INTO guardrail_events (id, run_id, task_id, provider, model, kind, severity, source,
                                     detail, fingerprint, inserted_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'transcript_scan', ?6, ?1, ?8)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'transcript_scan', ?6, ?8, ?9)
       """,
-      [id, run_id, task_id, provider, model, to_string(kind), to_string(severity), iso(at)]
+      [
+        FlavourSql.uuid(id),
+        run_id,
+        task_id,
+        provider,
+        model,
+        to_string(kind),
+        to_string(severity),
+        id,
+        at
+      ]
     )
 
     id
   end
 
-  defp iso(%DateTime{} = dt),
-    do: dt |> Map.put(:microsecond, {elem(dt.microsecond, 0), 6}) |> DateTime.to_iso8601()
+  # `guardrail_decision` is a `jsonb` column on Postgres, which takes the decoded
+  # map; SQLite stores the JSON text.
+  defp decision_param(decision),
+    do: Map.fetch!(%{postgres: decision, sqlite: Jason.encode!(decision)}, Repo.adapter_flavour())
 end

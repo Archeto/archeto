@@ -33,7 +33,7 @@ defmodule Wardmast.Workers.StepStats do
   remove.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @type cell :: %{
           tool: String.t(),
@@ -47,27 +47,46 @@ defmodule Wardmast.Workers.StepStats do
           p95_ms: non_neg_integer() | nil
         }
 
+  # The one place the two flavours' SQL differs: a run's resolved skill names
+  # as a sorted, comma-joined string (binary order on both), and the bound
+  # timestamps, which Postgres will not infer from `IS NULL`. `resolved_skills`
+  # is JSON text on SQLite and a `jsonb[]` on Postgres.
+  @skill_set Map.fetch!(
+               %{
+                 sqlite: """
+                 (SELECT group_concat(name)
+                    FROM (SELECT json_extract(je.value, '$.name') AS name
+                            FROM json_each(COALESCE(r.resolved_skills, '[]')) je
+                           ORDER BY 1))
+                 """,
+                 postgres: """
+                 (SELECT string_agg(sk.name, ',' ORDER BY sk.name COLLATE "C")
+                    FROM (SELECT je ->> 'name' AS name
+                            FROM unnest(COALESCE(r.resolved_skills, ARRAY[]::jsonb[])) AS je) sk)
+                 """
+               },
+               Dialect.flavour()
+             )
+  @ts Map.fetch!(
+        %{sqlite: fn n -> "?#{n}" end, postgres: fn n -> "CAST(?#{n} AS timestamp)" end},
+        Dialect.flavour()
+      )
+
   # One statement. `steps` narrows and denormalises; `ranked` numbers each
   # cell's timed rows by duration so the percentiles are plain MIN lookups
-  # over a rank threshold (SQLite has no percentile_cont).
+  # over a rank threshold (neither flavour's percentile functions are portable).
   @sql """
   WITH steps AS (
     SELECT s.name AS tool,
            r.repo AS repo,
-           COALESCE(
-             (SELECT group_concat(name)
-                FROM (SELECT json_extract(je.value, '$.name') AS name
-                        FROM json_each(COALESCE(r.resolved_skills, '[]')) je
-                       ORDER BY 1)),
-             ''
-           ) AS skill_set,
+           COALESCE(#{@skill_set}, '') AS skill_set,
            s.is_error AS is_error,
            s.duration_ms AS duration_ms
       FROM worker_run_steps s
       JOIN worker_runs r ON r.id = s.run_id
      WHERE s.name IS NOT NULL
-       AND (?1 IS NULL OR s.occurred_at >= ?1)
-       AND (?2 IS NULL OR s.occurred_at <  ?2)
+       AND (?1 IS NULL OR s.occurred_at >= #{@ts.(1)})
+       AND (?2 IS NULL OR s.occurred_at <  #{@ts.(2)})
        AND (?3 IS NULL OR r.repo = ?3)
   ),
   ranked AS (
@@ -114,20 +133,21 @@ defmodule Wardmast.Workers.StepStats do
   @spec tool_outcomes(keyword()) :: [cell()]
   def tool_outcomes(opts \\ []) do
     params = [
-      iso(Keyword.get(opts, :since)),
-      iso(Keyword.get(opts, :until)),
+      datetime(Keyword.get(opts, :since)),
+      datetime(Keyword.get(opts, :until)),
       Keyword.get(opts, :repo)
     ]
 
-    %{columns: cols, rows: rows} = Repo.query!(@sql, params)
-
-    rows
-    |> Enum.map(fn row -> cols |> Enum.zip(row) |> Map.new() |> to_cell() end)
+    @sql
+    |> Dialect.rows!(params)
+    |> Enum.map(&to_cell/1)
     |> maybe_limit(Keyword.get(opts, :limit))
   end
 
   @doc """
-  The exact SQL `tool_outcomes/1` runs, for pasting into `sqlite3` or an issue.
+  The exact SQL `tool_outcomes/1` runs on this build's flavour, for pasting into
+  `sqlite3`/`psql` or an issue. `?N` placeholders are SQLite's own; `psql` wants
+  `$N`.
   Takes three positional parameters: `since`, `until`, `repo` (any may be NULL).
   """
   @spec sql() :: String.t()
@@ -153,8 +173,8 @@ defmodule Wardmast.Workers.StepStats do
   defp maybe_limit(cells, n) when is_integer(n) and n > 0, do: Enum.take(cells, n)
   defp maybe_limit(cells, _n), do: cells
 
-  defp iso(%DateTime{} = dt), do: DateTime.to_iso8601(dt)
-  defp iso(_), do: nil
+  defp datetime(%DateTime{} = dt), do: dt
+  defp datetime(_), do: nil
 
   defp int(nil), do: 0
   defp int(n) when is_integer(n), do: n

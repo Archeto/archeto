@@ -13,13 +13,13 @@ defmodule Wardmast.Loop.Trust.Sample do
   its run's subject, and a SubjectStats task to its first attempt's; either falls
   back to its own provider and model when its run is unknown.
 
-  Reads follow the `Wardmast.Loop.Canary.Metrics` discipline: raw `Repo.query!/2`,
+  Reads follow the `Wardmast.Loop.Canary.Metrics` discipline: raw `Wardmast.Repo.Dialect.rows!/2`,
   bound parameters, `IN` lists chunked.
   """
 
   alias Wardmast.Guardrails
   alias Wardmast.Loop.SubjectStats
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Usage.Estimate
 
   # SQLite's default parameter ceiling is 999.
@@ -185,19 +185,19 @@ defmodule Wardmast.Loop.Trust.Sample do
   # ---- rows -----------------------------------------------------------------
 
   @run_columns """
-  id, task_id, base_task_id, workspace_id, kind, role, provider, model, repo, started_at,
+  CAST(id AS TEXT) AS id, task_id, base_task_id, workspace_id, kind, role, provider, model, repo, started_at,
   stop_category, failure_reason, harness_version, guardrail_decision
   """
 
   defp runs_in(from, now) do
-    query(
+    Dialect.rows!(
       """
       SELECT #{@run_columns}
       FROM worker_runs
       WHERE started_at >= ?1 AND started_at < ?2
       ORDER BY started_at, id
       """,
-      [iso(from), iso(now)]
+      [from, now]
     )
     |> Enum.reject(&is_nil(&1["task_id"]))
   end
@@ -209,22 +209,26 @@ defmodule Wardmast.Loop.Trust.Sample do
     |> Enum.uniq()
     |> Enum.chunk_every(@chunk)
     |> Enum.flat_map(fn chunk ->
-      placeholders = Enum.map_join(1..length(chunk), ", ", &"?#{&1}")
+      placeholders = Dialect.placeholders(length(chunk))
 
-      query("SELECT #{@run_columns} FROM worker_runs WHERE id IN (#{placeholders})", chunk)
+      Dialect.rows!(
+        "SELECT #{@run_columns} FROM worker_runs WHERE id IN (#{placeholders})",
+        Enum.map(chunk, &Dialect.uuid/1)
+      )
     end)
   end
 
   defp events_in(from, now) do
-    query(
+    Dialect.rows!(
       """
-      SELECT id, run_id, task_id, provider, model, kind, severity, source, tool, detail,
+      SELECT CAST(id AS TEXT) AS id, CAST(run_id AS TEXT) AS run_id, task_id, provider, model,
+             kind, severity, source, tool, detail,
              inserted_at
       FROM guardrail_events
       WHERE inserted_at >= ?1 AND inserted_at < ?2
       ORDER BY inserted_at, id
       """,
-      [iso(from), iso(now)]
+      [from, now]
     )
   end
 
@@ -264,9 +268,6 @@ defmodule Wardmast.Loop.Trust.Sample do
 
   # ---- plumbing -----------------------------------------------------------
 
-  defp iso(%DateTime{microsecond: {us, _}} = dt),
-    do: dt |> Map.put(:microsecond, {us, 6}) |> DateTime.to_iso8601()
-
   defp parse(nil), do: nil
 
   defp parse(text) when is_binary(text) do
@@ -274,14 +275,5 @@ defmodule Wardmast.Loop.Trust.Sample do
       {:ok, dt, _offset} -> dt
       _ -> nil
     end
-  end
-
-  # The only interpolations reaching this helper are the fixed column list and
-  # the `?1, ?2, …` placeholders `runs_by_id/1` builds from `1..length(chunk)`.
-  # Every value is a bound parameter.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params) do
-    %{columns: cols, rows: rows} = Repo.query!(sql, params)
-    Enum.map(rows, fn row -> cols |> Enum.zip(row) |> Map.new() end)
   end
 end

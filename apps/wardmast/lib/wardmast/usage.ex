@@ -53,10 +53,13 @@ defmodule Wardmast.Usage do
   import Ecto.Query
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Dependency
   alias Wardmast.Usage.Estimate
   alias Wardmast.Usage.LedgerRow
+
   require Ash.Query
+  require Dialect
 
   resources do
     resource Wardmast.Usage.Event
@@ -475,20 +478,20 @@ defmodule Wardmast.Usage do
     |> Repo.all()
   end
 
-  # `raw["arb_usage_source"]["cost_source"] == "estimated"`, evaluated by
-  # SQLite so the blob never leaves the database. Computed for every rollup
-  # read, not just `:by :session`: session rows are counted in `:day`,
-  # `:model`, `:source`, ... too, and those rollups have always carried the
-  # flag. `json_valid` guards the extract — `json_extract` on a malformed
-  # value raises and would fail the whole read.
+  # `raw["arb_usage_source"]["cost_source"] == "estimated"`, evaluated by the
+  # database so the blob never leaves it. Computed for every rollup read, not
+  # just `:by :session`: session rows are counted in `:day`, `:model`,
+  # `:source`, ... too, and those rollups have always carried the flag.
+  # `Dialect.json_text/2` is `json_extract` behind a `json_valid` guard on
+  # SQLite (`json_extract` on a malformed value raises and would fail the whole
+  # read) and `#>>` on Postgres, whose `jsonb` is valid by construction.
   defp select_estimated(query, @rollup_fields) do
     select_merge(query, [e], %{
       estimated:
         type(
-          fragment(
-            "COALESCE(CASE WHEN json_valid(?) THEN json_extract(?, '$.arb_usage_source.cost_source') = 'estimated' END, 0)",
-            e.raw,
-            e.raw
+          coalesce(
+            Dialect.json_text(e.raw, ["arb_usage_source", "cost_source"]) == "estimated",
+            false
           ),
           :boolean
         )

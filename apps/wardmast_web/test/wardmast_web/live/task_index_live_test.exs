@@ -253,6 +253,39 @@ defmodule WardmastWeb.TaskIndexLiveTest do
       refute html =~ "totally different"
     end
 
+    # Postgres' `LIKE` is case-sensitive, so the search spells it `ILIKE` there;
+    # this runs on both flavours and pins that the match ignores case either way,
+    # in every searched column and in both directions.
+    test "a description substring hits regardless of case, in either direction",
+         %{conn: conn, ws: ws} do
+      {:ok, task} =
+        Ash.create(Issue, %{
+          title: "plain title",
+          description: "Rotate the Quux Credentials nightly",
+          workspace_id: ws.id
+        })
+
+      {:ok, _other} = Ash.create(Issue, %{title: "noise", workspace_id: ws.id})
+
+      for q <- ["quux credentials", "QUUX CREDENTIALS", "qUuX"] do
+        {:ok, _view, html} = live_tasks(conn, ~p"/tasks?#{%{q: q}}")
+
+        assert html =~ task.id, "query #{inspect(q)} should find the ticket"
+        refute html =~ "noise"
+      end
+    end
+
+    test "an underscore in the search term is a literal, not a one-character wildcard",
+         %{conn: conn, ws: ws} do
+      {:ok, task} = Ash.create(Issue, %{title: "snake_case name", workspace_id: ws.id})
+      {:ok, _other} = Ash.create(Issue, %{title: "snakeXcase name", workspace_id: ws.id})
+
+      {:ok, _view, html} = live_tasks(conn, ~p"/tasks?#{%{q: "SNAKE_CASE"}}")
+
+      assert html =~ task.id
+      refute html =~ "snakeXcase"
+    end
+
     test "a query with no matches renders the empty state naming the search",
          %{conn: conn, ws: ws} do
       {:ok, _task} = Ash.create(Issue, %{title: "present", workspace_id: ws.id})

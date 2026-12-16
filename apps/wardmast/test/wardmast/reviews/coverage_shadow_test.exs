@@ -340,8 +340,8 @@ defmodule Wardmast.Reviews.CoverageShadowTest do
       assert event.payload["site"] == "watchdog"
     end
 
-    # bd-9c6x1r (PG-6): SQLite only: the documented readout is SQLite json_extract SQL (ported in PG-4a, bd-b7cvov).
-    @tag :sqlite_flavour
+    # The moduledoc documents one readout per flavour (SQLite json_extract,
+    # Postgres jsonb ->>); the test runs the one matching the build.
     test "the documented SQL readout groups the durable rows by result" do
       # The query the design doc's §6.3 tells a coordinator to run after a
       # restart. Asserted here so a payload shape change cannot quietly break
@@ -355,10 +355,21 @@ defmodule Wardmast.Reviews.CoverageShadowTest do
       end)
 
       %{rows: rows} =
-        Wardmast.Repo.query!("""
-        select json_extract(payload, '$.result') as result, count(*)
-          from events where topic = 'coverage_shadow' group by result
-        """)
+        Wardmast.Repo.query!(
+          Map.fetch!(
+            %{
+              sqlite: """
+              select json_extract(payload, '$.result') as result, count(*)
+                from events where topic = 'coverage_shadow' group by result
+              """,
+              postgres: """
+              select payload->>'result' as result, count(*)
+                from events where topic = 'coverage_shadow' group by result
+              """
+            },
+            Wardmast.Repo.adapter_flavour()
+          )
+        )
 
       assert Enum.sort(rows) == [["agree", 1], ["disagree", 1]]
     end

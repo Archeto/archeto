@@ -10,8 +10,8 @@ defmodule Wardmast.Reports.FlowTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.Flow
-  alias Wardmast.Repo
   alias Wardmast.Tasks.{Dependency, Issue, TicketTransition, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   defp at(s), do: DateTime.from_naive!(NaiveDateTime.from_iso8601!(s), "Etc/UTC")
 
@@ -307,8 +307,6 @@ defmodule Wardmast.Reports.FlowTest do
     {:ok, ws: ws}
   end
 
-  defp iso(time), do: %{at(time) | microsecond: {0, 6}} |> DateTime.to_iso8601()
-
   # An issue whose history is hand-written: the stored columns are set to the
   # last step (raw, so the triggers' own rows can be dropped afterwards) and
   # `steps` become its `ticket_transitions`.
@@ -318,18 +316,18 @@ defmodule Wardmast.Reports.FlowTest do
     {_, first_time} = hd(steps)
     closed? = last_state == :closed
 
-    Repo.query!(
+    FlavourSql.query!(
       "UPDATE issues SET state = ?, created_at = ?, closed_at = ?, close_reason = ? WHERE id = ?",
       [
         to_string(last_state),
-        iso(first_time),
-        if(closed?, do: iso(last_time)),
+        at(first_time),
+        if(closed?, do: at(last_time)),
         if(closed?, do: "completed"),
         issue.id
       ]
     )
 
-    Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
 
     Enum.reduce(steps, nil, fn {state, time}, from ->
       TicketTransition

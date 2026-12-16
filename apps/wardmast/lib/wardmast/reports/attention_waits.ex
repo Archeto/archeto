@@ -32,7 +32,7 @@ defmodule Wardmast.Reports.AttentionWaits do
     * Hours are real elapsed hours; a span is attributed to the week it opened.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Reports.Throughput
 
   @verifying_cause "awaiting_verification"
@@ -281,14 +281,13 @@ defmodule Wardmast.Reports.AttentionWaits do
   end
 
   defp in_range?(_at, nil), do: true
-  defp in_range?(at, cutoff), do: DateTime.compare(at, parse(cutoff)) != :lt
+  defp in_range?(at, cutoff), do: DateTime.compare(at, cutoff) != :lt
 
   # ---- helpers -----------------------------------------------------------
 
   # Every `?` is a bound parameter; what is interpolated is this module's own
   # constant fragments and column names, never request input.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params), do: Repo.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.read!(sql, params).rows
 
   defp owner(nil), do: nil
   defp owner(owner) when owner in ["coordinator", "operator"], do: String.to_existing_atom(owner)
@@ -323,7 +322,7 @@ defmodule Wardmast.Reports.AttentionWaits do
     end
   end
 
-  defp scope_cond("workspace", id), do: {"workspace_id = ?", [id]}
+  defp scope_cond("workspace", id), do: {"workspace_id = ?", [Dialect.uuid(id)]}
   defp scope_cond("repo", repo), do: {"repo = ?", [repo]}
   defp scope_cond("type", type), do: {"issue_type = ?", [type]}
   defp scope_cond("difficulty", d), do: {"difficulty = ?", [String.to_integer(d)]}
@@ -340,7 +339,6 @@ defmodule Wardmast.Reports.AttentionWaits do
 
   defp cutoff(range, now) do
     days = range |> String.trim_trailing("d") |> String.to_integer()
-    at = DateTime.add(now, -days * 86_400, :second)
-    DateTime.to_iso8601(%{at | microsecond: {elem(at.microsecond, 0), 6}})
+    DateTime.add(now, -days * 86_400, :second)
   end
 end

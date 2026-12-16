@@ -9,8 +9,8 @@ defmodule Wardmast.Reports.EpicWaitsTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.EpicWaits
-  alias Wardmast.Repo
   alias Wardmast.Tasks.{Dependency, Issue, TicketTransition, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   @as_of ~U[2026-09-28 08:00:00Z]
 
@@ -118,7 +118,7 @@ defmodule Wardmast.Reports.EpicWaitsTest do
             type: :parent_of
           })
 
-          Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+          FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
           start = at("2026-09-01 00:00:00")
           active = DateTime.add(start, wait_h * 3600)
           closed = DateTime.add(active, 3600)
@@ -141,8 +141,8 @@ defmodule Wardmast.Reports.EpicWaitsTest do
             |> Ash.create!()
           end
 
-          Repo.query!("UPDATE issues SET state = 'closed', closed_at = ? WHERE id = ?", [
-            closed |> DateTime.to_iso8601() |> String.replace("Z", ".000000Z"),
+          FlavourSql.query!("UPDATE issues SET state = 'closed', closed_at = ? WHERE id = ?", [
+            closed,
             issue.id
           ])
 

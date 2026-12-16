@@ -3,7 +3,7 @@ defmodule Wardmast.Reports.ReviewHealthTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.ReviewHealth
-  alias Wardmast.Repo
+  alias Wardmast.Test.FlavourSql
   alias Wardmast.ReviewGate.{Resolutions, Round}
   alias Wardmast.Tasks.{Issue, Workspace}
 
@@ -31,11 +31,11 @@ defmodule Wardmast.Reports.ReviewHealthTest do
   # The Round/Resolution resources stamp `inserted_at` themselves, so rewrite
   # it after the fact: the report is all about *when*.
   defp stamp!(table, id, at) do
-    Repo.query!("UPDATE #{table} SET inserted_at = ? WHERE id = ?", [ts(at), id])
+    FlavourSql.query!("UPDATE #{table} SET inserted_at = ? WHERE id = ?", [
+      at,
+      FlavourSql.uuid(id)
+    ])
   end
-
-  defp ts(%DateTime{} = at),
-    do: DateTime.to_iso8601(%{at | microsecond: {elem(at.microsecond, 0), 6}})
 
   defp round!(task_id, at, attrs) do
     base = %{task_id: task_id, round: 1, fix_round_attempt: 0, role: :review}

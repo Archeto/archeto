@@ -21,8 +21,9 @@ defmodule WardmastWeb.TaskIndexLive do
   Every filter is pushed into the `Ash.Query` (see `refresh/1`) rather than
   applied in-memory, so `Paging.paginate/2`'s LIMIT/OFFSET stays correct
   under any combination. Text search matches id, title, and description
-  substrings via SQLite's `LIKE` (case-insensitive for ASCII by default —
-  same precedent as `AuditLogLive`'s `subject:` clause). The parent-epic
+  substrings case-insensitively: SQLite's `LIKE` (case-insensitive for ASCII by
+  default — same precedent as `AuditLogLive`'s `subject:` clause), `ILIKE` on
+  Postgres, whose `LIKE` is case-sensitive. The parent-epic
   filter is the one exception worth calling out: it resolves the epic's
   `:parent_of` children (or every parented issue, for "no parent") into an
   id list first, then filters `id in ^ids` / `id not in ^ids` — still a real
@@ -315,17 +316,31 @@ defmodule WardmastWeb.TaskIndexLive do
   defp filter_by_query(query, ""), do: query
 
   defp filter_by_query(query, q) do
-    pattern = "%#{escape_like(q)}%"
+    text_match(query, "%#{escape_like(q)}%")
+  end
 
-    # SQLite's LIKE is case-insensitive for ASCII by default; the ESCAPE
-    # clause keeps a literal `%` or `_` typed by the user from acting as a
-    # wildcard.
-    Ash.Query.filter(
-      query,
-      fragment("? LIKE ? ESCAPE '\\'", id, ^pattern) or
-        fragment("? LIKE ? ESCAPE '\\'", title, ^pattern) or
-        fragment("? LIKE ? ESCAPE '\\'", description, ^pattern)
-    )
+  # The ESCAPE clause keeps a literal `%` or `_` typed by the user from acting
+  # as a wildcard. The operator is the flavour's case-insensitive one
+  # (`Wardmast.Repo.Dialect.like_operator/0`); Ash needs the fragment text
+  # literal, so each flavour has its own clause, picked when the app compiles.
+  if Wardmast.Repo.Dialect.flavour() == :postgres do
+    defp text_match(query, pattern) do
+      Ash.Query.filter(
+        query,
+        fragment("? ILIKE ? ESCAPE '\\'", id, ^pattern) or
+          fragment("? ILIKE ? ESCAPE '\\'", title, ^pattern) or
+          fragment("? ILIKE ? ESCAPE '\\'", description, ^pattern)
+      )
+    end
+  else
+    defp text_match(query, pattern) do
+      Ash.Query.filter(
+        query,
+        fragment("? LIKE ? ESCAPE '\\'", id, ^pattern) or
+          fragment("? LIKE ? ESCAPE '\\'", title, ^pattern) or
+          fragment("? LIKE ? ESCAPE '\\'", description, ^pattern)
+      )
+    end
   end
 
   defp escape_like(q) do

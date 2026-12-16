@@ -8,12 +8,10 @@ defmodule Wardmast.Reports.BurnUpTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Reports.BurnUp
-  alias Wardmast.Repo
   alias Wardmast.Tasks.{Dependency, Issue, TicketTransition, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   defp at(s), do: DateTime.from_naive!(NaiveDateTime.from_iso8601!(s), "Etc/UTC")
-  defp iso(time), do: %{at(time) | microsecond: {0, 6}} |> DateTime.to_iso8601()
-
   defp edge(id, time, weight), do: %{child_id: id, at: at(time), weight: weight}
   defp row(id, state, time), do: %{ticket_id: id, to_state: state, at: at(time)}
 
@@ -117,12 +115,12 @@ defmodule Wardmast.Reports.BurnUpTest do
 
       Ash.create!(Dependency, %{from_issue_id: epic.id, to_issue_id: issue.id, type: :parent_of})
 
-      Repo.query!("UPDATE dependencies SET created_at = ? WHERE to_issue_id = ?", [
-        iso(edge_time),
+      FlavourSql.query!("UPDATE dependencies SET created_at = ? WHERE to_issue_id = ?", [
+        at(edge_time),
         issue.id
       ])
 
-      Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+      FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
 
       Enum.reduce(steps, nil, fn {state, time}, from ->
         TicketTransition
@@ -146,8 +144,8 @@ defmodule Wardmast.Reports.BurnUpTest do
     test "reads scope from the edges and done from the transitions", %{ws: ws} do
       epic = Ash.create!(Issue, %{title: "e", workspace_id: ws.id, issue_type: :epic})
 
-      Repo.query!("UPDATE issues SET created_at = ? WHERE id = ?", [
-        iso("2026-09-01 08:00:00"),
+      FlavourSql.query!("UPDATE issues SET created_at = ? WHERE id = ?", [
+        at("2026-09-01 08:00:00"),
         epic.id
       ])
 

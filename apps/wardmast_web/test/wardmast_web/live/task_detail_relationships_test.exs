@@ -223,6 +223,23 @@ defmodule WardmastWeb.TaskDetailRelationshipsTest do
       refute has_element?(view, "#rel-candidate-#{by_title.id}")
     end
 
+    # Postgres' LIKE is case-sensitive; the typeahead spells it ILIKE there.
+    test "matches regardless of case on both flavours", %{conn: conn, ws: ws} do
+      task = issue(ws)
+      target = issue(ws, %{title: "Mixed Case Sentinel"})
+
+      {:ok, view, _html} = live_task(conn, ~p"/tasks/#{task.id}")
+      view |> element("#rel-add-open") |> render_click()
+
+      for q <- ["mixed case", "MIXED CASE", String.upcase(target.id)] do
+        view
+        |> form("#relationship-add-form", rel: %{phrase: "relates_to", query: q})
+        |> render_change()
+
+        assert has_element?(view, "#rel-candidate-#{target.id}"), "query #{inspect(q)}"
+      end
+    end
+
     test "is scoped to the issue's workspace and excludes the issue itself",
          %{conn: conn, ws: ws} do
       {:ok, other_ws} =

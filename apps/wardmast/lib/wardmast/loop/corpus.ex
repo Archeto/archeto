@@ -130,7 +130,7 @@ defmodule Wardmast.Loop.Corpus do
   alias Wardmast.Loop.{FailureClassifier, FindingBuckets, FixPassClassifier, Scarcity}
   alias Wardmast.Quota
   alias Wardmast.Quota.Gate
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Workspace
   alias Wardmast.Worker.OutputLog
   alias Wardmast.Worker.PromptLog
@@ -372,28 +372,28 @@ defmodule Wardmast.Loop.Corpus do
   defp base_runs(since, until, limit) do
     limit_clause = if is_integer(limit) and limit > 0, do: "LIMIT #{limit}", else: ""
 
-    query(
+    Dialect.rows!(
       """
-      SELECT id AS run_id, task_id, repo, task_title, kind, role, state, outcome, model,
+      SELECT CAST(id AS TEXT) AS run_id, task_id, repo, task_title, kind, role, state, outcome, model,
              failure_reason, stop_category
       FROM worker_runs
       WHERE started_at >= ?1 AND started_at < ?2
       ORDER BY started_at DESC
       #{limit_clause}
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
   end
 
   defp cost_by_run(since, until) do
-    query(
+    Dialect.rows!(
       """
-      SELECT worker_run_id AS run_id, SUM(cost_usd) AS cost
+      SELECT CAST(worker_run_id AS TEXT) AS run_id, SUM(cost_usd) AS cost
       FROM usage_events
       WHERE worker_run_id IS NOT NULL AND occurred_at >= ?1 AND occurred_at < ?2
       GROUP BY worker_run_id
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
     |> Map.new(fn r -> {r["run_id"], flt(r["cost"])} end)
   end
@@ -403,9 +403,9 @@ defmodule Wardmast.Loop.Corpus do
   # applied in Elixir so `Wardmast.Loop.Scarcity` stays the single place the
   # weight vector is defined.
   defp tokens_by_run(since, until) do
-    query(
+    Dialect.rows!(
       """
-      SELECT worker_run_id AS run_id,
+      SELECT CAST(worker_run_id AS TEXT) AS run_id,
              SUM(COALESCE(tokens_in, 0)) AS tokens_in,
              SUM(COALESCE(tokens_out, 0)) AS tokens_out,
              SUM(COALESCE(cache_creation_tokens, 0)) AS cache_creation_tokens,
@@ -414,7 +414,7 @@ defmodule Wardmast.Loop.Corpus do
       WHERE worker_run_id IS NOT NULL AND occurred_at >= ?1 AND occurred_at < ?2
       GROUP BY worker_run_id
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
     |> Map.new(fn r -> {r["run_id"], Scarcity.weighted_tokens(r)} end)
   end
@@ -525,7 +525,7 @@ defmodule Wardmast.Loop.Corpus do
   # upper bound the numerator runs on to `now` while the denominator was fixed
   # when the snapshot was taken.
   defp weighted_tokens_between(%DateTime{} = since, %DateTime{} = until) do
-    query(
+    Dialect.rows!(
       """
       SELECT SUM(COALESCE(tokens_in, 0)) AS tokens_in,
              SUM(COALESCE(tokens_out, 0)) AS tokens_out,
@@ -534,7 +534,7 @@ defmodule Wardmast.Loop.Corpus do
       FROM usage_events
       WHERE occurred_at >= ?1 AND occurred_at <= ?2
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
     |> case do
       [row] -> Scarcity.weighted_tokens(row)
@@ -543,7 +543,10 @@ defmodule Wardmast.Loop.Corpus do
   end
 
   defp max_round_by_task do
-    query("SELECT task_id, MAX(round) AS max_round FROM review_gate_rounds GROUP BY task_id", [])
+    Dialect.rows!(
+      "SELECT task_id, MAX(round) AS max_round FROM review_gate_rounds GROUP BY task_id",
+      []
+    )
     |> Enum.reject(&is_nil(&1["task_id"]))
     |> Enum.reduce(%{}, fn r, acc ->
       base = base_task_id(r["task_id"])
@@ -554,7 +557,7 @@ defmodule Wardmast.Loop.Corpus do
   # Reviewer findings text, split into individual finding items for clustering,
   # keyed by base task id (review rows carry a `#review`-suffixed task_id).
   defp findings_by_task do
-    query(
+    Dialect.rows!(
       """
       SELECT task_id, findings
       FROM review_gate_rounds
@@ -580,25 +583,25 @@ defmodule Wardmast.Loop.Corpus do
 
   defp ci(since, until) do
     mains =
-      query(
+      Dialect.rows!(
         """
         SELECT task_id, repo, model, provider, workspace_id
         FROM worker_runs
         WHERE kind = 'implement' AND COALESCE(role, 'base') = 'base' AND started_at >= ?1 AND started_at < ?2
         ORDER BY started_at DESC
         """,
-        [iso(since), iso(until)]
+        [since, until]
       )
 
     fix_passes =
-      query(
+      Dialect.rows!(
         """
-        SELECT id AS run_id, task_id, repo, workspace_id, result_message
+        SELECT CAST(id AS TEXT) AS run_id, task_id, repo, workspace_id, result_message
         FROM worker_runs
         WHERE kind = 'fix_pass' AND started_at >= ?1 AND started_at < ?2
         ORDER BY started_at DESC
         """,
-        [iso(since), iso(until)]
+        [since, until]
       )
 
     issues =
@@ -616,14 +619,14 @@ defmodule Wardmast.Loop.Corpus do
   end
 
   defp flake_events(since, until) do
-    query(
+    Dialect.rows!(
       """
-      SELECT task_id, run_id, repo, ci_job, test_file, test_line, signature, recorded_at
+      SELECT task_id, CAST(run_id AS TEXT) AS run_id, repo, ci_job, test_file, test_line, signature, recorded_at
       FROM flake_events
       WHERE recorded_at >= ?1 AND recorded_at < ?2
       ORDER BY recorded_at DESC
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
     |> Enum.map(fn r ->
       %{
@@ -693,8 +696,8 @@ defmodule Wardmast.Loop.Corpus do
   defp issues_by_id([]), do: %{}
 
   defp issues_by_id(ids) do
-    query(
-      "SELECT id, difficulty, pr_ref, workspace_id FROM issues WHERE id IN (#{placeholders(ids)})",
+    Dialect.rows!(
+      "SELECT id, difficulty, pr_ref, CAST(workspace_id AS TEXT) AS workspace_id FROM issues WHERE id IN (#{placeholders(ids)})",
       ids
     )
     |> Map.new(&{&1["id"], &1})
@@ -704,15 +707,15 @@ defmodule Wardmast.Loop.Corpus do
   # pushed ref update shows (`FixPassClassifier.step_signals/1`) — so the read
   # stays bounded to what the classifier looks at.
   defp steps_by_run(run_ids) do
-    query(
+    Dialect.rows!(
       """
-      SELECT run_id, name, input_summary, is_error,
-             CASE WHEN input_summary LIKE '%git%' THEN output_summary END AS output_summary
+      SELECT CAST(run_id AS TEXT) AS run_id, name, input_summary, is_error,
+             CASE WHEN input_summary #{Dialect.like_operator()} '%git%' THEN output_summary END AS output_summary
       FROM worker_run_steps
       WHERE run_id IN (#{placeholders(run_ids)})
       ORDER BY occurred_at
       """,
-      run_ids
+      Enum.map(run_ids, &Dialect.uuid/1)
     )
     |> Enum.group_by(
       & &1["run_id"],
@@ -726,17 +729,17 @@ defmodule Wardmast.Loop.Corpus do
   end
 
   defp last_step_outputs(run_ids) do
-    query(
+    Dialect.rows!(
       """
-      SELECT run_id, output_summary FROM (
+      SELECT CAST(run_id AS TEXT) AS run_id, output_summary FROM (
         SELECT run_id, output_summary,
                ROW_NUMBER() OVER (PARTITION BY run_id ORDER BY occurred_at DESC) AS rn
         FROM worker_run_steps
         WHERE run_id IN (#{placeholders(run_ids)})
-      )
+      ) ranked
       WHERE rn <= #{@summary_step_outputs}
       """,
-      run_ids
+      Enum.map(run_ids, &Dialect.uuid/1)
     )
     |> Enum.group_by(& &1["run_id"], & &1["output_summary"])
   end
@@ -857,16 +860,16 @@ defmodule Wardmast.Loop.Corpus do
   end
 
   defp review_request_changes_rounds(since, until) do
-    query(
+    Dialect.rows!(
       """
-      SELECT task_id, run_id, findings
+      SELECT task_id, CAST(run_id AS TEXT) AS run_id, findings
       FROM review_gate_rounds
       WHERE role = 'review' AND findings IS NOT NULL AND findings <> ''
         AND verdict <> 'approve'
         AND inserted_at >= ?1 AND inserted_at < ?2
       ORDER BY inserted_at DESC
       """,
-      [iso(since), iso(until)]
+      [since, until]
     )
     |> Enum.reject(&is_nil(&1["task_id"]))
   end
@@ -909,7 +912,7 @@ defmodule Wardmast.Loop.Corpus do
   defp difficulty_by_task(task_ids) do
     placeholders = task_ids |> Enum.with_index(1) |> Enum.map(fn {_id, i} -> "?#{i}" end)
 
-    query(
+    Dialect.rows!(
       "SELECT id, difficulty FROM issues WHERE id IN (#{Enum.join(placeholders, ",")})",
       task_ids
     )
@@ -935,14 +938,6 @@ defmodule Wardmast.Loop.Corpus do
 
   # ---- helpers ------------------------------------------------------------
 
-  # As in Loop.Canary.Metrics: the interpolated text is a generated `?N`
-  # placeholder list, never a value. Values travel in `params`.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params) do
-    %{columns: cols, rows: rows} = Repo.query!(sql, params)
-    Enum.map(rows, fn row -> cols |> Enum.zip(row) |> Map.new() end)
-  end
-
   # Column values out of Wardmast's own tables — run kinds, states and outcomes that
   # Ash dumped from atoms it defined. `String.to_existing_atom/1` rather than
   # `String.to_atom/1` (sobelow DOS.StringToAtom): a row carrying an
@@ -956,8 +951,6 @@ defmodule Wardmast.Loop.Corpus do
   rescue
     ArgumentError -> nil
   end
-
-  defp iso(%DateTime{} = dt), do: DateTime.to_iso8601(dt)
 
   defp int(nil), do: 0
   defp int(n) when is_integer(n), do: n

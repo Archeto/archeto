@@ -14,7 +14,7 @@ defmodule Wardmast.Loop.SubjectStats do
   Everything comes from records Wardmast already writes — `worker_runs`,
   `review_gate_rounds`, `usage_events`, `ticket_transitions` and `issues` — and
   nothing is instrumented or migrated for it. Reads follow the
-  `Wardmast.Loop.Canary.Metrics` discipline: raw `Repo.query!/2`, bound
+  `Wardmast.Loop.Canary.Metrics` discipline: raw `Wardmast.Repo.Dialect.rows!/2`, bound
   parameters, `IN` lists chunked, `usage_events.raw` never selected.
 
   ## One record per task
@@ -95,7 +95,7 @@ defmodule Wardmast.Loop.SubjectStats do
   alias Wardmast.Agents.ModelFamily
   alias Wardmast.Agents.Routing.ByDifficulty
   alias Wardmast.Loop.Scarcity
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Usage.Estimate
 
   @window_days 60
@@ -175,7 +175,7 @@ defmodule Wardmast.Loop.SubjectStats do
     half_life = Keyword.get(opts, :half_life_days, @half_life_days)
     workspace_id = Keyword.get(opts, :workspace_id)
 
-    bounds = %{from: iso(from), until: iso(until), workspace_id: workspace_id}
+    bounds = %{from: from, until: until, workspace_id: workspace_id}
 
     firsts = first_attempts(bounds)
 
@@ -215,9 +215,9 @@ defmodule Wardmast.Loop.SubjectStats do
     {ws_sql, ws_params} = workspace_clause(bounds, 3)
 
     in_window =
-      query(
+      Dialect.rows!(
         """
-        SELECT id, task_id, base_task_id, model, model_tier, provider,
+        SELECT CAST(id AS TEXT) AS id, task_id, base_task_id, model, model_tier, provider,
                difficulty_at_dispatch, started_at, repo
         FROM worker_runs
         WHERE kind = 'implement' AND COALESCE(role, 'base') = 'base'
@@ -240,7 +240,7 @@ defmodule Wardmast.Loop.SubjectStats do
   defp ids_with_base_run_before(ids, from) do
     ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
         SELECT task_id, base_task_id
         FROM worker_runs
@@ -259,9 +259,9 @@ defmodule Wardmast.Loop.SubjectStats do
     wanted = MapSet.new(ids)
     {ws_sql, ws_params} = workspace_clause(bounds, 3)
 
-    query(
+    Dialect.rows!(
       """
-      SELECT id, task_id, base_task_id, kind, role, model, provider
+      SELECT CAST(id AS TEXT) AS id, task_id, base_task_id, kind, role, model, provider
       FROM worker_runs
       WHERE started_at >= ?1 AND started_at < ?2#{ws_sql}
       """,
@@ -275,7 +275,7 @@ defmodule Wardmast.Loop.SubjectStats do
   defp rounds_by_task(bounds, ids) do
     wanted = MapSet.new(ids)
 
-    query(
+    Dialect.rows!(
       """
       SELECT task_id, round, role, converged, inserted_at
       FROM review_gate_rounds
@@ -292,9 +292,10 @@ defmodule Wardmast.Loop.SubjectStats do
   defp usage_events(bounds) do
     {ws_sql, ws_params} = workspace_clause(bounds, 3)
 
-    query(
+    Dialect.rows!(
       """
-      SELECT task_id, base_task_id, role, provider, model, worker_run_id,
+      SELECT task_id, base_task_id, role, provider, model,
+             CAST(worker_run_id AS TEXT) AS worker_run_id,
              tokens_in, tokens_out, cache_creation_tokens, cache_read_tokens, cost_usd
       FROM usage_events
       WHERE source = 'task'
@@ -324,7 +325,7 @@ defmodule Wardmast.Loop.SubjectStats do
   defp issues(ids) do
     ids
     |> in_chunks(fn chunk, placeholders ->
-      query(
+      Dialect.rows!(
         """
         SELECT id, issue_type, difficulty, state, close_reason, closed_at
         FROM issues
@@ -339,7 +340,7 @@ defmodule Wardmast.Loop.SubjectStats do
   # Every close transition before the cutoff, newest per ticket. `legacy:close`
   # is the backfill's name for the same event.
   defp closes(bounds) do
-    query(
+    Dialect.rows!(
       """
       SELECT ticket_id, at
       FROM ticket_transitions
@@ -656,11 +657,6 @@ defmodule Wardmast.Loop.SubjectStats do
   defp workspace_clause(%{workspace_id: nil}, _n), do: {"", []}
   defp workspace_clause(%{workspace_id: ws}, n), do: {" AND workspace_id = ?#{n}", [ws]}
 
-  # Microsecond precision, so the string comparison against SQLite's stored
-  # ISO-8601 text agrees at second boundaries.
-  defp iso(%DateTime{microsecond: {us, _}} = dt),
-    do: dt |> Map.put(:microsecond, {us, 6}) |> DateTime.to_iso8601()
-
   defp parse(nil), do: nil
 
   defp parse(text) when is_binary(text) do
@@ -686,17 +682,7 @@ defmodule Wardmast.Loop.SubjectStats do
     |> Enum.uniq()
     |> Enum.chunk_every(@chunk)
     |> Enum.flat_map(fn chunk ->
-      placeholders = Enum.map_join(1..length(chunk), ", ", &"?#{&1}")
-      fun.(chunk, placeholders)
+      fun.(chunk, Dialect.placeholders(length(chunk)))
     end)
-  end
-
-  # The only interpolations reaching this helper are the `?1, ?2, …` placeholder
-  # list `in_chunks/2` builds from `1..length(chunk)` and the workspace clause
-  # above — text this module generated. Every value is a bound parameter.
-  # sobelow_skip ["SQL.Query"]
-  defp query(sql, params) do
-    %{columns: cols, rows: rows} = Repo.query!(sql, params)
-    Enum.map(rows, fn row -> cols |> Enum.zip(row) |> Map.new() end)
   end
 end

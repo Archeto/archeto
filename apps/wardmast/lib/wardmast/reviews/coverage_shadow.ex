@@ -33,10 +33,15 @@ defmodule Wardmast.Reviews.CoverageShadow do
 
     * **Durable** — one `Wardmast.Events.Record` row per *distinct* observation,
       on topic `coverage_shadow`, carrying both answers. Read it over the API
-      (`GET /events?subscribe=coverage_shadow&since=0`), or straight from
-      SQLite:
+      (`GET /events?subscribe=coverage_shadow&since=0`), or straight from the
+      database. SQLite:
 
           select json_extract(payload, '$.result') as result, count(*)
+            from events where topic = 'coverage_shadow' group by result;
+
+      Postgres (`payload` is `jsonb`):
+
+          select payload->>'result' as result, count(*)
             from events where topic = 'coverage_shadow' group by result;
 
       "Zero disagreements over ≥20 merges" is `result = 'disagree'` absent from

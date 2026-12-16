@@ -223,7 +223,7 @@ PG-4b land.
 | Cause | Tests | Files | Owner |
 |---|---|---|---|
 | Raw SQL in SQLite dialect (`?` placeholders, string ids bound to uuid columns, `instr`, array/length functions, `INSERT OR`...) | 971 | 116 | PG-4b bd-3twmnv |
-| SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov |
+| SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov: ported through `Wardmast.Repo.Dialect` (`json_text/2` and the raw-SQL helpers); re-measure on the next `test-postgres` run |
 | Runtime/boot config still reading a SQLite `DATABASE_PATH` or `Repo.config()[:database]` | 9 | 2 | PG-2 bd-de2cmd |
 | Code that opens or hides the SQLite database file (`Jail.Hide.database_files/1`, `Doctor.Platform` database path) | 51 | 9 | PG-7 bd-c9uk4e |
 | Assertion/runtime failures without a Postgres error of their own (knock-on of the rows above, sandbox-owner teardown noise, async timing) | 90 | 37 | re-triage after PG-4a/4b; remainder PG-5 bd-5isz7d |
