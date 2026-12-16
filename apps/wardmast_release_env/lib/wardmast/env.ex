@@ -36,19 +36,37 @@ defmodule Wardmast.Env do
   require Logger
 
   @prefix "WARDMAST_"
+  @archeto_prefix "ARCHETO_"
   @legacy_prefixes ["ARB_", "ARBITER_"]
 
   @doc "The deprecated spellings of a `WARDMAST_*` name, in lookup order."
   @spec legacy_names(String.t()) :: [String.t()]
   def legacy_names(@prefix <> rest), do: Enum.map(@legacy_prefixes, &(&1 <> rest))
+  def legacy_names(@archeto_prefix <> rest), do: Enum.map(@legacy_prefixes, &(&1 <> rest))
 
   def legacy_names(name) do
     raise ArgumentError, "expected a #{@prefix}-prefixed variable name, got: #{inspect(name)}"
   end
 
   @doc """
+  The `ARCHETO_*` spelling of a `WARDMAST_*` (or already `ARCHETO_*`) name.
+
+  Rename bridge (bd-nq9fkd, `docs/rename/archeto.md`): the product is being
+  renamed Wardmast -> Archeto. `ARCHETO_<NAME>` is read first, then
+  `WARDMAST_<NAME>`, `ARB_<NAME>`, `ARBITER_<NAME>`. Call sites keep passing
+  their `WARDMAST_*` name; nothing changes for them until the internals rename.
+  """
+  @spec archeto_name(String.t()) :: String.t()
+  def archeto_name(@archeto_prefix <> _ = name), do: name
+  def archeto_name(@prefix <> rest), do: @archeto_prefix <> rest
+
+  def archeto_name(name) do
+    raise ArgumentError, "expected a #{@prefix}-prefixed variable name, got: #{inspect(name)}"
+  end
+
+  @doc """
   The value of `name` (a `WARDMAST_*` variable), falling back to its legacy
-  spellings, else `default`.
+  spellings, else `default`. `ARCHETO_<NAME>` wins over all of them.
   """
   @spec get(String.t(), String.t() | nil) :: String.t() | nil
   def get(name, default \\ nil) do
@@ -93,6 +111,7 @@ defmodule Wardmast.Env do
   """
   @spec read(String.t()) :: String.t() | nil
   def read(@prefix <> _ = name), do: get(name)
+  def read(@archeto_prefix <> _ = name), do: get(name)
   def read(name), do: System.get_env(name)
 
   @default_port 4848
@@ -144,8 +163,11 @@ defmodule Wardmast.Env do
   Precedence, first non-empty wins:
 
     1. `config :wardmast, :data_dir` (the test seam; never set outside tests);
-    2. `WARDMAST_DATA_HOME` (legacy `ARB_DATA_HOME` via the shim in `get/2`);
-    3. `<user home>/.wardmast`.
+    2. `ARCHETO_DATA_HOME`, then `WARDMAST_DATA_HOME`, then the legacy
+       `ARB_DATA_HOME` / `ARBITER_DATA_HOME` via the shim in `get/2`;
+    3. `default_data_home/1`: `<user home>/.archeto` when that directory
+       exists, else `.wardmast`, else `.arbiter`, else `.wardmast` (a fresh
+       install keeps the current name until the install-footprint release).
 
   The result is an absolute, expanded path (`~` expands against `$HOME`).
   Empty values count as unset, so `WARDMAST_DATA_HOME=` falls through.
@@ -153,9 +175,9 @@ defmodule Wardmast.Env do
   Deliberately **never** `ARB_HOME` (ambient: the source checkout in dev mode,
   exported into every worker) and never `WARDMAST_HOME`.
 
-  `rel/env.sh.eex` resolves the same chain in shell
-  (`${WARDMAST_DATA_HOME:-${ARB_DATA_HOME:-$HOME/.wardmast}}`); a test in
-  `:wardmast` pins the two together, so change both or neither.
+  `rel/env.sh.eex` resolves the same chain in shell (between its
+  `data-home:begin` / `data-home:end` markers); a test in `:wardmast` pins the
+  two together, so change both or neither.
 
   Raises when no variable is set and the user home cannot be determined.
   """
@@ -163,8 +185,21 @@ defmodule Wardmast.Env do
   def data_home do
     case configured_data_home() do
       dir when is_binary(dir) -> Path.expand(dir)
-      nil -> Path.join(System.user_home!(), @data_home_dirname)
+      nil -> default_data_home(System.user_home!())
     end
+  end
+
+  @doc """
+  The data home when no variable names one: `<home>/.archeto` if it is a
+  directory (a symlink to one counts), else `<home>/.wardmast`, else
+  `<home>/.arbiter`, else `<home>/.wardmast`.
+  """
+  @spec default_data_home(String.t()) :: String.t()
+  def default_data_home(home) when is_binary(home) do
+    Enum.find_value([".archeto", ".wardmast", ".arbiter"], fn dirname ->
+      path = Path.join(home, dirname)
+      File.dir?(path) && path
+    end) || Path.join(home, @data_home_dirname)
   end
 
   defp configured_data_home do
@@ -198,14 +233,18 @@ defmodule Wardmast.Env do
     :ok
   end
 
-  defp lookup(@prefix <> _ = name, reader) do
-    case reader.(name) do
+  defp lookup(@prefix <> rest = name, reader), do: lookup(name, rest, reader)
+  defp lookup(@archeto_prefix <> rest = name, reader), do: lookup(name, rest, reader)
+  defp lookup(name, _reader), do: legacy_names(name)
+
+  # `ARCHETO_<rest>` first, then `WARDMAST_<rest>` (both current, no warning),
+  # then the deprecated `ARB_` / `ARBITER_` spellings.
+  defp lookup(name, rest, reader) do
+    case reader.(@archeto_prefix <> rest) || reader.(@prefix <> rest) do
       nil -> lookup_legacy(name, legacy_names(name), reader)
       value -> {:ok, value}
     end
   end
-
-  defp lookup(name, _reader), do: legacy_names(name)
 
   defp lookup_legacy(_name, [], _reader), do: :error
 

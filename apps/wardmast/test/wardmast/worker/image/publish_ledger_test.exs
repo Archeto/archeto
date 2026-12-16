@@ -68,7 +68,7 @@ defmodule Wardmast.Worker.Image.PublishLedgerTest do
     # A ledger written before the rename: a ctx holding an `%Arbiter.Tasks.Workspace{}`.
     # The legacy atom is built by patching a same-length placeholder in the bytes, so it
     # never exists in this VM (as in a freshly booted release).
-    defp legacy_ledger(at) do
+    defp legacy_ledger(at, root \\ "Arbiter") do
       workspace = %{__struct__: :"Elixir.Zzzzzzz.Tasks.Workspace", id: "ws-1", config: %{}}
 
       entry = fn repo ->
@@ -82,7 +82,7 @@ defmodule Wardmast.Worker.Image.PublishLedgerTest do
 
       %{{"a", "/a"} => entry.("a"), {"b", "/b"} => entry.("b")}
       |> :erlang.term_to_binary()
-      |> :binary.replace("Elixir.Zzzzzzz.Tasks.Workspace", "Elixir.Arbiter.Tasks.Workspace", [
+      |> :binary.replace("Elixir.Zzzzzzz.Tasks.Workspace", "Elixir.#{root}.Tasks.Workspace", [
         :global
       ])
     end
@@ -102,6 +102,19 @@ defmodule Wardmast.Worker.Image.PublishLedgerTest do
       refute Map.has_key?(ctx, :workspace)
       assert PublishLedger.last_ref("a", opts) == "r@sha256:a"
       assert [%{repo: "a"}, %{repo: "b"}] = PublishLedger.images(opts)
+    end
+
+    test "recent/2 reads entries written with Archeto.* structs (a later release's ledger)", %{
+      tmp_dir: tmp
+    } do
+      file = Path.join(tmp, "ledger.term")
+      now = ~U[2026-01-02 00:00:00Z]
+      File.write!(file, legacy_ledger(now, "Archeto"))
+      opts = [ledger: file, now: now]
+
+      assert [%{ctx: ctx}, _] = PublishLedger.recent(14, opts)
+      assert ctx.workspace_id == "ws-1"
+      assert PublishLedger.last_ref("a", opts) == "r@sha256:a"
     end
 
     test "an unreadable ledger logs a warning naming the path and keeps the file", %{tmp_dir: tmp} do

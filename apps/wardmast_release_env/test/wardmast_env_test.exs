@@ -9,6 +9,7 @@ defmodule Wardmast.EnvTest do
   @new "WARDMAST_ENVTEST_X"
   @arb "ARB_ENVTEST_X"
   @arbiter "ARBITER_ENVTEST_X"
+  @archeto "ARCHETO_ENVTEST_X"
 
   setup do
     clear()
@@ -20,7 +21,7 @@ defmodule Wardmast.EnvTest do
     end)
   end
 
-  defp clear, do: Enum.each([@new, @arb, @arbiter], &System.delete_env/1)
+  defp clear, do: Enum.each([@archeto, @new, @arb, @arbiter], &System.delete_env/1)
 
   describe "get/2" do
     test "WARDMAST_X wins over ARB_X and ARBITER_X, with no deprecation warning" do
@@ -97,6 +98,58 @@ defmodule Wardmast.EnvTest do
 
     test "rejects a name that is not WARDMAST_-prefixed" do
       assert_raise ArgumentError, ~r/WARDMAST_/, fn -> Env.get("ARB_ENVTEST_X") end
+    end
+  end
+
+  describe "ARCHETO_ prefix (rename bridge, bd-nq9fkd)" do
+    test "ARCHETO_X wins over WARDMAST_X, ARB_X and ARBITER_X, with no warning" do
+      System.put_env(@archeto, "archeto")
+      System.put_env(@new, "new")
+      System.put_env(@arb, "arb")
+      System.put_env(@arbiter, "arbiter")
+
+      log = capture_log(fn -> assert Env.get(@new) == "archeto" end)
+
+      assert log == ""
+    end
+
+    test "ARCHETO_X alone is read through the WARDMAST_X spelling and through its own" do
+      System.put_env(@archeto, "archeto")
+
+      assert Env.get(@new) == "archeto"
+      assert Env.get(@archeto) == "archeto"
+      assert Env.fetch(@archeto) == {:ok, "archeto"}
+      assert Env.read(@new) == "archeto"
+    end
+
+    test "an empty ARCHETO_X is a set value and shadows the older prefixes" do
+      System.put_env(@archeto, "")
+      System.put_env(@new, "new")
+
+      assert Env.get(@new, "dflt") == ""
+    end
+
+    test "WARDMAST_X, ARB_X and ARBITER_X still work when ARCHETO_X is unset" do
+      System.put_env(@new, "new")
+      assert Env.get(@archeto) == "new"
+      System.delete_env(@new)
+
+      System.put_env(@arb, "arb")
+      capture_log(fn -> assert Env.get(@archeto) == "arb" end)
+      System.delete_env(@arb)
+
+      System.put_env(@arbiter, "arbiter")
+      capture_log(fn -> assert Env.get(@archeto) == "arbiter" end)
+    end
+
+    test "get_from/3 honours ARCHETO_X first" do
+      assert Env.get_from(%{@archeto => "a", @new => "w", @arb => "b"}, @new) == "a"
+      assert Env.get_from(%{@new => "w", @arb => "b"}, @archeto) == "w"
+    end
+
+    test "archeto_name/1 maps a WARDMAST_ name to its ARCHETO_ spelling" do
+      assert Env.archeto_name("WARDMAST_DATA_HOME") == "ARCHETO_DATA_HOME"
+      assert Env.archeto_name("ARCHETO_DATA_HOME") == "ARCHETO_DATA_HOME"
     end
   end
 
