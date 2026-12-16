@@ -91,7 +91,7 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
           []
 
         vars ->
-          ["set #{vars |> Enum.map(&new_env_name/1) |> Enum.join(", ")} instead of the old names"]
+          ["set #{Enum.map_join(vars, ", ", &new_env_name/1)} instead of the old names"]
       end
 
     Enum.join(

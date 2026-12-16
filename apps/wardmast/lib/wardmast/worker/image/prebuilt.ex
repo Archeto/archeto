@@ -60,11 +60,11 @@ defmodule Wardmast.Worker.Image.Prebuilt do
   alias Wardmast.Redaction
   alias Wardmast.Tasks.Workspace
   alias Wardmast.Worker.Image
-  alias Wardmast.Worker.ImageLabels
   alias Wardmast.Worker.Image.Registry
   alias Wardmast.Worker.Image.RegistryReport
   alias Wardmast.Worker.Image.RepoConfig
   alias Wardmast.Worker.Image.SeedScan
+  alias Wardmast.Worker.ImageLabels
 
   {contract_label, contract_version} = Image.contract_label()
   @contract_label contract_label

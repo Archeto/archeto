@@ -122,10 +122,11 @@ defmodule WardmastWeb.NodeChannelTest do
       assert socket.assigns.node_id == node.id
     end
 
-    test "the credential may also ride in the x-archeto-node-credential header (rename bridge)", %{
-      node: node,
-      credential: credential
-    } do
+    test "the credential may also ride in the x-archeto-node-credential header (rename bridge)",
+         %{
+           node: node,
+           credential: credential
+         } do
       info = %{connect_info() | x_headers: [{"x-archeto-node-credential", credential}]}
       assert {:ok, socket} = connect(NodeSocket, %{}, connect_info: info)
       assert socket.assigns.node_id == node.id
