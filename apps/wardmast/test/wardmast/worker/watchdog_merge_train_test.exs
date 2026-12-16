@@ -303,6 +303,106 @@ defmodule Wardmast.Worker.WatchdogMergeTrainTest do
       assert StubMerger.merge_count("!b") == 1
     end
 
+    test "two approved MRs on one target both merge, one after the other", %{ws: ws} do
+      probe(%{"a0" => 0, "b0" => 0})
+      diffs("a")
+      diffs("b")
+      StubMerger.queue_get(mr("a"), [green("a0")])
+      StubMerger.queue_get(mr("b"), [green("b0")])
+
+      watch("a", ws)
+      watch("b", ws)
+
+      assert_receive {:watchdog, "a", {:merged, _}}, Wardmast.Test.Timing.scale(3_000)
+      assert_receive {:watchdog, "b", {:merged, _}}, Wardmast.Test.Timing.scale(3_000)
+      assert StubMerger.merge_count("!a") == 1
+      assert StubMerger.merge_count("!b") == 1
+      # Neither is left holding (or waiting on) the slot the other needed.
+      wait_until(fn -> MergeTrain.acquire_merge({ws.id, nil, "main"}, "later") == :ok end)
+    end
+
+    test "a waiter behind a holder that never releases pages the coordinator once, then merges",
+         %{ws: ws} do
+      probe(%{"b0" => 0})
+      diffs("b")
+      StubMerger.queue_get(mr("b"), [green("b0")])
+      key = {ws.id, nil, "main"}
+
+      assert :ok = MergeTrain.acquire_merge(key, "stuck-holder")
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          b = watch("b", ws, merge_wait_alert_polls: 3)
+          after_polls(b, 8)
+          assert StubMerger.merge_count("!b") == 0
+          assert %{holder: "stuck-holder", polls: polls} = :sys.get_state(b).merge_wait
+          assert polls >= 8
+        end)
+
+      assert length(String.split(log, "merge blocked (merge_slot_stuck)")) == 2
+      assert log =~ "stuck-holder"
+
+      :ok = MergeTrain.release_merge(key, "stuck-holder")
+      assert_receive {:watchdog, "b", {:merged, _}}, Wardmast.Test.Timing.scale(3_000)
+    end
+
+    test "a wait that ends before the threshold pages nobody", %{ws: ws} do
+      probe(%{"b0" => 0})
+      diffs("b")
+      StubMerger.queue_get(mr("b"), [green("b0")])
+      key = {ws.id, nil, "main"}
+
+      assert :ok = MergeTrain.acquire_merge(key, "briefly")
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          b = watch("b", ws, merge_wait_alert_polls: 50)
+          after_polls(b, 3)
+          :ok = MergeTrain.release_merge(key, "briefly")
+          assert_receive {:watchdog, "b", {:merged, _}}, Wardmast.Test.Timing.scale(3_000)
+        end)
+
+      refute log =~ "merge_slot_stuck"
+    end
+
+    test "a holder that is not merging is evicted after the hold bound and the waiter merges",
+         %{ws: ws} do
+      probe(%{"b0" => 0})
+      diffs("b")
+      StubMerger.queue_get(mr("b"), [green("b0")])
+      key = {ws.id, nil, "main"}
+
+      {:ok, clock} = Agent.start_link(fn -> 0 end)
+
+      # The holder below renews on every ask and never releases, so the lease
+      # alone never lapses; only the cap on one continuous hold frees it.
+      train =
+        start_supervised!(
+          {MergeTrain,
+           name: nil,
+           settle_ms: 0,
+           merge_lease_ms: 1_000_000,
+           merge_hold_max_ms: 1_000,
+           clock: fn -> Agent.get(clock, & &1) end},
+          id: :hold_bound
+        )
+
+      assert :ok = MergeTrain.acquire_merge(key, "parked-holder", train)
+
+      b = watch("b", ws, merge_train: train)
+      after_polls(b, 4)
+      assert StubMerger.merge_count("!b") == 0
+
+      Agent.update(clock, fn _ -> 900 end)
+      assert :ok = MergeTrain.acquire_merge(key, "parked-holder", train)
+      after_polls(b, 2)
+      assert StubMerger.merge_count("!b") == 0
+
+      Agent.update(clock, fn _ -> 1_000 end)
+      assert_receive {:watchdog, "b", {:merged, _}}, Wardmast.Test.Timing.scale(3_000)
+      assert StubMerger.merge_count("!b") == 1
+    end
+
     test "the merge slot is per target", %{ws: ws} do
       probe(%{"b0" => 0})
       diffs("b")
