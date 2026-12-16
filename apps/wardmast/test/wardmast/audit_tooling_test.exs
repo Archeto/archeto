@@ -150,7 +150,7 @@ defmodule Wardmast.AuditToolingTest do
 
       assert workflow =~ "mix hex.audit"
       assert workflow =~ "continue-on-error: true"
-      assert workflow =~ "::warning::"
+      assert workflow =~ "::warning title=hex.audit::"
       assert workflow =~ "GITHUB_STEP_SUMMARY"
     end
 
