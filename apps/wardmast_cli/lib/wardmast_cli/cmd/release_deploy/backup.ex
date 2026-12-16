@@ -121,13 +121,19 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
   """
   @spec flavour_conflict() :: nil | {:postgres | :sqlite, :postgres | :sqlite}
   def flavour_conflict do
-    shell = if shell_postgres?(), do: :postgres, else: :sqlite
+    shell =
+      cond do
+        shell_postgres?() -> :postgres
+        any_set?(["DATABASE_PATH"], &System.get_env/1) -> :sqlite
+        true -> nil
+      end
+
     service = if postgres?(), do: :postgres, else: :sqlite
-    if shell == service, do: nil, else: {shell, service}
+    if shell in [nil, service], do: nil, else: {shell, service}
   end
 
-  defp any_set?(getter) do
-    Enum.any?(@postgres_vars, fn name ->
+  defp any_set?(names \\ @postgres_vars, getter) do
+    Enum.any?(names, fn name ->
       value = getter.(name)
       is_binary(value) and String.trim(value) != ""
     end)

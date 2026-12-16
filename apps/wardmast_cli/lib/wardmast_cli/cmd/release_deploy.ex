@@ -590,11 +590,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
 
     case Backup.flavour_conflict() do
       {shell, service} ->
-        log(
-          "WARNING: your shell environment implies the #{shell} flavour but the service's " <>
-            "wardmast.env implies #{service}. Using #{service} (the service's flavour); " <>
-            "unset the stray DATABASE_URL / DATABASE_URL_REF / WARDMAST_DB_HOST in your shell."
-        )
+        log(flavour_conflict_warning(shell, service))
 
       nil ->
         :ok
@@ -872,6 +868,19 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
     Doctor.checks(spawn: :skip)
     |> Enum.filter(&(&1.status == :fail and &1.blocks_readiness))
     |> Enum.map(& &1.name)
+  end
+
+  @doc false
+  def flavour_conflict_warning(shell, service) do
+    hint =
+      case shell do
+        :postgres -> "DATABASE_URL / DATABASE_URL_REF / WARDMAST_DB_HOST"
+        :sqlite -> "DATABASE_PATH"
+      end
+
+    "WARNING: your shell environment implies the #{shell} flavour but the service's " <>
+      "wardmast.env implies #{service}. Using #{service} (the service's flavour); " <>
+      "unset the stray #{hint} in your shell."
   end
 
   @doc false

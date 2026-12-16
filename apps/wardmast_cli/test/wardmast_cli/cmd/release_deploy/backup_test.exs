@@ -101,7 +101,11 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.BackupTest do
       backup_runner()
 
       assert Backup.postgres?()
+      # a clean shell names no flavour: no false-positive conflict
+      assert Backup.flavour_conflict() == nil
+      System.put_env("DATABASE_PATH", db)
       assert {:sqlite, :postgres} = Backup.flavour_conflict()
+      System.delete_env("DATABASE_PATH")
       assert Backup.take(rd, "v2") == {:skipped, :postgres}
       refute_received {:cmd, _, _, _}
     end
