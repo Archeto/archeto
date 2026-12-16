@@ -9,6 +9,8 @@ defmodule Wardmast.Config.PathsTest do
   setup do
     prior_env_wt = Wardmast.Env.get("WARDMAST_WORKTREE_ROOT")
     prior_env_log = Wardmast.Env.get("WARDMAST_OUTPUT_LOG_ROOT")
+    prior_env_cache = Wardmast.Env.get("WARDMAST_CACHE_ROOT")
+    prior_cfg_cache = Application.get_env(:wardmast, :cache_root)
     prior_cfg_wt = Application.get_env(:wardmast, :worktree_root)
     prior_cfg_log = Application.get_env(:wardmast, :output_log_root)
     prior_env_sess = Wardmast.Env.get("WARDMAST_COORDINATOR_SESSION_DIRS")
@@ -17,11 +19,16 @@ defmodule Wardmast.Config.PathsTest do
     on_exit(fn ->
       restore_env("WARDMAST_WORKTREE_ROOT", prior_env_wt)
       restore_env("WARDMAST_OUTPUT_LOG_ROOT", prior_env_log)
+      restore_env("WARDMAST_CACHE_ROOT", prior_env_cache)
+      restore_cfg(:cache_root, prior_cfg_cache)
       restore_env("WARDMAST_COORDINATOR_SESSION_DIRS", prior_env_sess)
       restore_cfg(:worktree_root, prior_cfg_wt)
       restore_cfg(:output_log_root, prior_cfg_log)
       restore_cfg(:coordinator_session_dirs, prior_cfg_sess)
     end)
+
+    System.delete_env("WARDMAST_CACHE_ROOT")
+    Application.delete_env(:wardmast, :cache_root)
 
     :ok
   end

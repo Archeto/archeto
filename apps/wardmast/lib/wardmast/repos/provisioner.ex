@@ -189,6 +189,11 @@ defmodule Wardmast.Repos.Provisioner do
 
   @impl true
   def init(opts) do
+    # The pass and its workers are linked tasks: trap exits so a crash in one
+    # reaches `handle_info({:DOWN, ...})` instead of taking this server (and
+    # with it the `/readyz` 503) down.
+    Process.flag(:trap_exit, true)
+
     state = %{
       status: :pending,
       pending: [],
@@ -229,7 +234,13 @@ defmodule Wardmast.Repos.Provisioner do
 
   def handle_info(:retry, state), do: {:noreply, state}
 
-  def handle_info({:pass_started, names}, state), do: {:noreply, %{state | failed: names}}
+  # Only the first pass marks every repo as outstanding. A refresh or a retry
+  # keeps the readiness it already had (healthy stays `:ok`, a failed set stays
+  # the failed set) so `/readyz` does not flap while `git fetch` runs.
+  def handle_info({:pass_started, names}, %{status: :pending} = state),
+    do: {:noreply, %{state | failed: names}}
+
+  def handle_info({:pass_started, _names}, state), do: {:noreply, state}
 
   def handle_info({ref, {:done, failed}}, %{running: %{ref: ref}} = state) do
     Process.demonitor(ref, [:flush])
@@ -238,7 +249,17 @@ defmodule Wardmast.Repos.Provisioner do
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{running: %{ref: ref}} = state) do
     Logger.error("Repos.Provisioner: provisioning pass crashed: #{inspect(reason)}")
-    {:noreply, finish_pass(%{state | running: nil}, state.failed)}
+
+    failed =
+      case {state.status, state.failed} do
+        # A crashed refresh of a healthy server: keep what was provisioned.
+        {:ok, []} -> []
+        # Crashed before the repos were even listed: never report that as ready.
+        {_, []} -> ["(provisioning pass)"]
+        {_, names} -> names
+      end
+
+    {:noreply, finish_pass(%{state | running: nil}, failed)}
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
@@ -255,7 +276,7 @@ defmodule Wardmast.Repos.Provisioner do
         {:done, provision_all(specs)}
       end)
 
-    %{state | status: :pending, running: task}
+    %{state | running: task}
   end
 
   defp finish_pass(state, []) do
@@ -297,6 +318,14 @@ defmodule Wardmast.Repos.Provisioner do
   end
 
   defp provision_one(spec) do
+    do_provision_one(spec)
+  rescue
+    e ->
+      Logger.error("Repos.Provisioner: #{spec.name} crashed: #{Exception.message(e)}")
+      :failed
+  end
+
+  defp do_provision_one(spec) do
     case ensure_clone(spec) do
       {:ok, :cloned} ->
         Logger.info("Repos.Provisioner: cloned #{spec.name} to #{spec.path}")
@@ -351,7 +380,7 @@ defmodule Wardmast.Repos.Provisioner do
     cond do
       git_repo?(path) -> :checkout
       not File.exists?(path) -> :absent
-      File.dir?(path) and File.ls!(path) == [] -> :absent
+      File.dir?(path) and File.ls(path) == {:ok, []} -> :absent
       true -> :occupied
     end
   end
@@ -365,15 +394,23 @@ defmodule Wardmast.Repos.Provisioner do
   end
 
   defp fetch(spec, opts) do
-    with {:ok, _origin} <- origin(spec.path),
+    with {:ok, origin_url} <- origin(spec.path),
          {:ok, env, redact} <- git_env(spec, opts) do
-      case git(["-C", spec.path, "fetch", "origin"], env, redact) do
+      case git(["-C", spec.path, "fetch", "origin"], env, [url_secret(origin_url) | redact]) do
         {:ok, _} -> {:ok, :fetched}
         {:error, message} -> {:ok, {:fetch_failed, message}}
       end
     else
-      :no_origin -> {:ok, {:skipped, :no_origin}}
-      {:error, _} = error -> error
+      :no_origin ->
+        {:ok, {:skipped, :no_origin}}
+
+      # A credential that cannot be minted (offline, expired) must not hold the
+      # server unready for a checkout that already exists: same as a failed fetch.
+      {:error, {:git_credential, message}} ->
+        {:ok, {:fetch_failed, "git credential unavailable: #{message}"}}
+
+      {:error, _} = error ->
+        error
     end
   end
 

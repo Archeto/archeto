@@ -200,6 +200,54 @@ defmodule Wardmast.Repos.ProvisionerTest do
       assert Provisioner.readiness(pid) == :ok
     end
 
+    test "a crashing pass keeps the server alive and readiness at 503", %{tmp_dir: tmp} do
+      Application.put_env(:wardmast, :repo_paths, %{
+        "acme" => %{"path" => Path.join(tmp, "r/acme"), "url" => "/nonexistent/x.git"}
+      })
+
+      pid =
+        start_supervised!(
+          {Provisioner, name: :prov_crash, workspaces: fn -> raise "boom" end, retry_ms: nil}
+        )
+
+      assert {:error, {:failed, [_ | _]}} = Provisioner.await(pid, 30_000)
+      assert {:error, {:repos, [_ | _]}} = Provisioner.readiness(pid)
+      assert GenServer.whereis(:prov_crash) == pid
+    end
+
+    test "refresh on a healthy server keeps readiness :ok while the pass runs", %{
+      tmp_dir: tmp,
+      forge: forge
+    } do
+      path = Path.join(tmp, "cache/repos/acme")
+      Application.put_env(:wardmast, :repo_paths, %{"acme" => %{"path" => path, "url" => forge}})
+      gate = self()
+
+      pid =
+        start_supervised!(
+          {Provisioner,
+           name: :prov_refresh,
+           workspaces: fn ->
+             send(gate, {:collecting, self()})
+
+             receive do
+               :go -> []
+             end
+           end,
+           retry_ms: nil}
+        )
+
+      assert_receive {:collecting, first}
+      send(first, :go)
+      assert :ok = Provisioner.await(pid, 30_000)
+
+      :ok = Provisioner.refresh(pid)
+      assert_receive {:collecting, second}
+      assert Provisioner.readiness(pid) == :ok
+      send(second, :go)
+      assert Provisioner.readiness(pid) == :ok
+    end
+
     test "readiness is :ok when no provisioner runs" do
       assert Provisioner.readiness(:no_such_provisioner) == :ok
     end
