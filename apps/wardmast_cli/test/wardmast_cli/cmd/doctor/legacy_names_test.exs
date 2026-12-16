@@ -36,7 +36,8 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNamesTest do
 
       assert result.status == :warn
       assert result.detail =~ "ARBITER_DATA_HOME"
-      assert result.hint =~ "ARCHETO_DATA_HOME"
+      refute result.hint =~ "ARCHETO_"
+      assert result.hint =~ "WARDMAST_"
       refute result.detail =~ "PATH"
     end
 
@@ -70,6 +71,9 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNamesTest do
       result = LegacyNames.check(o)
       assert result.status == :warn
       assert result.detail =~ Path.join(o[:home], ".arbiter")
+      assert result.hint =~ "migrate-from-arbiter.sh"
+      refute result.hint =~ "symlink"
+      refute result.hint =~ "MCP"
     end
 
     test "a ~/.arbiter compat symlink is listed as such", ctx do
@@ -80,6 +84,19 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNamesTest do
       result = LegacyNames.check(o)
       assert result.status == :warn
       assert result.detail =~ "symlink"
+      assert result.hint =~ "compat symlink"
+      refute result.hint =~ "migrate-from-arbiter.sh"
+    end
+
+    test "an env-only finding does not carry data-home or MCP advice", ctx do
+      result = LegacyNames.check(opts(ctx, env: %{"ARB_PORT" => "1"}))
+      refute result.hint =~ "~/.arbiter"
+      refute result.hint =~ "MCP"
+    end
+
+    test "ARBITER_TRANSCRIPTS_DIR (set inside workers) is not a leftover", ctx do
+      assert LegacyNames.check(opts(ctx, env: %{"ARBITER_TRANSCRIPTS_DIR" => "/t"})).status ==
+               :ok
     end
 
     test "~/.wardmast alone is the current home, not a leftover", ctx do

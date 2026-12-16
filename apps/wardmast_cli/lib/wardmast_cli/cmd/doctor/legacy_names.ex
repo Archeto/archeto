@@ -18,7 +18,9 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
     * **`.claude` allowlists**: `mcp__arbiter__*` entries in `settings.json` /
       `settings.local.json`, in the home and in each project directory.
 
-  later release moves off the Wardmast names.
+  The hint is built from the kinds actually found and names no new spelling: the
+  `ARCHETO_*` / `~/.archeto` switch is a later release's job (R5), and a
+  pre-bridge release (a rollback) ignores it.
 
   Tests pass `:env`, `:home` and `:project_dirs`, or `:absent` (what `CliCase`
   does through `Process.get(:legacy_names_probe)`) to switch it off.
@@ -40,7 +42,7 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
   )
 
   # Frozen forever (the worker contract), even though it spells a legacy prefix.
-  @frozen_env ~w(ARBITER_MCP_TOKEN)
+  @frozen_env ~w(ARBITER_MCP_TOKEN ARBITER_TRANSCRIPTS_DIR)
 
   @legacy_mcp_names ["arbiter"]
 
@@ -59,55 +61,61 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
 
     env_vars = env_leftovers(env)
 
-    findings =
-      Enum.map(env_vars, &"env var #{&1}") ++
-        home_paths(home) ++
-        mcp_json(projects) ++
-        codex_config(home) ++
-        allowlists(home, projects)
+    {data_home_kind, data_home} = home_paths(home)
+    mcp = mcp_json(projects) ++ codex_config(home)
+    allow = allowlists(home, projects)
 
-    build(findings, env_vars)
+    findings = Enum.map(env_vars, &"env var #{&1}") ++ data_home ++ mcp ++ allow
+
+    build(findings, env_vars, data_home_kind, mcp != [], allow != [])
   end
 
-  defp build([], _env_vars) do
+  defp build([], _env_vars, _kind, _mcp?, _allow?) do
     %Result{name: @name, status: :ok, detail: "no legacy-name leftovers found"}
   end
 
-  defp build(findings, env_vars) do
+  defp build(findings, env_vars, data_home_kind, mcp?, allow?) do
     %Result{
       name: @name,
       status: :warn,
       detail:
         "#{length(findings)} legacy-name leftover(s), all still accepted for now: " <>
           Enum.join(findings, "; "),
-      hint: hint(env_vars)
+      hint: hint(env_vars, data_home_kind, mcp?, allow?)
     }
   end
 
-  defp hint(env_vars) do
+  defp hint(env_vars, data_home_kind, mcp?, allow?) do
     env =
-      case env_vars do
-        [] ->
-          []
+      if env_vars == [],
+        do: [],
+        else: ["move #{Enum.join(env_vars, ", ")} to the current WARDMAST_ prefix"]
 
-        vars ->
-          ["set #{Enum.map_join(vars, ", ", &new_env_name/1)} instead of the old names"]
+    data_home =
+      case data_home_kind do
+        :symlink -> ["remove the ~/.arbiter compat symlink once nothing reads it"]
+        :directory -> ["run scripts/migrate-from-arbiter.sh to move ~/.arbiter to the data home"]
+        :none -> []
       end
+
+    mcp =
+      if mcp?, do: ["rename `arbiter` MCP server entries to the current server name"], else: []
+
+    allow =
+      if allow?,
+        do: ["rename mcp__arbiter__* allowlist entries to the current server name"],
+        else: []
 
     Enum.join(
       env ++
+        data_home ++
+        mcp ++
+        allow ++
         [
-          "move data from ~/.arbiter into the data home and drop the symlink",
-          "rename `arbiter` MCP server entries and mcp__arbiter__* allowlist entries to the current server name",
           "see #{WardmastCli.Version.doc_url("docs/rename/archeto.md")} for the plan and the shim retirement dates"
         ],
       "; "
     )
-  end
-
-  defp new_env_name(var) do
-    rest = var |> String.replace_prefix("ARBITER_", "") |> String.replace_prefix("ARB_", "")
-    "ARCHETO_" <> rest
   end
 
   # -- env vars -----------------------------------------------------------------------
@@ -133,9 +141,14 @@ defmodule WardmastCli.Cmd.Doctor.LegacyNames do
     path = Path.join(home, ".arbiter")
 
     case File.lstat(path) do
-      {:ok, %File.Stat{type: :symlink}} -> ["data-home path #{path} (a compat symlink)"]
-      {:ok, %File.Stat{type: :directory}} -> ["data-home path #{path}"]
-      _ -> []
+      {:ok, %File.Stat{type: :symlink}} ->
+        {:symlink, ["data-home path #{path} (a compat symlink)"]}
+
+      {:ok, %File.Stat{type: :directory}} ->
+        {:directory, ["data-home path #{path}"]}
+
+      _ ->
+        {:none, []}
     end
   end
 
