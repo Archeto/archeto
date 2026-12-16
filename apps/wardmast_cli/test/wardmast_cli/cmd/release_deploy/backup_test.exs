@@ -77,13 +77,31 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.BackupTest do
       end)
     end
 
-    test "DATABASE_URL: no SQLite file backup is attempted, even if a stale file exists",
-         %{release_dir: rd, db: db} do
-      File.write!(db, @magic <> "stale")
+    test "a stray shell DATABASE_URL does not skip the SQLite backup",
+         %{home: home, release_dir: rd, db: db} do
+      File.write!(db, @magic <> "live")
+      File.write!(Path.join(home, "wardmast.env"), "DATABASE_PATH=#{db}\n")
       System.put_env("DATABASE_URL", "ecto://u:p@db.internal/wardmast")
       backup_runner()
 
+      refute Backup.postgres?()
+      assert {:postgres, :sqlite} = Backup.flavour_conflict()
+      assert {:ok, _} = Backup.take(rd, "v2")
+    end
+
+    test "DATABASE_URL_REF in wardmast.env also selects Postgres", %{home: home, release_dir: rd} do
+      File.write!(Path.join(home, "wardmast.env"), "DATABASE_URL_REF=file:/x\n")
+      assert Backup.take(rd, "v2") == {:skipped, :postgres}
+    end
+
+    test "DATABASE_URL in wardmast.env: no backup, even if a stale file exists",
+         %{home: home, release_dir: rd, db: db} do
+      File.write!(db, @magic <> "stale")
+      File.write!(Path.join(home, "wardmast.env"), "DATABASE_URL=ecto://u:p@db/w\n")
+      backup_runner()
+
       assert Backup.postgres?()
+      assert {:sqlite, :postgres} = Backup.flavour_conflict()
       assert Backup.take(rd, "v2") == {:skipped, :postgres}
       refute_received {:cmd, _, _, _}
     end

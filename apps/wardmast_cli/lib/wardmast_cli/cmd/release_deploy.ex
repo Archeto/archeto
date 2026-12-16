@@ -588,6 +588,18 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
   defp take_backup(target_dir, tag) do
     Status.phase("backup")
 
+    case Backup.flavour_conflict() do
+      {shell, service} ->
+        log(
+          "WARNING: your shell environment implies the #{shell} flavour but the service's " <>
+            "wardmast.env implies #{service}. Using #{service} (the service's flavour); " <>
+            "unset the stray DATABASE_URL / DATABASE_URL_REF / WARDMAST_DB_HOST in your shell."
+        )
+
+      nil ->
+        :ok
+    end
+
     case Backup.take(target_dir, tag) do
       :skipped ->
         log("No database at #{Backup.db_path()} — skipping the pre-deploy backup.")

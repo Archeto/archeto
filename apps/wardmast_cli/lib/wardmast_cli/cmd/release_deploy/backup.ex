@@ -103,16 +103,32 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
   @postgres_vars ["DATABASE_URL", "DATABASE_URL_REF", "WARDMAST_DB_HOST"]
 
   @doc """
-  True when the service is configured for the Postgres flavour (a `DATABASE_URL[_REF]`
-  or `WARDMAST_DB_HOST`, in the environment or the service's `wardmast.env`). The
-  SQLite flavour refuses these, so their presence identifies the flavour.
+  True when the service is configured for the Postgres flavour: a `DATABASE_URL[_REF]`
+  or `WARDMAST_DB_HOST` in the service's `wardmast.env`. The flavour is whatever the
+  service boots with, so the operator's shell (a stray `DATABASE_URL` from another
+  project) deliberately does not decide it; see `shell_postgres?/0`.
   """
   @spec postgres?() :: boolean()
-  def postgres? do
-    file = env_file()
+  def postgres?, do: any_set?(&Map.get(env_file(), &1))
 
+  @doc "True when the CLI's own process environment names Postgres (advisory only)."
+  @spec shell_postgres?() :: boolean()
+  def shell_postgres?, do: any_set?(&System.get_env/1)
+
+  @doc """
+  `{shell, service}` flavours when the shell environment and `wardmast.env`
+  disagree, else `nil`. The service's file wins; callers should warn.
+  """
+  @spec flavour_conflict() :: nil | {:postgres | :sqlite, :postgres | :sqlite}
+  def flavour_conflict do
+    shell = if shell_postgres?(), do: :postgres, else: :sqlite
+    service = if postgres?(), do: :postgres, else: :sqlite
+    if shell == service, do: nil, else: {shell, service}
+  end
+
+  defp any_set?(getter) do
     Enum.any?(@postgres_vars, fn name ->
-      value = System.get_env(name) || Map.get(file, name)
+      value = getter.(name)
       is_binary(value) and String.trim(value) != ""
     end)
   end
