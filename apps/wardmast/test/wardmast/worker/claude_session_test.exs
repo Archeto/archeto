@@ -2469,6 +2469,28 @@ defmodule Wardmast.Worker.ClaudeSessionTest do
     end
   end
 
+  describe "port_args/6 --mcp-config pre-spawn check (bd-kpohmt)" do
+    @ctx [owner: self(), task_id: "t", tmp_dir: "/nonexistent"]
+
+    test "a missing --mcp-config file is a dispatch error naming the path" do
+      dir = Path.join(System.tmp_dir!(), "mcpchk-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+      path = Path.join(dir, ".mcp.json")
+      argv = ["claude", "-p", "--mcp-config", path, "hi"]
+
+      assert {:error, {:mcp_config_missing, ^path}} =
+               ClaudeSession.port_args([], "claude", argv, dir, [], @ctx)
+
+      File.write!(path, "{}")
+      assert {:ok, %{argv: ^argv}} = ClaudeSession.port_args([], "claude", argv, dir, [], @ctx)
+    end
+
+    test "an argv without --mcp-config is untouched" do
+      assert {:ok, _} = ClaudeSession.port_args([], "claude", ["claude", "-p"], "/", [], @ctx)
+    end
+  end
+
   describe "activity_for_event/1" do
     test "system/init reports starting; result reports wrapping up" do
       assert ClaudeSession.activity_for_event(%{"type" => "system", "subtype" => "init"}) ==
