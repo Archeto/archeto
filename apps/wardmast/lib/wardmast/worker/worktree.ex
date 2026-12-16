@@ -1,6 +1,7 @@
 defmodule Wardmast.Worker.Worktree do
   require Logger
 
+  alias Wardmast.MCP.AgentConfig
   alias Wardmast.Worker.DepsRelocate
   alias Wardmast.Worker.PathGuard
   alias Wardmast.Worker.PortableCp
@@ -274,6 +275,7 @@ defmodule Wardmast.Worker.Worktree do
          :ok <- PrivateClone.drop_stale_records(path, repo) do
       case PrivateClone.create(repo, branch, base, seeds) do
         {:ok, clone} ->
+          carry_injected_config(aside, clone)
           unregister_aside(repo, aside)
           Logger.info("Worktree: the previous linked worktree is kept at #{aside}")
           {:ok, clone}
@@ -282,6 +284,27 @@ defmodule Wardmast.Worker.Worktree do
           restore_linked(repo, path, aside)
           err
       end
+    end
+  end
+
+  # bd-kpohmt: the agent config dispatch injected (`.mcp.json`, untracked and
+  # git-excluded) lived in the old tree, which is now the aside copy. The claude
+  # argv already names `<path>/.mcp.json`, so a clone without it makes the CLI
+  # exit 1 ("MCP config file not found") before the agent starts. Carry it over
+  # (0600: it holds a bearer) and keep it out of `git add -A`.
+  defp carry_injected_config(aside, clone) do
+    name = AgentConfig.Claude.filename()
+    src = Path.join(aside, name)
+    dest = Path.join(clone, name)
+
+    with {:ok, %File.Stat{type: :regular}} <- File.lstat(src),
+         {:ok, body} <- File.read(src),
+         :ok <- File.write(dest, body),
+         :ok <- File.chmod(dest, 0o600) do
+      _ = AgentConfig.add_to_git_exclude(clone, [name])
+      :ok
+    else
+      _ -> :ok
     end
   end
 
@@ -747,7 +770,7 @@ defmodule Wardmast.Worker.Worktree do
   # is enabled. Best-effort: `add_to_git_exclude/2` already swallows its own
   # errors so a git hiccup never blocks worktree provisioning.
   @spec ensure_arbiter_exclude(path()) :: :ok
-  defp ensure_arbiter_exclude(path), do: Wardmast.MCP.AgentConfig.exclude_arbiter_dir(path)
+  defp ensure_arbiter_exclude(path), do: AgentConfig.exclude_arbiter_dir(path)
 
   @doc """
   Refresh `repo_path`'s remote-tracking ref for `base_branch` from `origin`.

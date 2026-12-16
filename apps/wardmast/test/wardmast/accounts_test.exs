@@ -9,6 +9,20 @@ defmodule Wardmast.AccountsTest do
 
   require Ash.Query
 
+  defp assert_edit_db_failure_rolls_back(account) do
+    assert {:error, _} =
+             Accounts.edit_account(account.id, %{
+               "label" => "After",
+               "quota_config" => %{"threshold_mode" => "paced"},
+               "max_concurrent" => 99
+             })
+
+    assert {:ok, reloaded} = Accounts.get_account(account.id)
+    assert reloaded.label == "Before"
+    assert reloaded.max_concurrent == nil
+    assert reloaded.quota_config == %{}
+  end
+
   defp create_workspace!(name) do
     {:ok, ws} = Ash.create(Workspace, %{name: name, prefix: "ac"})
     ws
@@ -285,6 +299,8 @@ defmodule Wardmast.AccountsTest do
                Accounts.edit_account("edit-empty", %{})
     end
 
+    @tag :sqlite_flavour
+    # SQLite trigger syntax: `BEGIN SELECT RAISE(...) END`; the Postgres twin is below.
     test "a database failure leaves no partial write" do
       account = create_account!(%{provider: :claude, slug: "edit-db-fail", label: "Before"})
 
@@ -294,17 +310,29 @@ defmodule Wardmast.AccountsTest do
       BEGIN SELECT RAISE(ABORT, 'boom'); END
       """)
 
-      assert {:error, _} =
-               Accounts.edit_account(account.id, %{
-                 "label" => "After",
-                 "quota_config" => %{"threshold_mode" => "paced"},
-                 "max_concurrent" => 99
-               })
+      assert_edit_db_failure_rolls_back(account)
+    end
 
-      assert {:ok, reloaded} = Accounts.get_account(account.id)
-      assert reloaded.label == "Before"
-      assert reloaded.max_concurrent == nil
-      assert reloaded.quota_config == %{}
+    @tag :postgres_flavour
+    # PL/pgSQL twin of the SQLite trigger above: same failure, same rollback.
+    test "a database failure leaves no partial write (postgres)" do
+      account = create_account!(%{provider: :claude, slug: "edit-db-fail-pg", label: "Before"})
+
+      Wardmast.Repo.query!("""
+      CREATE FUNCTION fail_edit_fn() RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'boom';
+      END;
+      $$ LANGUAGE plpgsql
+      """)
+
+      Wardmast.Repo.query!("""
+      CREATE TRIGGER fail_edit BEFORE UPDATE ON provider_accounts
+      FOR EACH ROW WHEN (NEW.max_concurrent = 99)
+      EXECUTE FUNCTION fail_edit_fn()
+      """)
+
+      assert_edit_db_failure_rolls_back(account)
     end
 
     test "unknown account is not_found" do
