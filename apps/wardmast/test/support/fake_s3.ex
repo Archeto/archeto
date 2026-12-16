@@ -230,7 +230,11 @@ defmodule Wardmast.Test.FakeS3 do
   # On the wire a real server sees `Host: host:port`; Req's in-process plug
   # adapter hands over the bare host, so rebuild it from the connection.
   defp header_value(conn, "host") do
-    if conn.port in [80, 443], do: conn.host, else: "#{conn.host}:#{conn.port}"
+    [value] = get_req_header(conn, "host")
+
+    if String.contains?(value, ":") or conn.port in [80, 443],
+      do: value,
+      else: "#{value}:#{conn.port}"
   end
 
   defp header_value(conn, name) do

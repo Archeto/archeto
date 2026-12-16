@@ -177,4 +177,50 @@ defmodule Wardmast.ObjectStore.S3Test do
 
     assert :ok = ObjectStore.put("k", "v", opts)
   end
+
+  describe "over a real socket (Finch/Mint, no Req plug)" do
+    test "the whole API works and the Host header signs with its port", %{plug: plug, fake: fake} do
+      {:ok, bandit} =
+        start_supervised(
+          {Bandit,
+           plug: {Wardmast.Test.FakeS3Plug, handler: plug},
+           ip: :loopback,
+           port: 0,
+           startup_log: false}
+        )
+
+      {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
+
+      {:ok, config} =
+        Config.from_env(%{
+          "WARDMAST_OBJECT_STORE" => "s3",
+          "WARDMAST_OBJECT_STORE_BUCKET" => "arb-data",
+          "WARDMAST_OBJECT_STORE_ENDPOINT" => "http://127.0.0.1:#{port}",
+          "WARDMAST_OBJECT_STORE_REGION" => "eu-west-2",
+          "WARDMAST_OBJECT_STORE_ACCESS_KEY_ID" => @key_id,
+          "WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY" => @secret
+        })
+
+      opts = [config: config]
+      data = :crypto.strong_rand_bytes(3000)
+
+      assert :ok = ObjectStore.put("real/a b.bin", data, opts)
+      assert {:ok, ^data} = ObjectStore.get("real/a b.bin", opts)
+      assert {:ok, %{size: 3000}} = ObjectStore.head("real/a b.bin", opts)
+      assert {:ok, [%{key: "real/a b.bin"}]} = ObjectStore.list("real/", opts)
+
+      assert {:ok, stream} =
+               ObjectStore.stream("real/a b.bin", Keyword.put(opts, :chunk_size, 1024))
+
+      assert stream |> Enum.to_list() |> IO.iodata_to_binary() == data
+
+      chunks = Stream.map(1..2, fn _ -> String.duplicate("z", 500) end)
+      assert :ok = ObjectStore.put("real/streamed", chunks, [content_length: 1000] ++ opts)
+      assert {:ok, %{size: 1000}} = ObjectStore.head("real/streamed", opts)
+
+      assert :ok = ObjectStore.delete("real/a b.bin", opts)
+      assert {:error, :not_found} = ObjectStore.get("real/a b.bin", opts)
+      assert [%{host: "127.0.0.1"} | _] = FakeS3.requests(fake)
+    end
+  end
 end
