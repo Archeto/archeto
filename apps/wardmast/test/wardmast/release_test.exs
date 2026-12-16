@@ -47,7 +47,8 @@ defmodule Wardmast.ReleaseTest do
       refute @start_release_repo_body =~ "app.start"
     end
 
-    # bd-9c6x1r (PG-6): SQLite only: boots a fresh node on its own SQLite database file (the runtime DB config is PG-2, bd-de2cmd).
+    # bd-9c6x1r (PG-6): SQLite only: boots a fresh node on its own SQLite database file
+    # (the runtime DB config is PG-2, bd-de2cmd).
     @tag :sqlite_flavour
     test "at runtime, in a fresh node, boots the Repo but not the endpoint, Autopilot, or :wardmast itself" do
       # No `name:` and a `:standard_io` control connection: the peer runs
@@ -144,6 +145,22 @@ defmodule Wardmast.ReleaseTest do
       assert report.inserted == 0
     end
 
+    test ":usage_base_task runs without Mix and reports on an empty corpus" do
+      report = Release.backfill(:usage_base_task, [])
+
+      assert report.scanned == 0
+      assert report.backfilled == 0
+    end
+
+    # Postgres cannot hold invalid UTF-8, so on that flavour this scans and
+    # finds nothing to repair; SQLite repairs rows (`utf8_text_tables_test.exs`).
+    test ":utf8_text runs without Mix and finds nothing to repair on a clean corpus" do
+      report = Release.backfill(:utf8_text, [])
+
+      assert report.repaired == 0
+      assert report.would_repair == 0
+    end
+
     test ":finding_detector dry-runs a shipped category and refuses an unmerged one" do
       category = hd(Wardmast.Loop.FindingBuckets.buckets()) |> elem(1)
       report = Release.backfill(:finding_detector, category: category)
@@ -174,7 +191,10 @@ defmodule Wardmast.ReleaseTest do
         })
 
       issue = Ash.create!(Issue, %{title: "t", workspace_id: ws.id, acceptance: "- ok"})
-      Wardmast.Repo.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [issue.id])
+
+      Wardmast.Test.FlavourSql.query!("DELETE FROM ticket_transitions WHERE ticket_id = ?", [
+        issue.id
+      ])
 
       output =
         ExUnit.CaptureIO.capture_io(fn ->

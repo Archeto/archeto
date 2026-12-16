@@ -71,7 +71,7 @@ defmodule Wardmast.Worker.ReviewGate.ScreenshotAlert do
   # than the first line ("Compiling 628 files").
   defp error_suffix(%Failure{code: code, detail: detail, server_log: server_log})
        when code in [:boot_failed, :app_not_ready, :shot_failed] do
-    case Enum.find_value([server_log, detail_text(detail)], &last_error_line/1) do
+    case Enum.find_value([server_log, detail_text(detail)], &Failure.last_error_line/1) do
       line when is_binary(line) -> ": " <> String.slice(line, 0, 200)
       nil -> ""
     end
@@ -84,19 +84,6 @@ defmodule Wardmast.Worker.ReviewGate.ScreenshotAlert do
 
   defp detail_text(detail) when is_binary(detail), do: detail
   defp detail_text(_), do: nil
-
-  defp last_error_line(text) when is_binary(text) do
-    text
-    |> String.split("\n")
-    |> Enum.map(&String.trim/1)
-    |> Enum.filter(
-      &(&1 =~
-          ~r/\*\* \(|\(EXIT\)|\berror\b|\bfailed\b|eaddrinuse|econnrefused|connection refused|socket closed|exited with status/i)
-    )
-    |> List.last()
-  end
-
-  defp last_error_line(_), do: nil
 
   @doc "A capture worked for `state`'s repo: its alerts are over."
   @spec clear(map()) :: :ok

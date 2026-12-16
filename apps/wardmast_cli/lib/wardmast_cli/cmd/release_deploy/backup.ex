@@ -86,15 +86,35 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
   is no database file yet (a fresh host); `{:error, message}` when the snapshot
   or its integrity check failed — the caller must abort the deploy.
   """
-  @spec take(String.t(), String.t()) :: :skipped | {:ok, taken()} | {:error, String.t()}
+  @spec take(String.t(), String.t()) ::
+          :skipped | {:skipped, :postgres} | {:ok, taken()} | {:error, String.t()}
   def take(release_dir, tag) do
     db = db_path()
 
-    if File.regular?(db) do
-      do_take(release_dir, tag, db)
-    else
-      :skipped
+    cond do
+      # PG-7: a Postgres server has no database file to snapshot; backups are
+      # the operator's (pg_dump / managed backups). Never touch a stale file.
+      postgres?() -> {:skipped, :postgres}
+      File.regular?(db) -> do_take(release_dir, tag, db)
+      true -> :skipped
     end
+  end
+
+  @postgres_vars ["DATABASE_URL", "DATABASE_URL_REF", "WARDMAST_DB_HOST"]
+
+  @doc """
+  True when the service is configured for the Postgres flavour (a `DATABASE_URL[_REF]`
+  or `WARDMAST_DB_HOST`, in the environment or the service's `wardmast.env`). The
+  SQLite flavour refuses these, so their presence identifies the flavour.
+  """
+  @spec postgres?() :: boolean()
+  def postgres? do
+    file = env_file()
+
+    Enum.any?(@postgres_vars, fn name ->
+      value = System.get_env(name) || Map.get(file, name)
+      is_binary(value) and String.trim(value) != ""
+    end)
   end
 
   defp do_take(release_dir, tag, db) do

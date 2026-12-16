@@ -54,9 +54,9 @@ defmodule Wardmast.ToolchainPinsTest do
   test "release.yml installs the pinned Elixir for the pinned OTP major" do
     release = read!(".github/workflows/release.yml")
 
-    # Four jobs install it: `build`, `build-fips`, `build-macos` and `build-macos-intel`.
-    assert scan(release, ~r/ELIXIR_VERSION="([^"]+)"/) == List.duplicate(elixir(), 4)
-    assert scan(release, ~r/OTP_MAJOR="([^"]+)"/) == List.duplicate(otp_major(), 4)
+    # Five jobs install it: `build`, `build-fips`, `build-postgres`, `build-macos` and `build-macos-intel`.
+    assert scan(release, ~r/ELIXIR_VERSION="([^"]+)"/) == List.duplicate(elixir(), 5)
+    assert scan(release, ~r/OTP_MAJOR="([^"]+)"/) == List.duplicate(otp_major(), 5)
     assert release =~ "Build Erlang/OTP #{otp_major()} with static OpenSSL"
   end
 

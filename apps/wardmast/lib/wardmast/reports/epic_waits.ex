@@ -350,7 +350,7 @@ defmodule Wardmast.Reports.EpicWaits do
   end
 
   # Every caller passes a literal; the only dynamic part is bound.
-  defp query(sql, params), do: Dialect.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.read!(sql, params).rows
 
   defp parse(nil), do: nil
 

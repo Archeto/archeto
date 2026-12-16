@@ -287,7 +287,7 @@ defmodule Wardmast.Reports.AttentionWaits do
 
   # Every `?` is a bound parameter; what is interpolated is this module's own
   # constant fragments and column names, never request input.
-  defp query(sql, params), do: Dialect.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.read!(sql, params).rows
 
   defp owner(nil), do: nil
   defp owner(owner) when owner in ["coordinator", "operator"], do: String.to_existing_atom(owner)

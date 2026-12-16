@@ -23,7 +23,7 @@ defmodule Wardmast.Usage.BaseTaskBackfill do
   is never read. Dry-run by default.
   """
 
-  alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Usage.Estimate
 
   @type report :: %{
@@ -40,7 +40,7 @@ defmodule Wardmast.Usage.BaseTaskBackfill do
     apply? = Keyword.get(opts, :apply?, false)
 
     %{rows: rows} =
-      Repo.query!("""
+      Dialect.query!("""
       SELECT task_id, COUNT(*) FROM usage_events
       WHERE source = 'task' AND task_id IS NOT NULL AND base_task_id IS NULL
       GROUP BY task_id
@@ -88,7 +88,7 @@ defmodule Wardmast.Usage.BaseTaskBackfill do
 
   defp update(task_id) do
     %{num_rows: n} =
-      Repo.query!(
+      Dialect.query!(
         """
         UPDATE usage_events SET base_task_id = ?1, role = COALESCE(role, ?2)
         WHERE source = 'task' AND task_id = ?3 AND base_task_id IS NULL

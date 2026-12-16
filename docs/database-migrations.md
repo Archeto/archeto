@@ -101,6 +101,39 @@ schema), no table without a resource, the named indexes exist and, on Postgres,
 `NOT NULL` and the column type each attribute's storage type implies are read
 from `information_schema`. It runs on whichever flavour the build is.
 
+## Raw SQL writes: `Wardmast.Repo.Dialect`
+
+A write that goes around Ash (a hand-written `UPDATE`/`INSERT`, a backfill) is
+written once, SQLite style (`?1` / `?` placeholders), and run through
+`Wardmast.Repo.Dialect.query!/2`: on Postgres the placeholders become `$N` and a
+`DateTime` parameter a `NaiveDateTime`. What a placeholder cannot carry is
+converted by the caller:
+
+| Need | Helper | SQLite | Postgres |
+|---|---|---|---|
+| a `uuid` column parameter | `Dialect.uuid/1` | the string | 16 bytes (a dumped binary and `nil` pass through) |
+| a `uuid` column read back raw | `Dialect.load_uuid/1` | the string | the string form of the 16 bytes |
+| a timestamp parameter | `Dialect.datetime/1` | Ecto's ISO 8601 text | `NaiveDateTime` |
+| a timestamp in a schemaless `insert_all` row | `Dialect.timestamp/1` | the `DateTime` | `NaiveDateTime` |
+| first page of an `id > ?` pager | `Dialect.min_id/0` | `""` | the nil uuid |
+| SQL text that differs (`rowid`/`seq`, `instr`/`strpos`, `changes LIKE` on JSON text / `changes::text`, `CAST(.. AS BLOB)`/plain `bytea` compare) | `Dialect.pick(%{sqlite: .., postgres: ..})` | | |
+| code that exists only for the frozen SQLite history | `Dialect.ensure_sqlite!/2` | runs | raises |
+
+Ported this way (PG-4b, bd-3twmnv): the skills usage upsert, `SetRank`,
+`Accounts.Merge`, the vault rotation compare-and-swap (`bytea` compared directly
+on Postgres, no `CAST ... AS BLOB`), `OutputOffload`, the release manifest
+diff in `UpdateCheck` (a Postgres database's baseline stands for every manifest
+entry at or below it), the dolt importer's records, and every
+`Wardmast.Release.backfill/2` clause: `:ticket_transitions` (`seq` for `rowid`,
+`jsonb` `changes`, a transaction-scoped advisory lock where SQLite takes
+`BEGIN IMMEDIATE`), `:attention_spans`, `:usage_base_task`, `:utf8_text` (a
+Postgres text column cannot hold invalid UTF-8, so it scans and finds nothing);
+the others read and write through Ash. `PendingWriteTargetBackfill` and
+`PendingWriteWorkspaceBackfill` only back migrations in the frozen SQLite
+history and refuse to run on Postgres.
+
+`Wardmast.Test.FlavourSql` is the same translation for tests.
+
 ## Testing on Postgres
 
 The suite builds for either storage flavour (`WARDMAST_DB_ADAPTER`) and runs on

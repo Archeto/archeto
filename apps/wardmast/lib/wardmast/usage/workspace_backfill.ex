@@ -25,6 +25,7 @@ defmodule Wardmast.Usage.WorkspaceBackfill do
   """
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
 
   @tables ~w(usage_events worker_runs)
 
@@ -79,9 +80,14 @@ defmodule Wardmast.Usage.WorkspaceBackfill do
 
   # Base task id: everything before the first '#', or the whole id when there
   # is none — same rule as Wardmast.Worker.ReviewGate.base_task_id/1.
+  #
+  # `instr(text, needle)` is SQLite's 1-based position (0 = absent); Postgres
+  # spells it `strpos(text, needle)`, with the same meaning.
   defp base_task_id_sql(table) do
-    "CASE WHEN instr(#{table}.task_id, '#') > 0 " <>
-      "THEN substr(#{table}.task_id, 1, instr(#{table}.task_id, '#') - 1) " <>
+    pos = Dialect.pick(%{sqlite: "instr", postgres: "strpos"})
+
+    "CASE WHEN #{pos}(#{table}.task_id, '#') > 0 " <>
+      "THEN substr(#{table}.task_id, 1, #{pos}(#{table}.task_id, '#') - 1) " <>
       "ELSE #{table}.task_id END"
   end
 end

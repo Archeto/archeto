@@ -27,8 +27,10 @@ defmodule Wardmast.Test.FlavourSql do
   def translate(sql, params, :sqlite), do: Dialect.translate(sql, params, :sqlite)
 
   def translate(sql, params, :postgres) do
-    {sql, params} = Dialect.translate(sql, params, :postgres)
-    {String.replace(sql, ~r/\browid\b/, "seq"), params}
+    # Placeholder rewriting (`?1` keeps its number, bare `?` count in order, `'...'`
+    # literals are skipped) and DateTime params are the production seam's job.
+    {numbered, params} = Dialect.translate(sql, params, :postgres)
+    {String.replace(numbered, ~r/\browid\b/, "seq"), params}
   end
 
   @doc """

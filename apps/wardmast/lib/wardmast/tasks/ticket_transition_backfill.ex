@@ -47,6 +47,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
   require Logger
 
   alias Wardmast.Repo
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Tasks.Lifecycle
   alias Wardmast.Tasks.Lifecycle.History
   alias Wardmast.Tasks.TicketTransition
@@ -60,16 +61,21 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
 
   # A version that can move state: the creation, or one carrying a state key
   # or a derivation input. A prefilter only — the JSON is decoded after.
+  # `changes` is JSON text on SQLite and `jsonb` on Postgres, which has no
+  # `LIKE` on it: its text form still holds each key as `"key"`, so the same
+  # patterns match.
+  @changes_text Dialect.pick(%{sqlite: "changes", postgres: "changes::text"})
+
   @versions_sql """
   SELECT version_source_id, version_action_name, version_inserted_at, changes
   FROM issues_versions
   WHERE version_action_name = 'create'
-     OR changes LIKE '%"state"%'
-     OR changes LIKE '%"status"%'
-     OR changes LIKE '%"refined"%'
-     OR changes LIKE '%"pr_ref"%'
-     OR changes LIKE '%"pending_merge"%'
-     OR changes LIKE '%"close_reason"%'
+     OR #{@changes_text} LIKE '%"state"%'
+     OR #{@changes_text} LIKE '%"status"%'
+     OR #{@changes_text} LIKE '%"refined"%'
+     OR #{@changes_text} LIKE '%"pr_ref"%'
+     OR #{@changes_text} LIKE '%"pending_merge"%'
+     OR #{@changes_text} LIKE '%"close_reason"%'
   ORDER BY version_source_id, version_inserted_at, id
   """
 
@@ -78,7 +84,12 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
           WHERE s.ticket_id = i.id AND (s.transition = 'create' OR s.source <> 'live'))
   """
 
-  @first_row "FROM ticket_transitions f WHERE f.ticket_id = i.id ORDER BY f.at, f.rowid LIMIT 1"
+  # `rowid` is SQLite's insertion order; the Postgres table carries the same
+  # thing as its `seq` identity column.
+  @insertion_order Dialect.pick(%{sqlite: "f.rowid", postgres: "f.seq"})
+
+  @first_row "FROM ticket_transitions f WHERE f.ticket_id = i.id " <>
+               "ORDER BY f.at, #{@insertion_order} LIMIT 1"
 
   @pending_sql """
   SELECT i.id, i.workspace_id, i.repo, i.state, i.close_reason, i.created_at,
@@ -163,7 +174,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
   @spec cutovers() :: %{refined_cutover: DateTime.t() | nil, state_cutover: DateTime.t() | nil}
   def cutovers do
     %{rows: rows} =
-      Repo.query!(
+      Dialect.query!(
         "SELECT version, inserted_at FROM schema_migrations WHERE version IN (?1, ?2)",
         [
           @refined_migration,
@@ -301,9 +312,16 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
     end)
   end
 
+  # What makes the recheck and the insert one step against a concurrent writer:
+  # SQLite takes the write lock when the transaction begins (`mode: :immediate`).
+  # Postgres has no such mode (and rejects the option), so it takes a
+  # transaction-scoped advisory lock first; once held, the recheck reads
+  # whatever the previous holder committed.
   defp write_ticket(%{ticket: ticket, rows: rows}) do
     Repo.transaction(
       fn ->
+        lock_writers!()
+
         if still_pending?(ticket) do
           {n, _} = Repo.insert_all(TicketTransition, rows)
           {:ok, n}
@@ -311,7 +329,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
           :raced
         end
       end,
-      mode: :immediate
+      Dialect.pick(%{sqlite: [mode: :immediate], postgres: []})
     )
     |> case do
       {:ok, outcome} -> outcome
@@ -321,8 +339,18 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
     e -> {:error, e}
   end
 
+  defp lock_writers! do
+    Dialect.pick(%{
+      sqlite: fn -> :ok end,
+      postgres: fn ->
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext('ticket_transition_backfill'))")
+        :ok
+      end
+    }).()
+  end
+
   defp still_pending?(ticket) do
-    %{rows: [[started, first_at]]} = Repo.query!(@recheck_sql, [ticket.id])
+    %{rows: [[started, first_at]]} = Dialect.query!(@recheck_sql, [ticket.id])
     planned_first_at = ticket.first_live && ticket.first_live.at
     started in [0, false] and parse(first_at) == planned_first_at
   end
@@ -333,7 +361,7 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
   # on a day is the tickets whose history has started by then.
   defp cfd(plans, days) do
     %{rows: rows} =
-      Repo.query!("""
+      Dialect.query!("""
       SELECT i.id, i.created_at, (SELECT min(t.at) FROM ticket_transitions t WHERE t.ticket_id = i.id)
       FROM issues i
       """)
@@ -420,17 +448,18 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
   # ---- load ------------------------------------------------------------------
 
   defp count_tickets do
-    %{rows: [[n]]} = Repo.query!("SELECT COUNT(*) FROM issues")
+    %{rows: [[n]]} = Dialect.query!("SELECT COUNT(*) FROM issues")
     n
   end
 
   defp load_pending do
-    %{rows: rows} = Repo.query!(@pending_sql)
+    %{rows: rows} = Dialect.query!(@pending_sql)
 
     for [id, workspace_id, repo, state, close_reason, created_at, first_at, first_from] <- rows do
       %{
         id: id,
-        workspace_id: workspace_id,
+        # `issues.workspace_id` is a `uuid` column: raw bytes on Postgres.
+        workspace_id: Dialect.load_uuid(workspace_id),
         repo: repo,
         state: Map.fetch!(@states, state),
         close_reason: Map.get(@close_reasons, close_reason),
@@ -441,18 +470,22 @@ defmodule Wardmast.Tasks.TicketTransitionBackfill do
   end
 
   defp load_versions(ids) do
-    %{rows: rows} = Repo.query!(@versions_sql)
+    %{rows: rows} = Dialect.query!(@versions_sql)
 
     rows
     |> Enum.filter(fn [id | _] -> MapSet.member?(ids, id) end)
     |> Enum.flat_map(fn [id, action, at, changes] ->
-      case Jason.decode(changes || "{}") do
+      case decode_changes(changes) do
         {:ok, %{} = changes} -> [{id, %{action: action, at: parse(at), changes: changes}}]
         _ -> []
       end
     end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
+
+  # JSON text on SQLite, an already-decoded map on Postgres (`jsonb`).
+  defp decode_changes(%{} = changes), do: {:ok, changes}
+  defp decode_changes(text), do: Jason.decode(text || "{}")
 
   defp parse(nil), do: nil
   defp parse(%DateTime{} = dt), do: usec(dt)

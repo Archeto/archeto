@@ -9,6 +9,7 @@ defmodule Wardmast.Tasks.IssueSetRankTest do
   require Ash.Query
 
   alias Wardmast.Tasks.{Issue, Workspace}
+  alias Wardmast.Test.FlavourSql
 
   setup do
     {:ok, ws} =
@@ -121,8 +122,8 @@ defmodule Wardmast.Tasks.IssueSetRankTest do
 
       # Force `a` and `b` to be adjacent integers so there is no room to fit
       # a ticket strictly between them.
-      Wardmast.Repo.query!("UPDATE issues SET rank = 100 WHERE id = ?1", [a.id])
-      Wardmast.Repo.query!("UPDATE issues SET rank = 101 WHERE id = ?1", [b.id])
+      FlavourSql.query!("UPDATE issues SET rank = 100 WHERE id = ?1", [a.id])
+      FlavourSql.query!("UPDATE issues SET rank = 101 WHERE id = ?1", [b.id])
 
       assert {:ok, moved} = Ash.update(d, %{before_id: b.id}, action: :set_rank)
 

@@ -20,7 +20,7 @@ defmodule Wardmast.Screenshots.Capture.AppProcess do
   alias Wardmast.Worker.ProcessGroup
   alias Wardmast.Worker.ReleaseEnv
 
-  @tail_bytes 4096
+  @tail_bytes 16_384
   @term_grace_polls 150
 
   @type status :: :running | {:exited, integer()}
@@ -119,7 +119,18 @@ defmodule Wardmast.Screenshots.Capture.AppProcess do
   end
 
   defp keep_tail(bin) when byte_size(bin) <= @tail_bytes, do: bin
-  defp keep_tail(bin), do: binary_part(bin, byte_size(bin) - @tail_bytes, @tail_bytes)
+
+  defp keep_tail(bin) do
+    slice = binary_part(bin, byte_size(bin) - @tail_bytes, @tail_bytes)
+
+    case :binary.match(slice, "\n") do
+      {idx, 1} when idx < 512 ->
+        binary_part(slice, idx + 1, byte_size(slice) - idx - 1)
+
+      _ ->
+        slice
+    end
+  end
 
   # ── process control ─────────────────────────────────────────────────────
 

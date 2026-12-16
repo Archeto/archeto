@@ -303,7 +303,7 @@ defmodule Wardmast.Reports.ReviewHealth do
 
   # Every `?` is a bound parameter; what is interpolated into `sql` is this
   # module's own constant fragments and column names, never request input.
-  defp query(sql, params), do: Dialect.query!(sql, params).rows
+  defp query(sql, params), do: Dialect.read!(sql, params).rows
 
   defp week(column), do: Dialect.week_bucket(column)
 

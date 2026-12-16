@@ -29,6 +29,7 @@ defmodule Wardmast.Skills do
 
   require Logger
 
+  alias Wardmast.Repo.Dialect
   alias Wardmast.Skills.Skill
 
   require Ash.Query
@@ -414,8 +415,10 @@ defmodule Wardmast.Skills do
     # exqlite's raw NaiveDateTime.to_iso8601/1 fallback (no `Z`, always
     # microseconds), so skills_usage timestamps stay lexically comparable
     # with every other table's.
-    now_sec_iso = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
-    now_usec_iso = DateTime.to_iso8601(now)
+    # `Dialect.datetime/1` is that ISO text on SQLite and a NaiveDateTime on
+    # Postgres, whose timestamp columns take no text.
+    now_sec_iso = now |> DateTime.truncate(:second) |> Dialect.datetime()
+    now_usec_iso = Dialect.datetime(now)
     ts_field = timestamp_for(counter)
     counter_col = Atom.to_string(counter)
     ts_col = Atom.to_string(ts_field)
@@ -433,9 +436,9 @@ defmodule Wardmast.Skills do
 
     counts = %{materialize_count: 0, invoke_count: 0, patch_count: 0} |> Map.put(counter, 1)
 
-    Wardmast.Repo.query!(sql, [
-      id,
-      skill_id,
+    Dialect.query!(sql, [
+      Dialect.uuid(id),
+      Dialect.uuid(skill_id),
       counts.materialize_count,
       counts.invoke_count,
       counts.patch_count,

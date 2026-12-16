@@ -130,7 +130,7 @@ defmodule Wardmast.Loop.Trust do
   @spec cutover() :: DateTime.t()
   def cutover do
     %{rows: rows} =
-      Dialect.query!("SELECT inserted_at FROM schema_migrations WHERE version = ?1", [
+      Dialect.read!("SELECT inserted_at FROM schema_migrations WHERE version = ?1", [
         @cutover_migration
       ])
 
