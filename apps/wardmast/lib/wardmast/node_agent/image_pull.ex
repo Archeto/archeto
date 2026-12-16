@@ -36,7 +36,7 @@ defmodule Wardmast.NodeAgent.ImagePull do
   """
 
   alias Wardmast.NodeAgent.{ImageGC, PullAuth, RunSpec, Secrets}
-  alias Wardmast.Worker.Container
+  alias Wardmast.Worker.{Container, ImageLabels}
 
   @runtime_contracts [1]
   @pull_timeout_ms 30 * 60_000
@@ -170,11 +170,12 @@ defmodule Wardmast.NodeAgent.ImagePull do
     end
   end
 
+  # Reported under the name the published images carry; `ImageLabels` also reads `archeto.*`.
   @contract "arbiter.runtime-contract"
   @cli_set "arbiter.cli-set"
 
   defp contract(labels) do
-    found = labels[@contract]
+    found = ImageLabels.get(labels, "runtime-contract")
 
     with value when is_binary(value) <- found,
          {version, ""} <- Integer.parse(value),
@@ -186,23 +187,26 @@ defmodule Wardmast.NodeAgent.ImagePull do
   end
 
   defp cli_set(labels, wanted) when is_binary(wanted) do
-    if labels[@cli_set] == wanted, do: :ok, else: mismatch(@cli_set, labels[@cli_set])
+    found = ImageLabels.get(labels, "cli-set")
+    if found == wanted, do: :ok, else: mismatch(@cli_set, found)
   end
 
-  defp cli_set(labels, _none), do: mismatch(@cli_set, labels[@cli_set])
+  defp cli_set(labels, _none), do: mismatch(@cli_set, ImageLabels.get(labels, "cli-set"))
 
   defp provider(labels, provider) when is_binary(provider) do
     prefix = "arbiter.cli." <> provider
-    providers = String.split(labels["arbiter.cli-providers"] || "", ",", trim: true)
+    listed = ImageLabels.get(labels, "cli-providers")
+    providers = String.split(listed || "", ",", trim: true)
+    key = "cli." <> provider
 
-    if provider in providers and present?(labels[prefix <> ".version"]) and
-         present?(labels[prefix <> ".sha256"]),
+    if provider in providers and present?(ImageLabels.get(labels, key <> ".version")) and
+         present?(ImageLabels.get(labels, key <> ".sha256")),
        do: :ok,
-       else: mismatch(prefix, labels["arbiter.cli-providers"])
+       else: mismatch(prefix, listed)
   end
 
   defp provider(labels, _none),
-    do: mismatch("arbiter.cli.<provider>", labels["arbiter.cli-providers"])
+    do: mismatch("arbiter.cli.<provider>", ImageLabels.get(labels, "cli-providers"))
 
   defp present?(value), do: is_binary(value) and value != ""
 

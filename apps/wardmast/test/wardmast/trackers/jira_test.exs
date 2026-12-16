@@ -867,24 +867,76 @@ defmodule Wardmast.Trackers.JiraTest do
       url = "https://github.com/acme/voice-id-core/pull/42"
       title = "PR acme/voice-id-core#42 (task bd-abc)"
 
-      stub(fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/rest/api/3/issue/#{@ref}/remotelink"
+      stub(fn
+        %{method: "GET"} = conn ->
+          Req.Test.json(conn, [])
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        decoded = Jason.decode!(body)
+        conn ->
+          assert conn.method == "POST"
+          assert conn.request_path == "/rest/api/3/issue/#{@ref}/remotelink"
 
-        assert decoded["object"]["url"] == url
-        assert decoded["object"]["title"] == title
-        # globalId keys off the URL so re-posting the same PR is idempotent.
-        assert decoded["globalId"] == "arbiter-pr=#{url}"
+          {:ok, body, conn} = Plug.Conn.read_body(conn)
+          decoded = Jason.decode!(body)
 
-        conn
-        |> Plug.Conn.put_status(201)
-        |> Req.Test.json(%{"id" => 10_001})
+          assert decoded["object"]["url"] == url
+          assert decoded["object"]["title"] == title
+          # globalId keys off the URL so re-posting the same PR is idempotent.
+          assert decoded["globalId"] == "arbiter-pr=#{url}"
+
+          conn
+          |> Plug.Conn.put_status(201)
+          |> Req.Test.json(%{"id" => 10_001})
       end)
 
       assert :ok = Jira.add_remote_link(@ref, url, title)
+    end
+
+    # Rename bridge (bd-nq9fkd): a link posted under either spelling is the same
+    # link, so re-posting updates it in place instead of adding a duplicate.
+    for prefix <- ["arbiter-pr=", "archeto-pr="] do
+      test "re-posts under the existing #{prefix} globalId rather than duplicating" do
+        url = "https://github.com/acme/voice-id-core/pull/43"
+        existing = unquote(prefix) <> url
+
+        stub(fn
+          %{method: "GET"} = conn ->
+            assert conn.request_path == "/rest/api/3/issue/#{@ref}/remotelink"
+
+            Req.Test.json(conn, [
+              %{"id" => 1, "globalId" => "arbiter-pr=https://elsewhere/pull/9"},
+              %{"id" => 2, "globalId" => existing}
+            ])
+
+          conn ->
+            {:ok, body, conn} = Plug.Conn.read_body(conn)
+            assert Jason.decode!(body)["globalId"] == existing
+
+            conn |> Plug.Conn.put_status(200) |> Req.Test.json(%{"id" => 2})
+        end)
+
+        assert :ok = Jira.add_remote_link(@ref, url, "PR 43")
+      end
+    end
+
+    test "a failing remote-link lookup still posts the link" do
+      url = "https://github.com/acme/voice-id-core/pull/44"
+
+      stub(fn
+        %{method: "GET"} = conn ->
+          conn |> Plug.Conn.put_status(500) |> Req.Test.json(%{})
+
+        conn ->
+          {:ok, body, conn} = Plug.Conn.read_body(conn)
+          assert Jason.decode!(body)["globalId"] == "arbiter-pr=#{url}"
+          conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 3})
+      end)
+
+      assert :ok = Jira.add_remote_link(@ref, url, "PR 44")
+    end
+
+    test "remote_link_global_ids/1 lists both spellings" do
+      assert Jira.remote_link_global_ids("https://x/pr/1") ==
+               ["archeto-pr=https://x/pr/1", "arbiter-pr=https://x/pr/1"]
     end
 
     test "propagates an HTTP error" do

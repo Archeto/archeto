@@ -60,6 +60,7 @@ defmodule Wardmast.Worker.Image.Prebuilt do
   alias Wardmast.Redaction
   alias Wardmast.Tasks.Workspace
   alias Wardmast.Worker.Image
+  alias Wardmast.Worker.ImageLabels
   alias Wardmast.Worker.Image.Registry
   alias Wardmast.Worker.Image.RegistryReport
   alias Wardmast.Worker.Image.RepoConfig
@@ -179,7 +180,7 @@ defmodule Wardmast.Worker.Image.Prebuilt do
     do: Redaction.redact(Redaction.redact_patterns(text), values) != text
 
   defp verify_contract(labels) do
-    case labels[@contract_label] do
+    case ImageLabels.get(labels, "runtime-contract") do
       @contract_version ->
         :ok
 
@@ -221,7 +222,7 @@ defmodule Wardmast.Worker.Image.Prebuilt do
   # -- seed ----------------------------------------------------------------------
 
   defp seed(:image, labels, repo_path, git_ref) do
-    have = labels[@seed_lock_label]
+    have = ImageLabels.get(labels, "seed-lock")
 
     case {have, lock_hash(repo_path, git_ref)} do
       {nil, _} ->
