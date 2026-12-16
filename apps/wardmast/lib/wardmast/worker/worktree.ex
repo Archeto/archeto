@@ -274,6 +274,7 @@ defmodule Wardmast.Worker.Worktree do
          :ok <- PrivateClone.drop_stale_records(path, repo) do
       case PrivateClone.create(repo, branch, base, seeds) do
         {:ok, clone} ->
+          carry_injected_config(aside, clone)
           unregister_aside(repo, aside)
           Logger.info("Worktree: the previous linked worktree is kept at #{aside}")
           {:ok, clone}
@@ -282,6 +283,27 @@ defmodule Wardmast.Worker.Worktree do
           restore_linked(repo, path, aside)
           err
       end
+    end
+  end
+
+  # bd-kpohmt: the agent config dispatch injected (`.mcp.json`, untracked and
+  # git-excluded) lived in the old tree, which is now the aside copy. The claude
+  # argv already names `<path>/.mcp.json`, so a clone without it makes the CLI
+  # exit 1 ("MCP config file not found") before the agent starts. Carry it over
+  # (0600: it holds a bearer) and keep it out of `git add -A`.
+  defp carry_injected_config(aside, clone) do
+    name = Wardmast.MCP.AgentConfig.Claude.filename()
+    src = Path.join(aside, name)
+    dest = Path.join(clone, name)
+
+    with {:ok, %File.Stat{type: :regular}} <- File.lstat(src),
+         {:ok, body} <- File.read(src),
+         :ok <- File.write(dest, body),
+         :ok <- File.chmod(dest, 0o600) do
+      _ = Wardmast.MCP.AgentConfig.add_to_git_exclude(clone, [name])
+      :ok
+    else
+      _ -> :ok
     end
   end
 

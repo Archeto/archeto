@@ -426,6 +426,37 @@ defmodule Wardmast.Worker.ClaudeSession do
   # policy, or none, leaves the args exactly as they were.
   @doc false
   def port_args(opts, exec, argv, worktree_path, env, ctx) do
+    with {:ok, port_args} <- build_port_args(opts, exec, argv, worktree_path, env, ctx),
+         do: check_mcp_config(port_args, Keyword.get(opts, :node))
+  end
+
+  # bd-kpohmt: `--mcp-config <path>` names a file the CLI insists on. A missing one
+  # (a worktree rebuilt between the config write and the spawn) used to surface only
+  # as "agent subprocess crashed (exit code 1)" ~10s into the run; refuse it here,
+  # naming the path. A node-placed run gets its `.mcp.json` shipped by the node.
+  defp check_mcp_config(port_args, nil) do
+    case mcp_config_arg(port_args.argv) do
+      nil ->
+        {:ok, port_args}
+
+      path ->
+        full = Path.expand(path, port_args.cd || File.cwd!())
+        if File.regular?(full), do: {:ok, port_args}, else: {:error, {:mcp_config_missing, full}}
+    end
+  end
+
+  defp check_mcp_config(port_args, _node), do: {:ok, port_args}
+
+  defp mcp_config_arg(argv) when is_list(argv) do
+    case Enum.drop_while(argv, &(&1 != "--mcp-config")) do
+      ["--mcp-config", path | _] when is_binary(path) -> path
+      _ -> nil
+    end
+  end
+
+  defp mcp_config_arg(_), do: nil
+
+  defp build_port_args(opts, exec, argv, worktree_path, env, ctx) do
     port_args = %{exec: exec, argv: argv, cd: worktree_path, env: env}
 
     case Keyword.get(opts, :security) do
