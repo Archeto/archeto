@@ -1,0 +1,86 @@
+name: Dependency advisories
+
+# Daily report-only advisory check on main. Findings never fail CI; they are
+# tracked in ONE open `security` issue (updated in place, closed when clean).
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dependency-advisories
+  cancel-in-progress: false
+
+jobs:
+  hex-audit:
+    name: mix hex.audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MIX_ENV: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install Erlang/Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29.1.1"
+          elixir-version: "1.20.4"
+
+      - name: Install hex and fetch dependencies
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+
+      - name: Run mix hex.audit
+        id: audit
+        run: |
+          if mix hex.audit > "$RUNNER_TEMP/hex-audit.txt" 2>&1; then
+            echo "findings=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "findings=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/hex-audit.txt"
+
+      - name: Open, update or close the security issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINDINGS: ${{ steps.audit.outputs.findings }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Dependency advisories reported by mix hex.audit"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label security \
+            --state open --search "\"$title\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+
+          if [ "$FINDINGS" = "true" ]; then
+            {
+              echo "\`mix hex.audit\` on \`main\` reported advisories or retired packages"
+              echo "(package, version, advisory id / retirement reason, and fixed version where"
+              echo "the output names one). Last checked: $(date -u +%Y-%m-%dT%H:%MZ), $RUN_URL"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/hex-audit.txt"
+              echo '```'
+            } > "$RUNNER_TEMP/body.md"
+            gh label create security --repo "$GITHUB_REPOSITORY" --color B60205 \
+              --description "Security advisories" 2>/dev/null || true
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+                --label security --body-file "$RUNNER_TEMP/body.md"
+            fi
+            echo "::warning title=hex.audit::Dependency advisories found on main."
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+              --comment "\`mix hex.audit\` is clean again on main ($RUN_URL)."
+          fi
