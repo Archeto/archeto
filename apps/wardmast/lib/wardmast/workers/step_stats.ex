@@ -72,6 +72,8 @@ defmodule Wardmast.Workers.StepStats do
         Dialect.flavour()
       )
 
+  @repo Map.fetch!(%{sqlite: "?3", postgres: "CAST(?3 AS text)"}, Dialect.flavour())
+
   # One statement. `steps` narrows and denormalises; `ranked` numbers each
   # cell's timed rows by duration so the percentiles are plain MIN lookups
   # over a rank threshold (neither flavour's percentile functions are portable).
@@ -85,9 +87,9 @@ defmodule Wardmast.Workers.StepStats do
       FROM worker_run_steps s
       JOIN worker_runs r ON r.id = s.run_id
      WHERE s.name IS NOT NULL
-       AND (?1 IS NULL OR s.occurred_at >= #{@ts.(1)})
-       AND (?2 IS NULL OR s.occurred_at <  #{@ts.(2)})
-       AND (?3 IS NULL OR r.repo = ?3)
+       AND (#{@ts.(1)} IS NULL OR s.occurred_at >= #{@ts.(1)})
+       AND (#{@ts.(2)} IS NULL OR s.occurred_at <  #{@ts.(2)})
+       AND (#{@repo} IS NULL OR r.repo = #{@repo})
   ),
   ranked AS (
     SELECT tool, repo, skill_set, duration_ms,
