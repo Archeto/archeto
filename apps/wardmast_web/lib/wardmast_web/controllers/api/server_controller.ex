@@ -264,6 +264,9 @@ defmodule WardmastWeb.Api.ServerController do
   # BND-11: is each configured self-hosted forge reachable with the forge CA bundle?
   def forge_reach(conn, _params), do: json(conn, Wardmast.Doctor.ForgeReach.report())
 
+  # K8S-8: put/head/delete of a probe object on the configured object store.
+  def object_store(conn, _params), do: json(conn, Wardmast.Doctor.ObjectStore.report())
+
   def tmux(conn, _params), do: json(conn, LoginRunner.tmux_diagnosis())
 
   # bd-7pnat1: which providers / sandbox backends this install uses, so

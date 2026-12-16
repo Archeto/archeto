@@ -470,6 +470,7 @@ defmodule WardmastWeb.Router do
     get("/server/worker_memory", ServerController, :worker_memory)
     get("/server/worker_trust", ServerController, :worker_trust)
     get("/server/forge_reach", ServerController, :forge_reach)
+    get("/server/object_store", ServerController, :object_store)
     get("/server/dashboard_auth", ServerController, :dashboard_auth)
 
     # Dashboard login (bd-3gycsz): backs `arb dashboard login`.

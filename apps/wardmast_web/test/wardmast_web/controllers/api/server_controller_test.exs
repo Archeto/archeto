@@ -585,6 +585,39 @@ defmodule WardmastWeb.Api.ServerControllerTest do
     end
   end
 
+  describe "GET /api/server/object_store" do
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: dir} do
+      keys = ["WARDMAST_OBJECT_STORE", "WARDMAST_OBJECT_STORE_PATH"]
+      saved = Map.new(keys, &{&1, System.get_env(&1)})
+      System.delete_env("WARDMAST_OBJECT_STORE")
+      System.put_env("WARDMAST_OBJECT_STORE_PATH", dir)
+
+      on_exit(fn ->
+        for {k, v} <- saved, do: if(v, do: System.put_env(k, v), else: System.delete_env(k))
+      end)
+
+      :ok
+    end
+
+    test "probes the default local store and reports ok", %{conn: conn, tmp_dir: dir} do
+      resp = conn |> get("/api/server/object_store") |> json_response(200)
+
+      assert %{"backend" => "local", "status" => "ok", "detail" => detail} = resp
+      assert detail =~ dir
+    end
+
+    test "reports fail when the store cannot be written", %{conn: conn, tmp_dir: dir} do
+      blocker = Path.join(dir, "not-a-dir")
+      File.write!(blocker, "x")
+      System.put_env("WARDMAST_OBJECT_STORE_PATH", blocker)
+
+      resp = conn |> get("/api/server/object_store") |> json_response(200)
+      assert %{"backend" => "local", "status" => "fail"} = resp
+    end
+  end
+
   describe "GET /api/server/worker_tmp" do
     test "reports the worker temp root, its filesystem and size", %{conn: conn} do
       resp = conn |> get("/api/server/worker_tmp") |> json_response(200)
