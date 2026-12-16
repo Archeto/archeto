@@ -120,6 +120,27 @@ defmodule Wardmast.Tasks.Attention do
     e -> {:error, e}
   end
 
+  @run_causes [:run_crashed, :run_asked_question]
+
+  @doc """
+  Clear the ticket's attention only when its stored cause is about a prior
+  run (`:run_crashed`, `:run_asked_question`) — what a fresh run supersedes.
+  Any other cause (a ReviewGate park, `:review_gate_not_converged`,
+  `:awaiting_verification`, `:merge_blocked`, ...) is left alone.
+  """
+  @spec clear_run_causes(String.t()) :: {:ok, Issue.t() | nil} | {:error, term()}
+  def clear_run_causes(ticket_id) when is_binary(ticket_id) do
+    case Ash.get(Issue, ticket_id) do
+      {:ok, %Issue{attention_cause: cause}} when cause in @run_causes ->
+        clear(ticket_id, :run_started)
+
+      _ ->
+        {:ok, nil}
+    end
+  rescue
+    e -> {:error, e}
+  end
+
   # ---- ownership (bd-8nlez1) ------------------------------------------------
 
   @doc """
