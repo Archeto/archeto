@@ -87,6 +87,10 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.BackupTest do
       refute Backup.postgres?()
       assert {:postgres, :sqlite} = Backup.flavour_conflict()
       assert {:ok, _} = Backup.take(rd, "v2")
+      assert_received {:cmd, _, _, run_opts}
+      env = Map.new(Keyword.fetch!(run_opts, :env))
+      assert Map.has_key?(env, "DATABASE_URL") and env["DATABASE_URL"] == nil
+      assert env["DATABASE_PATH"] == db
     end
 
     test "DATABASE_URL_REF in wardmast.env also selects Postgres", %{home: home, release_dir: rd} do

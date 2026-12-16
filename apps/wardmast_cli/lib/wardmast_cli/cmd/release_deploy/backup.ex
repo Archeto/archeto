@@ -100,6 +100,10 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end
   end
 
+  @db_vars ~w(DATABASE_URL DATABASE_URL_REF WARDMAST_DB_HOST WARDMAST_DB_PORT WARDMAST_DB_USER
+              WARDMAST_DB_PASSWORD WARDMAST_DB_PASSWORD_REF WARDMAST_DB_NAME WARDMAST_DB_SSLMODE
+              WARDMAST_DB_SSL_CA_FILE)
+
   @postgres_vars ["DATABASE_URL", "DATABASE_URL_REF", "WARDMAST_DB_HOST"]
 
   @doc """
@@ -143,8 +147,15 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     dest = Path.join(snapshots_dir(), "wardmast-pre-#{tag}-#{utc_stamp()}.sqlite3")
     File.mkdir_p!(snapshots_dir())
 
+    file = env_file()
+
+    # The service's wardmast.env decides the flavour; stray shell DB variables
+    # must not reach `runtime.exs` (DbConfig.resolve! raises on a mixed source).
+    unset = for v <- @db_vars, not Map.has_key?(file, v), do: {v, nil}
+
     env =
-      Enum.to_list(env_file()) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
+      unset ++
+        Enum.to_list(file) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
 
     bin = Path.join(release_dir, "bin/wardmast")
 
