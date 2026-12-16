@@ -54,24 +54,26 @@ defmodule Wardmast.ObjectStore.Local do
 
   @impl true
   def list_objects(%Config{local_root: root}, prefix) do
-    base =
-      case prefix |> String.split("/") |> Enum.drop(-1) do
-        [] -> root
-        dirs -> Path.join([root | dirs])
-      end
+    dirs = prefix |> String.split("/") |> Enum.drop(-1)
 
-    keys =
-      base
-      |> walk(root)
-      |> Enum.filter(&String.starts_with?(&1, prefix))
-      |> Enum.reject(&Regex.match?(@part, &1))
+    if any_symlink?(root, dirs) do
+      {:error, :invalid_key}
+    else
+      base = Path.join([root | dirs])
 
-    entries =
-      for key <- keys,
-          {:ok, meta} <- [stat(Path.join(root, key), key)],
-          do: meta
+      keys =
+        base
+        |> walk(root)
+        |> Enum.filter(&String.starts_with?(&1, prefix))
+        |> Enum.reject(&Regex.match?(@part, &1))
 
-    {:ok, entries}
+      entries =
+        for key <- keys,
+            {:ok, meta} <- [stat(Path.join(root, key), key)],
+            do: meta
+
+      {:ok, entries}
+    end
   end
 
   @impl true
@@ -87,17 +89,18 @@ defmodule Wardmast.ObjectStore.Local do
   defp resolve(root, key) do
     segments = String.split(key, "/")
 
-    if Enum.any?(segments, &symlink?(Path.join([root | prefixes(segments, &1)]))) do
+    if any_symlink?(root, segments) do
       {:error, :invalid_key}
     else
       {:ok, Path.join([root | segments])}
     end
   end
 
-  # Every directory/file on the way down to `segment` (inclusive).
-  defp prefixes(segments, segment) do
-    idx = Enum.find_index(segments, &(&1 == segment))
-    Enum.take(segments, idx + 1)
+  # Is any cumulative path `<root>/s1`, `<root>/s1/s2`, ... a symlink?
+  defp any_symlink?(root, segments) do
+    segments
+    |> Enum.scan(root, &Path.join(&2, &1))
+    |> Enum.any?(&symlink?/1)
   end
 
   defp symlink?(path) do

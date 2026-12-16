@@ -68,8 +68,8 @@ defmodule Wardmast.Doctor.ObjectStoreTest do
     {plug, _pid} = fake()
 
     assert %{status: "fail", detail: detail} = Check.report(config: s3_config(plug, "wrong"))
-    assert detail =~ "put"
-    assert detail =~ "SignatureDoesNotMatch"
+    assert detail =~ "put failed on"
+    assert detail =~ ": HTTP 403 SignatureDoesNotMatch"
     refute detail =~ "wrong"
   end
 
@@ -78,14 +78,14 @@ defmodule Wardmast.Doctor.ObjectStoreTest do
     FakeS3.fail_with(pid, {404, "NoSuchBucket"})
 
     assert %{status: "fail", detail: detail} = Check.report(config: s3_config(plug))
-    assert detail =~ "NoSuchBucket"
+    assert detail =~ ": HTTP 404 NoSuchBucket"
   end
 
   test "an unreachable endpoint fails" do
     plug = fn conn -> Req.Test.transport_error(conn, :econnrefused) end
 
     assert %{status: "fail", detail: detail} = Check.report(config: s3_config(plug))
-    assert detail =~ "econnrefused"
+    assert detail =~ "cannot reach the endpoint (:econnrefused)"
   end
 
   test "a head that disagrees with what was written fails" do
@@ -100,7 +100,8 @@ defmodule Wardmast.Doctor.ObjectStoreTest do
     end
 
     assert %{status: "fail", detail: detail} = Check.report(config: s3_config(plug))
-    assert detail =~ "head"
+    assert detail =~ "head failed on"
+    assert detail =~ ": head reported 1 bytes for the probe"
   end
 
   test "a broken configuration fails with the config message" do

@@ -59,12 +59,17 @@ defmodule Wardmast.Doctor.ObjectStore do
     result =
       with {:put, :ok} <- {:put, ObjectStore.put(key, body, opts)},
            {:head, {:ok, %{size: size}}} <- {:head, ObjectStore.head(key, opts)},
-           {:head, true} <- {:head, size == byte_size(body) || {:size_mismatch, size}},
+           {:head, :ok} <-
+             {:head, if(size == byte_size(body), do: :ok, else: {:size_mismatch, size})},
            {:delete, :ok} <- {:delete, ObjectStore.delete(key, opts)} do
         :ok
       else
-        {step, error} ->
+        {step, {:error, error}} ->
           # Do not leave the probe behind when a later step failed.
+          _ = ObjectStore.delete(key, opts)
+          {:error, step, error}
+
+        {step, {:size_mismatch, _} = error} ->
           _ = ObjectStore.delete(key, opts)
           {:error, step, error}
       end

@@ -34,6 +34,15 @@ defmodule Wardmast.ObjectStore.ConfigTest do
                Config.from_env(env)
     end
 
+    test "a prefix with . or .. segments is rejected" do
+      for prefix <- ["../outside", "a/./b", "a/.."] do
+        assert {:error, {:invalid_config, msg}} =
+                 Config.from_env(%{"WARDMAST_OBJECT_STORE_PREFIX" => prefix})
+
+        assert msg =~ "WARDMAST_OBJECT_STORE_PREFIX"
+      end
+    end
+
     test "an unknown backend is an error naming the variable" do
       assert {:error, {:invalid_config, msg}} =
                Config.from_env(%{"WARDMAST_OBJECT_STORE" => "gcs"})

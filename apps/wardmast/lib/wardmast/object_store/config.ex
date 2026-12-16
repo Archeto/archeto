@@ -91,9 +91,8 @@ defmodule Wardmast.ObjectStore.Config do
   @spec from_env(%{optional(String.t()) => String.t()}, keyword()) ::
           {:ok, t()} | {:error, error()}
   def from_env(env, req_options \\ []) when is_map(env) do
-    with {:ok, backend} <- backend(env) do
-      prefix = env |> get(@prefix <> "_PREFIX") |> normalise_prefix()
-
+    with {:ok, backend} <- backend(env),
+         {:ok, prefix} <- env |> get(@prefix <> "_PREFIX") |> normalise_prefix() do
       case backend do
         :local ->
           {:ok, %__MODULE__{backend: :local, prefix: prefix, local_root: local_root(env)}}
@@ -225,10 +224,16 @@ defmodule Wardmast.ObjectStore.Config do
         "#{@prefix}_ACCESS_KEY_ID and #{@prefix}_SECRET_ACCESS_KEY must be set together (or both left to the AWS credential chain)"
       )
 
-  defp normalise_prefix(nil), do: ""
+  defp normalise_prefix(nil), do: {:ok, ""}
 
   defp normalise_prefix(raw) do
-    raw |> String.split("/", trim: true) |> Enum.join("/")
+    segments = String.split(raw, "/", trim: true)
+
+    if Enum.any?(segments, &(&1 in [".", ".."])) do
+      invalid("#{@prefix}_PREFIX must not contain \".\" or \"..\" segments, got #{inspect(raw)}")
+    else
+      {:ok, Enum.join(segments, "/")}
+    end
   end
 
   defp get(env, name), do: Wardmast.Env.get_from(env, name)

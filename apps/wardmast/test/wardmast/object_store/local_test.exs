@@ -113,4 +113,28 @@ defmodule Wardmast.ObjectStore.LocalTest do
     assert {:error, :invalid_key} = ObjectStore.put("link/x", "v", config: config)
     assert File.ls!(outside) == []
   end
+
+  test "a symlink behind a repeated segment name is refused", %{tmp_dir: dir} do
+    outside = Path.join(dir, "outside")
+    root = Path.join(dir, "root")
+    File.mkdir_p!(outside)
+    File.mkdir_p!(Path.join([root, "a", "b"]))
+    File.ln_s!(outside, Path.join([root, "a", "b", "a"]))
+    {:ok, config} = ObjectStore.Config.from_env(%{"WARDMAST_OBJECT_STORE_PATH" => root})
+
+    assert {:error, :invalid_key} = ObjectStore.put("a/b/a/x", "v", config: config)
+    assert File.ls!(outside) == []
+  end
+
+  test "list does not follow a symlinked prefix directory", %{tmp_dir: dir} do
+    outside = Path.join(dir, "outside")
+    root = Path.join(dir, "root")
+    File.mkdir_p!(outside)
+    File.mkdir_p!(root)
+    File.write!(Path.join(outside, "secret"), "s")
+    File.ln_s!(outside, Path.join(root, "link"))
+    {:ok, config} = ObjectStore.Config.from_env(%{"WARDMAST_OBJECT_STORE_PATH" => root})
+
+    assert {:error, :invalid_key} = ObjectStore.list("link/", config: config)
+  end
 end
