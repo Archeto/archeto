@@ -271,6 +271,9 @@ defmodule Wardmast.Repos.Provisioner do
 
     task =
       Task.async(fn ->
+        # Trap exits so a worker's non-exception exit/throw reaches
+        # `{:exit, reason}` in `provision_all/1` instead of killing the pass.
+        Process.flag(:trap_exit, true)
         specs = specs(workspaces.())
         send(owner, {:pass_started, Enum.map(specs, & &1.name)})
         {:done, provision_all(specs)}
@@ -408,9 +411,6 @@ defmodule Wardmast.Repos.Provisioner do
       # server unready for a checkout that already exists: same as a failed fetch.
       {:error, {:git_credential, message}} ->
         {:ok, {:fetch_failed, "git credential unavailable: #{message}"}}
-
-      {:error, _} = error ->
-        error
     end
   end
 
