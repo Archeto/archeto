@@ -244,29 +244,10 @@ defmodule Wardmast.Worker.MergeTrain do
           :settled
       end
 
-    lease =
-      case Keyword.get(
-             opts,
-             :merge_lease_ms,
-             Application.get_env(:wardmast, :merge_train_merge_lease_ms, @default_merge_lease_ms)
-           ) do
-        ms when is_integer(ms) and ms >= 0 -> ms
-        _ -> @default_merge_lease_ms
-      end
+    lease = ms_opt(opts, :merge_lease_ms, :merge_train_merge_lease_ms, @default_merge_lease_ms)
 
     hold_max =
-      case Keyword.get(
-             opts,
-             :merge_hold_max_ms,
-             Application.get_env(
-               :wardmast,
-               :merge_train_merge_hold_max_ms,
-               @default_merge_hold_max_ms
-             )
-           ) do
-        ms when is_integer(ms) and ms >= 0 -> ms
-        _ -> @default_merge_hold_max_ms
-      end
+      ms_opt(opts, :merge_hold_max_ms, :merge_train_merge_hold_max_ms, @default_merge_hold_max_ms)
 
     clock = Keyword.get(opts, :clock, &now/0)
 
@@ -278,6 +259,15 @@ defmodule Wardmast.Worker.MergeTrain do
        merge_hold_max_ms: hold_max,
        clock: clock
      }}
+  end
+
+  # A millisecond bound: the option, else the app env, else the default; anything
+  # but a non-negative integer is the default.
+  defp ms_opt(opts, key, env_key, default) do
+    case Keyword.get(opts, key, Application.get_env(:wardmast, env_key, default)) do
+      ms when is_integer(ms) and ms >= 0 -> ms
+      _ -> default
+    end
   end
 
   @impl true
@@ -372,21 +362,6 @@ defmodule Wardmast.Worker.MergeTrain do
     end
   end
 
-  # Why a merge slot's holder no longer has it, or nil: silent past the lease, or
-  # holding continuously past the cap whatever its renewals.
-  defp stale_hold(state, at, renewed, since) do
-    cond do
-      at - renewed >= state.merge_lease_ms ->
-        "was not renewed within #{state.merge_lease_ms}ms"
-
-      at - since >= state.merge_hold_max_ms ->
-        "was held without a release for #{state.merge_hold_max_ms}ms"
-
-      true ->
-        nil
-    end
-  end
-
   def handle_call({:release_merge, key, id}, _from, state) do
     {:reply, :ok, update_train(state, key, &drop_merge(&1, id))}
   end
@@ -470,6 +445,21 @@ defmodule Wardmast.Worker.MergeTrain do
   def handle_info(_msg, state), do: {:noreply, state}
 
   # ---- the rule -----------------------------------------------------------
+
+  # Why a merge slot's holder no longer has it, or nil: silent past the lease, or
+  # holding continuously past the cap whatever its renewals.
+  defp stale_hold(state, at, renewed, since) do
+    cond do
+      at - renewed >= state.merge_lease_ms ->
+        "was not renewed within #{state.merge_lease_ms}ms"
+
+      at - since >= state.merge_hold_max_ms ->
+        "was held without a release for #{state.merge_hold_max_ms}ms"
+
+      true ->
+        nil
+    end
+  end
 
   defp do_claim(state, key, entry, pid) do
     id = entry.task_id
