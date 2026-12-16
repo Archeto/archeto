@@ -167,6 +167,8 @@ defmodule Wardmast.Worker.ReleaseEnvGuardTest do
     # bd-4sx1tl: the server-side mirror of that probe (`kill -0`, `ps -o lstart=`).
     "apps/wardmast/lib/wardmast/release/install_kind.ex" => :pure_tool,
     "apps/wardmast/lib/wardmast/worker/private_clone.ex" => :pure_tool,
+    # K8S-11 (bd-2oszus): git clone / fetch of the registered repos at boot.
+    "apps/wardmast/lib/wardmast/repos/provisioner.ex" => :pure_tool,
     "apps/wardmast/lib/wardmast/worker/prepush_check/touched.ex" => :pure_tool,
     # bd-9obzu9: visual-baseline refresh: git only (clone / log / diff / commit / push)
     # against the branch checkout; no BEAM or agent CLI is spawned.
