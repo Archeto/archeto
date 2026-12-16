@@ -283,6 +283,38 @@ defmodule Wardmast.Loop.CorpusTest do
     end
   end
 
+  describe "fetch/1 — ci issue lookup" do
+    # `issues.workspace_id` is a `uuid` column on Postgres; the corpus reads it
+    # as text so the run-less fallback is a printable, JSON-encodable string.
+    test "the ci task falls back to the issue's workspace id, as a string" do
+      alias Wardmast.Tickets.Issue
+      alias Wardmast.Workspaces.Workspace
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{name: "cp-#{System.unique_integer([:positive])}", prefix: "cp"})
+
+      issue = Ash.create!(Issue, %{title: "ci fallback", workspace_id: ws.id})
+
+      {:ok, _run} =
+        Ash.create(Run, %{
+          task_id: issue.id,
+          repo: "arbiter",
+          kind: :implement,
+          state: :finished,
+          outcome: :succeeded,
+          started_at: DateTime.utc_now()
+        })
+
+      since = DateTime.add(DateTime.utc_now(), -3600, :second)
+      until = DateTime.add(DateTime.utc_now(), 3600, :second)
+      assert {:ok, _rows, %{ci: %{tasks: tasks}}} = Corpus.fetch(since: since, until: until)
+
+      assert %{workspace_id: workspace_id} = Enum.find(tasks, &(&1.task_id == issue.id))
+      assert workspace_id == ws.id
+      assert is_binary(workspace_id) and String.valid?(workspace_id)
+    end
+  end
+
   defp count_events do
     %{rows: [[n]]} = Repo.query!("SELECT COUNT(*) FROM usage_events", [])
     n

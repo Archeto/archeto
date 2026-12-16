@@ -136,7 +136,7 @@ defmodule Wardmast.Reports.Flow do
   defp tickets_query(filters) do
     Enum.reduce(filters, from(i in "issues", where: i.issue_type != "epic"), fn
       {_, ""}, q -> q
-      {"workspace", id}, q -> where(q, [i], i.workspace_id == ^id)
+      {"workspace", id}, q -> where(q, [i], i.workspace_id == ^Dialect.uuid(id))
       {"repo", repo}, q -> where(q, [i], i.repo == ^repo)
       {"type", type}, q -> where(q, [i], i.issue_type == ^type)
       {"difficulty", d}, q -> where(q, [i], i.difficulty == ^String.to_integer(d))

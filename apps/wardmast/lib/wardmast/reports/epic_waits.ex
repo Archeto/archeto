@@ -307,7 +307,7 @@ defmodule Wardmast.Reports.EpicWaits do
   # workspace); transitions only for the measured workspace's tickets.
   defp read(workspace, now) do
     issues =
-      "SELECT id, priority, state, issue_type, closed_at, workspace_id FROM issues"
+      "SELECT id, priority, state, issue_type, closed_at, CAST(workspace_id AS TEXT) FROM issues"
       |> query([])
       |> Enum.map(fn [id, priority, state, type, closed, ws] ->
         {%{id: id, priority: priority, state: state, type: type, closed_at: parse(closed)}, ws}
@@ -345,7 +345,7 @@ defmodule Wardmast.Reports.EpicWaits do
     query(
       "SELECT ticket_id, from_state, to_state, at FROM ticket_transitions " <>
         "WHERE ticket_id IN (SELECT id FROM issues WHERE workspace_id = ?) ORDER BY at, id",
-      [workspace]
+      [Dialect.uuid(workspace)]
     )
   end
 

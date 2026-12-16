@@ -697,7 +697,7 @@ defmodule Wardmast.Loop.Corpus do
 
   defp issues_by_id(ids) do
     Dialect.rows!(
-      "SELECT id, difficulty, pr_ref, workspace_id FROM issues WHERE id IN (#{placeholders(ids)})",
+      "SELECT id, difficulty, pr_ref, CAST(workspace_id AS TEXT) AS workspace_id FROM issues WHERE id IN (#{placeholders(ids)})",
       ids
     )
     |> Map.new(&{&1["id"], &1})

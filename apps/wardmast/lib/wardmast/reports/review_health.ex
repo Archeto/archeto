@@ -348,7 +348,7 @@ defmodule Wardmast.Reports.ReviewHealth do
     end
   end
 
-  defp scope_cond("workspace", id), do: {"workspace_id = ?", [id]}
+  defp scope_cond("workspace", id), do: {"workspace_id = ?", [Dialect.uuid(id)]}
   defp scope_cond("repo", repo), do: {"repo = ?", [repo]}
   defp scope_cond("type", type), do: {"issue_type = ?", [type]}
   defp scope_cond("difficulty", d), do: {"difficulty = ?", [String.to_integer(d)]}
