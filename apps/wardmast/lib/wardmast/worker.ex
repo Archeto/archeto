@@ -2182,8 +2182,11 @@ defmodule Wardmast.Worker do
           )
       else
         # A fresh run (dispatch, Autopilot claim) supersedes only the causes
-        # that were about the previous run itself.
-        _ = Wardmast.Tasks.Attention.clear_run_causes(task_id)
+        # that were about the previous run itself. A review-only run is no
+        # authoring run, so it supersedes nothing.
+        _ =
+          if not review_only?(meta),
+            do: Wardmast.Tasks.Attention.clear_run_causes(task_id)
       end
     end
 
