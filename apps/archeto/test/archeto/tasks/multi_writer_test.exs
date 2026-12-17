@@ -1,0 +1,225 @@
+defmodule Archeto.Tasks.MultiWriterTest do
+  @moduledoc """
+  PG-5 (bd-5isz7d): the read-then-write sections of the ticket model, raced for
+  real. SQLite serialises writers, so a cycle check or a rank renumber that read
+  the table and then wrote it was safe there by accident; on Postgres two
+  writers read the same snapshot. Each test here starts two writers at once
+  (`Archeto.Test.Unboxed.race/1`, a barrier over two committing connections),
+  checks the outcome is one a serial order could produce, and repeats that for
+  `@rounds` fresh workspaces so an unserialised section fails reliably.
+  """
+  use ExUnit.Case, async: false
+
+  # Real concurrent writers on separate, committing connections need Postgres:
+  # the SQLite flavour has one writer, and the sandbox serialises every test.
+  @moduletag :postgres_flavour
+
+  alias Archeto.Repo
+  alias Archeto.Tasks.Create
+  alias Archeto.Tasks.Dependencies
+  alias Archeto.Tasks.DependencyGraph
+  alias Archeto.Tasks.Issue
+  alias Archeto.Tasks.Rank
+  alias Archeto.Tasks.Workspace
+  alias Archeto.Test.Unboxed
+
+  require Ash.Query
+
+  @rounds 15
+
+  setup do
+    test_pid = self()
+    on_exit(fn -> purge_all(test_pid) end)
+    :ok
+  end
+
+  # ---- dependency cycle check ------------------------------------------------
+
+  describe "two simultaneous dependency adds" do
+    test "the two halves of a cycle: one lands, the other is refused as cyclic" do
+      for_rounds(fn ws ->
+        [a, b] = issues!(ws, ~w(a b))
+
+        results =
+          Unboxed.race([
+            fn -> Dependencies.add(a.id, b.id, :depends_on) end,
+            fn -> Dependencies.add(b.id, a.id, :depends_on) end
+          ])
+
+        assert Enum.count(results, &match?({:ok, _}, &1)) == 1, inspect(results)
+        assert Enum.count(results, &match?({:error, {:cyclic, _}}, &1)) == 1, inspect(results)
+        assert_acyclic([a, b])
+      end)
+    end
+
+    test "a three-ticket cycle closed from two sides at once" do
+      for_rounds(fn ws ->
+        [a, b, c] = issues!(ws, ~w(a b c))
+        {:ok, _} = Unboxed.run(fn -> Dependencies.add(a.id, b.id, :depends_on) end)
+
+        # a → b exists; b → c and c → a (as `blocks`) each close a → b → c → a.
+        results =
+          Unboxed.race([
+            fn -> Dependencies.add(b.id, c.id, :depends_on) end,
+            fn -> Dependencies.add(a.id, c.id, :blocks) end
+          ])
+
+        assert Enum.count(results, &match?({:ok, _}, &1)) == 1, inspect(results)
+        assert_acyclic([a, b, c])
+      end)
+    end
+
+    test "a create's edges race a dependency add that would close a cycle through them" do
+      for_rounds(fn ws ->
+        [a, b] = issues!(ws, ~w(a b))
+
+        # The new ticket n gets `a blocks n` and `n blocks b`, i.e. b → n → a;
+        # `a depends_on b` closes it.
+        results =
+          Unboxed.race([
+            fn ->
+              Create.run(%{"title" => "n", "workspace_id" => ws.id},
+                force: true,
+                deps: [a.id],
+                blocks: [b.id]
+              )
+            end,
+            fn -> Dependencies.add(a.id, b.id, :depends_on) end
+          ])
+
+        assert Enum.count(results, &match?({:ok, _, _}, &1)) +
+                 Enum.count(results, &match?({:ok, %Archeto.Tasks.Dependency{}}, &1)) == 1,
+               inspect(results)
+
+        assert_acyclic(workspace_issue_ids(ws))
+      end)
+    end
+  end
+
+  # ---- rank ------------------------------------------------------------------
+
+  describe "two simultaneous rank moves" do
+    test "into the same gap: distinct ranks, in an order a serial run produces" do
+      for_rounds(fn ws ->
+        [a, b, x, y] = issues!(ws, ~w(a b x y))
+
+        race_moves(x, y, a)
+
+        assert_distinct_ranks(ws)
+        assert order(ws, [a, b, x, y]) in [~w(a x y b), ~w(a y x b)]
+      end)
+    end
+
+    test "that both have to renumber the workspace: neither move is lost" do
+      for_rounds(fn ws ->
+        [a, b, x, y] = issues!(ws, ~w(a b x y))
+
+        # No integer between a and b: "after a" renumbers the whole workspace.
+        for {issue, rank} <- [{a, 1}, {b, 2}, {x, 3}, {y, 4}], do: set_rank!(issue, rank)
+
+        race_moves(x, y, a)
+
+        assert_distinct_ranks(ws)
+        assert order(ws, [a, b, x, y]) in [~w(a x y b), ~w(a y x b)]
+      end)
+    end
+  end
+
+  describe "two simultaneous creates in one workspace" do
+    test "draw distinct ranks" do
+      for_rounds(fn ws ->
+        results =
+          Unboxed.race([
+            fn -> Ash.create(Issue, %{title: "p", workspace_id: ws.id}) end,
+            fn -> Ash.create(Issue, %{title: "q", workspace_id: ws.id}) end
+          ])
+
+        assert Enum.all?(results, &match?({:ok, _}, &1)), inspect(results)
+        assert_distinct_ranks(ws)
+      end)
+    end
+  end
+
+  # ---- helpers ---------------------------------------------------------------
+
+  defp for_rounds(fun) do
+    for round <- 1..@rounds do
+      ws = workspace!(round)
+
+      try do
+        fun.(ws)
+      after
+        Unboxed.purge_workspace!(ws.id)
+      end
+    end
+  end
+
+  defp workspace!(round) do
+    n = System.unique_integer([:positive])
+
+    ws =
+      Unboxed.run(fn ->
+        Ash.create!(Workspace, %{name: "pg5-#{round}-#{n}", prefix: "pgv#{n}"})
+      end)
+
+    # A crashed round is still swept up by the `on_exit` below.
+    :persistent_term.put({__MODULE__, self(), ws.id}, true)
+    ws
+  end
+
+  defp purge_all(test_pid) do
+    for {{__MODULE__, ^test_pid, ws_id} = key, true} <- :persistent_term.get() do
+      Unboxed.purge_workspace!(ws_id)
+      :persistent_term.erase(key)
+    end
+  end
+
+  defp issues!(ws, titles) do
+    Unboxed.run(fn ->
+      for title <- titles, do: Ash.create!(Issue, %{title: title, workspace_id: ws.id})
+    end)
+  end
+
+  defp race_moves(x, y, a) do
+    results =
+      Unboxed.race([
+        fn -> Rank.move(x, %{after_id: a.id}) end,
+        fn -> Rank.move(y, %{after_id: a.id}) end
+      ])
+
+    assert Enum.all?(results, &match?({:ok, _}, &1)), inspect(results)
+  end
+
+  defp set_rank!(issue, rank) do
+    Unboxed.run(fn ->
+      Repo.query!("UPDATE issues SET rank = $1 WHERE id = $2", [rank, issue.id])
+    end)
+  end
+
+  defp ranked(ws) do
+    Unboxed.run(fn ->
+      Issue
+      |> Ash.Query.filter(workspace_id == ^ws.id)
+      |> Ash.Query.sort(rank: :asc, created_at: :asc, id: :asc)
+      |> Ash.read!()
+    end)
+  end
+
+  defp assert_distinct_ranks(ws) do
+    ranks = ws |> ranked() |> Enum.map(& &1.rank)
+    assert ranks == Enum.uniq(ranks), "tied ranks: #{inspect(ranks)}"
+  end
+
+  defp order(ws, issues) do
+    title = Map.new(issues, &{&1.id, &1.title})
+    ws |> ranked() |> Enum.map(&Map.fetch!(title, &1.id))
+  end
+
+  defp workspace_issue_ids(ws), do: ws |> ranked() |> Enum.map(& &1.id)
+
+  defp assert_acyclic(ids) when is_list(ids) do
+    ids = Enum.map(ids, fn %{id: id} -> id; id -> id end)
+    edges = Unboxed.run(fn -> DependencyGraph.gating_edges(ids) end)
+    assert DependencyGraph.detect_cycle(ids, edges) == :ok, "cycle among #{inspect(edges)}"
+  end
+end
