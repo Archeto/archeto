@@ -122,6 +122,37 @@ defmodule WardmastWeb.NodeChannelTest do
       assert socket.assigns.node_id == node.id
     end
 
+    test "the credential may also ride in the x-archeto-node-credential header (rename bridge)",
+         %{
+           node: node,
+           credential: credential
+         } do
+      info = %{connect_info() | x_headers: [{"x-archeto-node-credential", credential}]}
+      assert {:ok, socket} = connect(NodeSocket, %{}, connect_info: info)
+      assert socket.assigns.node_id == node.id
+    end
+
+    test "header names match case-insensitively and the new name wins when both are sent", %{
+      node: node,
+      credential: credential
+    } do
+      info = %{
+        connect_info()
+        | x_headers: [
+            {"X-Arbiter-Node-Credential", "arbn_garbage"},
+            {"X-Archeto-Node-Credential", credential}
+          ]
+      }
+
+      assert {:ok, socket} = connect(NodeSocket, %{}, connect_info: info)
+      assert socket.assigns.node_id == node.id
+    end
+
+    test "a bad credential in the new header is refused" do
+      info = %{connect_info() | x_headers: [{"x-archeto-node-credential", "arbn_garbage"}]}
+      assert :error = connect(NodeSocket, %{}, connect_info: info)
+    end
+
     test "an invalid, malformed, absent or foreign-tier credential is refused", %{node: node} do
       {:ok, %{token: join_token}} = Nodes.mint_join_token([], "operator:test")
       secret = String.duplicate("a", 52)

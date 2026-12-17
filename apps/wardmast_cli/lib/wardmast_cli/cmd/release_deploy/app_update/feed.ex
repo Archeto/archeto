@@ -98,10 +98,15 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
   Manifest asset names for release `tag`, preferred first. Releases from the
   Arbiter-to-Wardmast rename on publish both (the legacy name keeps builds that
   only know `arbiter-` finding their next update); older releases have only the
-  legacy one.
+  legacy one. The Archeto rename bridge (bd-nq9fkd) also recognises
+  `archeto-<tag>-update.json`, so a release published under the new name is
+  found by this build. All carry the same signed content; the first name is the
+  one an error message cites, so it stays `wardmast-` until the surface rename.
   """
   @spec manifest_names(String.t()) :: [String.t()]
-  def manifest_names(tag), do: ["wardmast-#{tag}-update.json", "arbiter-#{tag}-update.json"]
+  def manifest_names(tag) do
+    for prefix <- ["wardmast", "archeto", "arbiter"], do: "#{prefix}-#{tag}-update.json"
+  end
 
   defp release_tag!(release, repo) do
     tag = release["tag_name"]

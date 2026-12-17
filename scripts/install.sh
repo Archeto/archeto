@@ -113,9 +113,9 @@ case "$COMPONENT" in
     ;;
   server)
     if [ "$OS" = linux ]; then
-      CANDIDATES="arbiter-${TAG}-linux.tar.gz"
+      CANDIDATES="arbiter-${TAG}-linux.tar.gz wardmast-${TAG}-linux.tar.gz archeto-${TAG}-linux.tar.gz"
     else
-      CANDIDATES="arbiter-${TAG}-darwin-${ARCH}.tar.gz"
+      CANDIDATES="arbiter-${TAG}-darwin-${ARCH}.tar.gz wardmast-${TAG}-darwin-${ARCH}.tar.gz archeto-${TAG}-darwin-${ARCH}.tar.gz"
     fi
     ;;
   cli) CANDIDATES="ward" ;;

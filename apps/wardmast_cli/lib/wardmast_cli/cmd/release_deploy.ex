@@ -313,7 +313,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
     populate = fn target_dir ->
       {tarball_url, sha_url} = Github.release_assets(release, tag)
 
-      log("Downloading #{Github.asset_name(tag)} from #{repo}@#{tag}…")
+      log("Downloading #{Github.resolved_asset_name(release, tag)} from #{repo}@#{tag}…")
       tarball = Github.download_binary(tarball_url)
       expected_sha = Github.parse_sha256(Github.download_binary(sha_url))
 
@@ -339,7 +339,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
   # Opt-in (--verify-signature): the cosign keyless bundle published next to the
   # tarball must verify against the repo's release workflow identity.
   defp verify_signature!(release, tag, repo, tarball) do
-    bundle_asset = Signature.bundle_name(Github.asset_name(tag))
+    bundle_asset = Signature.bundle_name(Github.resolved_asset_name(release, tag))
 
     bundle_url =
       Github.release_asset_url(release, bundle_asset) ||

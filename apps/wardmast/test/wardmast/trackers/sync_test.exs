@@ -119,6 +119,9 @@ defmodule Wardmast.Trackers.SyncTest do
             send(test_pid, {:comment, Jason.decode!(body)})
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => "1"})
 
+          conn.method == "GET" and String.ends_with?(path, "/remotelink") ->
+            Req.Test.json(conn, [])
+
           conn.method == "POST" and String.ends_with?(path, "/remotelink") ->
             {:ok, body, conn} = Plug.Conn.read_body(conn)
             send(test_pid, {:remotelink, Jason.decode!(body)})
@@ -184,6 +187,9 @@ defmodule Wardmast.Trackers.SyncTest do
           conn.method == "POST" and String.ends_with?(path, "/comment") ->
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => "1"})
 
+          conn.method == "GET" and String.ends_with?(path, "/remotelink") ->
+            Req.Test.json(conn, [])
+
           conn.method == "POST" and String.ends_with?(path, "/remotelink") ->
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 10_001})
 
@@ -238,6 +244,9 @@ defmodule Wardmast.Trackers.SyncTest do
           conn.method == "POST" and String.ends_with?(path, "/comment") ->
             send(test_pid, :comment)
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => "1"})
+
+          conn.method == "GET" and String.ends_with?(path, "/remotelink") ->
+            Req.Test.json(conn, [])
 
           conn.method == "POST" and String.ends_with?(path, "/remotelink") ->
             send(test_pid, :remotelink)
@@ -330,6 +339,9 @@ defmodule Wardmast.Trackers.SyncTest do
           conn.method == "POST" and String.ends_with?(path, "/comment") ->
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => "1"})
 
+          conn.method == "GET" and String.ends_with?(path, "/remotelink") ->
+            Req.Test.json(conn, [])
+
           conn.method == "POST" and String.ends_with?(path, "/remotelink") ->
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 10_001})
 
@@ -387,6 +399,9 @@ defmodule Wardmast.Trackers.SyncTest do
           conn.method == "POST" and String.ends_with?(path, "/comment") ->
             send(test_pid, :comment)
             conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => "1"})
+
+          conn.method == "GET" and String.ends_with?(path, "/remotelink") ->
+            Req.Test.json(conn, [])
 
           conn.method == "POST" and String.ends_with?(path, "/remotelink") ->
             send(test_pid, :remotelink)
