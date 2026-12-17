@@ -75,17 +75,20 @@ defmodule Wardmast.DataHomeGuardTest do
   describe "rel/env.sh.eex resolves the same data home as Wardmast.Env.data_home/0" do
     @env_sh Path.join(@root, "rel/env.sh.eex")
 
+    # The shell twin lives between `data-home:begin` / `data-home:end` markers.
     defp shell_data_home(env) do
-      [line] =
+      block =
         @env_sh
         |> File.read!()
         |> String.split("\n")
-        |> Enum.filter(&String.contains?(&1, "arbiter_data_home="))
+        |> Enum.drop_while(&(not String.contains?(&1, "data-home:begin")))
+        |> Enum.take_while(&(not String.contains?(&1, "data-home:end")))
+        |> Enum.join("\n")
+
+      assert block =~ "arbiter_data_home="
 
       {out, 0} =
-        System.cmd("sh", ["-c", String.trim(line) <> "\nprintf %s \"$arbiter_data_home\""],
-          env: env
-        )
+        System.cmd("sh", ["-c", block <> "\nprintf %s \"$arbiter_data_home\""], env: env)
 
       out
     end
@@ -110,16 +113,19 @@ defmodule Wardmast.DataHomeGuardTest do
     end
 
     # The two use the same variables, in the same order, and treat an empty
-    # value as unset. (The shell has no `ARBITER_DATA_HOME` and does not
-    # expand `~`; neither is exercised here.)
+    # value as unset. (The shell does not expand `~`; not exercised here.)
     test "same answer for every combination of the variables" do
       home = System.user_home!()
 
-      for new <- [nil, "", "/srv/new"],
-          legacy <- [nil, "", "/srv/legacy"] do
+      for archeto <- [nil, "", "/srv/archeto"],
+          new <- [nil, "", "/srv/new"],
+          legacy <- [nil, "", "/srv/legacy"],
+          arbiter <- [nil, "/srv/arbiter"] do
         env = [
+          {"ARCHETO_DATA_HOME", archeto},
           {"WARDMAST_DATA_HOME", new},
           {"ARB_DATA_HOME", legacy},
+          {"ARBITER_DATA_HOME", arbiter},
           {"HOME", home}
         ]
 
@@ -129,6 +135,25 @@ defmodule Wardmast.DataHomeGuardTest do
         assert sh == ex,
                "env.sh.eex and Wardmast.Env.data_home/0 disagree for #{inspect(env)}: " <>
                  "sh=#{inspect(sh)} elixir=#{inspect(ex)}"
+      end
+    end
+
+    @tag :tmp_dir
+    test "same directory fallback chain (~/.archeto, ~/.wardmast, ~/.arbiter)", %{tmp_dir: home} do
+      env = [
+        {"ARCHETO_DATA_HOME", nil},
+        {"WARDMAST_DATA_HOME", nil},
+        {"ARB_DATA_HOME", nil},
+        {"ARBITER_DATA_HOME", nil},
+        {"HOME", home}
+      ]
+
+      assert shell_data_home(env) == Path.join(home, ".wardmast")
+
+      for dirname <- [".arbiter", ".wardmast", ".archeto"] do
+        File.mkdir_p!(Path.join(home, dirname))
+        assert shell_data_home(env) == Wardmast.Env.default_data_home(home)
+        assert shell_data_home(env) == Path.join(home, dirname)
       end
     end
   end

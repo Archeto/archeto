@@ -229,6 +229,12 @@ defmodule WardmastWeb.RemoteRunTest do
         match?({:ok, body} when is_binary(body), File.read(Path.join(ctx.stub, "calls"))) and
           File.read!(Path.join(ctx.stub, "calls")) =~ "rm --force --ignore --time 0 arb-e4"
       end)
+
+      # The stub appends to `calls` *before* it drops its `removed` marker, and the
+      # `hang` run polls for that marker. Wait for it too, or the teardown's
+      # `File.rm_rf!` races the stub still writing into the directory (ENOTEMPTY,
+      # reported as `:eexist`) on a loaded runner.
+      assert_eventually(fn -> File.exists?(Path.join(ctx.stub, "removed")) end)
     end
   end
 
@@ -391,7 +397,7 @@ defmodule WardmastWeb.RemoteRunTest do
 
       # The stashed spawn carries the request (not the consumed handle), so a
       # re-open places the run again.
-      assert %{remote: %{prepared: nil, request: %{name: name} = request}} =
+      assert %{remote: %{prepared: nil, request: %{name: name}}} =
                Worker.state(pid).meta.claude_spawn
 
       assert String.starts_with?(name, "arb-bd-rw9e2e")

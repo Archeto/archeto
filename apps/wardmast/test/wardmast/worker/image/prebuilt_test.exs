@@ -188,6 +188,36 @@ defmodule Wardmast.Worker.Image.PrebuiltTest do
       assert missing =~ "arbiter.runtime-contract=1"
     end
 
+    test "an image labelled archeto.runtime-contract is accepted (rename bridge)", %{tmp_dir: tmp} do
+      {repo, sha} = repo!(tmp)
+
+      renamed =
+        sha.c2
+        |> labels()
+        |> Map.delete("arbiter.runtime-contract")
+        |> Map.put("archeto.runtime-contract", "1")
+
+      assert {:ok, _plan} = Prebuilt.plan(repo, "main", opts(self(), renamed))
+    end
+
+    test "archeto.seed-lock is read like arbiter.seed-lock (rename bridge)", %{tmp_dir: tmp} do
+      {repo, sha} = repo!(tmp)
+      l = labels(sha.c2, %{"archeto.seed-lock" => lock_hash(repo)})
+
+      assert {:ok, plan} =
+               Prebuilt.plan(
+                 repo,
+                 "main",
+                 opts(self(), l,
+                   image: image(%{seed: :image}),
+                   seed_inspector: fn _ -> {:ok, ""} end
+                 )
+               )
+
+      assert plan.prebuilt.seed == :image
+      assert plan.prebuilt.seed_note == nil
+    end
+
     test "a contract label of another version is refused", %{tmp_dir: tmp} do
       {repo, sha} = repo!(tmp)
       wrong = labels(sha.c2, %{"arbiter.runtime-contract" => "2"})

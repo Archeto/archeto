@@ -7,13 +7,26 @@ Both are anonymous, cheap, and return no secrets or internals.
 | Path | Meaning | Touches DB |
 | --- | --- | --- |
 | `GET /healthz` | Liveness. `200 {"status":"ok"}` while the BEAM and endpoint serve. | No |
-| `GET /readyz` | Readiness. `200 {"status":"ok"}`, else `503 {"status":"unavailable","reason":"<draining\|database\|supervisors>"}`. | `SELECT 1` |
+| `GET /readyz` | Readiness. `200 {"status":"ok"}`, else `503 {"status":"unavailable","reason":"<draining\|database\|supervisors\|repos>"}` (`repos` adds `"repos":["<name>",...]`). | `SELECT 1` |
 
 `/readyz` is 200 only when the node is not draining, the Repo answers a
 trivial query, and these processes are running: `Wardmast.PubSub` (event bus),
 `Wardmast.Board.Autopilot` (scheduler), `Wardmast.Workflows.MergeQueueSupervisor`,
 `Wardmast.Workflows.DispatchQueueSupervisor` and `Wardmast.Worker.Supervisor`
-(`Wardmast.Health`).
+(`Wardmast.Health`). It is also 503 (`reason: "repos"`, naming the repos) while
+`Wardmast.Repos.Provisioner` is still cloning or fetching the registered
+`repo_paths` from their forges, or a clone failed (retried every 30 s).
+
+### Repo provisioning and the cache root (K8S-11)
+
+At boot the server clones each `repo_paths` entry whose `path` is missing from
+its `"url"` (`{"path": "/cache/repos/app", "url": "https://github.com/acme/app.git"}`),
+authenticated by the repo's scoped `git_credentials` entry, and `git fetch`es
+the ones that already exist (a failed fetch of an existing checkout only logs).
+Set `WARDMAST_CACHE_ROOT` to one volume: `<root>/repos` holds the repos
+(`Paths.repos_root/0`) and `<root>/worktrees` the worktrees (the default
+`worktree_root`), so the path-based alternates of a private clone stay on one
+filesystem. An explicit `WARDMAST_WORKTREE_ROOT` still wins.
 
 ## SIGTERM drain (`Wardmast.Shutdown`)
 

@@ -17,6 +17,14 @@ defmodule Wardmast.Tasks.RepoConfig do
   def repo_path_from_config(%{"path" => p}) when is_binary(p) and p != "", do: p
   def repo_path_from_config(_), do: nil
 
+  @doc """
+  Returns the forge clone URL from a `repo_paths` entry (`"url"`), or nil.
+  `Wardmast.Repos.Provisioner` clones the entry's `path` from it when the path
+  is missing (K8S-11, bd-2oszus).
+  """
+  def repo_url_from_config(%{"url" => u}) when is_binary(u) and u != "", do: u
+  def repo_url_from_config(_), do: nil
+
   @doc "Returns the target_branch from a repo_paths entry, or nil."
   def repo_target_from_config(%{"target_branch" => t}) when is_binary(t) and t != "", do: t
   def repo_target_from_config(_), do: nil

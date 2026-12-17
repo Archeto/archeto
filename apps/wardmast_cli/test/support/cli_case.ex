@@ -52,6 +52,9 @@ defmodule WardmastCli.CliCase do
         # Likewise the Cloak key backup record under the host data home.
         Process.put(:bd9_key_backup_probe, :absent)
 
+        # The legacy-name audit reads the host env, home and project files.
+        Process.put(:legacy_names_probe, :absent)
+
         # `arb restart` refuses to signal anything when an `wardmast.service`
         # unit file exists on disk (bd-3t973v); never read the host's unit
         # dirs from a test.

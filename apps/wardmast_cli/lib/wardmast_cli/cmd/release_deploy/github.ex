@@ -81,7 +81,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Github do
   # asset list, returning their download URLs.
   @spec release_assets(map(), String.t()) :: {String.t(), String.t()}
   def release_assets(%{"assets" => assets}, tag) when is_list(assets) do
-    name = asset_name(tag)
+    name = resolved_asset_name(%{"assets" => assets}, tag)
     sha_name = name <> ".sha256"
 
     tarball_url = asset_url(assets, name)
@@ -120,6 +120,35 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Github do
       %{"name" => ^name, "browser_download_url" => url} when is_binary(url) -> url
       _ -> nil
     end)
+  end
+
+  @doc """
+  The tarball asset name this release actually carries: the first of
+  `asset_names/2` present in it, else the primary `asset_name/2` (so the
+  "no asset named ..." error keeps citing the name releases publish today).
+  """
+  @spec resolved_asset_name(map(), String.t(), {atom(), String.t()}) :: String.t()
+  def resolved_asset_name(release, tag, platform \\ HostCheck.platform())
+
+  def resolved_asset_name(%{"assets" => assets}, tag, platform) when is_list(assets) do
+    Enum.find(asset_names(tag, platform), &asset_url(assets, &1)) || asset_name(tag, platform)
+  end
+
+  def resolved_asset_name(_release, tag, platform), do: asset_name(tag, platform)
+
+  @doc """
+  Every spelling a release's tarball may carry, in lookup order. The Archeto
+  rename bridge (bd-nq9fkd): releases publish `arbiter-<tag>-*` today, will
+  dual-publish `archeto-<tag>-*` (and may carry `wardmast-<tag>-*`), and this
+  build finds whichever is there.
+  """
+  @spec asset_names(String.t(), {atom(), String.t()}) :: [String.t()]
+  def asset_names(tag, platform \\ HostCheck.platform()) do
+    primary = asset_name(tag, platform)
+
+    for prefix <- ["arbiter", "wardmast", "archeto"] do
+      String.replace_prefix(primary, "arbiter-", prefix <> "-")
+    end
   end
 
   # The Linux name is unchanged so older `arb` binaries keep finding it.

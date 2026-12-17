@@ -44,6 +44,21 @@ defmodule WardmastWeb.HealthControllerTest do
     refute response(conn, 503) =~ "postgres"
   end
 
+  test "GET /readyz is 503 naming the repos whose clone failed", %{conn: conn} do
+    Application.put_env(:wardmast, :health,
+      required: [],
+      repos_check: fn -> {:error, {:repos, ["acme"]}} end
+    )
+
+    conn = get(conn, "/readyz")
+
+    assert json_response(conn, 503) == %{
+             "status" => "unavailable",
+             "reason" => "repos",
+             "repos" => ["acme"]
+           }
+  end
+
   test "GET /readyz flips to 503 while draining", %{conn: conn} do
     Application.put_env(:wardmast, :health, required: [])
     Shutdown.mark_draining()

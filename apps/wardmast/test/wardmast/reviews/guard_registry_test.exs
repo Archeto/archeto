@@ -60,6 +60,10 @@ defmodule Wardmast.Reviews.GuardRegistryTest do
      "bd-5z9yvb: a merge-time freshness sync (update-branch) the forge rejected pages the " <>
        "coordinator once per head as a :conflict and stays parked on that head — nothing is " <>
        "refused or failed; the sync is capped at @max_freshness_syncs"},
+    {Wardmast.Worker.Watchdog, :escalate_merge_wait, 2,
+     "bd-mgimws: pages the coordinator once per streak when an MR has been refused by the same " <>
+       "merge-slot holder for @merge_wait_alert_polls polls; the MR keeps waiting and the " <>
+       "train's lease and hold bound free a stuck holder — nothing is refused or failed"},
     {Wardmast.Worker.Watchdog, :park_ci_cancelled, 1,
      "#360: cancelled CI checks still cancelled after the re-run cap park the watcher and page " <>
        "the coordinator once as CI infrastructure — nothing is refused, no fix round is dispatched"},

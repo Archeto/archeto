@@ -100,19 +100,45 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end
   end
 
+  @db_vars ~w(DATABASE_URL DATABASE_URL_REF WARDMAST_DB_HOST WARDMAST_DB_PORT WARDMAST_DB_USER
+              WARDMAST_DB_PASSWORD WARDMAST_DB_PASSWORD_REF WARDMAST_DB_NAME WARDMAST_DB_SSLMODE
+              WARDMAST_DB_SSL_CA_FILE)
+
   @postgres_vars ["DATABASE_URL", "DATABASE_URL_REF", "WARDMAST_DB_HOST"]
 
   @doc """
-  True when the service is configured for the Postgres flavour (a `DATABASE_URL[_REF]`
-  or `WARDMAST_DB_HOST`, in the environment or the service's `wardmast.env`). The
-  SQLite flavour refuses these, so their presence identifies the flavour.
+  True when the service is configured for the Postgres flavour: a `DATABASE_URL[_REF]`
+  or `WARDMAST_DB_HOST` in the service's `wardmast.env`. The flavour is whatever the
+  service boots with, so the operator's shell (a stray `DATABASE_URL` from another
+  project) deliberately does not decide it; see `shell_postgres?/0`.
   """
   @spec postgres?() :: boolean()
-  def postgres? do
-    file = env_file()
+  def postgres?, do: any_set?(&Map.get(env_file(), &1))
 
-    Enum.any?(@postgres_vars, fn name ->
-      value = System.get_env(name) || Map.get(file, name)
+  @doc "True when the CLI's own process environment names Postgres (advisory only)."
+  @spec shell_postgres?() :: boolean()
+  def shell_postgres?, do: any_set?(&System.get_env/1)
+
+  @doc """
+  `{shell, service}` flavours when the shell environment and `wardmast.env`
+  disagree, else `nil`. The service's file wins; callers should warn.
+  """
+  @spec flavour_conflict() :: nil | {:postgres | :sqlite, :postgres | :sqlite}
+  def flavour_conflict do
+    shell =
+      cond do
+        shell_postgres?() -> :postgres
+        any_set?(["DATABASE_PATH"], &System.get_env/1) -> :sqlite
+        true -> nil
+      end
+
+    service = if postgres?(), do: :postgres, else: :sqlite
+    if shell in [nil, service], do: nil, else: {shell, service}
+  end
+
+  defp any_set?(names \\ @postgres_vars, getter) do
+    Enum.any?(names, fn name ->
+      value = getter.(name)
       is_binary(value) and String.trim(value) != ""
     end)
   end
@@ -121,8 +147,15 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     dest = Path.join(snapshots_dir(), "wardmast-pre-#{tag}-#{utc_stamp()}.sqlite3")
     File.mkdir_p!(snapshots_dir())
 
+    file = env_file()
+
+    # The service's wardmast.env decides the flavour; stray shell DB variables
+    # must not reach `runtime.exs` (DbConfig.resolve! raises on a mixed source).
+    unset = for v <- @db_vars, not Map.has_key?(file, v), do: {v, nil}
+
     env =
-      Enum.to_list(env_file()) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
+      unset ++
+        Enum.to_list(file) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
 
     bin = Path.join(release_dir, "bin/wardmast")
 

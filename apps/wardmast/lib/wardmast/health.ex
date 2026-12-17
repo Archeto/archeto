@@ -9,8 +9,13 @@ defmodule Wardmast.Health do
   (`Wardmast.Workflows.MergeQueueSupervisor`), the dispatch queue
   (`Wardmast.Workflows.DispatchQueueSupervisor`) and `Wardmast.Worker.Supervisor`.
 
-  Returns only a coarse atom reason (`:draining | :database | :supervisors`),
-  never an exception or process name, so the response leaks nothing.
+  It is also not ready while `Wardmast.Repos.Provisioner` is still cloning or
+  fetching the registered repos, or a clone failed (K8S-11, bd-2oszus); that
+  reason names the repos (their `repo_paths` keys), nothing else about them.
+
+  Returns only a coarse reason (`:draining | :database | :supervisors |
+  {:repos, names}`), never an exception or process name, so the response leaks
+  nothing.
   """
 
   alias Wardmast.Shutdown
@@ -23,16 +28,18 @@ defmodule Wardmast.Health do
     Wardmast.Worker.Supervisor
   ]
 
-  @spec ready(keyword()) :: :ok | {:error, :draining | :database | :supervisors}
+  @spec ready(keyword()) ::
+          :ok | {:error, :draining | :database | :supervisors | {:repos, [String.t()]}}
   def ready(opts \\ []) do
     required = Keyword.get(opts, :required, @required)
     repo_check = Keyword.get(opts, :repo_check, &repo_check/0)
+    repos_check = Keyword.get(opts, :repos_check, &Wardmast.Repos.Provisioner.readiness/0)
 
     cond do
       Shutdown.draining?() -> {:error, :draining}
       repo_check.() != :ok -> {:error, :database}
       Enum.any?(required, &(Process.whereis(&1) == nil)) -> {:error, :supervisors}
-      true -> :ok
+      true -> repos_check.()
     end
   end
 
