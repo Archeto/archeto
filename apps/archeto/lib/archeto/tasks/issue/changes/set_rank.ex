@@ -35,8 +35,8 @@ defmodule Archeto.Tasks.Issue.Changes.SetRank do
 
   alias Archeto.Repo.Dialect
   alias Archeto.Tasks.Issue
-  alias Archeto.Tasks.Rank
   alias Archeto.Tasks.Issue.Changes.AssignRank
+  alias Archeto.Tasks.Rank
   alias Ash.Changeset
 
   @impl true
