@@ -50,7 +50,8 @@ defmodule Archeto.RenameGuardTest do
   @marker_docs [
     "scripts/rename/",
     "docs/rename/",
-    "apps/archeto/test/archeto/rename_guard_test.exs"
+    "apps/archeto/test/archeto/rename_guard_test.exs",
+    "apps/archeto/test/archeto/surface_guard_test.exs"
   ]
 
   test "nothing is left to rename outside the documented exclusions" do
