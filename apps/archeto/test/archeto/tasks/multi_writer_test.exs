@@ -14,6 +14,9 @@ defmodule Archeto.Tasks.MultiWriterTest do
   # the SQLite flavour has one writer, and the sandbox serialises every test.
   @moduletag :postgres_flavour
 
+  alias Archeto.Accounts.ProviderAccount
+  alias Archeto.Accounts.ProviderSettings
+  alias Archeto.Accounts.WorkspaceProviderAccount
   alias Archeto.Repo
   alias Archeto.Tasks.Create
   alias Archeto.Tasks.Dependencies
@@ -140,7 +143,62 @@ defmodule Archeto.Tasks.MultiWriterTest do
     end
   end
 
+  # ---- provider settings -----------------------------------------------------
+
+  describe "two simultaneous provider-settings edits" do
+    test "two accounts added to one role at once take distinct positions" do
+      for_rounds(fn ws ->
+        with_accounts([:claude, :codex], fn accounts ->
+          results =
+            Unboxed.race(
+              for account <- accounts,
+                  do: fn -> ProviderSettings.add(ws, :implementer, account.id) end
+            )
+
+          assert Enum.all?(results, &match?({:ok, _}, &1)), inspect(results)
+
+          positions =
+            Unboxed.run(fn ->
+              WorkspaceProviderAccount
+              |> Ash.Query.filter(workspace_id == ^ws.id)
+              |> Ash.read!()
+              |> Enum.map(& &1.implementer_position)
+              |> Enum.sort()
+            end)
+
+          assert positions == [0, 1]
+
+          # The projection read both links too: the second edit saw the first.
+          config = Unboxed.run(fn -> Ash.get!(Workspace, ws.id).config end)
+          assert Enum.sort(get_in(config, ["agent", "type"])) == ["claude", "codex"]
+        end)
+      end)
+    end
+  end
+
   # ---- helpers ---------------------------------------------------------------
+
+  # Accounts are not workspace rows: delete them (and, by cascade, their
+  # links) when the round ends.
+  defp with_accounts(providers, fun) do
+    n = System.unique_integer([:positive])
+
+    accounts =
+      Unboxed.run(fn ->
+        for provider <- providers,
+            do: Ash.create!(ProviderAccount, %{provider: provider, slug: "pg5-#{provider}-#{n}"})
+      end)
+
+    try do
+      fun.(accounts)
+    after
+      Unboxed.run(fn ->
+        Repo.query!("DELETE FROM provider_accounts WHERE id = ANY($1)", [
+          Enum.map(accounts, &Ecto.UUID.dump!(&1.id))
+        ])
+      end)
+    end
+  end
 
   defp for_rounds(fun) do
     for round <- 1..@rounds do

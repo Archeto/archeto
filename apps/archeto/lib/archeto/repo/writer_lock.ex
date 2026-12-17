@@ -32,6 +32,19 @@ defmodule Archeto.Repo.WriterLock do
   therefore opens the transaction `IMMEDIATE`, taking the write lock before
   the first read (nested inside another transaction, the outer one's mode
   stands).
+
+  ## Ash errors inside the transaction
+
+  An Ash action that fails inside a caller's transaction answers differently per
+  flavour. AshSqlite opens no transaction, so the action returns its error
+  class (`{:error, %Ash.Error.Invalid{}}`) and the caller decides. AshPostgres
+  runs the action inside the caller's transaction and, with
+  `transaction_rollback_on_error?`, rolls that whole transaction back itself,
+  with the action's changeset (or query, or action input) as the reason — the
+  caller's own `{:error, _} -> Repo.rollback(_)` never runs. `transaction/3`
+  turns such a reason into the error class the action would have returned, so a
+  caller sees one shape on both flavours. Any other rollback reason is returned
+  as it is.
   """
 
   alias Archeto.Repo
@@ -45,8 +58,10 @@ defmodule Archeto.Repo.WriterLock do
 
   @doc """
   `Archeto.Repo.transaction/2` holding the writer lock of every scope in
-  `scopes` before `fun` runs. Same result: `{:ok, value}`, or
-  `{:error, reason}` after `Repo.rollback(reason)`.
+  `scopes` (`[]` for none: on SQLite still an `IMMEDIATE` transaction) before
+  `fun` runs. Same result: `{:ok, value}`, or `{:error, reason}` after
+  `Repo.rollback(reason)`, with an Ash action's rollback turned into its error
+  class (see the moduledoc).
   """
   @spec transaction(scope() | [scope()], (-> result), keyword()) ::
           {:ok, result} | {:error, term()}
@@ -64,7 +79,15 @@ defmodule Archeto.Repo.WriterLock do
         )
       end
     }).()
+    |> ash_error()
   end
+
+  @ash_inputs [Ash.Changeset, Ash.Query, Ash.ActionInput]
+
+  defp ash_error({:error, %struct{} = failed}) when struct in @ash_inputs,
+    do: {:error, Ash.Error.to_error_class(failed)}
+
+  defp ash_error(result), do: result
 
   @doc """
   Takes the writer lock of every scope in `scopes` for the rest of the current

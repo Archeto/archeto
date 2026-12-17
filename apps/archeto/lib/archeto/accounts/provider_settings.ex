@@ -56,6 +56,7 @@ defmodule Archeto.Accounts.ProviderSettings do
   alias Archeto.Accounts.ProviderAccount
   alias Archeto.Accounts.Resolver
   alias Archeto.Accounts.WorkspaceProviderAccount
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.Workspace
 
   @type role :: :implementer | :reviewer
@@ -386,9 +387,11 @@ defmodule Archeto.Accounts.ProviderSettings do
 
   # Run `fun` over the current links and project `role`'s config key, all or
   # nothing: a config the validator rejects must not leave the positions
-  # half-written.
+  # half-written. Under the workspace's provider-settings lock (PG-5): `fun`
+  # renumbers from the links it was handed, so two edits at once must not both
+  # read the same order (two `add`s would both take position 0).
   defp transact(ws, role, fun) do
-    Archeto.Repo.transaction(fn ->
+    WriterLock.transaction({"provider_settings", ws.id}, fn ->
       with {:ok, _} <- fun.(links(ws.id)),
            {:ok, updated} <- project(ws, role) do
         updated

@@ -32,6 +32,32 @@ defmodule Archeto.Repo.WriterLockTest do
                WriterLock.transaction(["wl-a", "wl-b"], fn -> Repo.rollback(:nope) end)
     end
 
+    test "an Ash action failing inside returns its error class on both flavours" do
+      {:ok, ws} =
+        Ash.create(Archeto.Tasks.Workspace, %{
+          name: "wl-ash-#{System.unique_integer([:positive])}",
+          prefix: "wla#{System.unique_integer([:positive])}"
+        })
+
+      {:ok, issue} = Ash.create(Archeto.Tasks.Issue, %{title: "self", workspace_id: ws.id})
+
+      # Refused inside the action (not when the changeset is built): on Postgres
+      # Ash rolls the enclosing transaction back with the changeset as reason.
+      assert {:error, %Ash.Error.Invalid{} = error} =
+               WriterLock.transaction([], fn ->
+                 case Ash.create(Archeto.Tasks.Dependency, %{
+                        from_issue_id: issue.id,
+                        to_issue_id: issue.id,
+                        type: :blocks
+                      }) do
+                   {:ok, dep} -> dep
+                   {:error, error} -> Repo.rollback(error)
+                 end
+               end)
+
+      assert Exception.message(error) =~ "cannot depend on itself"
+    end
+
     # The advisory lock is Postgres's; SQLite has one writer.
     @tag :postgres_flavour
     test "holds each scope's lock until the transaction ends, and only that scope's" do
