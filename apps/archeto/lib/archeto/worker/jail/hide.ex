@@ -284,8 +284,8 @@ defmodule Archeto.Worker.Jail.Hide do
   # a database on the server (`Archeto.DbConfig`), not a file a worker could
   # read: nothing to hide, and no path to expand.
   defp database do
-    if Archeto.Repo.adapter_flavour() == :sqlite,
-      do: :archeto |> Application.get_env(Archeto.Repo, []) |> Keyword.get(:database)
+    configured = :archeto |> Application.get_env(Archeto.Repo, []) |> Keyword.get(:database)
+    Archeto.Repo.Dialect.pick(%{sqlite: configured, postgres: nil})
   end
 
   defp unmask(opts, home) do
