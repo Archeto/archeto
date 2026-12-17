@@ -71,6 +71,39 @@ defmodule Archeto.Worker.Image.PublishLedger do
     end
   end
 
+  @doc """
+  Rewrite the ledger file's module atoms named under another release's
+  namespace to this release's (the internals rename's backfill,
+  `docs/rename/archeto.md`), so the file no longer leans on the read-time
+  rewrite. `:migrated` when the file changed; `:ok` when there was nothing to
+  do (recording off, no file, or already current); `{:error, reason}` when the
+  file cannot be read, which is left as it is. Idempotent:
+  `Archeto.Boot.ConfigMigrator` runs it on every boot.
+  """
+  @spec migrate_names(keyword()) :: :ok | :migrated | {:error, term()}
+  def migrate_names(opts \\ []) do
+    case path(opts) do
+      nil -> :ok
+      file -> :global.trans({{__MODULE__, file}, self()}, fn -> migrate_file(file) end)
+    end
+  end
+
+  defp migrate_file(file) do
+    with {:ok, bin} <- File.read(file),
+         {:ok, entries} <- decode(bin),
+         :changed <- changed(bin, rewrite_legacy_atoms(bin)) do
+      write(file, entries)
+      :migrated
+    else
+      :unchanged -> :ok
+      {:error, :enoent} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp changed(bin, bin), do: :unchanged
+  defp changed(_bin, _rewritten), do: :changed
+
   @doc "The entries recorded within the last `days` days, newest first."
   @spec recent(non_neg_integer(), keyword()) :: [entry()]
   def recent(days, opts \\ []) do
@@ -195,21 +228,15 @@ defmodule Archeto.Worker.Image.PublishLedger do
     end
   end
 
+  # A ledger another release wrote names its modules under that release's
+  # namespace (`Arbiter.*`, `Wardmast.*`): rewrite those atoms to this one's
+  # before decoding. Rewriting only when the decode failed was not enough: the
+  # trusted fallback decodes an unknown atom, so a stale module name reached
+  # the caller. `migrate_names/1` rewrites the file itself.
   defp decode(bin) do
-    case safe_decode(bin) do
-      %{} = entries ->
-        {:ok, clean(entries)}
-
-      _ ->
-        # An entry written before the Arbiter -> Wardmast rename names `Arbiter.*`
-        # modules, atoms that no longer exist, so the safe decode refuses it. Rewrite
-        # those atoms to their current names and try once more.
-        with rewritten when rewritten != bin <- rewrite_legacy_atoms(bin),
-             %{} = entries <- safe_decode(rewritten) do
-          {:ok, clean(entries)}
-        else
-          _ -> {:error, :undecodable}
-        end
+    case safe_decode(rewrite_legacy_atoms(bin)) do
+      %{} = entries -> {:ok, clean(entries)}
+      _ -> {:error, :undecodable}
     end
   end
 

@@ -262,6 +262,25 @@ defmodule Archeto.Boot.ConfigMigratorTest do
     end
   end
 
+  # The namespace before the internals rename (R2).
+  @old "Wardmast"
+
+  # A publish ledger an earlier release wrote: its ctx names a module under that
+  # release's namespace (8 letters, patched over an 8-letter placeholder).
+  defp old_ledger!(tmp) do
+    file = Path.join(tmp, "publish-ledger.term")
+    ctx = %{repo: "a", repo_path: "/a", agent: :"Elixir.Qqqqqqqq.Agents.Claude"}
+    entry = %{key: {"a", "/a"}, ctx: ctx, at: ~U[2026-01-02 00:00:00Z], ref: "r"}
+
+    bin =
+      %{{"a", "/a"} => entry}
+      |> :erlang.term_to_binary()
+      |> :binary.replace("Elixir.Qqqqqqqq.", "Elixir.#{@old}.", [:global])
+
+    File.write!(file, bin)
+    file
+  end
+
   describe "start_link/1" do
     @tag capture_log: true
     test "folds a root sandbox on the primary instance" do
@@ -291,6 +310,30 @@ defmodule Archeto.Boot.ConfigMigratorTest do
       capture_log(fn -> assert ConfigMigrator.start_link(primary?: true) == :ignore end)
 
       assert reload!(ws).config["repo_paths"] == %{"tonic" => "/srv/tonic"}
+    end
+
+    @tag :tmp_dir
+    test "rewrites the publish ledger's module names to the current namespace", %{tmp_dir: tmp} do
+      file = old_ledger!(tmp)
+
+      capture_log(fn ->
+        assert ConfigMigrator.start_link(primary?: true, ledger: file) == :ignore
+      end)
+
+      bin = File.read!(file)
+      refute bin =~ "Elixir.#{@old}."
+
+      assert [%{ctx: %{agent: Archeto.Agents.Claude}}] =
+               bin |> :erlang.binary_to_term([:safe]) |> Map.values()
+    end
+
+    @tag :tmp_dir
+    test "leaves the publish ledger alone when not the primary instance", %{tmp_dir: tmp} do
+      file = old_ledger!(tmp)
+      bin = File.read!(file)
+
+      assert ConfigMigrator.start_link(primary?: false, ledger: file) == :ignore
+      assert File.read!(file) == bin
     end
 
     test "skips entirely and returns :ignore when not the primary instance" do

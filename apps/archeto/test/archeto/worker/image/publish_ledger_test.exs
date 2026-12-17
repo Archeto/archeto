@@ -155,6 +155,66 @@ defmodule Archeto.Worker.Image.PublishLedgerTest do
     defp contains_struct?(_), do: false
   end
 
+  describe "a ledger an earlier release wrote under its own namespace (R2)" do
+    # The namespace before the internals rename. It has 8 letters, so an 8-letter
+    # placeholder patched in the bytes keeps every atom's length prefix right.
+    @old "Wardmast"
+
+    defp old_namespace_ledger(at) do
+      ctx = %{
+        repo: "a",
+        repo_path: "/a",
+        agent: :"Elixir.Qqqqqqqq.Agents.Claude",
+        workspace: %{__struct__: :"Elixir.Qqqqqqqq.Tasks.Workspace", id: "ws-1"}
+      }
+
+      %{{"a", "/a"} => %{key: {"a", "/a"}, ctx: ctx, at: at, ref: "r@sha256:a"}}
+      |> :erlang.term_to_binary()
+      |> :binary.replace("Elixir.Qqqqqqqq.", "Elixir.#{@old}.", [:global])
+    end
+
+    test "reads its module atoms back under the current namespace", %{tmp_dir: tmp} do
+      file = Path.join(tmp, "ledger.term")
+      now = ~U[2026-01-02 00:00:00Z]
+      File.write!(file, old_namespace_ledger(now))
+
+      assert [%{ctx: ctx}] = PublishLedger.recent(14, ledger: file, now: now)
+      assert ctx.agent == Archeto.Agents.Claude
+      assert ctx.workspace_id == "ws-1"
+    end
+
+    test "migrate_names/1 rewrites the file once, then finds nothing to do", %{tmp_dir: tmp} do
+      file = Path.join(tmp, "ledger.term")
+      now = ~U[2026-01-02 00:00:00Z]
+      File.write!(file, old_namespace_ledger(now))
+
+      assert PublishLedger.migrate_names(ledger: file) == :migrated
+
+      bin = File.read!(file)
+      refute bin =~ "Elixir.#{@old}."
+      entries = :erlang.binary_to_term(bin, [:safe])
+      assert [%{ctx: %{agent: Archeto.Agents.Claude, workspace_id: "ws-1"}}] = Map.values(entries)
+      assert PublishLedger.last_ref("a", ledger: file) == "r@sha256:a"
+
+      assert PublishLedger.migrate_names(ledger: file) == :ok
+      assert File.read!(file) == bin
+    end
+
+    test "migrate_names/1 is a no-op with no ledger file, or recording off", %{tmp_dir: tmp} do
+      assert PublishLedger.migrate_names(ledger: Path.join(tmp, "absent.term")) == :ok
+      refute File.exists?(Path.join(tmp, "absent.term"))
+      assert PublishLedger.migrate_names(ledger: nil) == :ok
+    end
+
+    test "migrate_names/1 leaves an unreadable ledger in place and says so", %{tmp_dir: tmp} do
+      file = Path.join(tmp, "ledger.term")
+      File.write!(file, "not a term")
+
+      assert PublishLedger.migrate_names(ledger: file) == {:error, :undecodable}
+      assert File.read!(file) == "not a term"
+    end
+  end
+
   describe "lookup/2 right after a boot" do
     # An entry whose ctx holds an atom this VM has not loaded yet (a module not touched
     # since boot). `binary_to_term(.., [:safe])` refuses it, which read as an empty

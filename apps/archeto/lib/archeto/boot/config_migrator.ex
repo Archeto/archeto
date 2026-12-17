@@ -41,6 +41,7 @@ defmodule Archeto.Boot.ConfigMigrator do
   alias Archeto.Tasks.Workspace
   alias Archeto.Tasks.Workspace.Changes.PatchConfig
   alias Archeto.Tasks.Workspace.{ConfigPath, DeprecatedConfigPaths}
+  alias Archeto.Worker.Image.PublishLedger
 
   @legacy_key "rig_paths"
   @current_key "repo_paths"
@@ -92,11 +93,46 @@ defmodule Archeto.Boot.ConfigMigrator do
     if Keyword.get_lazy(opts, :primary?, &SingleInstance.primary?/0) do
       migrate_rig_paths()
       migrate_root_sandbox()
+      migrate_publish_ledger(Keyword.take(opts, [:ledger]))
     else
       Logger.info("Boot.ConfigMigrator: not the primary instance — skipping config migrations")
     end
 
     :ignore
+  end
+
+  @doc """
+  Rewrite the module names in the image `PublishLedger` file to this release's
+  namespace (the internals rename's backfill, `docs/rename/archeto.md`; R2).
+  Not workspace config, but the same kind of thing: data a release left that no
+  Ecto migration can reach. `:ledger` overrides the file (for tests). Never
+  raises: an unreadable ledger is logged and left for the read path to report.
+  """
+  @spec migrate_publish_ledger(keyword()) :: :ok | :migrated | {:error, term()}
+  def migrate_publish_ledger(opts \\ []) do
+    case PublishLedger.migrate_names(opts) do
+      :migrated ->
+        Logger.info("Boot.ConfigMigrator: rewrote the publish ledger's module names")
+        :migrated
+
+      :ok ->
+        :ok
+
+      {:error, reason} = error ->
+        Logger.warning(
+          "Boot.ConfigMigrator: could not rewrite the publish ledger's module names: " <>
+            inspect(reason)
+        )
+
+        error
+    end
+  rescue
+    e ->
+      Logger.warning(
+        "Boot.ConfigMigrator: publish ledger rewrite raised: " <> Exception.message(e)
+      )
+
+      {:error, e}
   end
 
   @doc """
