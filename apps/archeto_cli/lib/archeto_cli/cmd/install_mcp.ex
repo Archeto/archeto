@@ -117,13 +117,7 @@ defmodule ArchetoCli.Cmd.InstallMcp do
     projects = Keyword.get(opts, :project_dirs, [])
     dry_run? = Keyword.get(opts, :dry_run, false)
 
-    codex_home =
-      Keyword.get_lazy(opts, :codex_home, fn ->
-        case System.get_env("CODEX_HOME") do
-          dir when is_binary(dir) and dir != "" -> dir
-          _ -> Path.join(home, ".codex")
-        end
-      end)
+    codex_home = Keyword.get_lazy(opts, :codex_home, fn -> default_codex_home(home) end)
 
     cond do
       not (Regex.match?(@name_re, from) and Regex.match?(@name_re, to)) ->
@@ -148,6 +142,13 @@ defmodule ArchetoCli.Cmd.InstallMcp do
            changes: for({:changed, c} <- results, do: c),
            conflicts: for({:conflict, msg} <- results, do: msg)
          }}
+    end
+  end
+
+  defp default_codex_home(home) do
+    case System.get_env("CODEX_HOME") do
+      dir when is_binary(dir) and dir != "" -> dir
+      _ -> Path.join(home, ".codex")
     end
   end
 
@@ -196,38 +197,12 @@ defmodule ArchetoCli.Cmd.InstallMcp do
     bare = "mcp__#{from}"
     new_prefix = "mcp__#{to}__"
 
-    permissions = Map.get(doc, "permissions")
-
     {permissions, n_entries} =
-      if is_map(permissions) do
-        Enum.reduce(["allow", "deny", "ask"], {permissions, 0}, fn list, {perms, n} ->
-          case perms[list] do
-            entries when is_list(entries) ->
-              {new, count} = rename_entries(entries, prefix, bare, new_prefix, to)
-              {Map.put(perms, list, new), n + count}
-
-            _ ->
-              {perms, n}
-          end
-        end)
-      else
-        {permissions, 0}
-      end
+      rename_permissions(Map.get(doc, "permissions"), {prefix, bare, new_prefix, to})
 
     {doc, n_servers} =
-      Enum.reduce(["enabledMcpjsonServers", "disabledMcpjsonServers"], {doc, 0}, fn key, {d, n} ->
-        case d[key] do
-          names when is_list(names) ->
-            if from in names do
-              new = names |> Enum.map(&if(&1 == from, do: to, else: &1)) |> Enum.uniq()
-              {Map.put(d, key, new), n + 1}
-            else
-              {d, n}
-            end
-
-          _ ->
-            {d, n}
-        end
+      Enum.reduce(["enabledMcpjsonServers", "disabledMcpjsonServers"], {doc, 0}, fn key, acc ->
+        rename_server_list(acc, key, from, to)
       end)
 
     if n_entries + n_servers == 0 do
@@ -241,7 +216,37 @@ defmodule ArchetoCli.Cmd.InstallMcp do
     end
   end
 
-  defp rename_entries(entries, prefix, bare, new_prefix, to) do
+  defp rename_permissions(permissions, names) when is_map(permissions) do
+    Enum.reduce(["allow", "deny", "ask"], {permissions, 0}, fn list, {perms, n} ->
+      case perms[list] do
+        entries when is_list(entries) ->
+          {new, count} = rename_entries(entries, names)
+          {Map.put(perms, list, new), n + count}
+
+        _ ->
+          {perms, n}
+      end
+    end)
+  end
+
+  defp rename_permissions(permissions, _names), do: {permissions, 0}
+
+  defp rename_server_list({doc, n}, key, from, to) do
+    case doc[key] do
+      names when is_list(names) ->
+        if from in names do
+          new = names |> Enum.map(&if(&1 == from, do: to, else: &1)) |> Enum.uniq()
+          {Map.put(doc, key, new), n + 1}
+        else
+          {doc, n}
+        end
+
+      _ ->
+        {doc, n}
+    end
+  end
+
+  defp rename_entries(entries, {prefix, bare, new_prefix, to}) do
     {new, count} =
       Enum.map_reduce(entries, 0, fn
         entry, n when is_binary(entry) ->
