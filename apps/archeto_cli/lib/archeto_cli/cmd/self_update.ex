@@ -53,7 +53,7 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   @switches [version: :string, json: :boolean, force: :boolean]
 
   # The CLI is `archeto`, with `ato` as its short alias (a symlink). `ward`, `wm`
-  # and `arb` are deprecation shims that print a notice and forward (R3,
+  # and `arb` are legacy shims: `ward`/`wm` print a notice and forward, `arb` forwards silently (R3,
   # docs/rename/archeto.md). The release asset keeps its legacy names for older
   # CLIs: a release publishes `archeto`, `ward` and `arb`, all the same escript.
   @cli_name "archeto"
@@ -474,16 +474,22 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   end
 
   @doc """
-  A deprecation shim for a legacy command name (`ward`, `wm`, `arb`): prints a
-  one-line notice to stderr and `exec`s the `archeto` CLI with the caller's
-  `argv` and its exit code.
+  A shim for a legacy command name (`ward`, `wm`, `arb`): `exec`s the `archeto`
+  CLI with the caller's `argv` and its exit code. `ward` and `wm` print a
+  one-line deprecation notice to stderr first; `arb` is the frozen
+  worker-contract binary, so its shim forwards silently and worker output is
+  unchanged.
   """
   @spec shim(String.t(), String.t()) :: String.t()
   def shim(name, target_name \\ @cli_name) do
+    notice =
+      if name == "arb",
+        do: "",
+        else: "echo '" <> deprecation_notice(name) <> "' >&2\n"
+
     """
     #!/bin/sh
-    echo '#{name}: note: `#{name}` is deprecated; use `#{@cli_name}` (or `#{@short_alias}`) instead.' >&2
-    dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
+    #{notice}dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)
     if [ -n "$dir" ] && [ -x "$dir/#{target_name}" ]; then
       exec "$dir/#{target_name}" "$@"
     fi

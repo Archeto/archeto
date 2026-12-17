@@ -112,6 +112,27 @@ defmodule ArchetoCli.Cmd.InitTest do
       end
     end
 
+    test "scaffolds .mcp.json with the server name archeto and no legacy MCP names in the templates" do
+      stub_install()
+      dir = tmp_dir()
+
+      capture(fn -> Init.run([dir]) end)
+      mcp = Jason.decode!(File.read!(Path.join(dir, ".mcp.json")))
+      assert Map.keys(mcp["mcpServers"]) == ["archeto"]
+
+      for rel <- [
+            "AGENTS.md",
+            "OPERATOR_FIELD_GUIDE.md"
+            | Path.wildcard("docs/*.md") |> Enum.map(&Path.basename/1) |> Enum.map(&"docs/#{&1}")
+          ] do
+        path = Path.join(dir, rel)
+
+        if File.exists?(path) do
+          refute File.read!(path) =~ "mcp__wardmast__", rel
+        end
+      end
+    end
+
     test "docs/monitoring.md documents workspace-agnostic coordinator tokens and token recovery" do
       stub_install()
       dir = tmp_dir()

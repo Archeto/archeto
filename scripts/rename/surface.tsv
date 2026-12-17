@@ -59,8 +59,10 @@ keepline	tracker-comments	^(apps/archeto/(lib|test)/|docs/design/native-tracker-
 
 # ---- content: the display name -------------------------------------------------
 # `Wardmast` as a word. Not the desktop artefacts (Wardmast.app, Wardmast.AppImage,
-# Wardmast-<version>-*.dmg, Wardmast/ the app-support dir), which are R7.
-content	display-name	-	-	(?<![/\\\w]){From}\b(?!\.(?:app|AppImage|dmg|deb|dev)\b)(?!-[0-9{<*#$A-Za-z\[])(?!/)	{To}
+# Wardmast-<version>-*.dmg, Wardmast/ the app-support dir), which are R7, and not the
+# `X-Wardmast-Egress` wire header. English compounds (Wardmast-owned, Wardmast-injected)
+# are display text and do get renamed.
+content	display-name	-	-	(?<![/\\\w]){From}\b(?!\.(?:app|AppImage|dmg|deb|dev)\b)(?!-(?:[0-9{<*#$\[]|v\d|Egress\b))(?!/)	{To}
 
 # ---- content: the command ------------------------------------------------------
 # `ward` lines are looked at even when they do not name Wardmast.

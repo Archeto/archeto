@@ -116,7 +116,7 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
       end
     end
 
-    test "`ward`, `wm` and `arb` print a one-line deprecation notice and forward argv and the exit code; `ato` forwards silently",
+    test "`ward` and `wm` print a one-line deprecation notice and forward argv and the exit code; `arb` and `ato` forward silently",
          %{tmp: tmp, install_path: install_path} do
       # Install a fake `archeto` script that echoes its argv to stdout and exits with $FAKE_EXIT.
       fake_cli = """
@@ -146,9 +146,15 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
 
         stderr = File.read!(err_file)
         assert stdout == "args:ticket show bd-123 --json\n"
-        assert stderr =~ "`#{legacy}` is deprecated", legacy
-        assert stderr =~ "use `archeto` (or `ato`)", legacy
-        assert length(String.split(String.trim(stderr), "\n")) == 1
+
+        if legacy == "arb" do
+          # `arb` is the frozen worker-contract binary: no notice, output unchanged.
+          assert stderr == ""
+        else
+          assert stderr =~ "`#{legacy}` is deprecated", legacy
+          assert stderr =~ "use `archeto` (or `ato`)", legacy
+          assert length(String.split(String.trim(stderr), "\n")) == 1
+        end
 
         # Non-zero exit code is forwarded verbatim.
         {stdout_42, 42} =

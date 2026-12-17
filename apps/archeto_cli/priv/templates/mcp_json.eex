@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "arbiter": {
+    "archeto": {
       "type": "http",
       "url": "<%= @mcp_url %>",
       "headers": {
