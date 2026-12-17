@@ -3,11 +3,11 @@
 `ghcr.io/<owner>/archeto-server:<version>` (also `:<tag>`, e.g. `v1.2.3`) is the
 Archeto server (the primary, `WARDMAST_ROLE=primary`) as a container image, built
 by the `publish-server-image` job in `.github/workflows/release.yml` from the
-release tarball (the SQLite-flavour `linux` release, the same tarball the
-controller image `ADD`s) and `rel/container/Containerfile.server`. It is the image
-the server Helm chart (K8S-6) runs. The existing `wardmast-controller` and
+release tarball (the POSTGRES-flavour `linux-postgres` release, PG-9: k8s is Postgres
+only, and the SQLite tarball stays the host, desktop and systemd build) and
+`rel/container/Containerfile.server`. It is the image the server Helm chart (K8S-6)
+runs. The existing `wardmast-controller` and
 `wardmast-worker-base` images and the release tarball are not touched by it.
-
 Design inputs: provider CLIs in a pod (K8S-4, bd-cyigc4 §3) and the storage layout
 (K8S-1, bd-1ox9yn).
 
@@ -39,7 +39,7 @@ you can override; none is pinned by anything else.
 | Variable | Image default | Meaning |
 | --- | --- | --- |
 | `WARDMAST_ROLE` | `primary` | `primary` runs the server; `agent` makes this a node agent |
-| `WARDMAST_DATA_HOME` | `/data` | the data home: SQLite file (`arbiter.sqlite3`), accounts, images, previews, crash reports |
+| `WARDMAST_DATA_HOME` | `/data` | the data home: accounts, images, previews, crash reports |
 | `HOME` | `/data/home` | `$HOME` of the process: provider CLI state (`~/.claude`), git/ssh config |
 | `WARDMAST_CACHE_ROOT` | `/data/cache` | one root for the cloned repos (`<root>/repos`) and the worktrees (`<root>/worktrees`), which must share a filesystem |
 | `WARDMAST_WORKTREE_ROOT` | unset | explicit worktree root; if set it wins over `WARDMAST_CACHE_ROOT` for worktrees |
@@ -55,11 +55,11 @@ Required at run time (no default, the node refuses to boot without them):
 * `SECRET_KEY_BASE` (or `SECRET_KEY_BASE_REF`)
 * `WARDMAST_CLOAK_KEY` (the 32-byte base64 key that encrypts stored secrets)
 
-Database: SQLite at `$WARDMAST_DATA_HOME/arbiter.sqlite3` unless `DATABASE_PATH`
-is set, migrated by the boot itself. This image is built from the SQLite release,
-so it does not read `DATABASE_URL`; a Postgres-backed pod needs the
-Postgres-flavour release (`arbiter-<tag>-linux-postgres.tar.gz`, PG-9) in the same
-Containerfile, which is a follow-up.
+Database: Postgres, from `DATABASE_URL` (or `DATABASE_URL_REF`, or the `WARDMAST_DB_*`
+parts). It is required: the release is the Postgres flavour and
+refuses a mismatched source (`Archeto.DbConfig`). Run `Archeto.Release.migrate()` (an init
+container or Job: `/opt/archeto/bin/archeto eval 'Archeto.Release.migrate()'`) before
+the first start, as the CI smoke does.
 
 The dashboard trusts loopback peers and has no login of its own, so binding
 `0.0.0.0` means the pod network can reach it: put it behind the chart's ingress or
@@ -78,20 +78,20 @@ curl -fsS localhost:4848/readyz
 
 ## CI
 
-`publish-server-image` (needs `build`): assembles a context from the
-`container-inputs` artifact and `rel/container/`, pins the Debian base by digest,
+`publish-server-image` (needs `build` and `build-postgres`; nothing needs it): assembles a context from the Postgres-flavour
+`server-image-inputs` artifact and `rel/container/`, pins the Debian base by digest,
 builds the image (the `RUN` check above), runs `scripts/server-image-smoke.sh`
-(contents check, then a boot against an empty `/data` and `GET /readyz` must
+(contents check, then a boot against a throwaway `postgres:17` container and `GET /readyz` must
 return 200 within 120 s, else the job fails and nothing is pushed), then pushes
 with a registry SBOM and, when signing is on (`sign` dispatch input or
 `RELEASE_COSIGN=true`), signs the digest with keyless cosign like the other images.
 `apps/archeto/test/archeto/server_image_test.exs` pins the Containerfile, the
-script and the job's shape on every PR.
+script and the job's shape on every PR, and `.github/workflows/postgres-release.yml` (path-filtered to `rel/**`, the smoke script and this doc) builds and smokes the same image in a non-publishing `server-image` job, so a broken image fails the PR, not the tag.
 
 Build locally:
 
 ```sh
-mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build/prod/rel archeto
+mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build_postgres/prod/rel archeto
 docker build -f ctx/Containerfile.server -t archeto-server:dev ctx
 scripts/server-image-smoke.sh archeto-server:dev docker
 ```

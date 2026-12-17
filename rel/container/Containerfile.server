@@ -1,11 +1,12 @@
 # The Archeto server image (bd-a8ha4n, K8S-5): ghcr.io/<owner>/archeto-server:<tag>.
 # Contract and every env var: docs/server-image.md.
 #
+# (Postgres only: k8s is Postgres, the SQLite release is not an image input.)
 # Built by the `publish-server-image` job in .github/workflows/release.yml from a
 # context holding exactly: release.tar.gz (the release tarball, top-level
-# `archeto/`, the same one the controller image ADDs), this file and
+# `archeto/`, the Postgres-flavour release), this file and
 # fetch-claude.sh. Locally:
-#   mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build/prod/rel archeto
+#   mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build_postgres/prod/rel archeto
 #   docker build -f ctx/Containerfile.server ctx
 #
 # What is in it (design bd-cyigc4 §3 / K8S-4a): the release, git + ssh (repo

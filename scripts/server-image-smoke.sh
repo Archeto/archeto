@@ -1,13 +1,13 @@
 #!/bin/sh
 # bd-a8ha4n (K8S-5): prove the Archeto server image is what the docs say it is,
-# then boot it against a throwaway SQLite database and wait for /readyz.
+# then boot it against a throwaway Postgres and wait for /readyz.
 #
 # Usage: scripts/server-image-smoke.sh <image> [docker|podman] [timeout-seconds]
 #
 # 1. Contents: non-root user, tini as PID 1's entrypoint, git/ssh/tmux, `claude
 #    --version` works, `codex` and `agy` absent, the role/data-home defaults.
-# 2. Boot: a fresh container with an empty /data (so the SQLite database is created
-#    and migrated by the boot itself), GET /readyz must return 200 within the
+# 2. Boot: a postgres:17 container on a private network, Archeto.Release.migrate, then
+#    a fresh server container; GET /readyz must return 200 within the
 #    timeout (default 120s). The container is removed by the name this script
 #    gave it, never by pattern.
 set -eu
@@ -40,19 +40,45 @@ case "$entrypoint" in
   *) fail "entrypoint is not tini: $entrypoint" ;;
 esac
 
-# -- 2. boot against a temp SQLite database + /readyz --------------------------------
-cleanup() { "$engine" rm -f "$name" >/dev/null 2>&1 || true; }
+# -- 2. boot against a throwaway Postgres + /readyz ----------------------------------
+# The server image is the Postgres-flavour release (k8s is Postgres only), so the
+# boot needs a database: a postgres:17 container on a private network, both named by
+# this script and removed by name on exit, never by pattern.
+pg_image="${SMOKE_POSTGRES_IMAGE:-docker.io/library/postgres:17}"
+net="$name-net"
+pg="$name-pg"
+cleanup() {
+  "$engine" rm -f "$name" "$pg" >/dev/null 2>&1 || true
+  "$engine" network rm "$net" >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 
 secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 cloak="$(head -c 32 /dev/urandom | base64)"
+pgpass="$(secret)"
 
-# No volume: /data is the image's own (empty, user-owned) directory, so the database
-# is brand new. Publish to an ephemeral loopback port.
-"$engine" run -d --name "$name" -p 127.0.0.1::4848 \
+"$engine" network create "$net" >/dev/null || fail "could not create the network"
+"$engine" run -d --name "$pg" --network "$net" -e POSTGRES_PASSWORD="$pgpass" "$pg_image" >/dev/null \
+  || fail "could not start postgres"
+
+pg_deadline=$(( $(date +%s) + 60 ))
+until "$engine" exec "$pg" pg_isready -U postgres >/dev/null 2>&1; do
+  [ "$(date +%s)" -lt "$pg_deadline" ] || fail "postgres not ready within 60s"
+  sleep 1
+done
+
+# No volume: /data is the image's own (empty, user-owned) directory. Publish to an
+# ephemeral loopback port.
+set -- -e DATABASE_URL="postgres://postgres:${pgpass}@${pg}:5432/postgres" \
   -e SECRET_KEY_BASE="$(secret)$(secret)" \
-  -e WARDMAST_CLOAK_KEY="$cloak" \
-  "$image" >/dev/null || fail "could not start the container"
+  -e WARDMAST_CLOAK_KEY="$cloak"
+
+# Apply the Postgres baseline migrations, as the release smoke does.
+"$engine" run --rm --network "$net" "$@" "$image" /opt/archeto/bin/archeto eval 'Archeto.Release.migrate()' \
+  || fail "Archeto.Release.migrate() failed"
+
+"$engine" run -d --name "$name" --network "$net" -p 127.0.0.1::4848 "$@" "$image" >/dev/null \
+  || fail "could not start the container"
 
 port="$("$engine" port "$name" 4848/tcp | head -n1 | sed 's/.*://')"
 [ -n "$port" ] || fail "no published port"
@@ -76,6 +102,8 @@ while :; do
   sleep 2
 done
 
-# The SQLite file lands under the data home, not somewhere ephemeral.
-"$engine" exec "$name" sh -c 'ls "$WARDMAST_DATA_HOME"' | grep -q . || fail "data home is empty after boot"
+# A Postgres-flavour release never opens a SQLite file.
+if "$engine" exec "$name" sh -c 'ls "$WARDMAST_DATA_HOME"/*.sqlite3' >/dev/null 2>&1; then
+  fail "the server image created a SQLite database"
+fi
 echo "server image smoke ok"

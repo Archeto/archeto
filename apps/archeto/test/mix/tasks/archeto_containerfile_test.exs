@@ -104,9 +104,9 @@ defmodule Mix.Tasks.Archeto.ContainerfileTest do
             String.contains?("#{step["run"]} #{step["uses"]}", ["cosign sign", "cosign-installer"]),
             do: step
 
-      # Two cosign steps (installer + sign) in each of publish-oci, publish-oci-fips
-      # and sign-and-attest (BND-9, sign-blob).
-      assert length(signing) == 6
+      # Two cosign steps (installer + sign) in each of publish-oci, publish-server-image,
+      # publish-oci-fips and sign-and-attest (BND-9, sign-blob).
+      assert length(signing) == 8
       assert Enum.all?(signing, &(&1["if"] == "env.SIGN == 'true'"))
     end
 
@@ -114,7 +114,13 @@ defmodule Mix.Tasks.Archeto.ContainerfileTest do
       {:ok, workflow} = YamlElixir.read_from_string(@workflow)
       # "pages" calls the reusable pages.yml, whose deploy-pages step needs id-token: write
       # (OIDC to Pages) and pages: write; it signs and attests nothing.
-      allowed = ["sign-and-attest", "publish-oci", "publish-oci-fips", "pages"]
+      allowed = [
+        "sign-and-attest",
+        "publish-oci",
+        "publish-server-image",
+        "publish-oci-fips",
+        "pages"
+      ]
 
       holders =
         for {job, spec} <- workflow["jobs"],

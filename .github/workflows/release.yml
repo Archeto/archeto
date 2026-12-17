@@ -810,6 +810,21 @@ jobs:
             exit 1
           fi
 
+      - name: Lay out the server image build input (top-level archeto/)
+        # bd-a8ha4n: the server image ADDs a tarball with a top-level `archeto/`
+        # (like the controller's), unlike the release asset, which unpacks to `.`.
+        run: |
+          mkdir -p dist-server
+          tar -czf dist-server/release.tar.gz -C _build_postgres/prod/rel archeto
+
+      - name: Upload the server image build input
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-image-inputs
+          path: dist-server/
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Publish Postgres-flavour tarball to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -1897,15 +1912,17 @@ jobs:
 
   # K8S-5 (bd-a8ha4n): the Archeto server image, ghcr.io/<owner>/archeto-server:<tag>.
   # A separate job from publish-oci so the controller image, the worker base and the
-  # chart are published exactly as before. Built from the same release tarball the
-  # controller image ADDs (the `container-inputs` artifact) and rel/container/, and
-  # never pushed unless the image first passes scripts/server-image-smoke.sh (contents
-  # check, then a boot against a throwaway SQLite database that must answer 200 on
-  # /readyz). The contract: docs/server-image.md. Signing is the same optional gate as
+  # chart are published exactly as before. Built from the POSTGRES-flavour release
+  # (build-postgres' `server-image-inputs` artifact; k8s is Postgres only) and
+  # rel/container/, and never pushed unless the image first passes
+  # scripts/server-image-smoke.sh (contents check, then a boot against a throwaway
+  # postgres:17 container that must answer 200 on /readyz). Nothing needs this job,
+  # so a server-image failure never holds back the tarballs, CLI or other images.
+  # The contract: docs/server-image.md. Signing is the same optional gate as
   # publish-oci (`sign` dispatch input or RELEASE_COSIGN=true).
   publish-server-image:
     name: Publish server image to GHCR
-    needs: build
+    needs: [build, build-postgres]
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -1921,10 +1938,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the container build inputs
+      - name: Download the Postgres-flavour server image build input
         uses: actions/download-artifact@v4
         with:
-          name: container-inputs
+          name: server-image-inputs
           path: dist/
 
       - name: Assemble the build context and work out names
@@ -1963,7 +1980,7 @@ jobs:
             BASE_IMAGE=${{ env.BASE_IMAGE }}
           tags: archeto-server-smoke:ci
 
-      - name: Smoke the image (contents, then boot + /readyz on a temp SQLite DB)
+      - name: Smoke the image (contents, then boot + /readyz against a temp Postgres)
         run: scripts/server-image-smoke.sh archeto-server-smoke:ci docker 120
 
       - name: Log in to GHCR

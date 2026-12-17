@@ -16,6 +16,7 @@ defmodule Archeto.ServerImageTest do
   @fetch Path.join(@root, "rel/container/fetch-claude.sh")
   @smoke Path.join(@root, "scripts/server-image-smoke.sh")
   @workflow Path.join(@root, ".github/workflows/release.yml")
+  @pg_workflow Path.join(@root, ".github/workflows/postgres-release.yml")
   @doc_path Path.join(@root, "docs/server-image.md")
 
   defp containerfile, do: File.read!(@containerfile)
@@ -143,17 +144,20 @@ defmodule Archeto.ServerImageTest do
       do:
         Enum.map_join(job["steps"], "\n", &"#{&1["name"]}\n#{&1["run"]}\n#{inspect(&1["with"])}")
 
-    test "exists, needs the build, can push packages and sign", %{job: job} do
-      assert job["needs"] == "build"
+    test "exists, needs the build and the Postgres build, can push packages and sign", %{
+      job: job
+    } do
+      assert Enum.sort(job["needs"]) == ["build", "build-postgres"]
       assert job["permissions"]["packages"] == "write"
       assert job["permissions"]["id-token"] == "write"
     end
 
-    test "builds from the container-inputs tarball and publishes archeto-server:<tag>", %{
+    test "builds from the Postgres-flavour tarball and publishes archeto-server:<tag>", %{
       job: job
     } do
       text = steps_text(job)
-      assert text =~ "container-inputs"
+      assert text =~ "server-image-inputs"
+      refute text =~ "container-inputs"
       assert text =~ "ghcr.io/${OWNER}/archeto-server"
       assert text =~ "rel/container/Containerfile.server"
       assert text =~ "linux/amd64"
@@ -174,6 +178,39 @@ defmodule Archeto.ServerImageTest do
     test "signs the pushed digest with cosign like the other images", %{job: job} do
       assert steps_text(job) =~ "cosign sign --yes"
       assert steps_text(job) =~ "@${{ steps.push.outputs.digest }}"
+    end
+
+    test "build-postgres uploads the server image input; no other job needs the server job", %{
+      wf: wf
+    } do
+      pg = steps_text(wf["jobs"]["build-postgres"])
+      assert pg =~ "server-image-inputs"
+      assert pg =~ "_build_postgres/prod/rel archeto"
+
+      for {name, spec} <- wf["jobs"], name != "publish-server-image" do
+        refute "publish-server-image" in List.wrap(spec["needs"]),
+               "#{name} needs publish-server-image"
+      end
+    end
+
+    test "the smoke boots against a throwaway postgres and waits for /readyz" do
+      smoke = File.read!(@smoke)
+      assert smoke =~ "postgres:17"
+      assert smoke =~ "DATABASE_URL"
+      assert smoke =~ "/readyz"
+    end
+
+    test "the Postgres release dry-run workflow smokes the server image on PRs" do
+      {:ok, wf} = YamlElixir.read_from_string(File.read!(@pg_workflow))
+      job = wf["jobs"]["server-image"]
+      assert job["needs"] == "build-postgres"
+      assert steps_text(job) =~ "scripts/server-image-smoke.sh"
+      # YAML 1.1 reads the bare `on` key as boolean true; depending on the parser it is
+      # either the string "on" or `true`.
+      triggers = wf["on"] || wf[true]
+      paths = triggers["pull_request"]["paths"]
+      assert "rel/**" in paths
+      assert "scripts/server-image-smoke.sh" in paths
     end
 
     test "the controller and worker-base publishing is untouched", %{wf: wf} do
