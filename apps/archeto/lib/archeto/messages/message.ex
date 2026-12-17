@@ -197,8 +197,13 @@ defmodule Archeto.Messages.Message do
                {:ok, message}
              end)
 
+      # Once the create commits (PG-5): an INBOX line for a message the worker
+      # cannot read back yet, or one that rolls back, misleads it.
       change after_action(fn _changeset, message, _context ->
-               Archeto.Messages.WorktreeDelivery.maybe_deliver(message)
+               Archeto.Repo.after_commit(fn ->
+                 Archeto.Messages.WorktreeDelivery.maybe_deliver(message)
+               end)
+
                {:ok, message}
              end)
     end

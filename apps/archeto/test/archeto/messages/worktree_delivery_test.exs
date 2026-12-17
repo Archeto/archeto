@@ -271,4 +271,54 @@ defmodule Archeto.Messages.WorktreeDeliveryTest do
       assert msg.body == "needs attention"
     end
   end
+
+  # PG-5 (bd-5isz7d): on Postgres the create runs in a transaction and its
+  # `after_action` hooks inside it. Writing the INBOX there told the worker
+  # about a message its `arb inbox` could not read yet, and about one that
+  # then rolled back. Delivery waits for the commit (here a caller's).
+  describe "a message created inside a transaction" do
+    test "is delivered to the worktree INBOX once the transaction commits" do
+      {task_id, inbox} = worker_with_inbox()
+
+      {:ok, _msg} =
+        Archeto.Repo.transaction(fn ->
+          {:ok, msg} = send_direction(task_id, "committed direction")
+          refute File.exists?(inbox)
+          msg
+        end)
+
+      assert File.read!(inbox) =~ "committed direction"
+    end
+
+    test "is never delivered when the transaction rolls back" do
+      {task_id, inbox} = worker_with_inbox()
+
+      assert {:error, :rolled_back} =
+               Archeto.Repo.transaction(fn ->
+                 {:ok, _msg} = send_direction(task_id, "rolled-back direction")
+                 Archeto.Repo.rollback(:rolled_back)
+               end)
+
+      refute File.exists?(inbox)
+    end
+  end
+
+  defp worker_with_inbox do
+    task_id = new_task_id()
+    tmp = System.tmp_dir!() |> Path.join("arb-inbox-tx-#{task_id}")
+    on_exit(fn -> File.rm_rf!(tmp) end)
+    File.mkdir_p!(tmp)
+    start_worker(task_id, tmp)
+    {task_id, Path.join([tmp, ".arbiter", "INBOX"])}
+  end
+
+  defp send_direction(task_id, body) do
+    Message.send_mail(%{
+      kind: :direction,
+      workspace_id: @ws,
+      from_ref: "coordinator",
+      to_ref: task_id,
+      body: body
+    })
+  end
 end

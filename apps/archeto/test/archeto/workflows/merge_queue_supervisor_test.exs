@@ -106,6 +106,43 @@ defmodule Archeto.Workflows.MergeQueueSupervisorTest do
       end)
     end
 
+    # PG-5 (bd-5isz7d): on Postgres the create runs in a transaction and the
+    # hook inside it, so the queue's own `init/1` read of the workspace (on a
+    # connection of its own) missed the uncommitted row and fell back to the
+    # Direct merger. The start waits for the commit, here a caller's.
+    test "inside a transaction, starts the MergeQueue once that transaction commits" do
+      enable_auto_start()
+      n = System.unique_integer([:positive])
+
+      {:ok, ws} =
+        Archeto.Repo.transaction(fn ->
+          {:ok, ws} = Ash.create(Workspace, %{name: "ws-tx-#{n}", prefix: "rt#{n}"})
+          assert MergeQueueSupervisor.whereis(ws.id) == nil
+          ws
+        end)
+
+      pid = MergeQueueSupervisor.whereis(ws.id)
+      on_exit(fn -> stop_started(pid) end)
+      assert is_pid(pid)
+    end
+
+    test "starts no MergeQueue for a create that rolls back" do
+      enable_auto_start()
+      n = System.unique_integer([:positive])
+
+      assert {:error, :rolled_back} =
+               Archeto.Repo.transaction(fn ->
+                 {:ok, ws} = Ash.create(Workspace, %{name: "ws-rb-#{n}", prefix: "rr#{n}"})
+                 send(self(), {:created, ws.id})
+                 Archeto.Repo.rollback(:rolled_back)
+               end)
+
+      assert_received {:created, ws_id}
+      pid = MergeQueueSupervisor.whereis(ws_id)
+      on_exit(fn -> stop_started(pid) end)
+      assert pid == nil
+    end
+
     test "does NOT start a MergeQueue when auto_start is disabled (default in test)" do
       ws_name = "ws-noauto-#{System.unique_integer([:positive])}"
       ws_prefix = "rn#{System.unique_integer([:positive])}"
@@ -114,5 +151,17 @@ defmodule Archeto.Workflows.MergeQueueSupervisorTest do
 
       assert MergeQueueSupervisor.whereis(ws.id) == nil
     end
+  end
+
+  defp enable_auto_start do
+    original = Application.get_env(:archeto, :auto_start_refineries, true)
+    Application.put_env(:archeto, :auto_start_refineries, true)
+    on_exit(fn -> Application.put_env(:archeto, :auto_start_refineries, original) end)
+  end
+
+  defp stop_started(nil), do: :ok
+
+  defp stop_started(pid) do
+    if Process.alive?(pid), do: Archeto.ProcessTeardown.stop_child(MergeQueueSupervisor, pid)
   end
 end

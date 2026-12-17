@@ -11,7 +11,9 @@ defmodule Archeto.Tasks.Issue.Changes.SyncFields do
 
   Best-effort: a sync failure is logged and swallowed — the local update must
   succeed even when the external tracker is unreachable or misconfigured.
-  Mirrors the teardown pattern in `Archeto.Tasks.Issue.Changes.SyncTracker`.
+  Mirrors the teardown pattern in `Archeto.Tasks.Issue.Changes.SyncTracker`,
+  and like it calls out once the update commits (`Archeto.Repo.after_commit/1`,
+  PG-5), never from inside the action's transaction (Postgres).
   """
 
   use Ash.Resource.Change
@@ -27,7 +29,7 @@ defmodule Archeto.Tasks.Issue.Changes.SyncFields do
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn cs, issue ->
       changed = changed_fields(cs.data, issue)
-      maybe_sync(issue, changed)
+      Archeto.Repo.after_commit(fn -> maybe_sync(issue, changed) end)
       {:ok, issue}
     end)
   end

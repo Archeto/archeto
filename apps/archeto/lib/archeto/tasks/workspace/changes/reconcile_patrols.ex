@@ -32,8 +32,13 @@ defmodule Archeto.Tasks.Workspace.Changes.ReconcilePatrols do
     if PRPatrolSupervisor.auto_start?() and
          Ash.Changeset.changing_attribute?(changeset, :config) do
       Ash.Changeset.after_action(changeset, fn _cs, workspace ->
-        reconcile(PRPatrolSupervisor, workspace)
-        reconcile(ReviewPatrolSupervisor, workspace)
+        # After the commit (PG-5): the patrols re-read the workspace's config
+        # from their own connections.
+        Archeto.Repo.after_commit(fn ->
+          reconcile(PRPatrolSupervisor, workspace)
+          reconcile(ReviewPatrolSupervisor, workspace)
+        end)
+
         {:ok, workspace}
       end)
     else
