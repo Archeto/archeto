@@ -14,7 +14,9 @@ defmodule Archeto.Tasks.MultiWriterTest do
   # the SQLite flavour has one writer, and the sandbox serialises every test.
   @moduletag :postgres_flavour
 
+  alias Archeto.Accounts
   alias Archeto.Accounts.ProviderAccount
+  alias Archeto.Accounts.ProviderCredential
   alias Archeto.Accounts.ProviderSettings
   alias Archeto.Accounts.WorkspaceProviderAccount
   alias Archeto.Repo
@@ -176,6 +178,56 @@ defmodule Archeto.Tasks.MultiWriterTest do
     end
   end
 
+  # ---- provider accounts -------------------------------------------------------
+
+  describe "two simultaneous credential rotations of one account" do
+    test "both land, one after the other: one active credential remains" do
+      for_rounds(fn _ws ->
+        with_accounts([:claude], fn [account] ->
+          results =
+            Unboxed.race(
+              for n <- 1..2,
+                  do: fn ->
+                    Accounts.rotate_credential(account.id, %{
+                      kind: :oauth_token,
+                      env_var: "CLAUDE_CODE_OAUTH_TOKEN",
+                      secret: "sk-race-#{n}"
+                    })
+                  end
+            )
+
+          assert Enum.all?(results, &match?({:ok, _}, &1)), inspect(results)
+          assert [_one] = active_credentials(account)
+        end)
+      end)
+    end
+  end
+
+  describe "two opposite account merges at once" do
+    test "one lands and the other is refused: no merge cycle" do
+      for_rounds(fn _ws ->
+        with_accounts([:claude, :claude], fn [a, b] ->
+          results =
+            Unboxed.race([
+              fn -> Accounts.merge_accounts(a.id, b.id) end,
+              fn -> Accounts.merge_accounts(b.id, a.id) end
+            ])
+
+          assert Enum.count(results, &match?({:ok, _}, &1)) == 1, inspect(results)
+
+          merged_into =
+            Unboxed.run(fn ->
+              for account <- [a, b],
+                  do: Ash.get!(ProviderAccount, account.id).merged_into_id
+            end)
+
+          # Exactly one of the two points at the other; the survivor at nothing.
+          assert Enum.count(merged_into, &is_nil/1) == 1, inspect(merged_into)
+        end)
+      end)
+    end
+  end
+
   # ---- helpers ---------------------------------------------------------------
 
   # Accounts are not workspace rows: delete them (and, by cascade, their
@@ -185,8 +237,12 @@ defmodule Archeto.Tasks.MultiWriterTest do
 
     accounts =
       Unboxed.run(fn ->
-        for provider <- providers,
-            do: Ash.create!(ProviderAccount, %{provider: provider, slug: "pg5-#{provider}-#{n}"})
+        for {provider, i} <- Enum.with_index(providers),
+            do:
+              Ash.create!(ProviderAccount, %{
+                provider: provider,
+                slug: "pg5-#{provider}-#{n}-#{i}"
+              })
       end)
 
     try do
@@ -198,6 +254,14 @@ defmodule Archeto.Tasks.MultiWriterTest do
         ])
       end)
     end
+  end
+
+  defp active_credentials(account) do
+    Unboxed.run(fn ->
+      ProviderCredential
+      |> Ash.Query.filter(provider_account_id == ^account.id and active == true)
+      |> Ash.read!()
+    end)
   end
 
   defp for_rounds(fun) do
@@ -276,7 +340,12 @@ defmodule Archeto.Tasks.MultiWriterTest do
   defp workspace_issue_ids(ws), do: ws |> ranked() |> Enum.map(& &1.id)
 
   defp assert_acyclic(ids) when is_list(ids) do
-    ids = Enum.map(ids, fn %{id: id} -> id; id -> id end)
+    ids =
+      Enum.map(ids, fn
+        %{id: id} -> id
+        id -> id
+      end)
+
     edges = Unboxed.run(fn -> DependencyGraph.gating_edges(ids) end)
     assert DependencyGraph.detect_cycle(ids, edges) == :ok, "cycle among #{inspect(edges)}"
   end

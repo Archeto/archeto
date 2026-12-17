@@ -33,7 +33,10 @@ defmodule Archeto.Accounts.Merge do
   deletion's tombstone is a dead end the same way merge's is.
 
   All of it runs inside one `Archeto.Repo` transaction — a `merge` either
-  fully lands or fully doesn't.
+  fully lands or fully doesn't — holding both accounts' writer locks
+  (`Archeto.Accounts.writer_scope/1`), under which the checks above run again
+  (PG-5): of two opposite merges of one pair at once, one lands and the other
+  is refused (`:into_already_merged`).
   """
 
   import Ecto.Query
@@ -44,6 +47,7 @@ defmodule Archeto.Accounts.Merge do
   alias Archeto.Quota.Rekey
   alias Archeto.Repo
   alias Archeto.Repo.Dialect
+  alias Archeto.Repo.WriterLock
 
   @anthropic_columns ~w(
     utilization_5h reset_5h_at status_5h utilization_7d reset_7d_at status_7d
@@ -77,7 +81,7 @@ defmodule Archeto.Accounts.Merge do
     with {:ok, from_account} <- Accounts.get_account(from_ref),
          {:ok, into_account} <- Accounts.get_account(into_ref),
          :ok <- validate(from_account, into_account) do
-      run(from_account, into_account)
+      run(from_account.id, into_account.id)
     end
   end
 
@@ -98,17 +102,31 @@ defmodule Archeto.Accounts.Merge do
   defp validate(%{provider: p}, %{provider: p}), do: :ok
   defp validate(_from, _into), do: {:error, :provider_mismatch}
 
-  defp run(from_account, into_account) do
-    Repo.transaction(fn ->
-      repoint_usage_events(from_account.id, into_account.id)
-      move_credentials(from_account.id, into_account.id)
-      collapse_quota(from_account, into_account.id)
-      repoint_workspace_links(from_account.id, into_account.id)
-      soft_delete!(from_account, into_account.id)
-      repoint_merge_chain(from_account.id, into_account.id)
+  # Both accounts' writer locks (`Accounts.writer_scope/1`, PG-5), then the
+  # checks again on fresh rows: the ones `merge/2` made before the lock let two
+  # opposite merges of one pair both pass and both land (a merge cycle), and a
+  # rotation or delete of either side could land in between.
+  defp run(from_id, into_id) do
+    WriterLock.transaction(Enum.map([from_id, into_id], &Accounts.writer_scope/1), fn ->
+      with {:ok, from_account} <- Accounts.get_account(from_id),
+           {:ok, into_account} <- Accounts.get_account(into_id),
+           :ok <- validate(from_account, into_account) do
+        merge!(from_account, into_account.id)
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
     end)
   rescue
     error -> {:error, error}
+  end
+
+  defp merge!(from_account, into_id) do
+    repoint_usage_events(from_account.id, into_id)
+    move_credentials(from_account.id, into_id)
+    collapse_quota(from_account, into_id)
+    repoint_workspace_links(from_account.id, into_id)
+    soft_delete!(from_account, into_id)
+    repoint_merge_chain(from_account.id, into_id)
   end
 
   # ---- usage_events --------------------------------------------------------

@@ -136,7 +136,14 @@ defmodule Archeto.Accounts.ProviderSettings do
     with {:ok, account} <- Accounts.get_account(account_ref),
          :ok <- usable(account),
          :ok <- not_grok(account) do
-      transact(ws, role, fn links -> attach(ws, role, account, links) end)
+      # Also under the account's writer lock (PG-5), checked again there: a
+      # merge or delete of the account must not land between the check and
+      # the link.
+      transact(ws, role, [Accounts.writer_scope(account.id)], fn links ->
+        with {:ok, account} <- Accounts.get_account(account.id),
+             :ok <- usable(account),
+             do: attach(ws, role, account, links)
+      end)
     end
   end
 
@@ -390,8 +397,8 @@ defmodule Archeto.Accounts.ProviderSettings do
   # half-written. Under the workspace's provider-settings lock (PG-5): `fun`
   # renumbers from the links it was handed, so two edits at once must not both
   # read the same order (two `add`s would both take position 0).
-  defp transact(ws, role, fun) do
-    WriterLock.transaction({"provider_settings", ws.id}, fn ->
+  defp transact(ws, role, scopes \\ [], fun) do
+    WriterLock.transaction([{"provider_settings", ws.id} | scopes], fn ->
       with {:ok, _} <- fun.(links(ws.id)),
            {:ok, updated} <- project(ws, role) do
         updated
