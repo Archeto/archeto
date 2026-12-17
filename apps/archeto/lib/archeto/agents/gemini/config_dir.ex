@@ -373,7 +373,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
 
     ## Archeto MCP tools
 
-    If an `arbiter` MCP server is connected this session, prefer its typed tools
+    If an `archeto` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb`: `ticket_show`, `inbox_check`,
     `ticket_update_progress`, `workspace_show`. Use `arb` and the shell for
     everything else — git, tests, and printing the `arb done` sentinel, which is

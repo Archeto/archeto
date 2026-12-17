@@ -343,7 +343,7 @@ defmodule ArchetoCli.Client do
   # enumerates first") so a `.mcp.json` with other MCP servers configured
   # can't leak a third-party server's bearer credential to the Archeto host.
   defp arbiter_mcp_server(servers) do
-    name = System.get_env("ARB_MCP_SERVER_NAME") || "arbiter"
+    name = System.get_env("ARB_MCP_SERVER_NAME") || "archeto"
 
     case Map.fetch(servers, name) do
       {:ok, server} ->

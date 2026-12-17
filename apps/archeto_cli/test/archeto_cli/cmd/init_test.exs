@@ -123,7 +123,9 @@ defmodule ArchetoCli.Cmd.InitTest do
       for rel <- [
             "AGENTS.md",
             "OPERATOR_FIELD_GUIDE.md"
-            | Path.wildcard("docs/*.md") |> Enum.map(&Path.basename/1) |> Enum.map(&"docs/#{&1}")
+            | Path.wildcard(Path.join(dir, "docs/*.md"))
+              |> Enum.map(&Path.basename/1)
+              |> Enum.map(&"docs/#{&1}")
           ] do
         path = Path.join(dir, rel)
 

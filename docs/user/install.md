@@ -56,12 +56,12 @@ With [Homebrew](https://brew.sh), from the `wardmast/tap` tap:
 ```sh
 brew tap wardmast/tap
 brew install --cask wardmast    # desktop app
-brew install ward               # the archeto CLI
+brew install archeto             # the archeto CLI
 ```
 
 The tap is updated automatically for each full release (not drafts or
 prereleases) from its real checksums; the release also carries the files as
-`wardmast-cask.rb` and `ward-formula.rb`. An unsigned `.dmg` installed by the cask still needs
+`wardmast-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
 
 ## macOS app
@@ -140,7 +140,7 @@ cd "$(mktemp -d)"
 sha256sum -c <file>-linux.tar.gz.sha256
 tar -xzf <file>-linux.tar.gz -C "$D/releases/$TAG"
 ln -sfn "releases/$TAG" "$D/current"
-mkdir -p ~/.local/bin && ln -sf "$D/current/bin/ward" ~/.local/bin/ward
+mkdir -p ~/.local/bin && ln -sf "$D/current/bin/archeto-cli" ~/.local/bin/archeto && ln -sf archeto ~/.local/bin/ato
 ```
 
 Make sure `~/.local/bin` is on your `PATH`. Then create the encryption key and

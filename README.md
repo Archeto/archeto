@@ -82,7 +82,7 @@ Re-run `archeto install cli` any time you pull changes to `apps/archeto_cli`.
 
 ## Coordinating via MCP
 
-The primary integration path for a coordinator agent (e.g. a dedicated Claude Code session) is the `arbiter` MCP server, which exposes tools like `ticket_show`, `ticket_create`, `ticket_list`, `worker_dispatch`, `worker_resume`, `worker_review`, `worker_list`, `worker_log`, `inbox_check`, `message_send`, `notify_list`, `workspace_show`, `workspace_config_get/set`, `quota_get`, `run_log_list`, `transcript_capture_stats`, and `usage_summarize`, plus whole tool categories beyond one-off ticket dispatch:
+The primary integration path for a coordinator agent (e.g. a dedicated Claude Code session) is the `archeto` MCP server, which exposes tools like `ticket_show`, `ticket_create`, `ticket_list`, `worker_dispatch`, `worker_resume`, `worker_review`, `worker_list`, `worker_log`, `inbox_check`, `message_send`, `notify_list`, `workspace_show`, `workspace_config_get/set`, `quota_get`, `run_log_list`, `transcript_capture_stats`, and `usage_summarize`, plus whole tool categories beyond one-off ticket dispatch:
 
 - **Skills** — `skill_list`/`skill_get`/`skill_create`/`skill_update`/`skill_delete` for managing reusable skill content.
 - **Dependencies + scheduler** — `dep_add`/`dep_remove`/`dep_list` to wire tickets together with `depends_on`/`blocks`/`conflicts_with` edges, and `scheduler_pause`/`scheduler_resume`/`scheduler_status` to control the board scheduler (Autopilot) that auto-dispatches Ready cards in edge order. A pause stops new board dispatches only — fix passes, conflict resolvers and review rounds already under way keep running — so `scheduler_status` reports a drain state (`running` / `draining` with what is in flight / `quiescent`, the only safe restart point); `archeto scheduler pause && archeto scheduler wait` blocks until it is safe to restart. Chains of tickets run by declaring the edges, not by building a separate graph object.
@@ -111,7 +111,7 @@ CLI) or a plain `url` (Codex CLI), and pass the token as
 ```json
 {
   "mcpServers": {
-    "arbiter": {
+    "archeto": {
       "type": "http",
       "url": "http://127.0.0.1:4848/mcp",
       "headers": { "Authorization": "Bearer <coordinator-token>" }
@@ -650,7 +650,7 @@ commands you'll reach for most.
 | `archeto server start` | Boot the stack (no-op if already up) |
 | `archeto server deploy [--version vX.Y.Z]` | Deploy an OTP release from GitHub Releases: pre-swap DB backup, auto-rollback on failure (restoring the backup when it migrated), then installs the matching `archeto` — see [docs/self-update.md](docs/self-update.md) |
 | `archeto server deploy --git-pull` | Source-checkout deploy: `git pull --ff-only`, rebuild the CLI if changed, restart (see [Deploying](#deploying-pick-the-path-for-your-install-shape)) |
-| `archeto server doctor [--all\|-v] [--spawn] [--json]` | Health-check the install: a header, one summary line (`27 ok · 1 warn · 0 fail`) and only the `warn`/`fail` checks with their hints. `--all` lists every check grouped (core, auth & providers, sandboxes, security posture), with `n/a` for the ones that do not apply here. `--spawn` runs the end-to-end canary spawn per enabled provider (also run automatically once per server boot). Exit 1 only on `fail`; `--json` carries every check with its severity — see [Reading `archeto server doctor`](#reading-ward-server-doctor) |
+| `archeto server doctor [--all\|-v] [--spawn] [--json]` | Health-check the install: a header, one summary line (`27 ok · 1 warn · 0 fail`) and only the `warn`/`fail` checks with their hints. `--all` lists every check grouped (core, auth & providers, sandboxes, security posture), with `n/a` for the ones that do not apply here. `--spawn` runs the end-to-end canary spawn per enabled provider (also run automatically once per server boot). Exit 1 only on `fail`; `--json` carries every check with its severity — see [Reading `archeto server doctor`](#reading-archeto-server-doctor) |
 | `archeto config get/set [workspace]` | Read/edit workspace configuration (tracker, merger, etc.) |
 | `archeto mcp token mint --tier coordinator` | Mint an MCP token for a coordinator session |
 | `archeto batch [--file PATH] [--continue-on-error]` | Run many `archeto` commands in one VM (see below) |

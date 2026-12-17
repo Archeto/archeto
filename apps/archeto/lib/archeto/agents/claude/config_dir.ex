@@ -398,7 +398,7 @@ defmodule Archeto.Agents.Claude.ConfigDir do
 
     ## Archeto MCP tools
 
-    If an `arbiter` MCP server is connected this session, prefer its typed tools
+    If an `archeto` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb` for these structured operations:
 
     - read your task → `ticket_show`

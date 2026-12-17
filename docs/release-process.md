@@ -13,7 +13,7 @@ same gate as the images: the `sign` dispatch input or the repository variable
 | Asset | What it is |
 |---|---|
 | `arbiter-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below) |
-| `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `archeto`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest |
+| `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `archeto`, `archeto.sha256`, `ward`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest | <!-- rename:keep -->
 | GitHub attestation | SLSA build provenance for all of the above (`actions/attest-build-provenance`) |
 
 The controller/worker images and the chart are signed separately (see the
@@ -78,12 +78,12 @@ If `archeto server deploy` is unavailable, run the `cosign verify-blob` and
 ## Homebrew tap
 
 The release workflow's `homebrew` job renders `wardmast.rb` (cask for the
-`.dmg`s) and `ward.rb` (formula for the `archeto` CLI) from `packaging/homebrew/`
+`.dmg`s) and `archeto.rb` (formula for the `archeto` CLI) from `packaging/homebrew/`
 with the release's real version and sha256 values, checks `ruby -c`, and attaches
-them to the release as `wardmast-cask.rb` and `ward-formula.rb`. Its final step
+them to the release as `wardmast-cask.rb` and `archeto-formula.rb`. Its final step
 publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
 `HOMEBREW_TAP` env var at the top of the job): `Casks/wardmast.rb` and
-`Formula/ward.rb`, committed as `wardmast <version>` and pushed to `main`.
+`Formula/archeto.rb`, committed as `wardmast <version>` and pushed to `main`.
 
 - Auth is an SSH deploy key with write access to the tap repo only; the private
   half is the repository secret `HOMEBREW_TAP_DEPLOY_KEY`. It is written to a

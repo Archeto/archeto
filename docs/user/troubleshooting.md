@@ -31,7 +31,7 @@ log, with secrets redacted. Read it before you attach it anywhere.
   `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
   `archeto server doctor` flags a data-home mismatch. The desktop app picks a
   free port if 4848 is taken; the CLI follows `WARDMAST_PORT` if set.
-- `ward: command not found`: add `~/.local/bin` to `PATH`.
+- `archeto: command not found`: add `~/.local/bin` to `PATH`.
 - Version mismatch between `archeto` and the server: `archeto self-update`, or
   upgrade the server ([Upgrade](upgrade.md)).
 
