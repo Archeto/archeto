@@ -24,7 +24,47 @@ defmodule Wardmast.Config.Paths do
 
   @spec worktree_root() :: String.t()
   def worktree_root do
-    resolve("WARDMAST_WORKTREE_ROOT", :worktree_root, "~/dev/arbiter-worktrees")
+    # An explicit worktree root always wins; otherwise a configured cache root
+    # holds the worktrees next to the repos they borrow objects from.
+    Wardmast.Env.get("WARDMAST_WORKTREE_ROOT") ||
+      Application.get_env(:wardmast, :worktree_root) ||
+      cache_child("worktrees") ||
+      default_path("~/dev/arbiter-worktrees", "WARDMAST_WORKTREE_ROOT")
+  end
+
+  @doc """
+  The one root that holds both the provisioned repos (`repos_root/0`) and the
+  worktrees cut from them (`worktree_root/0`'s default), or `nil` when none is
+  configured (`WARDMAST_CACHE_ROOT`, then `config :wardmast, :cache_root`).
+
+  A private clone (`Wardmast.Worker.PrivateClone`) borrows its repo's objects
+  through a path-based `objects/info/alternates` entry, so a repo and every
+  worktree cut from it must live on one filesystem. Configuring this root puts
+  both under it (K8S-11, bd-2oszus); the server image mounts one volume here.
+  """
+  @spec cache_root() :: String.t() | nil
+  def cache_root do
+    case Wardmast.Env.get("WARDMAST_CACHE_ROOT") || Application.get_env(:wardmast, :cache_root) do
+      root when is_binary(root) and root != "" -> Path.expand(root)
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Where `Wardmast.Repos.Provisioner` clones repos by default: `<cache_root>/repos`,
+  or `$HOME/dev/wardmast-repos` when no cache root is configured (a `repo_paths`
+  entry's own `path` still decides where *that* repo lives).
+  """
+  @spec repos_root() :: String.t()
+  def repos_root do
+    cache_child("repos") || default_path("~/dev/wardmast-repos", "WARDMAST_CACHE_ROOT")
+  end
+
+  defp cache_child(leaf) do
+    case cache_root() do
+      nil -> nil
+      root -> Path.join(root, leaf)
+    end
   end
 
   @spec output_log_root() :: String.t()

@@ -560,6 +560,9 @@ defmodule Wardmast.Application do
   defp boot_tasks(true) do
     [
       Wardmast.Boot.Optimize,
+      # K8S-11 (bd-2oszus): clone or fetch every registered repo from its forge;
+      # `/readyz` waits for it (`Wardmast.Health`).
+      Wardmast.Repos.Provisioner,
       Supervisor.child_spec(
         {Task,
          fn ->
