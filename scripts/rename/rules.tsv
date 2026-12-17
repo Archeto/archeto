@@ -1,0 +1,141 @@
+# The rule table for the scripted product rename (docs/rename/archeto.md, R2).
+#
+# Read by scripts/rename/rename.pl (which rehearse.sh drives) and by the guard
+# test (apps/archeto/test/archeto/rename_guard_test.exs), so the two can never
+# disagree about what "an old identifier" is. One rule per line, columns
+# separated by one or more TABs, `-` for an empty column, `#` starts a comment.
+#
+# Placeholders: {From}/{from}/{FROM} is the old name (Wardmast, wardmast,
+# WARDMAST), {To}/{to}/{TO} the new one. Patterns are Perl/PCRE regexes over one
+# line (paths: over the repo-relative path); a replacement may use $1..$9.
+#
+#   exclude   ID  PATH-RE                     never moved, never rewritten
+#   opaque    ID  PATH-RE                     moved with its directory, never rewritten
+#   keepline  ID  PATH-RE  LINE-RE            lines left as they are
+#   path      ID  ONLY  SKIP  PATTERN  REPL   applied to repo-relative paths
+#   content   ID  ONLY  SKIP  PATTERN  REPL   applied to each line of text files
+#
+# ONLY/SKIP are path regexes matched against the file's NEW path. A line that
+# contains the marker `rename:keep` is never rewritten, and neither is the line
+# right after it (Elixir's formatter moves a trailing comment onto its own line
+# above the code): it is how a line that has to name the old identifier on
+# purpose (a compat reader, a test of one, a shim) says so. The guard test lists
+# the files allowed to carry the marker.
+#
+# Scope (R2, "internals"): module and OTP-app identifiers, source paths, Mix task
+# names, the release name and the release's tarball root. Operator-visible
+# names are deliberately NOT here and stay as they are until a later phase:
+# WARDMAST_* env vars, ~/.wardmast, wardmast.service, wardmast.env, the MCP
+# server name and mcp__wardmast__* tools, the ward/wm/arb CLIs, k8s object and
+# image names (wardmast-controller, wardmast.dev labels), brand assets, UI copy
+# and prose. Prose "Wardmast" is never matched by any rule below.
+
+# ---- never touched -------------------------------------------------------------
+# The rename plan (hand-edited: it records what was renamed and what was not).
+exclude	plan-doc	^docs/rename/
+exclude	legal	^(LICENSE|NOTICE|CLA\.md|PRIVACY\.md|\.mailmap)$
+exclude	lockfile	^mix\.lock$
+exclude	rename-tool	^scripts/rename/
+# bin/{from} in the release: execs bin/{to} for whatever still runs the old name.
+exclude	release-shim	^rel/overlays/bin/{from}$
+# The one-shot Arbiter -> {From} install migration writes the install footprint
+# (units exec current/bin/{from}), which this phase keeps.
+exclude	legacy-migrator	^scripts/migrate-from-arbiter\.sh$
+# Binary files move with their directory and are never rewritten (a file with a
+# NUL byte in its first 8000 bytes is treated as binary anyway).
+opaque	binary	\.(png|jpe?g|gif|ico|icns|webp|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|xz|beam|ez|sqlite3|db)$
+
+# Existing migrations keep their module names (`schema_migrations` stores only
+# versions); everything else in them is renamed, since it is code that runs.
+keepline	migration-modules	^apps/[^/]+/priv/repo/migrations[^/]*/	^\s*defmodule\s+\w+\.Repo\.Migrations\.
+
+# ---- paths ---------------------------------------------------------------------
+# The umbrella apps: apps/{from} apps/{from}_web apps/{from}_cli apps/{from}_release_env.
+path	app-dirs	-	-	^apps/{from}(?=(?:_web|_cli|_release_env)?/)	apps/{to}
+# lib/{from}/, lib/{from}.ex, lib/{from}_web/, test/{from}/, test/{from}_*_test.exs ...
+path	src-dirs	^apps/	-	(?<=/)(lib|test)/{from}(?=[/._])	$1/{to}
+# Mix tasks: lib/mix/tasks/{from}.foo.ex and test/mix/tasks/{from}_foo_test.exs.
+path	mix-task-files	^apps/	-	(?<=/tasks/){from}(?=[._])	{to}
+
+# ---- content: modules ----------------------------------------------------------
+# {From}Web, {From}Cli, {From}ReleaseEnv and every other {From}<Name> module.
+content	module-compound	-	-	\b{From}(?=[A-Z][a-z0-9])	{To}
+# {From}.Foo, {From}.{A, B}, {From}.<Context>, Elixir.{From}.Foo, a regex's
+# {From}\.Foo; not the desktop artefact {From}.AppImage.
+content	module-path	-	-	\b{From}(?=\\?\.(?:[A-Z{*<]))(?!\.AppImage\b)	{To}
+# The root module itself.
+content	module-root	-	-	(?<=defmodule ){From}(?= do\b)	{To}
+# A regex that matches module names under the root: `({From}(?:\.[A-Z]...)+)`.
+content	module-regex	-	-	\b{From}(?=\(\?:\\\.)	{To}
+
+# ---- content: OTP applications -------------------------------------------------
+# :{from}, :{from}_web, :{from}_cli, :{from}_release_env and the internal atoms
+# named after the app (:{from}_crash_reporting, ...); not
+# ...:{from}-controller (a k8s service account in a CEL string).
+content	app-atom	-	-	(?<![\w:]):{from}(?=\b|_)(?!-)	:{to}
+# {from}_web / {from}_cli / {from}_release_env (and other snake_case identifiers
+# built on the app name) as words: dirs, esbuild/tailwind profiles,
+# phoenix-colocated/{from}_web, CI matrices. Not {from}_import_* (the
+# Postgres import's progress table and scratch databases live on the operator's
+# server) and not _{from}_web_key (the session cookie: renaming it logs every
+# browser out).
+content	app-snake	-	^desktop/	\b{from}(?=_[a-z])(?!_import_)	{to}
+# `mix do --app {from} test`
+content	mix-app-flag	-	-	(?<=--app ){from}\b	{to}
+# The bare app name in a list of the apps: ~w({from} {from}_web {from}_cli),
+# apps/{{from},{from}_web}/lib.
+content	app-list	-	-	(?<![\w./~-]){from}(?=[\s,]+(?:{from}|{to})_(?:web|cli|release_env)\b)	{to}
+# The app as a keyword key: Application.put_all_env({from}: ...), the release
+# in mix.exs (releases: [{from}: [...]]) and its applications: [{from}: :permanent].
+content	keyword-key	-	-	^(\s*){from}(?=: )	$1{to}
+content	keyword-key-list	-	-	(?<=\[){from}(?=: )	{to}
+# `mix hex.build`'s tarball in an app's .gitignore ({from}_web-*.tar is app-snake).
+content	hex-tarball-ignore	(?:^|/)\.gitignore$	-	^{from}(?=-\*\.tar$)	{to}
+# Umbrella app dirs and source paths: apps/{from}, lib/{from}/, test/{from}/,
+# lib/{from}-<vsn> (a release's lib dir for the app). Not foo.test/{from}.
+content	app-dir-path	-	-	(?<![\w.-])(apps|lib|test)/{from}(?![\w-])	$1/{to}
+# A release's lib dir for the app: lib/{from}-<vsn>, lib/{from}-${ver}, lib/{from}-#{vsn}.
+content	app-lib-vsn	-	-	(?<![\w.-])lib/{from}(?=-(?:[0-9<*]|\$|#\{))	lib/{to}
+# A path relative to apps/: ../{from}/priv, {from}/lib/{from}/...
+content	app-dir-relative	-	-	(?<![\w.~-]){from}(?=/(?:lib|test|priv|config|assets)/)	{to}
+# ... and its list form: Path.join([__DIR__, "..", "{from}", "priv"]).
+content	app-dir-segment	-	-	(?<="\.\.", "){from}(?=")	{to}
+# A source path relative to lib/ or test/: {from}/quota/budget.ex,
+# {from}/worker/**/*.ex, {from}/accounts/foo_test.exs.
+content	lib-relative-source	-	-	(?<![\w.~/:@-]){from}(?=/(?:[\w*]+/)*[\w*]+\.exs?\b)	{to}
+# The OTP application resource file.
+content	app-resource	-	-	(?<=ebin/){from}(?=\.app\b)	{to}
+# Ecto's telemetry prefix follows the repo module ({From}.Repo -> [:{from}, :repo]),
+# so the LiveDashboard metric names follow it too.
+content	repo-metrics	-	-	\b{from}(?=\.repo\.query\.)	{to}
+# CI matrices name the apps.
+content	ci-matrix	^\.github/workflows/	-	(?<=app: ){from}(?=\s*[,}])	{to}
+content	ci-matrix-cmp	^\.github/workflows/	-	(?<=app == '){from}(?=')	{to}
+content	ci-job-name	^\.github/workflows/	-	(?<=mix test \(){from}(?= )	{to}
+
+# ---- content: Mix tasks ({From}.Foo task modules are renamed above) ------------
+content	mix-task-run	-	-	(?<=\bmix ){from}(?=\.[a-z])	{to}
+content	mix-task-name	-	-	\b{from}(?=\.(?:accounts|admission_shadow_report|archive_sessions|backfill_\w*|budget_calibration|burn_report|containerfile|draw_calibration|epic_waits|fetch_clis|generate_competence_matrix|import_from_dolt|loop\.analyze|migrate|migrate_epics|migrate_rig_paths|offload_run_output|replay_report|rotate_cloak_key|routing_shadow_report|sweep_decommissioned|third_party_notices)\b)	{to}
+
+# ---- content: the release ------------------------------------------------------
+content	release-build	-	-	(?<=\bmix release ){from}\b	{to}
+content	release-lib-dir	^mix\.exs$	-	"{from}-#\{release\.version\}"	"{to}-#{release.version}"
+# _build/prod/rel/{from}, `-C _build/prod/rel {from}`.
+content	release-dir	-	-	(?<=/rel/){from}(?![\w-])	{to}
+content	release-dir-arg	-	-	(?<=/prod/rel ){from}(?![\w-])	{to}
+# bin/{from} is the release's start script; it becomes bin/{to} and a bin/{from}
+# shim stays (rel/overlays/bin/{from}). What runs it from outside a release
+# keeps the shim's name until the install-footprint phase, so a rollback to a
+# release without bin/{to} still starts: the units and plists
+# (current/bin/{from}), the desktop bundle (.../release/bin/{from}, desktop/) and
+# the controller image's ENTRYPOINT (hand-kept, marked rename:keep).
+content	release-bin	-	^desktop/	(?<!current/)(?<!/release/)\bbin/{from}(?![\w-])	bin/{to}
+# The tarball root follows the release name: /opt/{from} in the controller
+# image, the node agent's archive root, the join script's unpacked stage, a
+# release tarball's entries ("{from}/bin/{from}", "{from}/releases/1.0/vm.args")
+# and a "top-level `{from}/`" in prose about them.
+content	tarball-root	-	-	(?<=/opt/){from}(?![\w-])	{to}
+content	archive-root	-	-	(?<=@archive_root "){from}(?=")	{to}
+content	join-stage-root	-	-	(?<=\$stage/){from}(?=/bin/|")	{to}
+content	archive-entry	-	-	(?<![\w./~-]){from}(?=/(?:bin|erts-[\d.]+|releases)(?:/|"|$))	{to}
+content	archive-top-level	-	-	(?<=top-level )(`?){from}(?=/)	$1{to}
