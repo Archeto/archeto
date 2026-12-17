@@ -19,7 +19,7 @@ defmodule Archeto.FipsBootTest do
     rendered =
       @env_sh
       |> File.read!()
-      |> EEx.eval_string(assigns: [release: %{name: "wardmast"}])
+      |> EEx.eval_string(assigns: [release: %{name: "archeto"}])
 
     script = Path.join(dir, "env.sh")
     File.write!(script, rendered)
@@ -53,7 +53,7 @@ defmodule Archeto.FipsBootTest do
     rendered =
       @env_sh
       |> File.read!()
-      |> EEx.eval_string(assigns: [release: %{name: "wardmast"}])
+      |> EEx.eval_string(assigns: [release: %{name: "archeto"}])
 
     script = Path.join(dir, "env.sh")
     File.write!(script, rendered)
