@@ -363,6 +363,18 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end)
   end
 
+  @doc false
+  # The service's environment file as a map, for the other host-local evals
+  # (`arb server db import-sqlite`).
+  @spec service_env() :: %{String.t() => String.t()}
+  def service_env, do: env_file()
+
+  @doc false
+  # Secret redaction without the 600-char cut `scrub/2` applies to error text:
+  # the import's JSON report is thousands of bytes and must stay parseable.
+  @spec redact(String.t(), [{String.t(), String.t()}]) :: String.t()
+  def redact(out, env), do: redact_secrets(String.trim(out), env)
+
   # The service's `EnvironmentFile=` (KEY=VALUE lines): what the eval needs to
   # get through `runtime.exs`. systemd's quoting is a superset of this; the file
   # `arb install service` writes only ever holds plain or single/double-quoted
@@ -404,13 +416,12 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
 
   # Command output is shown to the operator; never echo an env value (secret key
   # base, GITHUB_TOKEN) the eval might have printed.
-  defp scrub(out, env) do
+  defp scrub(out, env), do: out |> String.trim() |> redact_secrets(env) |> String.slice(0, 600)
+
+  defp redact_secrets(text, env) do
     env
     |> Enum.map(fn {_k, v} -> v end)
     |> Enum.filter(&(is_binary(&1) and byte_size(&1) >= 8))
-    |> Enum.reduce(String.trim(out), fn secret, acc ->
-      String.replace(acc, secret, "[redacted]")
-    end)
-    |> String.slice(0, 600)
+    |> Enum.reduce(text, fn secret, acc -> String.replace(acc, secret, "[redacted]") end)
   end
 end
