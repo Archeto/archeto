@@ -67,6 +67,26 @@ defmodule WardmastCli.Scripts.InstallShTest do
       assert out =~ "asset=arbiter-v1.2.3-linux.tar.gz"
     end
 
+    test "the server tarball is also looked up under the wardmast- and archeto- names" do
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "server", "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Linux"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert out =~ "asset=arbiter-v1.2.3-linux.tar.gz"
+      assert out =~ "asset=wardmast-v1.2.3-linux.tar.gz"
+      assert out =~ "asset=archeto-v1.2.3-linux.tar.gz"
+
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "server", "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Darwin"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert out =~ "asset=archeto-v1.2.3-darwin-x86_64.tar.gz"
+    end
+
     test "macos arm64 picks the arm64 dmg, signed name first" do
       {out, 0} =
         run(["--version", @tag_name, "--print-asset"], [
@@ -262,6 +282,27 @@ defmodule WardmastCli.Scripts.InstallShTest do
       link = Path.join(root, "home/.local/bin/ward")
       assert File.exists?(link)
       assert Path.type(File.read_link!(link)) == :absolute
+    end
+
+    for prefix <- ["wardmast", "archeto"] do
+      test "installs a server release that only carries #{prefix}- named assets" do
+        tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
+        File.mkdir_p!(Path.join(tar_root, "bin"))
+        File.write!(Path.join(tar_root, "bin/ward"), "#!/bin/sh\n")
+        on_exit(fn -> File.rm_rf(tar_root) end)
+        tgz = Path.join(tar_root, "s.tar.gz")
+        {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
+
+        root = release!([{"#{unquote(prefix)}-v1.2.3-linux.tar.gz", File.read!(tgz), nil}])
+        e = env(root, "Linux", "x86_64")
+
+        {out, 0} =
+          run(["--version", @tag_name, "--component", "server", "--dest", "./wm"], e,
+            cd: Path.join(root, "home")
+          )
+
+        assert out =~ "Installed"
+      end
     end
 
     test "a missing release asset is an error" do

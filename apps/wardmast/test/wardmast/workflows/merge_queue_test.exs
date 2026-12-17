@@ -754,10 +754,15 @@ defmodule Wardmast.Workflows.MergeQueueTest do
         })
       end)
 
-      Req.Test.stub(Wardmast.Trackers.Jira.HTTP, fn conn ->
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        send(test_pid, {:jira_remotelink, conn.request_path, Jason.decode!(body)})
-        conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 1})
+      Req.Test.stub(Wardmast.Trackers.Jira.HTTP, fn
+        # The lookup of links already on the issue (rename bridge): none yet.
+        %{method: "GET"} = conn ->
+          Req.Test.json(conn, [])
+
+        conn ->
+          {:ok, body, conn} = Plug.Conn.read_body(conn)
+          send(test_pid, {:jira_remotelink, conn.request_path, Jason.decode!(body)})
+          conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 1})
       end)
 
       {pid, name} = start_merge_queue(ws)

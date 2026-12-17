@@ -1,0 +1,239 @@
+# Rename plan: Wardmast -> Archeto
+
+Status: R1 (the bridge) is in this release. R2-R8 follow this document.
+Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
+(2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
+as any change to the plan.
+
+## 1. Decisions (operator, 2026-12-16: the name is FINAL)
+
+The product is renamed **Wardmast -> Archeto**. The operator owns the GitHub org
+**Archeto** (github.com/Archeto; org names are case-insensitive) and the domain
+**archeto.dev**.
+
+- Display name `Archeto`. Modules `Archeto.*` / `ArchetoWeb.*`; OTP apps
+  `archeto`, `archeto_web`, `archeto_cli`, `archeto_release_env`; release name
+  `archeto`.
+- Env prefix `ARCHETO_`, with the fallback chain `ARCHETO_` -> `WARDMAST_` ->
+  `ARB_` -> `ARBITER_`. Data home `~/.archeto`; unit `archeto.service`; env file
+  `archeto.env`.
+- MCP server name `archeto`. CLI binary `archeto` (the short alias is pending an
+  operator decision, tracked in R0). `ward` and `wm` become deprecation shims.
+- GitHub: transfer `Wardmast/wardmast` -> `Archeto/archeto` (redirects cover git,
+  API and web); tap `Archeto/homebrew-tap`; images `ghcr.io/archeto/*`. Pages and
+  the k8s label domain use `archeto.dev`.
+- **Shim lifetime.** Every Wardmast-era shim stays at least 4 releases after the
+  install-footprint release (R5) AND until at least **2027-03-31**, whichever is
+  later. The retirement ticket (R8) carries the date.
+- **12-15 ruling still holds.** Do NOT build a central `Brand` module or a
+  `brand.json` generator, and do not single-source module names. Use the scripted
+  rename (rule table plus rehearsal) instead.
+- **Never rename a running dogfooded coordinator in place (L11).** Renames happen
+  in worktrees, ship as releases, and the coordinator deploys them.
+
+## 2. Sequencing
+
+R1 (bridge, release A) must be **released and deployed** before R2 merges. R2
+(the mechanical internals rename) touches nearly every file, so it is dispatched
+only in a coordinator-arranged freeze window with no other PRs open. Each phase
+ships as its own release (L3); never ship R2 and R5 together.
+
+| Ticket | Release | What |
+|---|---|---|
+| R0 | none | Operator pre-flight: trademark, legal entity for PRIVACY.md, GitHub App / OAuth app names, `wardmast.dev` keep-or-drop, CLI short alias. |
+| R1 | A "bridge" | Dual-accept both names everywhere; rename nothing visible. This PR. |
+| R2 | B "internals" | Scripted rename of umbrella apps, OTP apps, modules, release name; `bin/wardmast` shim; tarball-root audit; stored module-string backfill. |
+| R3 | C "surface" | `archeto` CLI plus `ward`/`wm` shims, MCP server name `archeto` plus `install mcp --migrate`, UI copy, brand assets, docs/README. |
+| R4 | distribution | `Archeto/archeto` repo, dual-published release assets plus GHCR images/chart, Homebrew tap plus `tap_migrations`, install.sh, Pages on archeto.dev, cosign docs. |
+| R5 | D "install footprint" | Idempotent migrate-to-archeto script (data home, env file, systemd unit, worker/cache dirs, sessions socket) with rollback, docs and tests. |
+| R6 | cluster | Archeto chart/controller migration runbook for mesaana (Secrets with Helm ownership, Deployment replace, Lease/Service checks, node agent first). |
+| R7 | desktop | Product name Archeto, assets, tray, updater feed; keep the bundle id, keychain service and login-item label. |
+| R8 | retirement | Retire the Wardmast-era shims on or after 2027-03-31 and 4+ releases after R5. |
+
+R1 is a deployment prerequisite: it must be released, deployed to the operator's
+install and the mesaana node agent upgraded before R2 merges. Verify after the
+deploy: `doctor` is clean, a worker spawns, and a mesaana node still joins.
+
+## 3. Permanent-legacy (frozen) list: never rename
+
+These names live in other people's repos, in persisted data, in issued
+credentials, or in signed artefacts. Renaming them breaks running workers or
+orphans state, so they are decided once and never relitigated (L5, L12). Tests
+and any future brand-leak guard allowlist them.
+
+| Name | Where | Why it stays |
+|---|---|---|
+| The worker contract: the `arb` binary, the `arb done` sentinel, `ARB_*` worker env (`ARB_TOKEN`, `ARB_HOST`, `ARB_WORKSPACE`, `ARB_WORKER_BEAD_ID`, `ARB_GIT_TOKEN`, `ARB_ROLE`, `ARB_SESSION_*`, `ARB_NODE_*`, `ARB_BRIDGE_*`, `ARB_JOIN_*`), `ARBITER_MCP_TOKEN` | `Wardmast.Env` moduledoc (`apps/wardmast_release_env/lib/wardmast/env.ex`); every worker prompt and generated MCP config | A wire contract with the CLI, the MCP server, the Helm chart and install scripts; renaming breaks running workers against an older `arb`. |
+| `.arbiter/` dirs in users' repos (`Containerfile`, `screenshots.json`, `INBOX`, `visual-actual/`) and the git-exclude rules for them | `mcp/agent_config.ex`, third-party repos | Committed in repos we do not own; a rename forces a commit in each. |
+| `refs/arbiter/{in,snapshot,checkpoint,workers,seed}` and git config `arbiter.readOnly` / `arbiter.mainRepo` / `arbiter.branch` | node bare stores, jails | Internal to node stores; renaming orphans existing stores. |
+| `<!-- arbiter:begin/end -->` repo-doc markers | `loop/repo_doc_patch.ex`, inside users' CLAUDE.md/AGENTS.md | Lives in third-party files. |
+| The `arbiter-assets` screenshots branch | `assets_branch.ex`, `screenshots/config.ex` | Embedded in old PR bodies as image URLs. |
+| The DB file name `arbiter.sqlite3` (and `-wal`/`-shm`) | `config/runtime.exs`, `release_deploy/backup.ex`, `guardrails/scan.ex`, `desktop.yml` | It survived v0.6.0 on purpose; low value to change. |
+| `Arbiter.Repo.Migrations.*` module names in existing migrations | `apps/wardmast/priv/repo/migrations/` | `schema_migrations` stores only versions; never touch. |
+| The desktop bundle id `dev.arbiter.desktop`, keychain service `dev.arbiter.wardmast`, login-item label `dev.arbiter.desktop` | `docs/desktop-shell.md`, `tauri.conf.json`, `shell-core` | Changing them orphans login items and keychain entries. |
+| The update-signing key `k1` | pinned in the CLI | Independent of the product name. |
+| The k8s namespace `arbiter-workers` and the Tailscale tag `tag:arbiter-node` | cluster, tailnet ACL | A namespace cannot be renamed; the tag lives in the tailnet policy. The chart must not hard-code the namespace. |
+| MCP scope-token salt `"arbiter.mcp.scope.v1"` | `mcp.ex` | Changing it invalidates every minted worker token; never shown. |
+| Pod-channel CA CN `"arbiter-install-ca"` and `release.cookie` | `pod_channel/cert.ex` | Baked into issued certs. |
+| Plan/ticket JSON `kind` `"arbiter.accounts.plan"`; `attachments.source = "arbiter-capture"` | `accounts/census.ex`, `attachments.ex` | Written plan files and rows exist on disk. |
+| Container image labels `arbiter.runtime-contract`, `arbiter.cli-set`, `arbiter.cli.<p>.*`, `arbiter.cli-providers`, `arbiter.seed-lock`, `arbiter.base-image`, and the run labels `arbiter.run/node/install` | `node_agent/image_pull.ex`, `worker/image*.ex`, `reaper.ex` | Already-published images carry them forever. Readers also accept `archeto.*` (R1); writers keep `arbiter.*` until a later release decides otherwise. |
+| ETS / `persistent_term` names `:arbiter_provider_circuit_breakers`, `:arbiter_quota_budgets`, `:arbiter_github_rate_limit`, `{:arbiter_oauth_usage_cooldown, ...}` | in-memory | Cosmetic; rename opportunistically. |
+
+Shim lifetime for everything that is NOT in this table is the rule in section 1.
+
+## 4. The phased playbook
+
+Principle: ship understanding before changing, and keep each step releasable and
+reversible. In 2026-11 the three steps of the Arbiter -> Wardmast rename landed in
+about 36 hours (#1385, 11-16 -> #1415, 11-17) and fixes trailed for weeks.
+
+### Phase 0: pre-flight (operator, no code)
+
+- Trademark search of `Archeto` in software classes (USPTO, EUIPO, WIPO; check
+  phonetic neighbours). Decide the legal licensor/entity and fill the
+  `[LEGAL ENTITY]` slots in PRIVACY.md.
+- Handles to reserve: the GitHub org and repo, `Archeto/homebrew-tap`, the GHCR
+  namespace (comes with the org), the domain(s), and a CNAME for Pages. Confirm
+  `wardmast.dev` ownership, since it is the current k8s label domain.
+- Package/CLI collisions: `brew search`, `which archeto`, short-alias
+  availability. No Hex or npm reservation is needed (nothing is published).
+- Accounts: decide whether to rename the GitHub App `wardmast-bot` and any OAuth
+  apps (GitHub/GitLab/Linear/Jira). Keep the Apple bundle id
+  `dev.arbiter.desktop`. Confirm the signing key `k1` stays.
+- Freeze: drain workers and stop dispatch before any cutover. This repo is
+  dogfooded (the coordinator runs `mix phx.server` from the primary checkout with
+  `Phoenix.CodeReloader`); renaming app dirs under a live reloader crashes it. Do
+  the rename in a worktree, merge, then restart in a controlled window.
+
+### Phase 1: release A "bridge" (R1): understand both names, rename nothing visible
+
+Ships first, so a node, CLI or server on this release can talk to any neighbour.
+
+- `Wardmast.Env`: `ARCHETO_` first, then `WARDMAST_`, `ARB_`, `ARBITER_`. The
+  data-home resolver prefers `~/.archeto` when it exists, else `~/.wardmast`,
+  else `~/.arbiter`, else `~/.wardmast`; `rel/env.sh.eex` resolves the same chain
+  and a test pins the two together.
+- Dual-accept on the wire: the node credential header (`x-arbiter-node-credential`
+  and `x-archeto-node-credential`, the new one wins), image labels (`archeto.*`
+  then `arbiter.*`), release asset names (`arbiter-`, `wardmast-`, `archeto-`
+  `<tag>-*`), update-manifest names (`wardmast-`, `archeto-`, `arbiter-`
+  `<tag>-update.json`), `<prefix>-<tag>-migrations.txt`, install.sh candidates,
+  and the Jira remote-link `globalId` (`arbiter-pr=` and `archeto-pr=`; an
+  existing link under either is updated in place).
+- `Wardmast.LegacyModuleName` recognises `Arbiter`, `Wardmast` and `Archeto` (and
+  their `Web` twins) and rewrites to the namespace the module itself lives in, so
+  the R2 rename flips it with no edit. Covers `workflow_module`, the merger
+  adapter, merge overrides and the `PublishLedger` term file. No data rewrite yet.
+- `ward doctor` gains a `legacy_names` check: leftover env vars, `~/.arbiter`,
+  `arbiter` MCP servers in `.mcp.json` / Codex `config.toml`, and
+  `mcp__arbiter__*` entries in `.claude` allowlists. It only ever warns.
+- Deliberately NOT in R1: no writer changes. Labels, assets, manifests, headers
+  and the `globalId` are still published/sent under their current names; only the
+  readers are widened. Run labels (`arbiter.run/node/install`) are not
+  dual-read yet: the reaper must learn both before any writer flips.
+- **Rollback:** a normal `ward server rollback`. Nothing is renamed, so the data
+  format is unchanged.
+
+### Phase 2: release B "internals" (R2): modules, apps, release name
+
+- Run the rehearsed script (`scripts/rename/rehearse.sh Archeto`): umbrella dirs,
+  OTP apps, modules, `:otp_app`, aliases, release name. Keep user-facing values on
+  the old names so units, data home and CLI are untouched.
+- Ship a `bin/wardmast` shim -> `bin/archeto`. v0.4.0 broke here: the controller
+  image `ENTRYPOINT` pointed at `/opt/arbiter/bin/wardmast` while the tarball
+  root was `/opt/wardmast` (#1397). Verify every consumer of the tarball root:
+  Containerfile, `rel/overlays`, node-agent upgrade, `join_script.sh.eex`,
+  `self_deploy`.
+- Rewrite stored data: workflow/merger module strings and the PublishLedger
+  (compat landed in R1, backfill here). Audit the
+  `Ash.Helpers.non_executable_binary_to_term` readers
+  (`tasks/workspace.ex`, `accounts/provider_credential.ex`,
+  `provider_account_migration_backup.ex`, `vault/rotation.ex`) for stored module
+  atoms (risk R-ETF).
+- **Rollback:** `ward server rollback` to A (SelfDeploy backup). A and B share the
+  DB schema, so this is clean. Do not run phase 2 and phase 4 in the same release.
+
+### Phase 3: release C "surface" (R3): CLI, MCP, brand, assets
+
+- CLI `archeto` (plus an optional short alias); `ward` becomes the deprecation
+  shim; `arb` stays only as the worker-contract binary. Ship the shim chain via
+  `self_update`, but defer overwriting the running escript (#1433: the shim
+  overwrote the running `arb` and crashed `server deploy`).
+- MCP server name -> `archeto`. The server cannot shim it (it is a client-side
+  config key). Provide `archeto install mcp --migrate`: rewrite `.mcp.json`,
+  Codex `config.toml`, and `mcp__wardmast__*` allowlists in the operator's and
+  coordinator's `.claude` settings; the doctor audit prints leftovers. Existing
+  coordinator sessions must be restarted; workers get fresh generated configs.
+- UI copy, brandmark, favicon, brand assets (`gen_brand_icons.exs`), docs and
+  README via the script.
+- Flip the Jira write spelling to `archeto-pr=`; dual-publish assets and update
+  manifests (`archeto-<tag>-*` and the legacy names), the CLI assets, and GHCR
+  images/chart under both names for the shim window; new Homebrew cask/formula
+  plus `tap_migrations.json`; install.sh; the Pages site (new CNAME).
+- Repo/org rename on GitHub (redirects cover git/API/web; fix Pages, GHCR, cosign
+  verification docs, `uses:` refs, the App slug).
+- Desktop: product name, assets, tray, `Wardmast.app` -> `Archeto.app`; keep the
+  bundle id, keychain service and login-item label.
+- **Rollback:** the `ward` shim stays, so old scripts work; the repo rename can be
+  reverted; asset dual-publishing means an old server can still self-update;
+  MCP-config rollback is re-running the migrate command with `--from`.
+
+### Phase 4: release D "install footprint" (R5)
+
+A parametrised copy of `scripts/migrate-from-arbiter.sh` (`migrate-to.sh
+Archeto`). Idempotent; refuses while a server is running. In order:
+
+1. Stop the unit; refuse if the pid file names a live server; refuse if both
+   homes are real directories.
+2. Move the data home -> `~/.archeto`; leave `~/.wardmast` as a symlink; repoint
+   `current` and the logs.
+3. Env file `wardmast.env` -> `archeto.env` (mode 0600, keep `.pre-migrate`);
+   rewrite keys to `ARCHETO_*` (never the worker contract); do not touch
+   `*_CLOAK_KEY` values.
+4. Systemd: transform the existing unit/drop-ins (so local tuning survives; #1421
+   fixed `%h` paths and `EnvironmentFile=` checks), park the old ones as
+   `*.pre-archeto`; logrotate; the launchd label (keep the service user
+   `_wardmast` if its directory exists).
+5. Worker/cache dirs: move `~/.cache/arbiter/worker-*` (they hold provider
+   logins) and the dev roots; fall back by legacy path as #1804 did.
+6. Sessions units and the `XDG_RUNTIME_DIR/arbiter` socket.
+7. Cluster (mesaana): follow `--helm-notes`: copy credential Secrets with Helm
+   ownership metadata, delete the old Deployment (immutable selector), `helm
+   upgrade` to the new chart, verify the controller joins and the Lease/Service
+   are right. The namespace and `tag:arbiter-node` stay. Upgrade the node agent
+   first (R1 accepts both headers).
+8. Start; `archeto doctor`; verify MCP, a dispatch smoke test, a node join.
+
+The test plan must cover what followed the first install migration: data-home
+split-brain between server, CLI and the installed unit (#1640, #1643, #1645); the
+operator socket created under `~/.wardmast/run` instead of the configured home
+(#1515); the macOS LogRotator watching the wrong log path (#1603); `server
+doctor` hints and the HTML-escape/systemctl-on-macOS bugs (#1516); `install
+service` hint still saying `arb` (#1774).
+
+**Rollback:** the script's documented sequence: remove the symlink, move the home
+back, repoint `current`, restore `*.pre-archeto` units and the `.pre-migrate`
+env, rename logs. The DB is untouched, so it is a pure path move.
+
+### Phase 5: cleanup (R8, dated)
+
+Remove the shims on their published dates: the env fallback chain, `bin/wardmast`,
+the old CLI shim, dual-published assets and manifests, the `Arbiter`/`Wardmast`
+entries of `LegacyModuleName`, the old asset lookups, the dual node-credential
+header, the dual image-label and `globalId` readers, and the migrate script.
+Retirement tickets carry the date (on or after 2027-03-31 and 4+ releases after
+R5). Do not let them age as "one-release" for 7+ releases again.
+
+## 5. Lessons applied (from the Arbiter -> Wardmast rename)
+
+Repeat: one idempotent migrate script with preconditions and a documented
+rollback (L1); compat shims at every boundary (L2); ship in steps and keep data
+format changes out of the module rename (L3); tests that pin the compat (L4);
+wire contracts stay frozen and written down (L5).
+
+Avoid: a 3,477-file mechanical PR with no rehearsal (L6); renaming into the brand
+again (L7: prefer neutral names or values that live in one place); half-renames
+that look finished (L8: this file's section 3 is the answer); "one-release" shims
+with no end date (L9); prose, UI copy and a/an missed by `s/Arbiter/Wardmast/`
+(L10: use a rule table and a guard test); renaming a running dogfooded
+coordinator in place (L11); renaming where users cannot follow (L12).

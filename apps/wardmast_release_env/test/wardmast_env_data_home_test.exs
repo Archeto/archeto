@@ -5,7 +5,7 @@ defmodule Wardmast.EnvDataHomeTest do
 
   alias Wardmast.Env
 
-  @vars ~w(WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME ARB_HOME WARDMAST_HOME)
+  @vars ~w(ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME ARB_HOME WARDMAST_HOME)
 
   setup do
     prior = Map.new(@vars, &{&1, System.get_env(&1)})
@@ -98,6 +98,59 @@ defmodule Wardmast.EnvDataHomeTest do
     test "a relative value is expanded to an absolute path" do
       System.put_env("WARDMAST_DATA_HOME", "/srv/a/../b")
       assert Env.data_home() == "/srv/b"
+    end
+  end
+
+  describe "ARCHETO_DATA_HOME" do
+    test "beats WARDMAST_DATA_HOME and ARB_DATA_HOME" do
+      System.put_env("ARCHETO_DATA_HOME", "/srv/archeto")
+      System.put_env("WARDMAST_DATA_HOME", "/srv/ward")
+      System.put_env("ARB_DATA_HOME", "/srv/legacy")
+      assert Env.data_home() == "/srv/archeto"
+    end
+
+    test "an empty ARCHETO_DATA_HOME falls through to WARDMAST_DATA_HOME" do
+      System.put_env("ARCHETO_DATA_HOME", "")
+      System.put_env("WARDMAST_DATA_HOME", "/srv/ward")
+      assert Env.data_home() == "/srv/ward"
+    end
+
+    test "legacy ARBITER_DATA_HOME is honoured" do
+      System.put_env("ARBITER_DATA_HOME", "/srv/arbiter")
+      assert Env.data_home() == "/srv/arbiter"
+    end
+  end
+
+  describe "default_data_home/1 (the directory fallback chain)" do
+    @describetag :tmp_dir
+
+    test "prefers ~/.archeto when it exists, even if the older homes do too", %{tmp_dir: home} do
+      File.mkdir_p!(Path.join(home, ".archeto"))
+      File.mkdir_p!(Path.join(home, ".wardmast"))
+      File.mkdir_p!(Path.join(home, ".arbiter"))
+      assert Env.default_data_home(home) == Path.join(home, ".archeto")
+    end
+
+    test "falls back to ~/.wardmast, then ~/.arbiter", %{tmp_dir: home} do
+      File.mkdir_p!(Path.join(home, ".arbiter"))
+      assert Env.default_data_home(home) == Path.join(home, ".arbiter")
+
+      File.mkdir_p!(Path.join(home, ".wardmast"))
+      assert Env.default_data_home(home) == Path.join(home, ".wardmast")
+    end
+
+    test "a plain file does not count; nothing present means ~/.wardmast", %{tmp_dir: home} do
+      assert Env.default_data_home(home) == Path.join(home, ".wardmast")
+
+      File.write!(Path.join(home, ".archeto"), "not a dir")
+      assert Env.default_data_home(home) == Path.join(home, ".wardmast")
+    end
+
+    test "a symlink to a directory counts (the ~/.wardmast -> ~/.archeto migration shape)",
+         %{tmp_dir: home} do
+      File.mkdir_p!(Path.join(home, "real"))
+      File.ln_s!(Path.join(home, "real"), Path.join(home, ".archeto"))
+      assert Env.default_data_home(home) == Path.join(home, ".archeto")
     end
   end
 

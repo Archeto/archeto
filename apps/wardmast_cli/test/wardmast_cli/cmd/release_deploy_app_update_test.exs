@@ -258,6 +258,24 @@ defmodule WardmastCli.Cmd.ReleaseDeployAppUpdateTest do
       assert {:ok, _} = current(home)
     end
 
+    test "a release that carries only the archeto-named manifest updates (rename bridge)",
+         %{home: home, priv: priv} do
+      bytes = tarball("2.1.0", [@m_old])
+      stub_feed(manifest(priv, bytes), bytes, manifest_asset: "archeto-#{@vtag}-update.json")
+      stub_cmds()
+
+      {out, _err, code} = run_update()
+
+      assert code == 0
+      assert out =~ "Deployed release #{@vtag}"
+      assert {:ok, _} = current(home)
+    end
+
+    test "manifest_names/1 lists the wardmast-, archeto- and arbiter- spellings" do
+      assert WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Feed.manifest_names("v9") ==
+               ["wardmast-v9-update.json", "archeto-v9-update.json", "arbiter-v9-update.json"]
+    end
+
     test "a release with neither manifest name says it publishes no update manifest",
          %{priv: priv} do
       bytes = tarball("2.1.0", [@m_old])
