@@ -128,7 +128,7 @@ defmodule ArchetoWeb.NodeJoinTest do
 
       {:ok, %{token: expired}} = Nodes.mint_join_token([ttl_seconds: 60], @operator)
 
-      Archeto.Repo.query!(
+      Archeto.Repo.Dialect.query!(
         "UPDATE join_tokens SET expires_at = '2000-01-01 00:00:00.000000' WHERE token_hash = ?",
         [Archeto.Nodes.Credentials.hash(expired)]
       )

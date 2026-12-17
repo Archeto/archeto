@@ -14,6 +14,7 @@ defmodule Archeto.Workers.PrepushSteps do
   require Logger
 
   alias Archeto.Redaction
+  alias Archeto.Repo.Dialect
   alias Archeto.Worker.OutputLog
   alias Archeto.Worker.PrepushCheck
   alias Archeto.Workers.PrepushStep
@@ -145,8 +146,10 @@ defmodule Archeto.Workers.PrepushSteps do
         )
       )
 
+    # `node_id` is a uuid column on Postgres, read here as its 16 raw bytes; key
+    # the map by the string id every caller looks it up with.
     rows
-    |> Enum.group_by(fn {node, _run, _status, _head} -> node end)
+    |> Enum.group_by(fn {node, _run, _status, _head} -> Dialect.load_uuid(node) end)
     |> Map.new(fn {node, steps} ->
       by_run = Enum.group_by(steps, fn {_node, run, _status, _head} -> run end)
       unrun = Enum.count(by_run, fn {_run, rows} -> Enum.any?(rows, &unrun_step?/1) end)
