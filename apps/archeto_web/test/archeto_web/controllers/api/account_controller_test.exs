@@ -21,6 +21,36 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
     ws
   end
 
+  # A BEFORE UPDATE trigger on provider_accounts that aborts any write setting
+  # max_concurrent to 99, spelled per flavour (one statement per query).
+  defp fail_updates_setting_max_concurrent_99! do
+    %{
+      sqlite: [
+        """
+        CREATE TRIGGER fail_patch BEFORE UPDATE ON provider_accounts
+        WHEN NEW.max_concurrent = 99
+        BEGIN SELECT RAISE(ABORT, 'boom'); END
+        """
+      ],
+      postgres: [
+        """
+        CREATE FUNCTION fail_patch() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NEW.max_concurrent = 99 THEN RAISE EXCEPTION 'boom'; END IF;
+          RETURN NEW;
+        END
+        $$
+        """,
+        """
+        CREATE TRIGGER fail_patch BEFORE UPDATE ON provider_accounts
+        FOR EACH ROW EXECUTE FUNCTION fail_patch()
+        """
+      ]
+    }
+    |> Map.fetch!(Archeto.Repo.adapter_flavour())
+    |> Enum.each(&Archeto.Repo.query!/1)
+  end
+
   describe "POST /api/accounts" do
     test "creates an account with no credential required", %{conn: conn} do
       conn = post(conn, ~p"/api/accounts", %{provider: "claude", slug: "rest-created"})
@@ -347,11 +377,7 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
     test "a failing write leaves no partial update", %{conn: conn} do
       account = create_account!(%{provider: :claude, slug: "meta-db-fail", label: "Before"})
 
-      Archeto.Repo.query!("""
-      CREATE TRIGGER fail_patch BEFORE UPDATE ON provider_accounts
-      WHEN NEW.max_concurrent = 99
-      BEGIN SELECT RAISE(ABORT, 'boom'); END
-      """)
+      fail_updates_setting_max_concurrent_99!()
 
       capture_log(fn ->
         assert patch(conn, ~p"/api/accounts/meta-db-fail", %{
