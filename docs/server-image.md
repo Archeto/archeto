@@ -1,0 +1,97 @@
+# The Archeto server image
+
+`ghcr.io/<owner>/archeto-server:<version>` (also `:<tag>`, e.g. `v1.2.3`) is the
+Archeto server (the primary, `WARDMAST_ROLE=primary`) as a container image, built
+by the `publish-server-image` job in `.github/workflows/release.yml` from the
+release tarball (the SQLite-flavour `linux` release, the same tarball the
+controller image `ADD`s) and `rel/container/Containerfile.server`. It is the image
+the server Helm chart (K8S-6) runs. The existing `wardmast-controller` and
+`wardmast-worker-base` images and the release tarball are not touched by it.
+
+Design inputs: provider CLIs in a pod (K8S-4, bd-cyigc4 §3) and the storage layout
+(K8S-1, bd-1ox9yn).
+
+## Contents
+
+| In the image | Why |
+| --- | --- |
+| the release at `/opt/archeto` | `bin/archeto start` is the command |
+| non-root user `archeto`, uid/gid `10001` | no root at run time |
+| `tini` as the entrypoint (PID 1) | reaps children, forwards SIGTERM to the BEAM so the drain in `docs/kubernetes-probes-and-drain.md` runs |
+| `git`, `openssh-client` | repo provisioning, fetches, pushes over ssh |
+| `tmux` | `Archeto.Accounts.LoginRunner` runs a provider login in a hidden tmux session |
+| `claude`, pinned (`CLAUDE_VERSION` build arg) | server-side claude calls and logins; fetched from the npm registry and checked against its `dist.integrity` (`rel/container/fetch-claude.sh`, the `CliFetcher` recipe) |
+
+**Not** in the image: `codex` (its quota poll is plain HTTP) and `agy` (about
+200 MB, useless without a keyring). The build fails if either is on `PATH`, and
+it fails unless `claude --version` runs. `scripts/server-image-smoke.sh` asserts
+the same on the built image.
+
+Platform: `linux/amd64`. An arm64 image would be a second build path (the
+release tarball is x86_64 only), so it is not published.
+
+## Runtime configuration
+
+Everything the process writes goes under the data home; mount the volume at
+`/data` (declared as a `VOLUME`). Every default below is an environment variable
+you can override; none is pinned by anything else.
+
+| Variable | Image default | Meaning |
+| --- | --- | --- |
+| `WARDMAST_ROLE` | `primary` | `primary` runs the server; `agent` makes this a node agent |
+| `WARDMAST_DATA_HOME` | `/data` | the data home: SQLite file (`arbiter.sqlite3`), accounts, images, previews, crash reports |
+| `HOME` | `/data/home` | `$HOME` of the process: provider CLI state (`~/.claude`), git/ssh config |
+| `WARDMAST_CACHE_ROOT` | `/data/cache` | one root for the cloned repos (`<root>/repos`) and the worktrees (`<root>/worktrees`), which must share a filesystem |
+| `WARDMAST_WORKTREE_ROOT` | unset | explicit worktree root; if set it wins over `WARDMAST_CACHE_ROOT` for worktrees |
+| `WARDMAST_OUTPUT_LOG_ROOT` | `/data/output-logs` | worker output logs |
+| `WARDMAST_PRIMARY_CHECKOUT` | `/opt/archeto` | the live code tree worker writes are refused in (the release, here) |
+| `WARDMAST_SESSIONS_ROOT`, `WARDMAST_SOCKET_ROOT`, `WARDMAST_SERVER_LOG` | unset | other roots, defaulting under the data home; see `Archeto.Config.Paths` |
+| `WARDMAST_BIND_ADDRESS` | `0.0.0.0` | listen address (the server's own default is loopback; probes and a Service need the pod IP) |
+| `WARDMAST_PORT` | `4848` | listen port |
+| `RELEASE_DISTRIBUTION` / `RELEASE_NODE` / `RELEASE_TMP` | `none` / `archeto` / `/tmp` | no Erlang distribution; `/tmp` for a read-only root filesystem (mount an `emptyDir`) |
+
+Required at run time (no default, the node refuses to boot without them):
+
+* `SECRET_KEY_BASE` (or `SECRET_KEY_BASE_REF`)
+* `WARDMAST_CLOAK_KEY` (the 32-byte base64 key that encrypts stored secrets)
+
+Database: SQLite at `$WARDMAST_DATA_HOME/arbiter.sqlite3` unless `DATABASE_PATH`
+is set, migrated by the boot itself. This image is built from the SQLite release,
+so it does not read `DATABASE_URL`; a Postgres-backed pod needs the
+Postgres-flavour release (`arbiter-<tag>-linux-postgres.tar.gz`, PG-9) in the same
+Containerfile, which is a follow-up.
+
+The dashboard trusts loopback peers and has no login of its own, so binding
+`0.0.0.0` means the pod network can reach it: put it behind the chart's ingress or
+tailnet sidecar, and do not expose the Service publicly.
+
+Probes: `GET /healthz` (liveness) and `GET /readyz` (readiness); see
+`docs/kubernetes-probes-and-drain.md`.
+
+```sh
+docker run -d --name archeto -p 4848:4848 -v archeto-data:/data \
+  -e SECRET_KEY_BASE="$(openssl rand -hex 32)" \
+  -e WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)" \
+  ghcr.io/<owner>/archeto-server:<version>
+curl -fsS localhost:4848/readyz
+```
+
+## CI
+
+`publish-server-image` (needs `build`): assembles a context from the
+`container-inputs` artifact and `rel/container/`, pins the Debian base by digest,
+builds the image (the `RUN` check above), runs `scripts/server-image-smoke.sh`
+(contents check, then a boot against an empty `/data` and `GET /readyz` must
+return 200 within 120 s, else the job fails and nothing is pushed), then pushes
+with a registry SBOM and, when signing is on (`sign` dispatch input or
+`RELEASE_COSIGN=true`), signs the digest with keyless cosign like the other images.
+`apps/archeto/test/archeto/server_image_test.exs` pins the Containerfile, the
+script and the job's shape on every PR.
+
+Build locally:
+
+```sh
+mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build/prod/rel archeto
+docker build -f ctx/Containerfile.server -t archeto-server:dev ctx
+scripts/server-image-smoke.sh archeto-server:dev docker
+```
