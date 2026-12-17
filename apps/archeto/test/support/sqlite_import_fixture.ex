@@ -6,8 +6,11 @@ defmodule Archeto.Test.SqliteImportFixture do
   The SQLite migration history cannot be replayed from a Postgres build (its
   migrations call the SQLite `Archeto.Repo` directly), so the schema comes from
   `test/fixtures/db_import/sqlite_head_schema.json`: the frozen history
-  (`priv/repo/migrations`, version H) as `sqlite_master` DDL. The versions are the
-  legacy migration files'; `schema_head_test` keeps the two in step.
+  (`priv/repo/migrations`, version H) as `sqlite_master` DDL. The versions are every
+  migration file the SQLite flavour runs (`Paths.for_flavour(:sqlite)`): the frozen
+  history's and `priv/repo/migrations_common`'s. The common migrations so far change
+  data, not the schema (R2's module-name backfill); one that changes the schema must
+  bring its DDL into the JSON as well.
 
   `fill/3` is driven by the *Postgres* column types (what the importer converts to),
   so it covers every table and column of the schema, including ones added after this
@@ -39,7 +42,7 @@ defmodule Archeto.Test.SqliteImportFixture do
         "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, inserted_at TEXT)"
       )
 
-    for version <- Paths.legacy() |> migration_versions() do
+    for version <- Enum.flat_map(Paths.for_flavour(:sqlite), &migration_versions/1) do
       :ok =
         Sqlite3.execute(
           conn,
