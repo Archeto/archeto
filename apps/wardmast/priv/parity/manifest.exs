@@ -1156,6 +1156,17 @@
         mcp: {:intentional, "Host/network posture diagnostic read by `arb doctor`; an operator-host fact a coordinator cannot act on."}
       }
     },
+    %{
+      id: "misc/diag_object_store",
+      title: "Diag: object store put/head/delete probe",
+      mcp: nil,
+      cli: ["arb doctor"],
+      rest: ["GET /api/server/object_store"],
+      status: :excluded,
+      absent: %{
+        mcp: {:intentional, "Host/storage posture diagnostic read by `arb doctor`; an operator-host fact a coordinator cannot act on."}
+      }
+    },
     # ---- workspace ----
     %{
       id: "workspace/list_workspaces",

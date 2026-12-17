@@ -76,6 +76,7 @@ defmodule WardmastCli.Cmd.Doctor.Checks do
       {"version", :core, nil, :always, plain(&check_versions/0)},
       {"last_deploy", :core, nil, :always, plain(&check_last_deploy/0)},
       {"migrations", :core, nil, :always, plain(&check_migrations/0)},
+      {"object_store", :core, nil, :always, plain(&check_object_store/0)},
       {"restart_safety", :core, nil, :always, plain(&check_restart_safety/0)},
       {"merge_routing", :core, nil, :always, plain(&check_merge_routing/0)},
       {"nodes", :core, nil, :always, plain(&check_nodes/0)},
@@ -1670,6 +1671,32 @@ defmodule WardmastCli.Cmd.Doctor.Checks do
 
       other ->
         unknown_result("worker repo trust", other)
+    end
+  end
+
+  # K8S-8: the configured object store (local root or S3 bucket) takes a probe
+  # object: put, head, delete.
+  defp check_object_store do
+    case Client.get("/api/server/object_store") do
+      {:ok, %{"status" => "ok", "backend" => backend, "detail" => detail}} ->
+        %Result{name: "object store", status: :ok, detail: "#{backend}: #{detail}"}
+
+      {:ok, %{"status" => "fail", "backend" => backend, "detail" => detail}} ->
+        %Result{
+          name: "object store",
+          status: :fail,
+          detail: "#{backend}: #{detail}",
+          hint:
+            "Check the WARDMAST_OBJECT_STORE_* settings (endpoint, bucket, region, path-style, " <>
+              "credentials or *_REF) and that the store accepts writes from the server. " <>
+              "See `Wardmast.ObjectStore`."
+        }
+
+      {:error, %Client.Error{kind: :http, status: status} = err} when status != 404 ->
+        server_error_result("object store", err)
+
+      other ->
+        unknown_result("object store", other)
     end
   end
 
