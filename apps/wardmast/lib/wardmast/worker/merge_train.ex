@@ -98,6 +98,11 @@ defmodule Wardmast.Worker.MergeTrain do
   # A merge slot is held for one poll; a holder that neither renews (by asking
   # again) nor releases within this is presumed to have lost the slot.
   @default_merge_lease_ms 300_000
+  # ...and however often it renews, one continuous hold is capped: a holder that
+  # asks again every poll but never releases (a slot its Watchdog lost track of,
+  # a task parked while still polling) must not starve the target's other MRs
+  # (bd-mgimws). A poll holds the slot for seconds; this is generous.
+  @default_merge_hold_max_ms 300_000
 
   @type key :: {workspace_id :: String.t() | nil, repo :: String.t() | nil, target :: String.t()}
   @type role :: :head | {:wait, task_id :: String.t() | :forming | nil}
@@ -150,7 +155,11 @@ defmodule Wardmast.Worker.MergeTrain do
   @doc """
   Take the target's merge slot: `:ok`, or `{:busy, holder_task_id}`. The holder
   renews by asking again; a slot not renewed or released within
-  `:merge_lease_ms` (default 5 minutes) is freed for the next asker.
+  `:merge_lease_ms` (default 5 minutes) is freed for the next asker, and so is
+  one held continuously (renewals included, never released) past
+  `:merge_hold_max_ms` (default 5 minutes). A waiter never holds the slot, so two
+  MRs cannot wait on each other: the slot has one holder, and every other asker
+  is told who.
   """
   @spec acquire_merge(key(), String.t(), GenServer.server()) ::
           :ok | {:busy, String.t()}
@@ -235,17 +244,30 @@ defmodule Wardmast.Worker.MergeTrain do
           :settled
       end
 
-    lease =
-      case Keyword.get(
-             opts,
-             :merge_lease_ms,
-             Application.get_env(:wardmast, :merge_train_merge_lease_ms, @default_merge_lease_ms)
-           ) do
-        ms when is_integer(ms) and ms >= 0 -> ms
-        _ -> @default_merge_lease_ms
-      end
+    lease = ms_opt(opts, :merge_lease_ms, :merge_train_merge_lease_ms, @default_merge_lease_ms)
 
-    {:ok, %{settle: settle, trains: %{}, merge_lease_ms: lease}}
+    hold_max =
+      ms_opt(opts, :merge_hold_max_ms, :merge_train_merge_hold_max_ms, @default_merge_hold_max_ms)
+
+    clock = Keyword.get(opts, :clock, &now/0)
+
+    {:ok,
+     %{
+       settle: settle,
+       trains: %{},
+       merge_lease_ms: lease,
+       merge_hold_max_ms: hold_max,
+       clock: clock
+     }}
+  end
+
+  # A millisecond bound: the option, else the app env, else the default; anything
+  # but a non-negative integer is the default.
+  defp ms_opt(opts, key, env_key, default) do
+    case Keyword.get(opts, key, Application.get_env(:wardmast, env_key, default)) do
+      ms when is_integer(ms) and ms >= 0 -> ms
+      _ -> default
+    end
   end
 
   @impl true
@@ -306,32 +328,36 @@ defmodule Wardmast.Worker.MergeTrain do
 
   def handle_call({:acquire_merge, key, id, pid}, _from, state) do
     train = Map.get(state.trains, key, new_train())
+    at = state.clock.()
 
     case train.merge do
       nil ->
         ref = Process.monitor(pid)
-        {:reply, :ok, put_train(state, key, %{train | merge: {id, ref, now()}})}
+        {:reply, :ok, put_train(state, key, %{train | merge: {id, ref, at, at}})}
 
       # The holder asking again may be a replaced Watchdog (same task id, new
       # pid): the monitor must follow the pid that holds the slot now, or the
-      # old one's exit frees it and the new one's does not.
-      {^id, ref, _at} ->
+      # old one's exit frees it and the new one's does not. Renewing moves the
+      # lease, not the start of the hold.
+      {^id, ref, _renewed, since} ->
         Process.demonitor(ref, [:flush])
         ref = Process.monitor(pid)
-        {:reply, :ok, put_train(state, key, %{train | merge: {id, ref, now()}})}
+        {:reply, :ok, put_train(state, key, %{train | merge: {id, ref, at, since}})}
 
-      {holder, ref, at} ->
-        if now() - at >= state.merge_lease_ms do
-          Logger.warning(
-            "MergeTrain: merge slot for #{label(key)} held by #{holder} was not renewed " <>
-              "within #{state.merge_lease_ms}ms; freeing it for #{id}"
-          )
+      {holder, ref, renewed, since} ->
+        case stale_hold(state, at, renewed, since) do
+          nil ->
+            {:reply, {:busy, holder}, state}
 
-          Process.demonitor(ref, [:flush])
-          new_ref = Process.monitor(pid)
-          {:reply, :ok, put_train(state, key, %{train | merge: {id, new_ref, now()}})}
-        else
-          {:reply, {:busy, holder}, state}
+          why ->
+            Logger.warning(
+              "MergeTrain: merge slot for #{label(key)} held by #{holder} #{why}; " <>
+                "freeing it for #{id}"
+            )
+
+            Process.demonitor(ref, [:flush])
+            new_ref = Process.monitor(pid)
+            {:reply, :ok, put_train(state, key, %{train | merge: {id, new_ref, at, at}})}
         end
     end
   end
@@ -419,6 +445,21 @@ defmodule Wardmast.Worker.MergeTrain do
   def handle_info(_msg, state), do: {:noreply, state}
 
   # ---- the rule -----------------------------------------------------------
+
+  # Why a merge slot's holder no longer has it, or nil: silent past the lease, or
+  # holding continuously past the cap whatever its renewals.
+  defp stale_hold(state, at, renewed, since) do
+    cond do
+      at - renewed >= state.merge_lease_ms ->
+        "was not renewed within #{state.merge_lease_ms}ms"
+
+      at - since >= state.merge_hold_max_ms ->
+        "was held without a release for #{state.merge_hold_max_ms}ms"
+
+      true ->
+        nil
+    end
+  end
 
   defp do_claim(state, key, entry, pid) do
     id = entry.task_id
@@ -568,7 +609,7 @@ defmodule Wardmast.Worker.MergeTrain do
     end
   end
 
-  defp drop_merge(%{merge: {id, ref, _at}} = train, id) do
+  defp drop_merge(%{merge: {id, ref, _at, _since}} = train, id) do
     Process.demonitor(ref, [:flush])
     %{train | merge: nil}
   end
@@ -586,7 +627,7 @@ defmodule Wardmast.Worker.MergeTrain do
       end
 
     case train.merge do
-      {_id, ^ref, _at} -> %{train | merge: nil}
+      {_id, ^ref, _at, _since} -> %{train | merge: nil}
       _ -> train
     end
   end

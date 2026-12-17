@@ -388,6 +388,9 @@ defmodule Wardmast.Worker.Watchdog do
   # `merge.max_freshness_syncs`, `MergeFreshness.max_syncs/1`), and
   # polls to wait for a synced head to appear before syncing again.
   @freshness_wait_polls 10
+  # bd-mgimws: consecutive polls refused by the same merge-slot holder before the
+  # coordinator is paged. A healthy wait is one poll.
+  @merge_wait_alert_polls 10
 
   # bd-6dyva0. The speculative merge train (`merge.train.depth` > 1): polls a
   # car may sit seated without its MR reaching a merge decision (its own CI
@@ -1505,6 +1508,12 @@ defmodule Wardmast.Worker.Watchdog do
       train_resumed?: false,
       train_priority: Keyword.get(opts, :train_priority),
       merge_slot: false,
+      # bd-mgimws. The merge slot's holder this MR has been refused by, on how
+      # many consecutive polls (`%{holder:, polls:, alerted?:}`), or nil. Past
+      # `merge_wait_alert_polls` the coordinator is paged once for the streak.
+      merge_wait: nil,
+      merge_wait_alert_polls:
+        positive_int(Keyword.get(opts, :merge_wait_alert_polls), @merge_wait_alert_polls),
       train_rerun_head: nil,
       train_wait_logged: nil,
       # bd-6dyva0. The speculative merge train (`merge.train.depth` > 1).
@@ -6535,6 +6544,9 @@ defmodule Wardmast.Worker.Watchdog do
 
   defp train_setting(_state, _key), do: nil
 
+  defp positive_int(n, _default) when is_integer(n) and n >= 1, do: n
+  defp positive_int(_n, default), do: default
+
   defp parse_int(s) do
     case Integer.parse(s) do
       {n, ""} -> n
@@ -6751,9 +6763,12 @@ defmodule Wardmast.Worker.Watchdog do
         {:ok, state}
 
       key ->
-        case train_call(fn -> MergeTrain.acquire_merge(key, state.task_id) end, :ok) do
+        case train_call(
+               fn -> MergeTrain.acquire_merge(key, state.task_id, state.train_server) end,
+               :ok
+             ) do
           :ok ->
-            {:ok, %{state | merge_slot: true}}
+            {:ok, %{state | merge_slot: true, merge_wait: nil}}
 
           {:busy, holder} ->
             Logger.info(
@@ -6765,9 +6780,51 @@ defmodule Wardmast.Worker.Watchdog do
             held =
               if is_integer(state.max_polls), do: state.pass_polls + 1, else: state.pass_polls
 
-            {:busy, %{state | pass_polls: held}}
+            {:busy, note_merge_wait(%{state | pass_polls: held}, holder)}
         end
     end
+  end
+
+  # bd-mgimws. A wait on the same slot holder, counted per consecutive poll. A
+  # healthy wait is one poll (the holder merges, or syncs, and lets go), so a wait
+  # that outlasts `merge_wait_alert_polls` is a stuck holder: the page names it
+  # once for the streak, and a new holder starts a new streak. The train frees a
+  # holder that is not merging (`MergeTrain` lease and hold bound); this is for a
+  # person to know it happened, and for the case it does not catch.
+  defp note_merge_wait(state, holder) do
+    wait =
+      case state.merge_wait do
+        %{holder: ^holder, polls: polls, at: at} = wait when at == state.poll_count - 1 ->
+          %{wait | polls: polls + 1, at: state.poll_count}
+
+        _ ->
+          %{holder: holder, polls: 1, alerted?: false, at: state.poll_count}
+      end
+
+    if not wait.alerted? and wait.polls >= state.merge_wait_alert_polls do
+      escalate_merge_wait(state, wait)
+      %{state | merge_wait: %{wait | alerted?: true}}
+    else
+      %{state | merge_wait: wait}
+    end
+  end
+
+  defp escalate_merge_wait(state, wait) do
+    Logger.warning(
+      "Worker.Watchdog: merge blocked (merge_slot_stuck) for task=#{state.task_id} " <>
+        "mr=#{state.mr_ref}; waited #{wait.polls} polls on #{inspect(wait.holder)} to finish " <>
+        "merging into #{inspect(state.mr_base_ref)}; escalating to coordinator"
+    )
+
+    safe(fn ->
+      Wardmast.Messages.CoordinatorNotifier.merge_blocked(
+        snapshot(state),
+        state.mr_ref,
+        :merge_slot_stuck,
+        "waited #{wait.polls} polls on #{wait.holder}, which holds the merge slot for " <>
+          "#{state.mr_base_ref}"
+      )
+    end)
   end
 
   defp release_merge_slot({:merge, sha, state}), do: {:merge, sha, release_merge_slot(state)}
@@ -6775,7 +6832,7 @@ defmodule Wardmast.Worker.Watchdog do
 
   defp release_merge_slot(state) do
     with key when not is_nil(key) <- train_key(state) do
-      train_call(fn -> MergeTrain.release_merge(key, state.task_id) end, :ok)
+      train_call(fn -> MergeTrain.release_merge(key, state.task_id, state.train_server) end, :ok)
     end
 
     %{state | merge_slot: false}
