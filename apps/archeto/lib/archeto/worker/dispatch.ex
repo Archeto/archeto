@@ -6446,7 +6446,7 @@ defmodule Archeto.Worker.Dispatch do
              env: worker_env,
              cli_args:
                Archeto.Agents.Codex.mcp_argv(arb_token: Keyword.fetch!(write_opts, :scope_token)),
-             server_name: Keyword.get(write_opts, :server_name, "arbiter")
+             server_name: Keyword.get_lazy(write_opts, :server_name, &Archeto.MCP.server_name/0)
            ) do
         :ok ->
           :ok

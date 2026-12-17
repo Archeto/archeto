@@ -290,7 +290,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
 
   describe "write_mcp_config/2" do
     test "lands at <home>/.gemini/config/mcp_config.json in agy's own schema", %{worktree: wt} do
-      config = %{"mcpServers" => %{"wardmast" => %{"serverUrl" => "http://x/mcp"}}}
+      config = %{"mcpServers" => %{"archeto" => %{"serverUrl" => "http://x/mcp"}}}
 
       assert {:ok, path} = ConfigDir.write_mcp_config(config, worktree: wt)
       assert path == Path.join(ConfigDir.path(worktree: wt), ".gemini/config/mcp_config.json")

@@ -13,9 +13,10 @@ defmodule ArchetoCli.Cmd.Doctor.LegacyNames do
       `ARB_NODE_*`, ..., `ARBITER_MCP_TOKEN`) is frozen for good and never listed;
     * **data-home paths**: `~/.arbiter` (a real directory, or the compat symlink
       a migration leaves behind);
-    * **MCP server names**: an `arbiter` entry under `mcpServers` in a project
-      `.mcp.json`, a `[mcp_servers.arbiter]` table in Codex's `config.toml`;
-    * **`.claude` allowlists**: `mcp__arbiter__*` entries in `settings.json` /
+    * **MCP server names**: an `arbiter` or `wardmast` entry under `mcpServers` in a
+      project `.mcp.json`, a `[mcp_servers.<name>]` table in Codex's `config.toml`
+      (`archeto install mcp --migrate` rewrites them);
+    * **`.claude` allowlists**: `mcp__arbiter__*` / `mcp__wardmast__*` entries in `settings.json` /
       `settings.local.json`, in the home and in each project directory.
 
   The hint is built from the kinds actually found and names no new spelling: the
@@ -44,7 +45,9 @@ defmodule ArchetoCli.Cmd.Doctor.LegacyNames do
   # Frozen forever (the worker contract), even though it spells a legacy prefix.
   @frozen_env ~w(ARBITER_MCP_TOKEN ARBITER_TRANSCRIPTS_DIR)
 
-  @legacy_mcp_names ["arbiter"]
+  # The server names the product has had before `archeto`; `archeto install mcp
+  # --migrate` moves a config off either.
+  @legacy_mcp_names ["arbiter", "wardmast"]
 
   @spec check() :: Result.t()
   def check, do: check(Process.get(:legacy_names_probe, :live))
@@ -99,11 +102,18 @@ defmodule ArchetoCli.Cmd.Doctor.LegacyNames do
       end
 
     mcp =
-      if mcp?, do: ["rename `arbiter` MCP server entries to the current server name"], else: []
+      if mcp?,
+        do: [
+          "run `archeto install mcp --migrate` to rename the `wardmast` MCP server entries " <>
+            "(`--from arbiter` for the older name)"
+        ],
+        else: []
 
     allow =
       if allow?,
-        do: ["rename mcp__arbiter__* allowlist entries to the current server name"],
+        do: [
+          "`archeto install mcp --migrate` also renames the mcp__<old name>__* allowlist entries"
+        ],
         else: []
 
     Enum.join(

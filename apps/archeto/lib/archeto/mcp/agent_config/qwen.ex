@@ -10,15 +10,15 @@ defmodule Archeto.MCP.AgentConfig.Qwen do
 
   Remote servers use qwen's `httpUrl` + `headers`:
 
-      {"mcpServers": {"wardmast": {
+      {"mcpServers": {"archeto": {
         "httpUrl": "http://127.0.0.1:4848/mcp",
         "headers": {"Authorization": "Bearer <scope-token>"}}}}
 
-  The file holds only the wardmast server and is regenerated from known keys on
+  The file holds only the archeto server and is regenerated from known keys on
   every write; whatever is at the path (including a planted symlink) is removed,
   never followed. A repo `.mcp.json` server is kept from spawning by the argv
-  flags `flags/0` (`--allowed-mcp-server-names wardmast`, `--allowed-tools
-  mcp__wardmast`), which `Archeto.Agents.Qwen` appends to every spawn.
+  flags `flags/0` (`--allowed-mcp-server-names archeto`, `--allowed-tools
+  mcp__archeto`), which `Archeto.Agents.Qwen` appends to every spawn.
   """
 
   @behaviour Archeto.MCP.AgentConfig
@@ -26,9 +26,9 @@ defmodule Archeto.MCP.AgentConfig.Qwen do
   alias Archeto.Agents.Qwen.ConfigDir
 
   @filename "settings.json"
-  @server "wardmast"
+  @server "archeto"
 
-  @doc "The argv flags that restrict qwen to the wardmast MCP server."
+  @doc "The argv flags that restrict qwen to the archeto MCP server."
   @spec flags() :: [String.t()]
   def flags,
     do: ["--allowed-mcp-server-names", @server, "--allowed-tools", "mcp__" <> @server]
@@ -59,7 +59,7 @@ defmodule Archeto.MCP.AgentConfig.Qwen do
 
   @doc """
   The settings map. Requires `:mcp_url` and `:scope_token`; `:server_name`
-  defaults to `"wardmast"`.
+  defaults to `"archeto"`.
   """
   @spec settings(keyword()) :: map()
   def settings(opts) do

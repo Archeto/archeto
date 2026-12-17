@@ -38,10 +38,10 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
       python3 -m http.server --bind 127.0.0.1 47821 &   # or any request logger
 
       # 2. the candidate worktree-local path, with the manifest agy documents
-      mkdir -p .agents/plugins/wardmast
-      echo '{"name":"wardmast"}' > .agents/plugins/wardmast/plugin.json
-      cat > .agents/plugins/wardmast/mcp_config.json <<'JSON'
-      {"mcpServers":{"wardmast":{"serverUrl":"http://127.0.0.1:47821/mcp",
+      mkdir -p .agents/plugins/archeto
+      echo '{"name":"archeto"}' > .agents/plugins/archeto/plugin.json
+      cat > .agents/plugins/archeto/mcp_config.json <<'JSON'
+      {"mcpServers":{"archeto":{"serverUrl":"http://127.0.0.1:47821/mcp",
         "headers":{"Authorization":"Bearer probe"},"enabledTools":["probe_ping"]}}}
       JSON
 
@@ -50,7 +50,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
 
   Results:
 
-    * `.agents/plugins/wardmast/mcp_config.json` (+ `plugin.json`) — **zero**
+    * `.agents/plugins/archeto/mcp_config.json` (+ `plugin.json`) — **zero**
       requests reached the endpoint; agy reported no such tool.
     * adding an `.agents/plugins.json` manifest (`{"entries":[{"path":
       ".agents/plugins"}]}`), the documented explicit-registration escape
@@ -93,14 +93,14 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   Upstream `gemini` (`<worktree>/.gemini/settings.json`) — `httpUrl`,
   `includeTools`:
 
-      {"mcpServers": {"wardmast": {
+      {"mcpServers": {"archeto": {
         "httpUrl": "http://127.0.0.1:4848/mcp",
         "headers": {"Authorization": "Bearer <scope-token>"},
         "includeTools": ["ticket_show", ...]}}}
 
   `agy` (`mcp_config.json`) — `serverUrl`, `enabledTools`:
 
-      {"mcpServers": {"wardmast": {
+      {"mcpServers": {"archeto": {
         "serverUrl": "http://127.0.0.1:4848/mcp",
         "headers": {"Authorization": "Bearer <scope-token>"},
         "enabledTools": ["ticket_show", ...]}}}
@@ -216,7 +216,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   (string-keyed) map. Exposed for tests / inspection.
 
   Requires `:mcp_url` and `:scope_token`. Optional:
-  - `:server_name` — defaults to `"wardmast"`.
+  - `:server_name` — defaults to `"archeto"`.
   - `:include_tools` — a list of tool names to allowlist, or `:worker` (the
     default) to use the built-in worker-tier list, or `nil` to omit the key
     entirely (coordinator scope where all tools are permitted).
@@ -277,7 +277,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   defp server_map(opts, url_key, tools_key) do
     url = Keyword.fetch!(opts, :mcp_url)
     token = Keyword.fetch!(opts, :scope_token)
-    name = Keyword.get(opts, :server_name, "wardmast")
+    name = Keyword.get(opts, :server_name, "archeto")
 
     server =
       %{

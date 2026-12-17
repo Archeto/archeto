@@ -11,7 +11,7 @@ defmodule Archeto.MCP.AgentConfig.Grok do
 
   Remote servers use grok's `url` + `headers` inline table:
 
-      [mcp_servers.wardmast]
+      [mcp_servers.archeto]
       url = "http://127.0.0.1:4848/mcp"
       headers = { "Authorization" = "Bearer <scope-token>" }
 
@@ -59,13 +59,13 @@ defmodule Archeto.MCP.AgentConfig.Grok do
 
   @doc """
   The `[mcp_servers.<name>]` table as a string. Requires `:mcp_url` and
-  `:scope_token`; `:server_name` defaults to `"wardmast"`.
+  `:scope_token`; `:server_name` defaults to `"archeto"`.
   """
   @spec config_toml(keyword()) :: String.t()
   def config_toml(opts) do
     url = Keyword.fetch!(opts, :mcp_url)
     token = Keyword.fetch!(opts, :scope_token)
-    name = Keyword.get(opts, :server_name, "wardmast")
+    name = Keyword.get(opts, :server_name, "archeto")
 
     """
     [mcp_servers.#{name}]

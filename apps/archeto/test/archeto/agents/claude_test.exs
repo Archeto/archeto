@@ -300,7 +300,7 @@ defmodule Archeto.Agents.ClaudeTest do
     # -- bd-7e8ezw: the injected MCP config is passed explicitly ------------
     #
     # Claude Code applies the MAIN checkout's `.claude/settings.local.json` to
-    # every git worktree of the repo, and a `disabledMcpjsonServers: ["wardmast"]`
+    # every git worktree of the repo, and a `disabledMcpjsonServers: ["archeto"]`
     # there silently drops the worktree's `.mcp.json`. `--mcp-config` servers
     # are not subject to that list, so the spawn names the file explicitly.
 

@@ -17,7 +17,7 @@ defmodule Archeto.MCPTest do
     end
 
     test "server_name and server_version have sane defaults" do
-      assert MCP.server_name() == "wardmast"
+      assert MCP.server_name() == "archeto"
       assert is_binary(MCP.server_version())
     end
   end

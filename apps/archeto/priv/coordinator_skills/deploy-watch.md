@@ -12,7 +12,7 @@ for host-specific paths; this skill is the sequence and the traps.
 ## 1. Pre-flight: no running workers
 
 A restart abandons in-flight work. Idle shells are safe to lose. Guard the
-deploy on `mcp__wardmast__worker_list` (CLI: `arb worker list`) showing
+deploy on `mcp__archeto__worker_list` (CLI: `arb worker list`) showing
 nothing running. Deploy has no MCP twin: it is CLI / `systemctl` only.
 
 ## 2. Deploy

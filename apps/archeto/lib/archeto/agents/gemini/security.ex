@@ -427,9 +427,9 @@ defmodule Archeto.Agents.Gemini.Security do
     "rm"
   ]
   # bd-cy4ls6: headless agy auto-denies `mcp(<server>/<tool>)` under :strict
-  # unless allowed. Only the `arbiter` server (the one ConfigDir writes) is
+  # unless allowed. Only the `archeto` server (the one ConfigDir writes) is
   # named, so any other MCP server stays denied.
-  @strict_work_allow Enum.map(@strict_work_commands, &"command(#{&1})") ++ ["mcp(wardmast/*)"]
+  @strict_work_allow Enum.map(@strict_work_commands, &"command(#{&1})") ++ ["mcp(archeto/*)"]
 
   @doc """
   Whether `command_line` is one of the worker-protocol bootstrap commands

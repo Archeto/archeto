@@ -32,7 +32,7 @@ have read the gauge.
 ## Reading the gauge
 
 ```
-mcp__wardmast__quota_get()      # CLI fallback: arb quota
+mcp__archeto__quota_get()      # CLI fallback: arb quota
 ```
 
 It reports `utilization_5h` / `status_5h` and `utilization_7d` / `status_7d`

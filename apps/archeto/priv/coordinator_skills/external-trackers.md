@@ -31,7 +31,7 @@ retry the same create:
 
 ## `tracker_sync` is reconciliation, not a push
 
-`mcp__wardmast__tracker_sync` (CLI: `arb ticket sync`) claims
+`mcp__archeto__tracker_sync` (CLI: `arb ticket sync`) claims
 assigned-but-untracked issues and closes orphaned ones. It does **not** push
 field updates or force a transition. Use the tracker-specific update path for
 that.

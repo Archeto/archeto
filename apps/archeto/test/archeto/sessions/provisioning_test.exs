@@ -349,7 +349,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
       session = launch!()
 
       config = session.id |> Layout.mcp_config_path() |> File.read!() |> Jason.decode!()
-      server = config["mcpServers"]["wardmast"]
+      server = config["mcpServers"]["archeto"]
 
       assert server["type"] == "http"
       assert "Bearer " <> token = server["headers"]["Authorization"]
@@ -392,7 +392,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
                |> Layout.mcp_config_path()
                |> File.read!()
                |> Jason.decode!()
-               |> get_in(["mcpServers", "wardmast", "headers", "Authorization"])
+               |> get_in(["mcpServers", "archeto", "headers", "Authorization"])
                |> String.trim_leading("Bearer ")
 
       assert {:ok, %{mode: mode}} = File.stat(token_path)
@@ -799,7 +799,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
       session = launch!()
 
       config = session.id |> Layout.mcp_config_path() |> File.read!() |> Jason.decode!()
-      "Bearer " <> token = config["mcpServers"]["wardmast"]["headers"]["Authorization"]
+      "Bearer " <> token = config["mcpServers"]["archeto"]["headers"]["Authorization"]
 
       refute session.id |> Layout.instructions_path() |> File.read!() |> String.contains?(token)
     end

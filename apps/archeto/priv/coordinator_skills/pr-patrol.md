@@ -18,7 +18,7 @@ and idle shells once, not a slow trickle. Warn the operator before enabling.
 ## Scope it to specific authors
 
 `pr_patrol.author_logins` limits patrol to the listed authors' PRs; unset,
-it patrols everyone's. Set it with `mcp__wardmast__workspace_config_set` (CLI:
+it patrols everyone's. Set it with `mcp__archeto__workspace_config_set` (CLI:
 `arb config set`), never a raw API PATCH.
 
 ## Config changes lag by up to one tick

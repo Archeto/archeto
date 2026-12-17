@@ -62,7 +62,7 @@ defmodule Archeto.Sessions.Instructions do
       `Archeto.Config.Paths.explicit_primary_checkout/0` — the warning renders
       only for an installation that actually configured one, never for a
       guessed `~/dev/arbiter`.
-    * `:mcp_server_name` — the `.mcp.json` server key, default `"arbiter"`.
+    * `:mcp_server_name` — the `.mcp.json` server key, default `Archeto.MCP.server_name/0`.
     * `:can_dispatch` — overrides the session row's value, for rendering a
       preview before the row exists.
     * `:refine` — presence switches this to the **refine variant** (bd-980x89):
@@ -179,7 +179,7 @@ defmodule Archeto.Sessions.Instructions do
     cwd = session.cwd || Layout.workspace_dir(id)
     mcp_config = mcp_config_path(session, cwd)
     can_dispatch = Keyword.get(opts, :can_dispatch, session.can_dispatch)
-    server = Keyword.get(opts, :mcp_server_name, "arbiter")
+    server = Keyword.get_lazy(opts, :mcp_server_name, &Archeto.MCP.server_name/0)
 
     # Only an explicitly configured checkout earns the live-checkout warning;
     # `Paths.primary_checkout/0`'s `~/dev/arbiter` guess is for the path guard,
