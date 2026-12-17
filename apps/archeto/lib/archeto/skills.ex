@@ -399,7 +399,9 @@ defmodule Archeto.Skills do
 
   # Atomic upsert-increment: a single SQL statement, so two concurrent
   # dispatches incrementing the same skill never race each other the way a
-  # separate read + write would.
+  # separate read + write would. The counter on the right is the existing
+  # row's, qualified: Postgres rejects a bare one as ambiguous with
+  # `excluded` (PG-5), SQLite takes either.
   # `counter_col`/`ts_col` are interpolated because SQLite will not accept a
   # bound parameter in a column position. They are not free text:
   # `timestamp_for/1` has exactly three clauses, so any `counter` other than
@@ -429,7 +431,7 @@ defmodule Archeto.Skills do
     VALUES
       (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
     ON CONFLICT(skill_id) DO UPDATE SET
-      #{counter_col} = #{counter_col} + 1,
+      #{counter_col} = skills_usage.#{counter_col} + 1,
       #{ts_col} = ?6,
       updated_at = ?7
     """

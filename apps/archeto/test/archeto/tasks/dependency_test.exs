@@ -7,6 +7,7 @@ defmodule Archeto.Tasks.DependencyTest do
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
   alias Archeto.Repo
+  alias Archeto.Test.FlavourSql
 
   setup do
     {:ok, ws} = Ash.create(Workspace, %{name: "dep-ws", prefix: "dep"})
@@ -401,10 +402,11 @@ defmodule Archeto.Tasks.DependencyTest do
       a_id = a.id
       b_id = b.id
 
+      # Postgres's `uuid` column takes the dumped id; SQLite's text one the string.
       {1, _} =
         Repo.insert_all("dependencies", [
           %{
-            id: id,
+            id: FlavourSql.uuid(id),
             from_issue_id: a_id,
             to_issue_id: b_id,
             type: "blocks",

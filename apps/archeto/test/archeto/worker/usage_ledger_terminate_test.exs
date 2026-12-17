@@ -967,7 +967,8 @@ defmodule Archeto.Worker.UsageLedgerTerminateTest do
         assert event.cost_usd == nil
         assert event.cost_note =~ "notional"
         assert event.raw["notional_cost_usd"] == 0.627564
-        assert get_in(spend, [ws.id, "grok"]) in [nil, 0]
+        # No spend: no row, or a zero sum (`0` on SQLite, `0.0` on Postgres).
+        assert (get_in(spend, [ws.id, "grok"]) || 0) == 0
       else
         assert event.cost_usd == 0.627564
         assert event.cost_note == nil

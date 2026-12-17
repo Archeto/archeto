@@ -1803,7 +1803,7 @@ defmodule Archeto.MCP.ToolsTest do
         |> Enum.with_index()
         |> Enum.map(fn {i, n} ->
           %{
-            id: Ash.UUIDv7.generate(),
+            id: Archeto.Test.FlavourSql.uuid(Ash.UUIDv7.generate()),
             from_issue_id: ctx.task.id,
             to_issue_id: i.id,
             type: "relates_to",
