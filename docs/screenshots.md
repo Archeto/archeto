@@ -130,7 +130,7 @@ reached the screenshot step (it runs just before every reviewer the ReviewGate d
 ## Enabling it for a repo
 
 Set `worker.repos.<repo>.screenshots` (workspace default: `worker.screenshots`). Every key is
-documented in `Wardmast.Tasks.Workspace.ConfigSchema` (`workspace_config_schema`). Minimum, for
+documented in `Archeto.Tasks.Workspace.ConfigSchema` (`workspace_config_schema`). Minimum, for
 an app that needs nothing but its own checkout:
 
 ```json
@@ -252,7 +252,7 @@ ever runs unsandboxed instead.
 
 **Removal on every path.** The boot removes its containers on success, on a boot, shot or
 budget failure and on a crash. If the capture task is killed, or the server shuts down,
-`Wardmast.Screenshots.Capture.Services.Reaper` removes them; at boot it removes those of a server
+`Archeto.Screenshots.Capture.Services.Reaper` removes them; at boot it removes those of a server
 that died hard (containers labelled `arbiter.capture-service=<server pid>` whose server is gone).
 
 Requirements: rootless or rootful `podman`, `nsenter` (util-linux) and `socat`; `setpriv`
@@ -436,7 +436,7 @@ spend the browser's navigation retries).
 `502`, `503`, or `504` (e.g. a dev proxy or backend still warming up) is treated as "not ready
 yet" and keeps waiting until `ready.timeout_seconds`. An app that is already up and keeps
 answering `500` or `501` on every probe for `10 s` (configurable via application env
-`config :wardmast, :screenshots_ready_5xx_grace_ms, 10_000`, or `0` to disable) fast-fails as
+`config :archeto, :screenshots_ready_5xx_grace_ms, 10_000`, or `0` to disable) fast-fails as
 `boot_failed` instead of burning the entire ready timeout. Any `boot_failed` message puts the
 last non-stacktrace exception/error line on a single line (`server output: ...`) and preserves
 the full server output tail in the failure's `server_log` / detail output.

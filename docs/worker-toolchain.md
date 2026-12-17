@@ -1,7 +1,7 @@
 # Worker toolchain: the repo's pinned Elixir/OTP, never the host's
 
-**Task:** bd-3fnqi8 (GitHub #962) · **Code:** `Wardmast.Worker.Toolchain`,
-`Wardmast.Worker.Image`
+**Task:** bd-3fnqi8 (GitHub #962) · **Code:** `Archeto.Worker.Toolchain`,
+`Archeto.Worker.Image`
 
 A worker for a repo runs on the Elixir/Erlang **that repo pins**, on every node
 type. The host's own `/usr/local/bin/elixir` is never a source. This exists
@@ -56,10 +56,10 @@ already use the image's toolchain.
 2. Look for `<root>/elixir/<version>/bin/elixir` and `<root>/erlang/<version>/bin/erl`
    under the install roots: mise's `installs` dir (`$MISE_DATA_DIR`, default
    `~/.local/share/mise/installs`), then asdf's (`$ASDF_DATA_DIR`, default
-   `~/.asdf/installs`). Override with `config :wardmast, :worker_toolchain_roots`.
+   `~/.asdf/installs`). Override with `config :archeto, :worker_toolchain_roots`.
 3. Missing: `mise install erlang@… elixir@…` on the server host (single-flight,
    30-minute bound, by explicit tool name so no config needs trusting). Disable
-   with `config :wardmast, worker_toolchain_provision: false`.
+   with `config :archeto, worker_toolchain_provision: false`.
 4. Prefix `PATH` with the install `bin` dirs, then run `elixir --version` on that
    `PATH`; it must report the pinned Elixir and OTP major.
 
@@ -80,7 +80,7 @@ applies: CI is the backstop, but nothing is run on the wrong runtime).
 On the image path, an unsupported `elixir`/`erlang` pin and a Containerfile/pin
 mismatch fail `Image.plan/3` instead of silently building the configured default
 toolchain. A repo with **no** `.tool-versions` and no Containerfile still gets
-`config :wardmast, :worker_image_default_toolchain`; pin your repo to avoid that.
+`config :archeto, :worker_image_default_toolchain`; pin your repo to avoid that.
 
 ## How a runtime upgrade propagates
 
@@ -100,7 +100,7 @@ publisher's job.
 
 ## Tests
 
-* `apps/wardmast/test/wardmast/worker/toolchain_test.exs`: parsing, selection,
+* `apps/archeto/test/archeto/worker/toolchain_test.exs`: parsing, selection,
   provisioning, every fail-closed case, Containerfile agreement.
 * `claude_session_test.exs`, `prepush_check_test.exs`, `test_run_test.exs`: the
   three host call sites (pinned `PATH` first; unavailable runs nothing).
@@ -109,7 +109,7 @@ publisher's job.
 ## Headless Chromium in the base (bd-6301r0)
 
 The shared worker base installs `chromium` and `chromium-common` pinned to an exact
-build (`@chromium_version` in `Wardmast.Worker.Image`), fetched from a fixed
+build (`@chromium_version` in `Archeto.Worker.Image`), fetched from a fixed
 `snapshot.debian.org` timestamp (`@chromium_snapshot`, trixie + trixie-security) so the
 build still finds it after Debian drops superseded builds from the live mirrors. Bump the
 version and the snapshot together, on purpose; the Containerfile text changes, so the base
@@ -119,7 +119,7 @@ comes from `Signed-By` (the Debian archive keyring) and the signed `InRelease`, 
 `Check-Valid-Until=false` because snapshot metadata is old by design. `fonts-liberation`
 is installed too. The installed version is recorded in the release job summary. The image
 sets `ARB_CHROME=/usr/bin/chromium`, so the `:browser` tests in
-`apps/wardmast_web` run (rather than skip) in the image when Node is present. No
+`apps/archeto_web` run (rather than skip) in the image when Node is present. No
 Playwright driver ships: those tests speak CDP directly. Release CI builds the base
 locally and runs `scripts/worker-image-smoke.sh` (screenshots a page inside the image)
 before pushing it, and prints the image size to the job summary.
@@ -127,10 +127,10 @@ before pushing it, and prints the image size to the job summary.
 ## The capture runner in the base (bd-485ts3)
 
 UI screenshot capture of a login-gated app needs more than the command-line Chromium can do, so the
-base also ships the `arb-capture` runner (`apps/wardmast/priv/capture`: `runner.mjs`,
+base also ships the `arb-capture` runner (`apps/archeto/priv/capture`: `runner.mjs`,
 `package.json`, `package-lock.json`) at `/opt/arbiter/capture`, with `ARB_CAPTURE_DIR` set. It is
 built by a throwaway stage `FROM` the official `node:<ver>-trixie-slim` image (pinned by digest like
-every other `FROM`; `Wardmast.Screenshots.Capture.RunnerImage`): the three files are baked in as
+every other `FROM`; `Archeto.Screenshots.Capture.RunnerImage`): the three files are baked in as
 base64 and `npm ci --omit=dev --ignore-scripts` installs `playwright-core` from the lockfile, so its
 version and integrity hash are pinned and nothing downloads a browser (the image's Chromium is
 used). Node's binary is copied to `/opt/arbiter/capture/bin/node`, deliberately off `PATH`: a repo's
@@ -142,5 +142,5 @@ The release job's `scripts/worker-image-smoke.sh` runs `scripts/worker-image-smo
 built base (a loopback login-gated page is shot through the real runner; a wrong password must fail
 and write no image). To check a host: `ARB_CHROME=… ARB_CAPTURE_DIR=… ARB_CAPTURE_NODE=… sh
 scripts/worker-image-smoke-capture.sh`. Capture still runs in the coordinator on the host today, so
-that host needs Node and `npm ci` in `apps/wardmast/priv/capture` (or `ARB_CAPTURE_DIR` /
+that host needs Node and `npm ci` in `apps/archeto/priv/capture` (or `ARB_CAPTURE_DIR` /
 `ARB_CAPTURE_NODE`); see `docs/design/ui-screenshot-capture.md` §4.

@@ -48,13 +48,13 @@ pattern match hit the worker's own session tree, or another worker's processes.
       mix format --check-formatted                                  # or `mix format` to fix
       MIX_ENV=test mix compile --warnings-as-errors
       MIX_ENV=test mix credo --strict <the changed files under lib/ or apps/*/lib/>
-      cd apps/wardmast && mix test test/wardmast/review_coverage_design_test.exs test/wardmast/mcp/catalog_doc_drift_test.exs   # doc citations + catalog drift
+      cd apps/archeto && mix test test/archeto/review_coverage_design_test.exs test/archeto/mcp/catalog_doc_drift_test.exs   # doc citations + catalog drift
       scripts/pre-push-tests.sh <the test files for the modules you changed>               # groups by app
 
   Edit a file a design doc cites by `path:line` (`docs/review-coverage-and-guard-policy.md`)? Move the citation with it; that doc test is the most common CI failure. Full `mix precommit && mix audit` (dialyzer, sobelow, the whole suite) is CI's job, or yours when you are running unsandboxed.
 - Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
 
-- **CLI ↔ MCP parity.** Every coordinator-facing `arb` verb has an MCP twin: `arb worker show <id>` ↔ `worker_show`, `arb worker list` ↔ `worker_list`, `arb ticket show` ↔ `ticket_show`, `arb attention` ↔ `coordinator_inbox`. `arb prime` (session-start briefing) is CLI only. Host-local verbs never call the server over HTTP and have no MCP twin: `install`, `session`, `where`, `init`, `version`, `self-update`, `upgrade`, `help`. `WardmastCli.Verbs` is the verb registry; `Wardmast.MCP.Catalog.all/0` is the tool list (its moduledoc table is test-checked).
+- **CLI ↔ MCP parity.** Every coordinator-facing `arb` verb has an MCP twin: `arb worker show <id>` ↔ `worker_show`, `arb worker list` ↔ `worker_list`, `arb ticket show` ↔ `ticket_show`, `arb attention` ↔ `coordinator_inbox`. `arb prime` (session-start briefing) is CLI only. Host-local verbs never call the server over HTTP and have no MCP twin: `install`, `session`, `where`, `init`, `version`, `self-update`, `upgrade`, `help`. `ArchetoCli.Verbs` is the verb registry; `Archeto.MCP.Catalog.all/0` is the tool list (its moduledoc table is test-checked).
 
 ### Phoenix v1.8 guidelines
 
@@ -140,23 +140,23 @@ custom classes must fully style the input
 
 - Read the docs and options before using tasks (by using `mix help task_name`)
 - **Testing in this umbrella repo:**
-  - This is an umbrella repository (`apps/wardmast`, `apps/wardmast_web`, `apps/wardmast_cli`, `apps/wardmast_release_env`).
-  - **Never pass a file path to `mix test` from the umbrella root** (e.g. `mix test apps/wardmast/test/...` or `mix test test/...`), because Mix will ignore the path filter and run the entire ~8,900-test suite across all child apps.
+  - This is an umbrella repository (`apps/archeto`, `apps/archeto_web`, `apps/archeto_cli`, `apps/archeto_release_env`).
+  - **Never pass a file path to `mix test` from the umbrella root** (e.g. `mix test apps/archeto/test/...` or `mix test test/...`), because Mix will ignore the path filter and run the entire ~8,900-test suite across all child apps.
   - **To run a single test file:** change into the app's directory first:
     ```bash
     cd apps/<app> && mix test test/<path>_test.exs
     ```
-    Add `:<line>` to target a single test (e.g. `cd apps/wardmast && mix test test/wardmast/accounts/enablement_test.exs:10`).
+    Add `:<line>` to target a single test (e.g. `cd apps/archeto && mix test test/archeto/accounts/enablement_test.exs:10`).
   - **Async concurrency (`ARB_TEST_MAX_CASES`):** every app's `test_helper.exs` passes `max_cases:` to `ExUnit.start/1` via `scripts/test_max_cases.exs`. `ARB_TEST_MAX_CASES=N` sets it (a non-integer or `< 1` warns and falls back). Unset, a worker session (`ARB_WORKER_BEAD_ID` present) gets `min(4, max(2, div(schedulers_online, 4)))`; developer and CI runs keep ExUnit's default (2x schedulers). `schedulers_online` follows the CPUs the BEAM may use (its CPU affinity and, on OTP 23+, the cgroup `cpu_quota`), so a 2-CPU pod gets 2; the cap of 4 bounds a many-core host. The cap is hygiene, not the OOM fix (peak memory is ~flat in `max_cases`; see `docs/worker-memory-cap.md`, "Cluster pods"). Lower it further if the box is swapping with several workers running.
   - **To re-run failures:** run `mix test --failed` inside the specific app directory (`cd apps/<app> && mix test --failed`).
-  - **Postgres flavour (`WARDMAST_DB_ADAPTER=postgres`):** the suite also runs against a real Postgres (`postgres:17`: compose.yml's, or CI's service container; `WARDMAST_TEST_DATABASE_URL` names the server) in its own `_build_postgres`. A test that needs SQLite itself (PRAGMA, the database file, SQLCipher, the SQLite migration history) gets `@tag :sqlite_flavour`, one that needs Postgres `@tag :postgres_flavour`, each with a one-line reason; the wardmast and wardmast_web `test_helper.exs` exclude the other flavour's tag. A test that is meaningful on both but whose SQL text differs picks it per `Repo.adapter_flavour()` (a map keyed by flavour) or uses `Wardmast.Test.FlavourSql`. CI's `test-postgres` matrix (wardmast x3, wardmast_web x2; PRs only when `apps/wardmast/lib/**`, `apps/wardmast/priv/repo/**`, `config/**` or `mix.lock` change, always on main and nightly; non-blocking until `PG_TESTS_BLOCKING`) and the list of what still fails, by owning ticket: `docs/database-migrations.md`, "Testing on Postgres".
+  - **Postgres flavour (`WARDMAST_DB_ADAPTER=postgres`):** the suite also runs against a real Postgres (`postgres:17`: compose.yml's, or CI's service container; `WARDMAST_TEST_DATABASE_URL` names the server) in its own `_build_postgres`. A test that needs SQLite itself (PRAGMA, the database file, SQLCipher, the SQLite migration history) gets `@tag :sqlite_flavour`, one that needs Postgres `@tag :postgres_flavour`, each with a one-line reason; the wardmast and archeto_web `test_helper.exs` exclude the other flavour's tag. A test that is meaningful on both but whose SQL text differs picks it per `Repo.adapter_flavour()` (a map keyed by flavour) or uses `Archeto.Test.FlavourSql`. CI's `test-postgres` matrix (wardmast x3, archeto_web x2; PRs only when `apps/archeto/lib/**`, `apps/archeto/priv/repo/**`, `config/**` or `mix.lock` change, always on main and nightly; non-blocking until `PG_TESTS_BLOCKING`) and the list of what still fails, by owning ticket: `docs/database-migrations.md`, "Testing on Postgres".
   - **Linux-only tests (`:linux`):** a test that needs `/proc`, GNU `timeout`, `setsid`, a real bwrap/systemd or ELF tooling gets `@tag :linux` (or `@moduletag :linux`) plus a one-line reason. Each app's `test_helper.exs` excludes it on darwin via `scripts/test_exclude_linux.exs`; `WARDMAST_TEST_EXCLUDE_LINUX=1` reproduces the macOS subset on Linux. `.github/workflows/macos.yml` (macos-15; push to main + manual, never on PRs) compiles with `--warnings-as-errors` and runs that subset.
-  - **Host-dependent behaviour is pinned, not tagged `:linux`:** `WardmastCli.Supervisor.impl/0` picks launchd on darwin and systemd elsewhere, so `apps/wardmast_cli/test/test_helper.exs` pins `Supervisor.Systemd` (the `*_launchd_test.exs` suites swap in `Launchd` per test). Code that takes an `:os` option (`CredentialStore`, `SpawnEnv.port_env/3`) is tested by passing `os:` explicitly. Reserve `:linux` for tests that need a real Linux facility.
+  - **Host-dependent behaviour is pinned, not tagged `:linux`:** `ArchetoCli.Supervisor.impl/0` picks launchd on darwin and systemd elsewhere, so `apps/archeto_cli/test/test_helper.exs` pins `Supervisor.Systemd` (the `*_launchd_test.exs` suites swap in `Launchd` per test). Code that takes an `:os` option (`CredentialStore`, `SpawnEnv.port_env/3`) is tested by passing `os:` explicitly. Reserve `:linux` for tests that need a real Linux facility.
   - **App responsibilities:**
-    - `apps/wardmast`: Core domain, database/Ecto schemas, background workers, and business logic.
-    - `apps/wardmast_web`: Phoenix web endpoint, LiveView interfaces, controllers, and channels.
-    - `apps/wardmast_cli`: Command-line interface (`arb` escript).
-    - `apps/wardmast_release_env`: Runtime release environment configuration.
+    - `apps/archeto`: Core domain, database/Ecto schemas, background workers, and business logic.
+    - `apps/archeto_web`: Phoenix web endpoint, LiveView interfaces, controllers, and channels.
+    - `apps/archeto_cli`: Command-line interface (`arb` escript).
+    - `apps/archeto_release_env`: Runtime release environment configuration.
   - **Full-suite and precommit commands:**
     - Run `mix precommit` and `mix audit` from the **umbrella repo root**.
     - Note that the full test suite runs thousands of tests and takes ~5–10 minutes; do **not** run the full suite as your first check when iterating on specific changes. Use the single-file recipe above.
@@ -203,7 +203,7 @@ custom classes must fully style the input
 - `Ecto.Changeset.validate_number/2` **DOES NOT SUPPORT the `:allow_nil` option**. By default, Ecto validations only run if a change for the given field exists and the change value is not nil, so such as option is never needed
 - You **must** use `Ecto.Changeset.get_field(changeset, :field)` to access changeset fields
 - Fields which are set programatically, such as `user_id`, must not be listed in `cast` calls or similar for security purposes. Instead they must be explicitly set when creating the struct
-- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores --migrations-path priv/repo/migrations_common` (from `apps/wardmast`) when generating migration files, so the correct timestamp and conventions are applied. **New migrations go in `priv/repo/migrations_common/`, written in portable Ecto DSL only** (no raw SQL without an adapter branch; a test lints it). `priv/repo/migrations/` is the frozen SQLite history and `priv/repo/migrations_postgres/` the Postgres baseline: never add to either. See `docs/database-migrations.md`
+- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores --migrations-path priv/repo/migrations_common` (from `apps/archeto`) when generating migration files, so the correct timestamp and conventions are applied. **New migrations go in `priv/repo/migrations_common/`, written in portable Ecto DSL only** (no raw SQL without an adapter branch; a test lints it). `priv/repo/migrations/` is the frozen SQLite history and `priv/repo/migrations_postgres/` the Postgres baseline: never add to either. See `docs/database-migrations.md`
 <!-- phoenix:ecto-end -->
 
 <!-- phoenix:html-start -->

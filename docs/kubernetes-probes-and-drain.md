@@ -10,11 +10,11 @@ Both are anonymous, cheap, and return no secrets or internals.
 | `GET /readyz` | Readiness. `200 {"status":"ok"}`, else `503 {"status":"unavailable","reason":"<draining\|database\|supervisors\|repos>"}` (`repos` adds `"repos":["<name>",...]`). | `SELECT 1` |
 
 `/readyz` is 200 only when the node is not draining, the Repo answers a
-trivial query, and these processes are running: `Wardmast.PubSub` (event bus),
-`Wardmast.Board.Autopilot` (scheduler), `Wardmast.Workflows.MergeQueueSupervisor`,
-`Wardmast.Workflows.DispatchQueueSupervisor` and `Wardmast.Worker.Supervisor`
-(`Wardmast.Health`). It is also 503 (`reason: "repos"`, naming the repos) while
-`Wardmast.Repos.Provisioner` is still cloning or fetching the registered
+trivial query, and these processes are running: `Archeto.PubSub` (event bus),
+`Archeto.Board.Autopilot` (scheduler), `Archeto.Workflows.MergeQueueSupervisor`,
+`Archeto.Workflows.DispatchQueueSupervisor` and `Archeto.Worker.Supervisor`
+(`Archeto.Health`). It is also 503 (`reason: "repos"`, naming the repos) while
+`Archeto.Repos.Provisioner` is still cloning or fetching the registered
 `repo_paths` from their forges, or a clone failed (retried every 30 s).
 
 ### Repo provisioning and the cache root (K8S-11)
@@ -28,7 +28,7 @@ Set `WARDMAST_CACHE_ROOT` to one volume: `<root>/repos` holds the repos
 `worktree_root`), so the path-based alternates of a private clone stay on one
 filesystem. An explicit `WARDMAST_WORKTREE_ROOT` still wins.
 
-## SIGTERM drain (`Wardmast.Shutdown`)
+## SIGTERM drain (`Archeto.Shutdown`)
 
 1. Readiness flips to 503 (`reason: draining`) immediately, and
    `Worker.Dispatch.dispatch/2` and `resume/2` refuse with `{:error, :shutting_down}`.
@@ -37,7 +37,7 @@ filesystem. An explicit `WARDMAST_WORKTREE_ROOT` still wins.
    boot's `Workers.Reconciler` resumes them (unchanged).
 3. If the orderly stop has not finished at `grace_ms` (default 25000) the VM halts.
 
-Configure with `config :wardmast, :shutdown, grace_ms: 25_000, drain_delay_ms: 5_000`.
+Configure with `config :archeto, :shutdown, grace_ms: 25_000, drain_delay_ms: 5_000`.
 The default total is under Kubernetes' 30s `terminationGracePeriodSeconds`.
 To allow longer, raise **both** `terminationGracePeriodSeconds` on the pod and
 `grace_ms` (keep `grace_ms` a few seconds lower than the pod value).

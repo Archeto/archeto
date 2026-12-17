@@ -29,7 +29,7 @@ PR/MR description itself on both forges**. The ticket attachment and the dashboa
 
 Three findings from the code shaped these and are easy to miss:
 
-1. **`SyncPrBody` replaces the whole description.** `Wardmast.Tasks.Issue.Changes.SyncPrBody`
+1. **`SyncPrBody` replaces the whole description.** `Archeto.Tasks.Issue.Changes.SyncPrBody`
    pushes `pr_body` to the forge on every change, with no read-modify-write. A screenshots
    section stored *in* the PR description would be wiped by the next worker `pr_body`
    update. The section therefore lives in its own record and is **composed in** at every
@@ -74,7 +74,7 @@ The text below up to "Implemented" is the **original proposal**.
 ### Decision
 
 A **capture pass** (`:capture_pass`), the fourth pass kind beside `:review_fix_round`,
-`:fix_pass` and `:conflict_pass` (`Wardmast.Worker.PassPlacement`). It is Arbiter-driven,
+`:fix_pass` and `:conflict_pass` (`Archeto.Worker.PassPlacement`). It is Arbiter-driven,
 runs no agent, and needs no provider account.
 
 * **Placement.** It goes through the same two gates as the other passes
@@ -118,21 +118,21 @@ runs no agent, and needs no provider account.
   half-finished is ever posted: results are staged and only a **complete manifest** is
   ingested.
 * **Image return path.** A node returns `manifest.json` + images as a tar to the primary,
-  which extracts it with the same posture as `Wardmast.Nodes.Transcripts` (judged before
+  which extracts it with the same posture as `Archeto.Nodes.Transcripts` (judged before
   anything is written: no absolute/`..`/NUL paths, regular files only, only `*.png|webp|jpg`
   and `manifest.json` extracted, entry/byte caps). The primary does the hosting
   upload (§7), so **no forge credential ever enters the pod or a node**.
 
 ### As implemented: the capture sandbox (bd-bhrsdv)
 
-The capture step that exists today (`Wardmast.Screenshots.Capture`, run by the ReviewGate on the
+The capture step that exists today (`Archeto.Screenshots.Capture`, run by the ReviewGate on the
 primary, §4) boots the app with the **host's** toolchain, not in the pod: placement, images and
 the pod are N2. Until bd-bhrsdv it also ran with the host's network and filesystem, as the
 coordinator's user, so a change's app could reach the coordinator on `127.0.0.1:4848`, any
 external host, and the coordinator user's files. Now **everything a capture boots runs in a
 sandbox, or not at all**:
 
-* **The seam.** `Wardmast.Screenshots.Capture.Sandbox` (behaviour). `Capture.run/2` checks
+* **The seam.** `Archeto.Screenshots.Capture.Sandbox` (behaviour). `Capture.run/2` checks
   `status/0` right after the `ui_paths` gate, before the plan is read or anything runs; the
   booter and the shooter refuse a spec without one. There is no unsandboxed implementation.
 * **Fail closed.** A host that cannot provide it gets `{:skipped, {:no_sandbox, reason}}`,
@@ -240,7 +240,7 @@ come from the host side, **without opening the sandbox**. Operator guide: [scree
   shot or budget failure, a crash). `Services.Reaper` covers the rest: containers are tracked
   *before* they run; the owner (the capture task) dying by any means removes them on `:DOWN`;
   the reaper traps exits and removes everything still tracked when the server shuts down (it
-  starts before `Wardmast.TaskSupervisor`, so it stops after the capture tasks); at boot it
+  starts before `Archeto.TaskSupervisor`, so it stops after the capture tasks); at boot it
   removes containers labelled with a server pid that is no longer alive, never a live server's.
 * **`screenshots.deps`** (`Capture.DepsCache`): `{"mix": true}` gives every boot its Mix
   dependencies with no network.
@@ -384,8 +384,8 @@ come from the host side, **without opening the sandbox**. Operator guide: [scree
    Rejected: making capture a hard merge gate; flaky browsers would block unrelated work.
 
 **Implemented (bd-8qj1sa): capture lifecycle.** Every capture attempt is a row in
-`screenshot_captures` (`Wardmast.Screenshots.CaptureRecord`, written by
-`Wardmast.Screenshots.Captures`): task, head, base, `plan_hash`, `config_hash` and a state
+`screenshot_captures` (`Archeto.Screenshots.CaptureRecord`, written by
+`Archeto.Screenshots.Captures`): task, head, base, `plan_hash`, `config_hash` and a state
 (`running | captured | skipped | failed | superseded`). The ReviewGate uses it for three rules:
 
 - **Supersession.** While a capture is in flight the gate polls `origin/<branch>` every
@@ -410,7 +410,7 @@ merge. No debounce was built either: a capture starts when the ReviewGate reache
 head, and a newer head supersedes it.
 
 **Implemented (bd-84latk, #1328): the ReviewGate step.** Before a reviewer is dispatched (after the CI
-wait), `Wardmast.Worker.ReviewGate.ScreenshotGate` runs the capture for a repo with a `screenshots`
+wait), `Archeto.Worker.ReviewGate.ScreenshotGate` runs the capture for a repo with a `screenshots`
 config and routes the outcome: captured pairs (or the worker's declared `skip`) go into the reviewer's
 brief; a **worker fault** (`manifest_missing`, `manifest_invalid`, `route_error`) goes down the revise
 loop with an instruction to add or fix `.arbiter/screenshots.json`; a failure the **change itself caused**
@@ -442,7 +442,7 @@ manifest (json), error, started_at, finished_at, pass_node`. Images are ticket a
 shot_id, viewport, theme, role, sha256`). **Only Arbiter writes `source: "arbiter-capture"`**,
 which doubles as the evidence-integrity guarantee: a worker cannot attach an image to the
 table, so what the table shows was captured from the app by the pass
-(`Wardmast.Worker.EvidenceIntegrity` exists because that happened once).
+(`Archeto.Worker.EvidenceIntegrity` exists because that happened once).
 
 ## 4. Getting the "before" shot (D2)
 
@@ -505,7 +505,7 @@ pod:       for role in [before(base), after(head)]:
   Warm `_build` for the "before" is a later optimisation (seed it from the head's after
   compile); v1 pays two compiles.
 
-* **As implemented (bd-1ydndq).** `Wardmast.Screenshots.Capture.run/2` is the deterministic step
+* **As implemented (bd-1ydndq).** `Archeto.Screenshots.Capture.run/2` is the deterministic step
   (no agent turn). It returns `{:skipped, :no_ui_paths}` having run nothing when the diff misses
   `ui_paths`, reads the worker plan (`Screenshots.Plan`), then extracts each commit with
   `git archive`, boots it through a `Capture.Booter` (default `Booter.Command`: setup, seed, start,
@@ -591,7 +591,7 @@ pod:       for role in [before(base), after(head)]:
     (first line, at most 200 chars), and the `shot_failed` message names the side (`at the
     merge-base` / `at the head`).
   * Tests: `Shooter.CdpTest` drives the real runner against a login-gated fixture app
-    (`Wardmast.Test.CdpFixtureApp`) for correct and wrong credentials, both success conditions, an
+    (`Archeto.Test.CdpFixtureApp`) for correct and wrong credentials, both success conditions, an
     unmet condition, a session that does not hold, steps, `wait_for`, `target`, `full_page`,
     theme `local_storage`, determinism and the loopback rule; it is skipped where node,
     `playwright-core` or Chromium is missing (`ARB_REQUIRE_CDP=1` makes that a failure).
@@ -606,7 +606,7 @@ pod:       for role in [before(base), after(head)]:
     not end to end on a host with bwrap.
   * **Where it runs today.** `Capture.run/2` still runs in the coordinator process on the host
     (the pod is N2), so a host needs Node and the runner's dependency: `npm ci` in
-    `apps/wardmast/priv/capture`, or `ARB_CAPTURE_DIR` / `ARB_CAPTURE_NODE` pointing at a
+    `apps/archeto/priv/capture`, or `ARB_CAPTURE_DIR` / `ARB_CAPTURE_NODE` pointing at a
     checkout or an image's copy. Without them the shot fails with a reason naming what is missing.
   * **What remains.** The image build itself (and so the image smoke) is exercised only by
     release CI, not by `mix test`. No `doctor` probe reports a missing runner on the host. No
@@ -847,9 +847,9 @@ win; `env` and the `viewports`/`themes`/`seeds` maps merge by key, like `preview
 
 ```json
 {"worker":{"repos":{"arbiter":{"screenshots":{
-  "ui_paths": ["apps/wardmast_web/lib/**/*.heex", "apps/wardmast_web/lib/**/live/**", "apps/wardmast_web/assets/**"],
+  "ui_paths": ["apps/archeto_web/lib/**/*.heex", "apps/archeto_web/lib/**/live/**", "apps/archeto_web/assets/**"],
   "setup_cmd": "mix deps.get && MIX_ENV=dev mix ecto.setup",
-  "seed_cmd": "mix run apps/wardmast/priv/repo/screenshot_seeds.exs",
+  "seed_cmd": "mix run apps/archeto/priv/repo/screenshot_seeds.exs",
   "start_cmd": "mix phx.server",
   "env": {"DATABASE_PATH": "{{scratch}}/{{role}}.sqlite3",
           "SECRET_KEY_BASE": "screenshot-only-not-a-secret-screenshot-only-not-a-secret-0000",
@@ -1089,12 +1089,12 @@ is a seeds-review problem, and `seed_cmd` comes from the repo or config, never f
   Every response sets `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src
   'none'; img-src 'self'; sandbox` and an explicit `Content-Disposition` (`inline` only for a
   verified raster). MCP/API return metadata and a URL, not bytes.
-* **Implemented (bd-5hlegn).** `Wardmast.Attachments` (`ticket_attachments` table, blobs under
-  `<data home>/attachments`, overridable with `config :wardmast, :attachments, root: …` and the
+* **Implemented (bd-5hlegn).** `Archeto.Attachments` (`ticket_attachments` table, blobs under
+  `<data home>/attachments`, overridable with `config :archeto, :attachments, root: …` and the
   limits above by key). Hand attaches (`ticket_attach` MCP, `POST /api/issues/:task_id/attachments`)
   carry `source` `worker`/`coordinator`/`operator` derived from the caller's tier; `arbiter-capture`
   is written only by `Attachments.create_capture/2`.
-* **Implemented (bd-2al7ft).** `Wardmast.Screenshots.Delivery`, run by the ReviewGate's screenshot
+* **Implemented (bd-2al7ft).** `Archeto.Screenshots.Delivery`, run by the ReviewGate's screenshot
   step after a successful capture, joins the capture result, `Poster.post/4` and
   `Attachments.create_capture/2`: the data-safety scan gate (an image publishes only with
   `scan: :clean` and an unchanged hash; a missing, unknown or failed scan result uploads nothing),
@@ -1108,8 +1108,8 @@ is a seeds-review problem, and `seed_cmd` comes from the repo or config, never f
   blobs go 90 days after `closed_at`, rows stay with `pruned_at`. A ticket removed out of band
   (a manual SQL delete) has its attachment rows deleted and its blobs removed unless another
   row still references them (`Attachments.sweep_orphans/0`, run hourly by
-  `Wardmast.Attachments.Retention` beside the age prune). A reopened ticket is no longer prunable.
-* **Upstream mirror seam.** `Wardmast.Trackers.upload_attachment/2` dispatches to an optional
+  `Archeto.Attachments.Retention` beside the age prune). A reopened ticket is no longer prunable.
+* **Upstream mirror seam.** `Archeto.Trackers.upload_attachment/2` dispatches to an optional
   `upload_attachment/2` tracker callback; no adapter implements it, so
   `Attachments.mirror/2` is `{:error, :not_supported}` today and nothing calls it on attach.
   Per-tracker implementations (Jira, Linear, Shortcut files; GitHub has no public file API) are

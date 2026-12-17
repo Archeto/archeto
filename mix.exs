@@ -1,4 +1,4 @@
-defmodule Wardmast.Umbrella.MixProject do
+defmodule Archeto.Umbrella.MixProject do
   use Mix.Project
 
   @version (case System.get_env("RELEASE_VERSION") do
@@ -17,7 +17,7 @@ defmodule Wardmast.Umbrella.MixProject do
   def project do
     [
       apps_path: "apps",
-      # A WARDMAST_DB_ADAPTER=postgres build (Wardmast.Resource.Storage) compiles
+      # A WARDMAST_DB_ADAPTER=postgres build (Archeto.Resource.Storage) compiles
       # every resource differently, so it gets its own tree, never `_build`.
       # Each app's mix.exs makes the same choice.
       build_path:
@@ -45,7 +45,7 @@ defmodule Wardmast.Umbrella.MixProject do
         # cloak 1.1.4 (latest release; no patched version available as of 2026-12-09):
         # EEF-CVE-2026-95105 (HIGH) — Cloak.Ciphers.AES.CTR and
         # Cloak.Ciphers.Deprecated.AES.CTR lack ciphertext authentication.
-        # Wardmast.Vault configures Cloak.Ciphers.AES.GCM exclusively and never
+        # Archeto.Vault configures Cloak.Ciphers.AES.GCM exclusively and never
         # registers an AES.CTR cipher.
         "EEF-CVE-2026-95105"
       ]
@@ -56,7 +56,7 @@ defmodule Wardmast.Umbrella.MixProject do
   #
   # dialyxir defaults `plt_core_path`/`plt_local_path` to the *current*
   # project's build directory. In an umbrella that means `mix dialyzer` run
-  # from apps/wardmast, apps/wardmast_web and apps/wardmast_cli would each build
+  # from apps/archeto, apps/archeto_web and apps/archeto_cli would each build
   # and maintain a separate copy of the same multi-minute PLT — three PLTs
   # covering an almost identical dependency tree, none of them reused. Pinning
   # both paths to a single umbrella-root directory (each child app points at
@@ -76,7 +76,7 @@ defmodule Wardmast.Umbrella.MixProject do
       plt_core_path: "priv/plts",
       plt_local_path: "priv/plts",
       # :mix and :eex are build/runtime-optional apps that lib/mix/tasks and
-      # wardmast_cli's escript templates reference; without them dialyzer
+      # archeto_cli's escript templates reference; without them dialyzer
       # reports unknown_function for every Mix.* and EEx.* call.
       plt_add_apps: [:mix, :eex, :ex_unit],
       ignore_warnings: ".dialyzer_ignore.exs",
@@ -95,8 +95,8 @@ defmodule Wardmast.Umbrella.MixProject do
 
   defp releases do
     [
-      wardmast: [
-        applications: [wardmast: :permanent, wardmast_web: :permanent],
+      archeto: [
+        applications: [archeto: :permanent, archeto_web: :permanent],
         include_executables_for: [:unix],
         version: @version,
         steps: [
@@ -128,7 +128,7 @@ defmodule Wardmast.Umbrella.MixProject do
     if System.get_env("ARB_SKIP_CAPTURE_VENDOR") == "1" do
       release
     else
-      dir = Path.join([release.path, "lib", "wardmast-#{release.version}", "priv", "capture"])
+      dir = Path.join([release.path, "lib", "archeto-#{release.version}", "priv", "capture"])
 
       npm =
         System.find_executable("npm") ||
@@ -253,23 +253,23 @@ defmodule Wardmast.Umbrella.MixProject do
       # run `mix setup` in all child apps
       setup: ["cmd mix setup"],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"],
-      # bd-2oelme: `:wardmast`'s "test" alias runs `ecto.create`/`ecto.migrate`
-      # against the shared, pool_size: 1 sandboxed `Wardmast.Repo` (see
+      # bd-2oelme: `:archeto`'s "test" alias runs `ecto.create`/`ecto.migrate`
+      # against the shared, pool_size: 1 sandboxed `Archeto.Repo` (see
       # config/test.exs). `Ecto.Migrator.with_repo/3` hangs forever on its
       # connection checkout — shed only after ~45s per DBConnection's
       # queue_target/queue_interval — if ANY other umbrella child app has
       # already recursed through `Mix.Project.in_project/4` in this same VM
-      # first (reproduced with `:wardmast_release_env`, whose test suite
+      # first (reproduced with `:archeto_release_env`, whose test suite
       # doesn't touch Ecto at all — the mere prior recursion is enough).
-      # `:wardmast` used to always run first because it sorted first
+      # `:archeto` used to always run first because it sorted first
       # alphabetically with no in-umbrella deps forcing otherwise; adding
-      # `:wardmast_release_env` (which `:wardmast` now depends on) changed the
+      # `:archeto_release_env` (which `:archeto` now depends on) changed the
       # topological recursion order and put something ahead of it for the
-      # first time. Pin `:wardmast` to run first explicitly rather than rely
+      # first time. Pin `:archeto` to run first explicitly rather than rely
       # on incidental ordering again.
       test: [
-        "do --app wardmast test",
-        "do --app wardmast_cli --app wardmast_release_env --app wardmast_web test"
+        "do --app archeto test",
+        "do --app archeto_cli --app archeto_release_env --app archeto_web test"
       ],
       # Static analysis + security scan. Mirrors the `mix audit` alias the
       # sibling codebases (app, my-app) run. Ordered cheapest-first so a

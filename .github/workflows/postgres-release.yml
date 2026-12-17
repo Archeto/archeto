@@ -1,7 +1,7 @@
 # Non-publishing dry run of the Postgres-flavour release (bd-13gmxy, PG-9):
 # the same `build-postgres` pipeline release.yml runs on a tag (WARDMAST_DB_ADAPTER=postgres
 # mix release, capture/symlink/glibc/shared-lib checks, then a boot against a
-# postgres:17 service: Wardmast.Release.migrate + bin/wardmast start + GET /readyz),
+# postgres:17 service: Archeto.Release.migrate + bin/archeto start + GET /readyz),
 # without publishing anything. Path-filtered like fips.yml so unrelated PRs skip it.
 # Keep the steps in sync with `build-postgres` in release.yml.
 name: Postgres Release Build
@@ -19,8 +19,8 @@ on:
       - "mix.exs"
       - "config/runtime.exs"
       - "rel/**"
-      - "apps/wardmast/lib/wardmast/release.ex"
-      - "apps/wardmast/priv/repo/**"
+      - "apps/archeto/lib/archeto/release.ex"
+      - "apps/archeto/priv/repo/**"
       - "docs/release-process.md"
   push:
     branches: [main]
@@ -35,8 +35,8 @@ on:
       - "mix.exs"
       - "config/runtime.exs"
       - "rel/**"
-      - "apps/wardmast/lib/wardmast/release.ex"
-      - "apps/wardmast/priv/repo/**"
+      - "apps/archeto/lib/archeto/release.ex"
+      - "apps/archeto/priv/repo/**"
       - "docs/release-process.md"
   workflow_dispatch:
     inputs:
@@ -159,7 +159,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -171,25 +171,25 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build Postgres-flavour OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
       - name: Verify the Postgres release vendors playwright-core
         run: |
           # RELEASE_VERSION comes from GITHUB_ENV (tag minus the leading "v"), which is the
-          # version mix.exs names lib/wardmast-<ver> after. Do not override it with the tag.
-          scripts/check-release-capture.sh _build_postgres/prod/rel/wardmast "${RELEASE_VERSION}"
+          # version mix.exs names lib/archeto-<ver> after. Do not override it with the tag.
+          scripts/check-release-capture.sh _build_postgres/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Package and checksum Postgres-flavour release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="arbiter-${TAG}-linux-postgres.tar.gz"
-          tar -czf "${TARBALL}" -C _build_postgres/prod/rel/wardmast .
+          tar -czf "${TARBALL}" -C _build_postgres/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
 
@@ -224,14 +224,14 @@ jobs:
           export WARDMAST_DATA_HOME="$SMOKE_DATA"
           export WARDMAST_PORT=4950
           export RELEASE_DISTRIBUTION=none
-          export RELEASE_NODE=wardmast_pg_smoke
+          export RELEASE_NODE=archeto_pg_smoke
           export WARDMAST_CLOAK_KEY="$(head -c 32 /dev/urandom | base64)"
           export SECRET_KEY_BASE="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n")"
 
           # Apply the Postgres baseline migrations to the service default database.
-          "$SMOKE_ROOT/bin/wardmast" eval 'Wardmast.Release.migrate()'
+          "$SMOKE_ROOT/bin/archeto" eval 'Archeto.Release.migrate()'
 
-          "$SMOKE_ROOT/bin/wardmast" start >"$SMOKE_DATA/server.log" 2>&1 &
+          "$SMOKE_ROOT/bin/archeto" start >"$SMOKE_DATA/server.log" 2>&1 &
           SERVER_PID=$!
 
           ready=0

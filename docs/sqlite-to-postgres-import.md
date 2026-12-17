@@ -4,8 +4,8 @@
 Postgres database, verifies the copy, and tells you whether to cut over
 (PG-8, bd-88j3e1; design bd-d13eer section 5). It is the only supported way to
 move an existing install into a cluster. The tool is
-`Wardmast.Release.DbImport`; it runs inside the **Postgres** release
-(`bin/wardmast eval`), because the `ward` escript carries neither database driver.
+`Archeto.Release.DbImport`; it runs inside the **Postgres** release
+(`bin/archeto eval`), because the `ward` escript carries neither database driver.
 
 > **Cutover is one way.** Writes made on Postgres after the cutover are **not**
 > carried back to SQLite. Rolling back means pointing the server at the old
@@ -25,10 +25,10 @@ move an existing install into a cluster. The tool is
 * `WARDMAST_CLOAK_KEY` (or `_REF`) set to the **same value the SQLite install used**.
   Encrypted columns are copied byte for byte; the same key decrypts them.
 * A **plaintext** SQLite file. A SQLCipher-encrypted one is refused: decrypt it
-  first with the SQLite release (`bin/wardmast eval "Wardmast.Release.DbEncrypt.main(:decrypt)"`
+  first with the SQLite release (`bin/archeto eval "Archeto.Release.DbEncrypt.main(:decrypt)"`
   with `WARDMAST_DB_KEY` set; see `docs/database-encryption.md`) and import the
   decrypted copy it leaves.
-* Disk for the snapshot: the import takes a `Wardmast.Release.Backup` copy of the
+* Disk for the snapshot: the import takes an `Archeto.Release.Backup` copy of the
   SQLite file first (`<data home>/snapshots/wardmast-pre-pgimport-<utc>.sqlite3`).
 
 ## Cutover
@@ -40,7 +40,7 @@ move an existing install into a cluster. The tool is
 2. **Migrate the empty database** with the Postgres release:
 
    ```sh
-   bin/wardmast eval Wardmast.Release.migrate
+   bin/archeto eval Archeto.Release.migrate
    ```
 
    Do not start the server against it: a boot writes rows, and the import wants
@@ -116,7 +116,7 @@ not remembered from the copy):
 * `foreign_keys`: no orphan anywhere (the copy ran with them off);
 * `cloak_decrypt`: a sample of every Cloak-encrypted column decrypts with
   `WARDMAST_CLOAK_KEY`;
-* `boot_smoke`: all migrations are up and `Wardmast.Repo` reads a row of every Ash
+* `boot_smoke`: all migrations are up and `Archeto.Repo` reads a row of every Ash
   resource through its own types, the way the server will.
 
 A timestamp column that Postgres holds at second precision (`timestamp(0)`) must

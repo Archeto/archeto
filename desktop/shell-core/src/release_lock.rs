@@ -230,7 +230,7 @@ pub fn parse_version(body: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The data home the release will use, resolved like `Wardmast.Env.data_home/0`
+/// The data home the release will use, resolved like `Archeto.Env.data_home/0`
 /// and `rel/env.sh.eex` (see [`crate::data_home`]; the last resort is
 /// `~/Library/Application Support/Wardmast` on macOS, `~/.wardmast` elsewhere).
 /// The shell passes the result to the release as `WARDMAST_DATA_HOME` so both

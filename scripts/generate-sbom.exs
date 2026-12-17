@@ -1,13 +1,13 @@
 # Generate (and self-check) a CycloneDX 1.5 JSON SBOM for a Wardmast release.
 #
 #   elixir -pa _build/prod/lib/jason/ebin scripts/generate-sbom.exs --out sbom.cdx.json \
-#       [--release-dir _build/prod/rel/wardmast] [--tag v1.2.3] [--require-release]
+#       [--release-dir _build/prod/rel/archeto] [--tag v1.2.3] [--require-release]
 #   elixir -pa _build/prod/lib/jason/ebin scripts/generate-sbom.exs --check sbom.cdx.json
 #
 # Covers: Hex deps (mix.lock), the Erlang/OTP + ERTS the release bundles, bundled
 # native libraries (OpenSSL linked into :crypto, the SQLite amalgamation inside
 # exqlite, and every ELF shared object found in the release tree), and JS
-# assets (npm lockfiles + the vendored files under apps/wardmast_web/assets).
+# assets (npm lockfiles + the vendored files under apps/archeto_web/assets).
 #
 # `--check` re-reads a generated file and fails unless it parses and carries
 # at least one Hex dep, the OTP runtime, and the SQLite + OpenSSL libraries.
@@ -246,7 +246,7 @@ defmodule Sbom do
   defp integrity(%{"integrity" => other}), do: other
 
   defp vendored_js_components do
-    for path <- Path.wildcard("apps/wardmast_web/assets/vendor/**/*.js"), File.regular?(path) do
+    for path <- Path.wildcard("apps/archeto_web/assets/vendor/**/*.js"), File.regular?(path) do
       %{
         "type" => "file",
         "bom-ref" => "file:" <> path,

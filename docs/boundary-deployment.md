@@ -42,7 +42,7 @@ Trust boundaries:
    tokens (`docs/design/tier-proof-boundaries.md`). Loopback is not treated as
    an identity (`docs/remote-access.md`, "Dashboard login").
 2. **Coordinator ↔ worker.** Workers get short-lived scoped tokens
-   (`Wardmast.MCP`, default 4 h) and run under a configurable permission and
+   (`Archeto.MCP`, default 4 h) and run under a configurable permission and
    sandbox policy (`docs/worker-security.md`).
 3. **Coordinator ↔ configured endpoints.** Every outbound call goes to an
    endpoint the deployer configured (model gateway, forge, tracker, secret
@@ -112,7 +112,7 @@ What leaves the host, and where it goes:
 | Tailscale `curl \| bash` node join | Public installer | Routes `GET /nodes/join`, `GET /join`, `POST /nodes/pair` | Refused |
 
 The authoritative list of what boundary mode switches off is the moduledoc of
-`apps/wardmast/lib/wardmast/boundary_mode.ex`; `arb doctor` runs a boundary
+`apps/archeto/lib/archeto/boundary_mode.ex`; `arb doctor` runs a boundary
 check, and `GET /api/server/boundary_mode` returns the live state.
 
 ## 3. Configuration checklist
@@ -137,7 +137,7 @@ configuring, run `arb server doctor` and keep its output as evidence.
 
 ### 3.2 Identity, sessions and lockout (IA, AC, SC-10)
 
-Source: `apps/wardmast_web/lib/wardmast_web/auth_policy.ex`. All are seconds
+Source: `apps/archeto_web/lib/archeto_web/auth_policy.ex`. All are seconds
 unless stated; all default to today's behavior (no idle timeout, 7-day session,
 no lockout, no banner).
 
@@ -148,27 +148,27 @@ no lockout, no banner).
 - [ ] `WARDMAST_AUTH_LOCKOUT_MAX_ATTEMPTS`, `WARDMAST_AUTH_LOCKOUT_WINDOW`
   (default 300), `WARDMAST_AUTH_LOCKOUT_DURATION` (default 900): failed-login
   lockout for the dashboard and API tokens, keyed by source address. A lockout
-  emits a `Logger.warning` and a `[:wardmast_web, :auth, :lockout]` telemetry
-  event (`WardmastWeb.AuthLockout`).
+  emits a `Logger.warning` and an `[:archeto_web, :auth, :lockout]` telemetry
+  event (`ArchetoWeb.AuthLockout`).
 - [ ] `WARDMAST_LOGIN_BANNER`: system-use notice shown before sign-in
   (AC-8).
 - [ ] `WARDMAST_TOKEN_DEFAULT_TTL`: default API/MCP token lifetime (seconds);
-  worker tokens are short-lived (`worker_max_age`, `Wardmast.MCP`).
+  worker tokens are short-lived (`worker_max_age`, `Archeto.MCP`).
 - [ ] Dashboard access mode: keep the default one-time token login. Leave
   `WARDMAST_DASHBOARD_TRUST_LOOPBACK` unset (off). Use
   `WARDMAST_DASHBOARD_TAILSCALE_LOGINS` only if Tailscale is within your
   boundary. `arb server doctor` reports the active mode.
 
 **OIDC / SSO.** Wardmast does not ship an OIDC or SAML login for the
-dashboard. The dashboard's identity seam is `WardmastWeb.DashboardAuth`
-(`config :wardmast_web, :dashboard_auth, MyModule`); an implementation can be
+dashboard. The dashboard's identity seam is `ArchetoWeb.DashboardAuth`
+(`config :archeto_web, :dashboard_auth, MyModule`); an implementation can be
 supplied by the deployer (`docs/remote-access.md`, "Replacing it"), or an
-identity-aware reverse proxy can sit in front. (The `Wardmast.Grok.Oidc` module
+identity-aware reverse proxy can sit in front. (The `Archeto.Grok.Oidc` module
 is an outbound token refresh for one model provider, not a login.)
 
 ### 3.3 FIPS build
 
-Source: `docs/fips-release.md`, `apps/wardmast_release_env/lib/wardmast/fips.ex`.
+Source: `docs/fips-release.md`, `apps/archeto_release_env/lib/archeto/fips.ex`.
 
 - [ ] Deploy the `wardmast-<tag>-fips` tarball or the `-fips` controller
   image, not the standard release.
@@ -221,8 +221,8 @@ Source: `docs/release-process.md`, `scripts/generate-sbom.exs`.
 
 ### 3.6 Forge CA and self-hosted forges
 
-Source: `apps/wardmast/lib/wardmast/forge/trust.ex`,
-`apps/wardmast/lib/wardmast/doctor/forge_reach.ex`.
+Source: `apps/archeto/lib/archeto/forge/trust.ex`,
+`apps/archeto/lib/archeto/doctor/forge_reach.ex`.
 
 - [ ] `WARDMAST_FORGE_CA_BUNDLE=<path to PEM>` for GitHub Enterprise Server or
   self-managed GitLab with an internal CA. It is additive to the system store
@@ -237,7 +237,7 @@ Source: `apps/wardmast/lib/wardmast/forge/trust.ex`,
 
 ### 3.7 Model endpoint per account
 
-Source: `apps/wardmast/lib/wardmast/accounts/endpoint.ex`.
+Source: `apps/archeto/lib/archeto/accounts/endpoint.ex`.
 
 - [ ] For each Claude provider account set `endpoint_config` with a `kind` of
   `custom_base_url` (with `base_url`), `bedrock` (with `region`) or `vertex`
@@ -253,10 +253,10 @@ Source: `apps/wardmast/lib/wardmast/accounts/endpoint.ex`.
 
 - [ ] Task state changes are recorded with an actor label
   (`operator:<identity>`, `coordinator`, `worker:<id>`, ...) via AshPaperTrail
-  and shown in the dashboard at `/audit` (`WardmastWeb.AuditLogLive`).
+  and shown in the dashboard at `/audit` (`ArchetoWeb.AuditLogLive`).
 - [ ] Worker egress decisions (allow/deny, host, port, run id) are written as
-  `Wardmast.Worker.Egress.Event` rows before traffic is forwarded
-  (`Wardmast.Worker.Egress.Audit`).
+  `Archeto.Worker.Egress.Event` rows before traffic is forwarded
+  (`Archeto.Worker.Egress.Audit`).
 - [ ] Lockouts are logged and emitted as telemetry (above).
 - [ ] No SIEM exporter ships. Forward the service's journald / stdout stream
   with your host log shipper, and attach a handler to the telemetry event if
@@ -305,7 +305,7 @@ the SSP can say "inherited or fully deployer-owned", not left silent.
 
 | Gap | Today | Compensating measure |
 |---|---|---|
-| No native OIDC / SAML dashboard login | Token login, optional Tailscale allowlist | Identity-aware reverse proxy, or a custom `WardmastWeb.DashboardAuth` |
+| No native OIDC / SAML dashboard login | Token login, optional Tailscale allowlist | Identity-aware reverse proxy, or a custom `ArchetoWeb.DashboardAuth` |
 | No SIEM export | Logs and telemetry on the host; audit rows in the database | Host log shipper; telemetry handler; periodic export of the database audit data |
 | SQLCipher not in official artifacts | Plain SQLite by default | Build with `scripts/build-sqlcipher.sh`, or encrypted volume |
 | SQLCipher under FIPS provider untested | Algorithms are approved ones, not exercised | Verify on a FIPS-mode boot before relying on it |
@@ -316,6 +316,6 @@ the SSP can say "inherited or fully deployer-owned", not left silent.
 ## 6. Settings referenced in this guide
 
 Every environment variable, setting and config key above exists in the code;
-`apps/wardmast/test/wardmast/boundary_deployment_doc_test.exs` fails if one of
+`apps/archeto/test/archeto/boundary_deployment_doc_test.exs` fails if one of
 them stops being referenced there. The PR description lists each with its
 source file.

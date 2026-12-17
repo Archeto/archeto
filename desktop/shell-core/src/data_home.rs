@@ -1,7 +1,7 @@
 //! Where the release keeps its data (`WARDMAST_DATA_HOME`) when nothing says
 //! otherwise.
 //!
-//! The variable chain is the same one `Wardmast.Env.data_home/0` and
+//! The variable chain is the same one `Archeto.Env.data_home/0` and
 //! `rel/env.sh.eex` use: `WARDMAST_DATA_HOME`, then the legacy `ARB_DATA_HOME`
 //! (empty counts as unset). What differs is the last resort: a bundled macOS
 //! app keeps its data where macOS apps do, `~/Library/Application Support/Wardmast`,

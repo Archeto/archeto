@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Run apps/wardmast's tests against a SQLCipher-ENCRYPTED database (BND-8).
+# Run apps/archeto's tests against a SQLCipher-ENCRYPTED database (BND-8).
 #
 # 1. builds SQLCipher (scripts/build-sqlcipher.sh, cached under $SQLCIPHER_PREFIX),
 # 2. recompiles exqlite's NIF against it (EXQLITE_USE_SYSTEM, see the env file the
 #    build writes),
 # 3. runs `mix test` with WARDMAST_DB_KEY set, so config/test.exs points the Repo
-#    at its own `*_sqlcipher.sqlite3` file and Wardmast.Repo keys every connection:
+#    at its own `*_sqlcipher.sqlite3` file and Archeto.Repo keys every connection:
 #    the whole suite (and the :sqlcipher-tagged tests, which are excluded on the
 #    default plain-SQLite build) runs on an encrypted database,
 # 4. rebuilds the plain NIF on exit so the worktree is left as it was.
 #
 # Usage: scripts/test-sqlcipher.sh [mix test args...]
-#   no args            -> test/wardmast/db_encryption_test.exs (the fast encryption suite)
-#   --full [args...]   -> the whole apps/wardmast suite (what CI runs, in partitions)
+#   no args            -> test/archeto/db_encryption_test.exs (the fast encryption suite)
+#   --full [args...]   -> the whole apps/archeto suite (what CI runs, in partitions)
 #
 # Environment: SQLCIPHER_PREFIX (default _build/sqlcipher), TCLSH_CMD,
 # SQLCIPHER_OPENSSL_INCLUDE / SQLCIPHER_OPENSSL_LIB (see build-sqlcipher.sh),
@@ -34,7 +34,7 @@ if [ "${1:-}" = "--full" ]; then
 elif [ $# -gt 0 ]; then
   test_args=("$@")
 else
-  test_args=(test/wardmast/db_encryption_test.exs)
+  test_args=(test/archeto/db_encryption_test.exs)
 fi
 
 restore_plain() {
@@ -56,9 +56,9 @@ if [ -z "${WARDMAST_DB_KEY:-}" ]; then
   WARDMAST_DB_KEY="$(openssl rand -hex 32)"
 fi
 export WARDMAST_DB_KEY
-cd apps/wardmast
+cd apps/archeto
 MIX_ENV=test mix run --no-start -e '
-  {:ok, v} = Wardmast.DbEncryption.cipher_version()
-  IO.puts("test-sqlcipher: SQLCipher #{v} loaded; provider #{inspect(Wardmast.DbEncryption.cipher_info())}")
+  {:ok, v} = Archeto.DbEncryption.cipher_version()
+  IO.puts("test-sqlcipher: SQLCipher #{v} loaded; provider #{inspect(Archeto.DbEncryption.cipher_info())}")
 '
 mix test "${test_args[@]}"

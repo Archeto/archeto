@@ -22,10 +22,10 @@ on:
       - "scripts/check-release-capture.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/fips.yml"
-      - "apps/wardmast_release_env/lib/wardmast/fips.ex"
-      - "apps/wardmast/lib/wardmast/fips/**"
-      - "apps/wardmast_cli/lib/wardmast_cli/fips_req_plugin.ex"
-      - "apps/wardmast/lib/mix/tasks/wardmast.containerfile.ex"
+      - "apps/archeto_release_env/lib/archeto/fips.ex"
+      - "apps/archeto/lib/archeto/fips/**"
+      - "apps/archeto_cli/lib/archeto_cli/fips_req_plugin.ex"
+      - "apps/archeto/lib/mix/tasks/archeto.containerfile.ex"
       - "rel/env.sh.eex"
       - "rel/overlays/bin/ward"
       - "mix.exs"
@@ -42,10 +42,10 @@ on:
       - "scripts/check-release-capture.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/fips.yml"
-      - "apps/wardmast_release_env/lib/wardmast/fips.ex"
-      - "apps/wardmast/lib/wardmast/fips/**"
-      - "apps/wardmast_cli/lib/wardmast_cli/fips_req_plugin.ex"
-      - "apps/wardmast/lib/mix/tasks/wardmast.containerfile.ex"
+      - "apps/archeto_release_env/lib/archeto/fips.ex"
+      - "apps/archeto/lib/archeto/fips/**"
+      - "apps/archeto_cli/lib/archeto_cli/fips_req_plugin.ex"
+      - "apps/archeto/lib/mix/tasks/archeto.containerfile.ex"
       - "rel/env.sh.eex"
       - "rel/overlays/bin/ward"
       - "mix.exs"
@@ -171,7 +171,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -183,24 +183,24 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build FIPS OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           WARDMAST_FIPS_OPENSSL_DIR: /opt/otp-fips/openssl
 
       - name: Verify the release vendors playwright-core (bd-71t1wd)
         run: |
-          scripts/check-release-capture.sh _build/prod/rel/wardmast "${RELEASE_VERSION}"
+          scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Build ward escript and smoke-test on FIPS ERTS
         run: |
-          (cd apps/wardmast_cli && MIX_ENV=prod mix escript.build)
-          cp apps/wardmast_cli/ward _build/prod/rel/wardmast/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/wardmast apps/wardmast_cli/ward
+          (cd apps/archeto_cli && MIX_ENV=prod mix escript.build)
+          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
+          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -208,7 +208,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="wardmast-${TAG}-fips.tar.gz"
-          tar -czf "${TARBALL}" -C _build/prod/rel/wardmast .
+          tar -czf "${TARBALL}" -C _build/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
 
@@ -246,7 +246,7 @@ jobs:
           export WARDMAST_DATA_HOME="$SMOKE_DATA"
           export WARDMAST_PORT=4949
           export RELEASE_DISTRIBUTION=none
-          export RELEASE_NODE=wardmast_fips_smoke
+          export RELEASE_NODE=archeto_fips_smoke
           export WARDMAST_CLOAK_KEY="$(/opt/otp-fips/openssl/bin/openssl rand -base64 32)"
           export SECRET_KEY_BASE="$(/opt/otp-fips/openssl/bin/openssl rand -hex 32)"
 
@@ -254,7 +254,7 @@ jobs:
           # and session/LiveView PBKDF2 salts satisfy the >= 16-byte FIPS lower bound.
           # (Endpoint's ETS table is not started under `eval`, so read the runtime
           # :live_view config directly and also verify apply_fips_live_view/1.)
-          "$SMOKE_ROOT/bin/wardmast" eval '
+          "$SMOKE_ROOT/bin/archeto" eval '
             :enabled = :crypto.info_fips()
             %{fips_provider_available: true} = :crypto.info()
             try do
@@ -263,17 +263,17 @@ jobs:
             rescue
               ErlangError -> :ok
             end
-            session_salt = WardmastWeb.Endpoint.session_signing_salt()
+            session_salt = ArchetoWeb.Endpoint.session_signing_salt()
             true = byte_size(session_salt) >= 16
             lv_salt =
-              :wardmast_web
-              |> Application.fetch_env!(WardmastWeb.Endpoint)
+              :archeto_web
+              |> Application.fetch_env!(ArchetoWeb.Endpoint)
               |> Keyword.fetch!(:live_view)
               |> Keyword.fetch!(:signing_salt)
             true = byte_size(lv_salt) >= 16
             lv_app_salt =
               []
-              |> WardmastWeb.Application.apply_fips_live_view()
+              |> ArchetoWeb.Application.apply_fips_live_view()
               |> Keyword.fetch!(:live_view)
               |> Keyword.fetch!(:signing_salt)
             true = byte_size(lv_app_salt) >= 16
@@ -287,7 +287,7 @@ jobs:
           '
 
           # Boot server and check GET /api/server/fips via `bin/ward server doctor --json`.
-          "$SMOKE_ROOT/bin/wardmast" start >"$SMOKE_DATA/server.log" 2>&1 &
+          "$SMOKE_ROOT/bin/archeto" start >"$SMOKE_DATA/server.log" 2>&1 &
           SERVER_PID=$!
 
           ready=0
@@ -333,7 +333,7 @@ jobs:
 
           # Negative check: booting with WARDMAST_FIPS=1 without bundled FIPS provider fails fast.
           rm -rf "$SMOKE_ROOT/openssl"
-          if "$SMOKE_ROOT/bin/wardmast" eval ':ok' >"$SMOKE_DATA/neg.out" 2>&1; then
+          if "$SMOKE_ROOT/bin/archeto" eval ':ok' >"$SMOKE_DATA/neg.out" 2>&1; then
             echo "error: expected WARDMAST_FIPS=1 without openssl provider to fail" >&2
             exit 1
           fi
@@ -342,9 +342,9 @@ jobs:
       - name: Render the FIPS container build inputs
         run: |
           mkdir -p dist-fips
-          (cd apps/wardmast \
-            && mix wardmast.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist-fips/Containerfile.controller")
-          tar -czf dist-fips/release.tar.gz -C _build/prod/rel wardmast
+          (cd apps/archeto \
+            && mix archeto.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist-fips/Containerfile.controller")
+          tar -czf dist-fips/release.tar.gz -C _build/prod/rel archeto
 
       - name: Upload the FIPS container build inputs
         uses: actions/upload-artifact@v4
@@ -381,7 +381,7 @@ jobs:
           docker run --rm \
             -e WARDMAST_FIPS=1 \
             -e SECRET_KEY_BASE="$(openssl rand -hex 32)" \
-            --entrypoint /opt/wardmast/bin/wardmast \
+            --entrypoint /opt/archeto/bin/archeto \
             wardmast-controller-fips:smoke \
             eval '
               :enabled = :crypto.info_fips()

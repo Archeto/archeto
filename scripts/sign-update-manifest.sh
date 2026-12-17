@@ -7,7 +7,7 @@
 # Reads the private key (an Ed25519 PEM) from $UPDATE_SIGNING_KEY — in CI a
 # repository secret, NEVER a file in the repo — and the key id from
 # $UPDATE_SIGNING_KEY_ID (default k1; it must match a line in
-# apps/wardmast_cli/priv/update_public_keys.txt).
+# apps/archeto_cli/priv/update_public_keys.txt).
 #
 # With no key the script prints a warning and exits 0 WITHOUT writing <out-file>:
 # the release still publishes, just without a signed update (the in-app updater
@@ -18,7 +18,7 @@
 #   arbiter-<tag>-darwin-arm64.tar.gz   -> darwin-arm64
 #   arbiter-<tag>-darwin-x86_64.tar.gz  -> darwin-x86_64
 # and signs, per artifact, exactly this text (it must match
-# WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Manifest.statement/2):
+# ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Manifest.statement/2):
 #
 #   wardmast-update/v1
 #   tag=<tag>

@@ -73,9 +73,9 @@ and the env file points exqlite's NIF build at it (`EXQLITE_USE_SYSTEM=1`).
 `config :exqlite, force_build: true` already compiles the NIF from source.
 
 **Proof it runs the app:** `scripts/test-sqlcipher.sh --full` builds that NIF and
-runs the whole `apps/wardmast` suite with `WARDMAST_DB_KEY` set, i.e. on an
+runs the whole `apps/archeto` suite with `WARDMAST_DB_KEY` set, i.e. on an
 encrypted database; CI runs it as the `test-sqlcipher` job. Without `--full` it
-runs `test/wardmast/db_encryption_test.exs`, whose `:sqlcipher` tests (excluded
+runs `test/archeto/db_encryption_test.exs`, whose `:sqlcipher` tests (excluded
 on the default build) cover encryption, migration, rekey, revert and backup on
 real files.
 
@@ -83,11 +83,11 @@ real files.
 
 Offline, with the service **stopped**, using a SQLCipher build:
 
-(`bin/wardmast eval` needs the service's environment: `set -a; . ~/.wardmast/wardmast.env; set +a` first.)
+(`bin/archeto eval` needs the service's environment: `set -a; . ~/.wardmast/wardmast.env; set +a` first.)
 
 1. Take a backup the usual way (`arb server deploy` does; or copy the database
    with the service stopped) and set `WARDMAST_DB_KEY_REF` in the env file.
-2. `bin/wardmast eval "Wardmast.Release.DbEncrypt.main(:encrypt)"`
+2. `bin/archeto eval "Archeto.Release.DbEncrypt.main(:encrypt)"`
 
 It exports the database into `<db>.new` under the key, verifies that copy (the
 key opens it; `PRAGMA integrity_check`; table count), and only then moves the
@@ -103,7 +103,7 @@ the swap changes nothing.
 
 **Reverting** (reversible from the backup): stop the service, unset the key and
 rename `<db>.plaintext-<utc>.bak` back to `<db>` — or, to keep data written
-since, with the key still set, `bin/wardmast eval "Wardmast.Release.DbEncrypt.main(:decrypt)"`,
+since, with the key still set, `bin/archeto eval "Archeto.Release.DbEncrypt.main(:decrypt)"`,
 which writes a plaintext database (original kept as `<db>.encrypted-<utc>.bak`),
 then unset the key.
 
@@ -112,7 +112,7 @@ then unset the key.
 1. Put the new key where the old one was: set `WARDMAST_DB_KEY_REF` to the new
    secret and `WARDMAST_DB_KEY_OLD_REF` (or `WARDMAST_DB_KEY_OLD`) to the current
    one. Stop the service.
-2. `bin/wardmast eval "Wardmast.Release.DbEncrypt.main(:rekey)"`
+2. `bin/archeto eval "Archeto.Release.DbEncrypt.main(:rekey)"`
 
 Same shape as the migration: the old key must open the database first (a wrong
 `_OLD` key changes nothing), the re-encrypted copy is verified, the previous file
@@ -134,8 +134,8 @@ size).
 ## Backups, snapshots and restore
 
 `arb server deploy`'s pre-swap snapshot (`docs/self-update.md`) keeps working:
-the release's `Wardmast.Release.Backup` opens the live database with the key
-(the env file is forwarded to `bin/wardmast eval`, so a `_REF` pointer is
+the release's `Archeto.Release.Backup` opens the live database with the key
+(the env file is forwarded to `bin/archeto eval`, so a `_REF` pointer is
 resolved there), `VACUUM INTO` writes the snapshot encrypted under the same key,
 and the integrity check runs on the *snapshot* re-opened with that key. A
 snapshot that still has the plain SQLite header while a key is configured is

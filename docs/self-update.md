@@ -26,7 +26,7 @@ Both end up running `arb server deploy --version <tag> --json`.
 3. **Back up the database** (see below). A failed backup or integrity check
    **aborts the deploy before the swap**.
 4. **Swap `current`, restart, health-check.** The new release migrates the
-   database during its own boot (`Wardmast.Boot.Migrator`), before the endpoint
+   database during its own boot (`Archeto.Boot.Migrator`), before the endpoint
    opens.
 5. **Roll back if it does not come back green** (see below).
 6. **Install the matching CLI.** After a green deploy the `arb` escript is
@@ -43,8 +43,8 @@ Before the swap, the deploy takes an **online** SQLite backup into
 
     <data-home>/snapshots/wardmast-pre-<tag>-<utc>.sqlite3
 
-It is made by the release being deployed (`bin/wardmast eval
-Wardmast.Release.Backup.eval_from_env`) with `VACUUM INTO` on a normal connection —
+It is made by the release being deployed (`bin/archeto eval
+Archeto.Release.Backup.eval_from_env`) with `VACUUM INTO` on a normal connection —
 a consistent snapshot of the live WAL-mode database, **not** a file copy of the
 `.sqlite3`/`-wal`/`-shm` trio. `PRAGMA integrity_check` runs on the copy, which
 only gets its final name if it passes. The path is in the deploy's text and
@@ -119,7 +119,7 @@ be determined).
 
 `POST /api/release/deploy` (`{"version": "vX.Y.Z"}`, or empty for the latest when
 an update is available) and `GET /api/release/deploy` are `:operator` in
-`WardmastWeb.ApiPolicy`: an operator-proof token only. A coordinator session, a
+`ArchetoWeb.ApiPolicy`: an operator-proof token only. A coordinator session, a
 worker and an anonymous caller are refused (403 / 401) and launch nothing. `202`
 returns the unit; `409` means a deploy is already running (or nothing is newer, or
 systemd cannot be reached); `422` is a version that is not a plain `vX.Y.Z` tag.
@@ -171,7 +171,7 @@ comes from* and *what is verified before anything is unpacked* are new.
 
 ### The flow
 
-1. **Check.** `Wardmast.Release.UpdateCheck` polls the configured feed (every ~6 h
+1. **Check.** `Archeto.Release.UpdateCheck` polls the configured feed (every ~6 h
    and from the dashboard's check button) and shows the usual banner when a newer
    **stable** version exists. Prereleases are ignored.
 2. **The user starts it.** The banner's **Update to vX.Y.Z** button (the dashboard
@@ -309,7 +309,7 @@ the Elixir verifier, so the two cannot drift.
 
 The **private key is never in the repo.** The release workflow reads it from the
 repository secret `UPDATE_SIGNING_KEY`; the **public** key is pinned in the app,
-in `apps/wardmast_cli/priv/update_public_keys.txt`, compiled into the `ward`
+in `apps/archeto_cli/priv/update_public_keys.txt`, compiled into the `ward`
 escript (nothing at run time can add a key).
 
 **Creating it (one time, operator):**
@@ -321,7 +321,7 @@ openssl genpkey -algorithm ed25519 -out update-signing.pem
 # 2. The public half, as base64 of the raw 32 bytes (44 characters):
 openssl pkey -in update-signing.pem -pubout -outform DER | tail -c 32 | base64
 
-# 3. Pin it: add one line to apps/wardmast_cli/priv/update_public_keys.txt
+# 3. Pin it: add one line to apps/archeto_cli/priv/update_public_keys.txt
 #      k1 <the 44 characters from step 2>
 #    commit it, and ship a release that contains it.
 

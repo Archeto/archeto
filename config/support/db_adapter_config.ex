@@ -1,8 +1,8 @@
-defmodule Wardmast.DbAdapterConfig do
+defmodule Archeto.DbAdapterConfig do
   @moduledoc false
 
-  # bd-ikxop3: `config :wardmast, :db_adapter` is the storage build flavour that
-  # Wardmast.Resource.Storage reads at compile time. config/config.exs sets it
+  # bd-ikxop3: `config :archeto, :db_adapter` is the storage build flavour that
+  # Archeto.Resource.Storage reads at compile time. config/config.exs sets it
   # from WARDMAST_DB_ADAPTER through here, so a typo fails the build instead of
   # quietly compiling the SQLite flavour.
   #

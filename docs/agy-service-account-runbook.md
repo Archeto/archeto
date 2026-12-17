@@ -26,7 +26,7 @@ the primary, in the bwrap jail, on the keyring login.
 ## How agy uses the key (measured on agy 1.5.9)
 
 These facts come from agy 1.5.9 itself, the version pinned in the worker image
-(`Wardmast.Worker.CliFetcher`). They were measured offline: in a bwrap sandbox with no
+(`Archeto.Worker.CliFetcher`). They were measured offline: in a bwrap sandbox with no
 network, the keyring and the operator's home masked, a fake key whose `token_uri` pointed
 at a local stand-in, and a logging proxy as `HTTPS_PROXY`.
 

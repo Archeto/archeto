@@ -2,7 +2,7 @@
 
 **Audience:** an operator running Wardmast as an OTP release
 (`~/.wardmast/current/bin/wardmast`, managed by `wardmast.service`), which has no
-Mix toolchain. On a source checkout, the `mix wardmast.accounts.*` tasks do the
+Mix toolchain. On a source checkout, the `mix archeto.accounts.*` tasks do the
 same things. They are thin wrappers over the functions used here.
 
 ## Release notes: provider accounts are required (the P13 flip, bd-9gqj8e)
@@ -28,7 +28,7 @@ same things. They are thin wrappers over the functions used here.
 - **There is no switch back.** Before this release, `WARDMAST_PROVIDER_ACCOUNTS=0`
   returned workers to the legacy chain. Now nothing does. A workspace whose
   credential is still only in `worker_env` raises
-  `Wardmast.Accounts.MissingCredentialError` on every spawn. The dispatch guard
+  `Archeto.Accounts.MissingCredentialError` on every spawn. The dispatch guard
   holds that workspace's Claude tickets and escalates once. The only way back
   to the legacy chain is to run the previous release binary.
 - **`arb install service` no longer copies `CLAUDE_CODE_OAUTH_TOKEN`** from the
@@ -54,7 +54,7 @@ way, with the server stopped for step 5.
 ## What the boot reports
 
 At every boot the server classifies the install
-(`Wardmast.Accounts.Enablement`). Accounts are on in every case; the
+(`Archeto.Accounts.Enablement`). Accounts are on in every case; the
 classification decides only what is auto-joined and what doctor reports:
 
 | Install | Result |
@@ -79,7 +79,7 @@ holds fingerprints, not values.
 
 ## Before you start
 
-1. **Run a release that has `Wardmast.Release.accounts_census/1`.** Check
+1. **Run a release that has `Archeto.Release.accounts_census/1`.** Check
    which release is live with `readlink ~/.wardmast/current`.
 2. **Rotate first if you need to** (§7.6). If `WARDMAST_CLOAK_KEY` or the
    credential itself is considered exposed, rotate the key
@@ -92,7 +92,7 @@ holds fingerprints, not values.
    invisible to it. Set it on at least one workspace first, in the dashboard's
    workspace environment editor.
 4. **Load the server's environment in the shell you run `eval` from.**
-   `bin/wardmast eval` starts a separate VM, not the service. It needs the
+   `bin/archeto eval` starts a separate VM, not the service. It needs the
    same `WARDMAST_CLOAK_KEY` (to decrypt `worker_env`), `SECRET_KEY_BASE`
    (`config/runtime.exs` refuses to load without it) and, if you set one,
    `DATABASE_PATH`:
@@ -104,9 +104,9 @@ holds fingerprints, not values.
    ```
 
 Each `eval` starts only config, Ash, the Ecto repo and the Cloak vault
-(`Wardmast.Release.start_release_vault!/0`). It never starts the endpoint,
+(`Archeto.Release.start_release_vault!/0`). It never starts the endpoint,
 Autopilot, patrols or the worker fleet, so it cannot collide with a running
-server's port or advisory lock. A refusal prints `** (Wardmast.Release.Refused)
+server's port or advisory lock. A refusal prints `** (Archeto.Release.Refused)
 <reason>` and exits non-zero.
 
 ## Procedure
@@ -114,9 +114,9 @@ server's port or advisory lock. A refusal prints `** (Wardmast.Release.Refused)
 ### 1. Census (read-only, safe with the server running)
 
 ```sh
-$ARB eval "Wardmast.Release.accounts_census(plan: \"$PLAN\")"
+$ARB eval "Archeto.Release.accounts_census(plan: \"$PLAN\")"
 # optionally fingerprint the operator's own Claude login as a suggestion:
-$ARB eval "Wardmast.Release.accounts_census(plan: \"$PLAN\", operator_credential: \"$HOME/.claude/.credentials.json\")"
+$ARB eval "Archeto.Release.accounts_census(plan: \"$PLAN\", operator_credential: \"$HOME/.claude/.credentials.json\")"
 ```
 
 The census prints every workspace, which provider-credential keys it holds, and
@@ -137,7 +137,7 @@ rename is needed in that case.
 ### 3. Dry run (writes nothing, safe with the server running)
 
 ```sh
-$ARB eval "Wardmast.Release.accounts_migrate(plan: \"$PLAN\", dry_run?: true)"
+$ARB eval "Archeto.Release.accounts_migrate(plan: \"$PLAN\", dry_run?: true)"
 ```
 
 The dry run runs every validation the real run does. It reports the accounts,
@@ -162,7 +162,7 @@ next to the database.
 ### 5. Migrate
 
 ```sh
-$ARB eval "Wardmast.Release.accounts_migrate(plan: \"$PLAN\")"
+$ARB eval "Archeto.Release.accounts_migrate(plan: \"$PLAN\")"
 ```
 
 For each affected workspace, the migration:
@@ -203,7 +203,7 @@ systemctl --user start wardmast.service
   credential health.
 
   `arb server doctor` also runs the `account/workspace quota policy` check.
-  `Wardmast.Quota.Gate` binds `min(account, workspace)` — the account's quota
+  `Archeto.Quota.Gate` binds `min(account, workspace)` — the account's quota
   policy is a ceiling that a workspace can tighten, never loosen. If a
   workspace's configured quota is overridden by a stricter account setting,
   adjust the account side using
@@ -221,7 +221,7 @@ systemctl --user start wardmast.service
   A hit names the workspace. Either migrate its credential (census, then
   migrate again) or roll back as described below.
 - **The undo is still available.**
-  `$ARB eval 'Wardmast.Release.accounts_rollback(list?: true)'` lists the backup
+  `$ARB eval 'Archeto.Release.accounts_rollback(list?: true)'` lists the backup
   rows as `pending`.
 
 ## Rolling back
@@ -235,9 +235,9 @@ reads `worker_env` credentials. Stop the server and dry-run the restore first:
 
 ```sh
 systemctl --user stop wardmast.service
-$ARB eval 'Wardmast.Release.accounts_rollback(list?: true)'
-$ARB eval 'Wardmast.Release.accounts_rollback(migration_id: "<id from step 5>", dry_run?: true)'
-$ARB eval 'Wardmast.Release.accounts_rollback(migration_id: "<id from step 5>")'
+$ARB eval 'Archeto.Release.accounts_rollback(list?: true)'
+$ARB eval 'Archeto.Release.accounts_rollback(migration_id: "<id from step 5>", dry_run?: true)'
+$ARB eval 'Archeto.Release.accounts_rollback(migration_id: "<id from step 5>")'
 ```
 
 The restore re-merges each backup through the same `MergeWorkerEnv` change the
@@ -264,13 +264,13 @@ database copy from step 4, restored with the server stopped.
 
 ## Source-checkout equivalents
 
-| Release (`bin/wardmast eval`)                                   | Source checkout                                        |
+| Release (`bin/archeto eval`)                                   | Source checkout                                        |
 | -------------------------------------------------------------- | ------------------------------------------------------ |
-| `Wardmast.Release.accounts_census(plan: P)`                     | `mix wardmast.accounts.census --plan P`                 |
+| `Archeto.Release.accounts_census(plan: P)`                     | `mix archeto.accounts.census --plan P`                 |
 | `…accounts_census(plan: P, force?: true, operator_credential: C)` | `… --force --operator-credential C`                  |
-| `Wardmast.Release.accounts_migrate(plan: P, dry_run?: true)`    | `mix wardmast.accounts.migrate --plan P --dry-run`      |
+| `Archeto.Release.accounts_migrate(plan: P, dry_run?: true)`    | `mix archeto.accounts.migrate --plan P --dry-run`      |
 | `…accounts_migrate(plan: P, delete_plan?: true)`               | `… --plan P --delete-plan`                             |
-| `Wardmast.Release.accounts_rollback(list?: true)`               | `mix wardmast.accounts.rollback --list`                 |
+| `Archeto.Release.accounts_rollback(list?: true)`               | `mix archeto.accounts.rollback --list`                 |
 | `…accounts_rollback(migration_id: ID, dry_run?: true)`         | `… --migration-id ID --dry-run`                        |
 | `…accounts_rollback(all: true, all_keys?: true)`               | `… --all --all-keys`                                   |
 

@@ -2,7 +2,7 @@
 
 **Schema version:** `1`  
 **Status:** Opt-in, off by default  
-**Transport:** AppSignal Public Error API (`POST https://appsignal-endpoint.net/errors?api_key=...`, Front-end key only) behind `Wardmast.CrashReporting.Transport`  
+**Transport:** AppSignal Public Error API (`POST https://appsignal-endpoint.net/errors?api_key=...`, Front-end key only) behind `Archeto.CrashReporting.Transport`  
 **Task:** bd-8j363w (PKG 17)
 
 ## Overview
@@ -52,7 +52,7 @@ Reports are built exclusively from this allowlist:
 | `namespace` | string | `"server"` (Elixir) or `"desktop-shell"` (Rust). |
 | `revision` | string | Application version and build SHA (when available). |
 | `error.name` | string | Error kind (exception module name, sanitized OTP exit reason, or `"RustPanic"`). |
-| `error.message` | string (optional) | Present **only** for exception types whose text is a fixed template built from identifiers (for example `key :worker_id not found`, `no function clause matching in Mod.fun/2`, `no match of right hand side value`), and then only after `Wardmast.Redaction` and safety verification. **Omitted** for every other exception type (including `RuntimeError`, `ArgumentError` and custom exceptions), for Rust panics raised with a formatted `String` payload, and whenever it cannot be shown safe. |
+| `error.message` | string (optional) | Present **only** for exception types whose text is a fixed template built from identifiers (for example `key :worker_id not found`, `no function clause matching in Mod.fun/2`, `no match of right hand side value`), and then only after `Archeto.Redaction` and safety verification. **Omitted** for every other exception type (including `RuntimeError`, `ArgumentError` and custom exceptions), for Rust panics raised with a formatted `String` payload, and whenever it cannot be shown safe. |
 | `error.backtrace` | array of strings | Sanitized stack frames (`module.function/arity (relative_path:line)` or `symbol at relative_path:line`), with user home paths, worktree/repo paths, and function arguments removed. |
 | `tags.schema_version` | string | Always `"1"` for this schema version. |
 | `tags.install_id` | string | Random per-install UUID v4 that the operator can reset at any time on `/settings`. |
@@ -79,7 +79,7 @@ Reports **never** include:
 
 1. Stack frames never render argument values: Erlang/Elixir `{mod, fun, args, loc}` tuples always collapse list `args` to integer `arity`, and strip file paths down to relative `apps/...`, `lib/...`, `deps/...`, `src/...`, or basename only. The path is cut at the **last** known source prefix (`desktop/` then `src/` in the Rust shell), so a parent folder with one of those names never leaves its own parents in the frame. Error `name`s for exit reasons and exception modules are sent only when they are plain identifiers containing no sensitive string; otherwise a generic name (`exit:error`, `Exception`) is sent.
 2. **Messages are allowlisted, not blocklisted.** Elixir sends a message only for exception types with a fixed template (`MatchError`, `CaseClauseError`, `CondClauseError`, `WithClauseError`, `FunctionClauseError`, `KeyError`, `BadMapError`, `BadBooleanError`, `BadFunctionError`, `BadArityError`, `UndefinedFunctionError`). The template is built from module/function/arity/atom-key identifiers; the exception's own text and its inspected terms are never read. Every other exception type sends the error `name` and frames but **no** message. The Rust shell sends a panic message only when the payload is a static string literal (`&'static str`); a formatted `String` payload (`panic!("... {}", x)`) sends no message.
-3. As a second layer, any allowlisted message still passes through `Wardmast.Redaction` (known secrets + credential shape patterns) and path/context scrubbing.
+3. As a second layer, any allowlisted message still passes through `Archeto.Redaction` (known secrets + credential shape patterns) and path/context scrubbing.
 4. **Fail-closed:** if an allowlisted message still looks unsafe or ambiguous (e.g. contains filesystem paths, URLs, inspected structs/maps, multiline text, quotes, secret-assignment keys, high-entropy tokens, hostnames, usernames, repo names, or exceeds the short single-line length limit), `error.message` is **dropped** (`omitted` from `error`), never sent.
 
 ## Delivery Guarantees

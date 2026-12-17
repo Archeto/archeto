@@ -138,14 +138,14 @@ jobs:
           key: desktop-release-${{ runner.os }}-${{ env.OTP_VERSION }}-${{ hashFiles('mix.lock') }}
 
       - run: mix deps.get --only prod
-      - run: mix cmd --app wardmast_web mix assets.setup
+      - run: mix cmd --app archeto_web mix assets.setup
       - run: mix compile
-      - run: mix cmd --app wardmast_web mix assets.deploy
-      - run: mix release wardmast
+      - run: mix cmd --app archeto_web mix assets.deploy
+      - run: mix release archeto
 
-      # A tarball, because upload-artifact drops file modes (bin/wardmast, erts).
+      # A tarball, because upload-artifact drops file modes (bin/archeto, erts).
       - name: Pack the release
-        run: tar -czf "${RUNNER_TEMP}/wardmast-release.tar.gz" -C _build/prod/rel/wardmast .
+        run: tar -czf "${RUNNER_TEMP}/wardmast-release.tar.gz" -C _build/prod/rel/archeto .
 
       - name: Upload the release
         uses: actions/upload-artifact@v4

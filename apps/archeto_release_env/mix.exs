@@ -1,0 +1,63 @@
+defmodule ArchetoReleaseEnv.MixProject do
+  use Mix.Project
+
+  # The one place `Archeto.Worker.ReleaseEnv` lives (bd-2oelme).
+  #
+  # It is its own umbrella app rather than a module inside `:archeto` because
+  # both `:archeto` (the server) and `:archeto_cli` (the `arb` escript) must
+  # apply the same release-env scrub before spawning `mix`/`elixir`/`claude`,
+  # and `:archeto_cli` cannot depend on `:archeto` at runtime — it only pulls it
+  # in `only: :test` (see apps/archeto_cli/mix.exs) because the escript would
+  # otherwise have to bundle the whole server tree.
+  #
+  # Deliberately dependency-free: it uses nothing but `System.get_env/0,1`, so
+  # adding it to the escript costs one beam file.
+
+  def project do
+    [
+      app: :archeto_release_env,
+      version: "0.1.0",
+      # A WARDMAST_DB_ADAPTER=postgres build (Archeto.Resource.Storage) compiles
+      # every resource differently, so it gets its own tree, never `_build`.
+      build_path:
+        if(System.get_env("WARDMAST_DB_ADAPTER") == "postgres",
+          do: "../../_build_postgres",
+          else: "../../_build"
+        ),
+      config_path: "../../config/config.exs",
+      deps_path: "../../deps",
+      lockfile: "../../mix.lock",
+      elixir: "~> 1.20",
+      start_permanent: Mix.env() == :prod,
+      deps: deps(),
+      dialyzer: dialyzer()
+    ]
+  end
+
+  # Share the umbrella-root PLT — see the root mix.exs `dialyzer/0`.
+  defp dialyzer do
+    [
+      plt_core_path: "../../priv/plts",
+      plt_local_path: "../../priv/plts",
+      plt_add_apps: [:mix, :eex, :ex_unit],
+      ignore_warnings: "../../.dialyzer_ignore.exs",
+      list_unused_filters: true,
+      flags: [:error_handling, :unknown]
+    ]
+  end
+
+  def application do
+    [extra_applications: [:logger, :crypto, :ssl]]
+  end
+
+  defp deps do
+    [
+      # Static analysis only. No runtime deps, by design (see the note above
+      # `project/0`). Mirrors the sibling apps so `mix audit`'s per-app
+      # `credo` / `sobelow` / `dialyzer` passes resolve here too.
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false}
+    ]
+  end
+end

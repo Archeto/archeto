@@ -5,7 +5,7 @@ The project was renamed from Arbiter to Wardmast. A fresh install uses `~/.wardm
 `~/.arbiter`, `arbiter.service` and `arbiter.env`. `scripts/migrate-from-arbiter.sh`
 moves one host across in a single idempotent step. There is no multi-version
 compatibility beyond the one-release `ARB_*` / `ARBITER_*` environment fallback
-(`Wardmast.Env`): after the migration nothing reads the old paths or unit names.
+(`Archeto.Env`): after the migration nothing reads the old paths or unit names.
 
 ## A host install (laptop / the box running the primary)
 

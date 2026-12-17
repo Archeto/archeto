@@ -12,8 +12,8 @@
 //! from a record left behind by an earlier launch: the file is never removed,
 //! and on Linux the data home is shared with a CLI-started server.
 //!
-//! The server (`Wardmast.Release.InstallKind`) and the CLI updater
-//! (`WardmastCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard`) read it. Only
+//! The server (`Archeto.Release.InstallKind`) and the CLI updater
+//! (`ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard`) read it. Only
 //! `appimage` and `macos-app` are updated in place; a `deb` is managed by apt and
 //! is told how to update instead. The release's own data (database, keys) is
 //! never inside the app, so nothing here is touched by an update.

@@ -11,7 +11,7 @@ Two independent fixes ship together. Either alone helps; both close it.
 
 ## 1. Each agent spawn runs in its own capped scope
 
-`Wardmast.Worker.MemoryScope` wraps every agent spawn (every provider, every
+`Archeto.Worker.MemoryScope` wraps every agent spawn (every provider, every
 resume / nudge respawn) in a transient systemd scope:
 
 ```
@@ -55,7 +55,7 @@ probe scope is never bound.
 | Setting | Meaning |
 | --- | --- |
 | `WARDMAST_WORKER_MEMORY_MAX` (e.g. in `~/.wardmast/wardmast.env`) | A size systemd accepts for `MemoryMax=`: `12G`, `512M`, or a percentage of physical RAM (`40%`). |
-| `config :wardmast, :worker_memory_max, "12G"` | Same, for dev checkouts. The environment variable wins. |
+| `config :archeto, :worker_memory_max, "12G"` | Same, for dev checkouts. The environment variable wins. |
 | *(unset)* | `40%` of physical RAM, per worker. |
 | `off` / `0` / `none` / `infinity` | No cap; workers spawn exactly as before. |
 
@@ -169,16 +169,16 @@ the failed scope was cleared.
 ## On macOS: an optional RSS watchdog
 
 macOS has no cgroups, so there is nothing for the kernel to enforce. Instead
-(`Wardmast.Worker.MemoryWatchdog`, bd-d627b8) the server **polls**: every 5 s it
+(`Archeto.Worker.MemoryWatchdog`, bd-d627b8) the server **polls**: every 5 s it
 reads `ps -axo pgid=,rss=`, sums the RSS of every process in the worker's
-process group (the agent and what it started, see `Wardmast.Worker.ProcessGroup`),
+process group (the agent and what it started, see `Archeto.Worker.ProcessGroup`),
 and when the sum is above the cap it kills the group. The run is recorded
 exactly as on Linux — failed, stop category `memory_cap_exceeded` — with a reason
 that names the watchdog and the highest RSS it sampled.
 
 It is **opt-in** and uses the same setting as the Linux cap:
 `WARDMAST_WORKER_MEMORY_MAX` (`12G`, `512M`, or a percentage of physical RAM
-read from `sysctl hw.memsize`) or `config :wardmast, :worker_memory_max`. Unset,
+read from `sysctl hw.memsize`) or `config :archeto, :worker_memory_max`. Unset,
 `off`, `0`, `none`, `infinity` or an unparseable value means no watchdog; there
 is no default cap on macOS, because this one is approximate. Linux hosts never
 start it.
@@ -231,7 +231,7 @@ Measured on a 12-core host (anonymous memory above the run's baseline, cgroup
 | --- | --- |
 | cold `mix compile` (test env), 12 schedulers | 1.4 GiB |
 | cold `mix compile`, `+S 64:64` (a many-core node's default) | 1.9 GiB |
-| `mix test` on `apps/wardmast`, `ARB_TEST_MAX_CASES=1`, first 9.5 min | 1.8 GiB |
+| `mix test` on `apps/archeto`, `ARB_TEST_MAX_CASES=1`, first 9.5 min | 1.8 GiB |
 | same, `ARB_TEST_MAX_CASES=4`, first 6.5 min | 1.7 GiB |
 | same, `ARB_TEST_MAX_CASES=16`, first 5 min | 2.0 GiB |
 
@@ -251,7 +251,7 @@ check is the run transcript's last two commands.
   pod spec, the exit report carries it (`memory_limit`), and the run's failure
   reason reads "the worker's container hit its memory limit (4Gi) on its node".
 * Worker test default concurrency (`scripts/test_max_cases.exs`) is capped at 4,
-  with a guard in `apps/wardmast_release_env/test/test_max_cases_test.exs`. This is
+  with a guard in `apps/archeto_release_env/test/test_max_cases_test.exs`. This is
   **hygiene, not the fix**: the table above shows the BEAM's peak is nearly flat in
   `max_cases`, so the cap does not lower the peak that caused the kills. What bounds
   the default: `System.schedulers_online/0` defaults to the CPUs the BEAM may use,

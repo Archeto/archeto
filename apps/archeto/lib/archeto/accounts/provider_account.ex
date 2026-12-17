@@ -1,0 +1,220 @@
+defmodule Archeto.Accounts.ProviderAccount do
+  @moduledoc """
+  Phase P1 (`docs/provider-account-design.md` §3.1). The account row **is**
+  the identity (§2.4): `id` is a locally-minted UUID, never derived from a
+  credential. The operator names it (`slug`); credentials, quota, and
+  concurrency hang off `id` and survive rotation because none of them ever
+  point at the credential itself.
+
+  **Nothing reads this resource yet.** It exists so the migration can create
+  `provider_accounts`. Extraction (P2), the read-path flip (P3), quota re-key
+  (P5) and `arb account` (P11) are later phases.
+
+  ## Deviations from the design doc
+
+  * `provider` has no `gemini` value (§3.1 lists one). The upstream Gemini
+    CLI provider was first spelled `gemini_cli` here, to match
+    `Archeto.Quota.provider_code/1`, then dropped entirely (bd-ac53wz) in
+    favour of Antigravity (`antigravity`).
+  * `enabled?` / `active?`-style trailing-`?` attribute names are not used
+    elsewhere in this codebase's Ash resources (e.g. `Skill.code_only`,
+    `CodexQuota.limit_reached`), so `enabled` (§3.1's `enabled?`) is named
+    without the `?` here for consistency.
+  """
+
+  use Archeto.Resource,
+    otp_app: :archeto,
+    domain: Archeto.Accounts
+
+  storage "provider_accounts"
+
+  actions do
+    defaults [:read, :destroy]
+
+    create :create do
+      primary? true
+
+      accept [
+        :provider,
+        :slug,
+        :label,
+        :plan,
+        :provider_account_ref,
+        :provider_org_ref,
+        :identity_source,
+        :identity_verified_at,
+        :max_concurrent,
+        :budget_split,
+        :quota_config,
+        :endpoint_config,
+        :enabled,
+        :merged_into_id
+      ]
+    end
+
+    update :update do
+      primary? true
+      require_atomic? false
+
+      # `provider` and `slug` together are the identity (§3.1) and are
+      # deliberately not accepted here — changing either is a new account,
+      # not an edit of this one.
+      accept [
+        :label,
+        :plan,
+        :provider_account_ref,
+        :provider_org_ref,
+        :identity_source,
+        :identity_verified_at,
+        :max_concurrent,
+        :budget_split,
+        :quota_config,
+        :endpoint_config,
+        :enabled,
+        :merged_into_id
+      ]
+    end
+
+    # `arb account delete` (bd-agb7ai): soft-delete, mirroring
+    # `ProviderCredential`'s `:retire` — no accepted input, just the two
+    # attributes a delete always sets together.
+    update :soft_delete do
+      require_atomic? false
+      accept []
+      change set_attribute(:enabled, false)
+      change set_attribute(:deleted_at, &DateTime.utc_now/0)
+    end
+  end
+
+  validations do
+    validate fn changeset, _context ->
+      provider = Ash.Changeset.get_attribute(changeset, :provider)
+      cfg = Ash.Changeset.get_attribute(changeset, :endpoint_config) || %{}
+
+      with :ok <- Archeto.Accounts.Endpoint.validate_provider_support(provider, cfg),
+           {:ok, _} <- Archeto.Accounts.Endpoint.validate_config(cfg, :set) do
+        :ok
+      else
+        {:error, {:invalid_endpoint_config, msg}} ->
+          {:error, field: :endpoint_config, message: msg}
+      end
+    end do
+      on [:create, :update]
+    end
+  end
+
+  attributes do
+    uuid_v7_primary_key :id
+
+    attribute :provider, :atom do
+      allow_nil? false
+      public? true
+      constraints one_of: [:claude, :codex, :antigravity, :grok]
+
+      description "Archeto.Quota.provider_code/1 code this account is metered under."
+    end
+
+    attribute :slug, :string do
+      allow_nil? false
+      public? true
+      constraints min_length: 1, trim?: true
+
+      description "Operator handle, unique per provider — arb quota --account <slug>."
+    end
+
+    attribute :label, :string do
+      public? true
+      description "Display name."
+    end
+
+    attribute :plan, :string do
+      public? true
+      allow_nil? true
+      description "max_5x / max_20x / pro / team — operator-stated or profile-derived."
+    end
+
+    attribute :provider_account_ref, :string do
+      public? true
+      allow_nil? true
+      description "account.uuid when obtainable (§2.4) — verification only, never a key."
+    end
+
+    attribute :provider_org_ref, :string do
+      public? true
+      allow_nil? true
+      description "organization.uuid when obtainable."
+    end
+
+    attribute :identity_source, :atom do
+      allow_nil? false
+      public? true
+      default :operator
+      constraints one_of: [:operator, :provider_profile]
+
+      description "How this account's identity was established."
+    end
+
+    attribute :identity_verified_at, :utc_datetime do
+      public? true
+      allow_nil? true
+      description "When the provider profile last corroborated this account's identity."
+    end
+
+    attribute :max_concurrent, :integer do
+      public? true
+      allow_nil? true
+      description "Account concurrency ceiling (§4). nil = no ceiling (migration default)."
+    end
+
+    attribute :budget_split, :atom do
+      public? true
+      allow_nil? false
+      default :queue
+      constraints one_of: [:queue, :fair]
+
+      description "Workspace split of a shared account's budget (DC10, design §5.3): queue = the ES3 order alone decides; fair = a workspace at its weighted share yields to another under its share, in the same band."
+    end
+
+    attribute :quota_config, :map do
+      public? true
+      default %{}
+
+      description "Account-scoped gate settings: throttle_threshold, weekly_threshold, weekly_warning_policy, threshold_mode (flat | paced), paced_floor, weekly_paced_floor, pace_curve (plateau | ramp), daily_burn_cap (optional rolling-24h burn cap, a fraction of the 7d window) / daily_burn_cap_mode (shadow | enforce), pace_exempt_priority (0-4, the P0 pace exemption), pace_exempt_threshold / weekly_pace_exempt_threshold (its 5h / 7d caps), window_seconds (window label => seconds), overage opt-in."
+    end
+
+    attribute :endpoint_config, :map do
+      public? true
+      default %{}
+
+      description "Claude endpoint settings: kind (anthropic_api | custom_base_url | bedrock | vertex), base_url, region, project_id, model_map, credential_ref (secret pointer), credential_env_var."
+    end
+
+    attribute :enabled, :boolean do
+      allow_nil? false
+      public? true
+      default true
+      description "An account can be parked (false) without deleting it. §3.1's enabled?."
+    end
+
+    attribute :merged_into_id, :uuid do
+      public? true
+      allow_nil? true
+
+      description "Set by arb account merge (§2.5, P11) — the surviving account this one merged into."
+    end
+
+    attribute :deleted_at, :utc_datetime do
+      public? true
+      allow_nil? true
+
+      description "Set by arb account delete (bd-agb7ai) — soft-deleted (hidden from lists/pickers, row and usage attribution kept). Distinct from merged_into_id: a delete has no survivor."
+    end
+
+    create_timestamp :inserted_at
+    update_timestamp :updated_at
+  end
+
+  identities do
+    identity :provider_slug, [:provider, :slug], eager_check?: true
+  end
+end

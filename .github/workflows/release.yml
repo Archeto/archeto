@@ -16,7 +16,7 @@ on:
 
 # Single Rust toolchain pin for every job that builds mdex_native from source.
 # Must be >= mdex_native_nif's rust-version (guarded by
-# apps/wardmast/test/wardmast/release_rust_pin_test.exs).
+# apps/archeto/test/archeto/release_rust_pin_test.exs).
 env:
   RUST_VERSION: "1.95.0"
 
@@ -40,7 +40,7 @@ jobs:
       MIX_ENV: prod
       # Stamped into the server release and the arb escript so `arb server
       # deploy` / `arb self-update` find their release source with no
-      # ARB_RELEASE_REPO exported (WardmastCli.ReleaseRepo, Wardmast.Version).
+      # ARB_RELEASE_REPO exported (ArchetoCli.ReleaseRepo, Archeto.Version).
       ARB_BUILD_RELEASE_REPO: ${{ github.repository }}
       # Build every `rustler_precompiled` NIF from source inside this
       # container instead of downloading upstream's prebuilt artifact.
@@ -158,7 +158,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           MIX_ENV: prod
@@ -172,22 +172,22 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           MIX_ENV: prod
 
       - name: Verify the release vendors playwright-core (bd-71t1wd)
         run: |
-          scripts/check-release-capture.sh _build/prod/rel/wardmast "${RELEASE_VERSION}"
+          scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Build ward escript
         run: |
-          cd apps/wardmast_cli && MIX_ENV=prod mix escript.build
+          cd apps/archeto_cli && MIX_ENV=prod mix escript.build
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           MIX_ENV: prod
@@ -197,21 +197,21 @@ jobs:
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="arbiter-${TAG}-linux.tar.gz"
           # bd-d5mg29: bin/ward (overlay) runs this escript on the bundled erts.
-          cp apps/wardmast_cli/ward _build/prod/rel/wardmast/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/wardmast apps/wardmast_cli/ward
-          tar -czf "${TARBALL}" -C _build/prod/rel/wardmast .
+          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
+          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
+          tar -czf "${TARBALL}" -C _build/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
-          sha256sum apps/wardmast_cli/ward > ward.sha256
+          sha256sum apps/archeto_cli/ward > ward.sha256
           # TRANSITION (remove next release): pre-rename CLIs only look for an
           # `arb` asset in self-update / server deploy / CliFetcher. Publish the
           # same escript under that name so they can cross the rename.
-          cp apps/wardmast_cli/ward arb
+          cp apps/archeto_cli/ward arb
           sha256sum arb > arb.sha256
           # One migration name per line: lets a running server tell, before an
           # operator clicks "Update", whether the release carries migrations it
-          # has not applied (Wardmast.Release.UpdateCheck).
+          # has not applied (Archeto.Release.UpdateCheck).
           MANIFEST="arbiter-${TAG}-migrations.txt"
-          (cd apps/wardmast/priv/repo/migrations && ls -1 *.exs | sed 's/\.exs$//' | sort) > "${MANIFEST}"
+          (cd apps/archeto/priv/repo/migrations && ls -1 *.exs | sed 's/\.exs$//' | sort) > "${MANIFEST}"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
           echo "MANIFEST=${MANIFEST}" >> "$GITHUB_ENV"
 
@@ -225,7 +225,7 @@ jobs:
         # Last line of defence for #1728: fail the release here, naming the
         # file, rather than shipping a tarball that cannot boot on RHEL 8.
         # Runs against the packaged tarball, i.e. exactly what gets published.
-        # Locally: scripts/check-release-glibc.sh _build/prod/rel/wardmast
+        # Locally: scripts/check-release-glibc.sh _build/prod/rel/archeto
         run: |
           bash scripts/check-release-glibc.sh --baseline 2.28 "${TARBALL}"
 
@@ -235,7 +235,7 @@ jobs:
         # script (glibc family, libgcc_s, libstdc++, libtinfo) fails the
         # release here, naming the file and the library — e.g. a crypto NIF
         # that links libcrypto.so.1.1 and so cannot boot on an OpenSSL-3 host.
-        # Locally: scripts/check-release-shared-libs.sh _build/prod/rel/wardmast
+        # Locally: scripts/check-release-shared-libs.sh _build/prod/rel/archeto
         run: |
           bash scripts/check-release-shared-libs.sh "${TARBALL}"
       - name: Generate the CycloneDX SBOM (BND-9)
@@ -245,7 +245,7 @@ jobs:
         run: |
           SBOM="arbiter-${TAG}-sbom.cdx.json"
           elixir -pa _build/prod/lib/jason/ebin scripts/generate-sbom.exs \
-            --out "${SBOM}" --release-dir _build/prod/rel/wardmast --tag "${TAG}" --require-release
+            --out "${SBOM}" --release-dir _build/prod/rel/archeto --tag "${TAG}" --require-release
           echo "SBOM=${SBOM}" >> "$GITHUB_ENV"
         env:
           TAG: ${{ steps.tag.outputs.name }}
@@ -253,18 +253,18 @@ jobs:
       - name: Render the container build inputs for the GHCR job
         # KH7 (docs/design/remote-workers.md §20.8): the controller image and the
         # shared worker base are built from the Containerfiles the primary itself
-        # uses (`mix wardmast.containerfile`), digest-pinned here, where Erlang/Elixir
+        # uses (`mix archeto.containerfile`), digest-pinned here, where Erlang/Elixir
         # already are; the publish-oci job below only needs docker and helm.
-        # The controller tarball has a top-level `wardmast/` (the primary's own
+        # The controller tarball has a top-level `archeto/` (the primary's own
         # layout), unlike the release asset, which unpacks to `.`.
         run: |
           mkdir -p dist
-          (cd apps/wardmast \
-            && mix wardmast.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist/Containerfile.controller" \
-            && mix wardmast.containerfile worker-base --pin \
+          (cd apps/archeto \
+            && mix archeto.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist/Containerfile.controller" \
+            && mix archeto.containerfile worker-base --pin \
                  --out "${GITHUB_WORKSPACE}/dist/Containerfile.worker-base" \
                  --hash-out "${GITHUB_WORKSPACE}/dist/worker-base.hash")
-          tar -czf dist/release.tar.gz -C _build/prod/rel wardmast
+          tar -czf dist/release.tar.gz -C _build/prod/rel archeto
 
       - name: Upload the container build inputs
         uses: actions/upload-artifact@v4
@@ -283,7 +283,7 @@ jobs:
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
             ${{ env.MANIFEST }}
-            apps/wardmast_cli/ward
+            apps/archeto_cli/ward
             ward.sha256
             arb
             arb.sha256
@@ -397,7 +397,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -409,24 +409,24 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build FIPS OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           WARDMAST_FIPS_OPENSSL_DIR: /opt/otp-fips/openssl
 
       - name: Verify the release vendors playwright-core (bd-71t1wd)
         run: |
-          scripts/check-release-capture.sh _build/prod/rel/wardmast "${RELEASE_VERSION}"
+          scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Build ward escript and smoke-test on FIPS ERTS
         run: |
-          (cd apps/wardmast_cli && MIX_ENV=prod mix escript.build)
-          cp apps/wardmast_cli/ward _build/prod/rel/wardmast/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/wardmast apps/wardmast_cli/ward
+          (cd apps/archeto_cli && MIX_ENV=prod mix escript.build)
+          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
+          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -434,7 +434,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="wardmast-${TAG}-fips.tar.gz"
-          tar -czf "${TARBALL}" -C _build/prod/rel/wardmast .
+          tar -czf "${TARBALL}" -C _build/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
 
@@ -472,7 +472,7 @@ jobs:
           export WARDMAST_DATA_HOME="$SMOKE_DATA"
           export WARDMAST_PORT=4949
           export RELEASE_DISTRIBUTION=none
-          export RELEASE_NODE=wardmast_fips_smoke
+          export RELEASE_NODE=archeto_fips_smoke
           export WARDMAST_CLOAK_KEY="$(/opt/otp-fips/openssl/bin/openssl rand -base64 32)"
           export SECRET_KEY_BASE="$(/opt/otp-fips/openssl/bin/openssl rand -hex 32)"
 
@@ -480,7 +480,7 @@ jobs:
           # and session/LiveView PBKDF2 salts satisfy the >= 16-byte FIPS lower bound.
           # (Endpoint's ETS table is not started under `eval`, so read the runtime
           # :live_view config directly and also verify apply_fips_live_view/1.)
-          "$SMOKE_ROOT/bin/wardmast" eval '
+          "$SMOKE_ROOT/bin/archeto" eval '
             :enabled = :crypto.info_fips()
             %{fips_provider_available: true} = :crypto.info()
             try do
@@ -489,17 +489,17 @@ jobs:
             rescue
               ErlangError -> :ok
             end
-            session_salt = WardmastWeb.Endpoint.session_signing_salt()
+            session_salt = ArchetoWeb.Endpoint.session_signing_salt()
             true = byte_size(session_salt) >= 16
             lv_salt =
-              :wardmast_web
-              |> Application.fetch_env!(WardmastWeb.Endpoint)
+              :archeto_web
+              |> Application.fetch_env!(ArchetoWeb.Endpoint)
               |> Keyword.fetch!(:live_view)
               |> Keyword.fetch!(:signing_salt)
             true = byte_size(lv_salt) >= 16
             lv_app_salt =
               []
-              |> WardmastWeb.Application.apply_fips_live_view()
+              |> ArchetoWeb.Application.apply_fips_live_view()
               |> Keyword.fetch!(:live_view)
               |> Keyword.fetch!(:signing_salt)
             true = byte_size(lv_app_salt) >= 16
@@ -513,7 +513,7 @@ jobs:
           '
 
           # Boot server and check GET /api/server/fips via `bin/ward server doctor --json`.
-          "$SMOKE_ROOT/bin/wardmast" start >"$SMOKE_DATA/server.log" 2>&1 &
+          "$SMOKE_ROOT/bin/archeto" start >"$SMOKE_DATA/server.log" 2>&1 &
           SERVER_PID=$!
 
           ready=0
@@ -559,7 +559,7 @@ jobs:
 
           # Negative check: booting with WARDMAST_FIPS=1 without bundled FIPS provider fails fast.
           rm -rf "$SMOKE_ROOT/openssl"
-          if "$SMOKE_ROOT/bin/wardmast" eval ':ok' >"$SMOKE_DATA/neg.out" 2>&1; then
+          if "$SMOKE_ROOT/bin/archeto" eval ':ok' >"$SMOKE_DATA/neg.out" 2>&1; then
             echo "error: expected WARDMAST_FIPS=1 without openssl provider to fail" >&2
             exit 1
           fi
@@ -568,9 +568,9 @@ jobs:
       - name: Render the FIPS container build inputs
         run: |
           mkdir -p dist-fips
-          (cd apps/wardmast \
-            && mix wardmast.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist-fips/Containerfile.controller")
-          tar -czf dist-fips/release.tar.gz -C _build/prod/rel wardmast
+          (cd apps/archeto \
+            && mix archeto.containerfile controller --pin --out "${GITHUB_WORKSPACE}/dist-fips/Containerfile.controller")
+          tar -czf dist-fips/release.tar.gz -C _build/prod/rel archeto
 
       - name: Upload the FIPS container build inputs
         uses: actions/upload-artifact@v4
@@ -605,7 +605,7 @@ jobs:
   # dry-run path (give it an existing or throwaway tag).
   #
   # The smoke boots the packaged release against a Postgres service container:
-  # `Wardmast.Release.migrate`, then `bin/wardmast start` and GET /readyz
+  # `Archeto.Release.migrate`, then `bin/archeto start` and GET /readyz
   # (bd-7hfxfx; it pings the DB) must return 200.
   build-postgres:
     name: Build Postgres-flavour OTP Release
@@ -711,7 +711,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -723,25 +723,25 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build Postgres-flavour OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
       - name: Verify the Postgres release vendors playwright-core
         run: |
           # RELEASE_VERSION comes from GITHUB_ENV (tag minus the leading "v"), which is the
-          # version mix.exs names lib/wardmast-<ver> after. Do not override it with the tag.
-          scripts/check-release-capture.sh _build_postgres/prod/rel/wardmast "${RELEASE_VERSION}"
+          # version mix.exs names lib/archeto-<ver> after. Do not override it with the tag.
+          scripts/check-release-capture.sh _build_postgres/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Package and checksum Postgres-flavour release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="arbiter-${TAG}-linux-postgres.tar.gz"
-          tar -czf "${TARBALL}" -C _build_postgres/prod/rel/wardmast .
+          tar -czf "${TARBALL}" -C _build_postgres/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
 
@@ -776,14 +776,14 @@ jobs:
           export WARDMAST_DATA_HOME="$SMOKE_DATA"
           export WARDMAST_PORT=4950
           export RELEASE_DISTRIBUTION=none
-          export RELEASE_NODE=wardmast_pg_smoke
+          export RELEASE_NODE=archeto_pg_smoke
           export WARDMAST_CLOAK_KEY="$(head -c 32 /dev/urandom | base64)"
           export SECRET_KEY_BASE="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n")"
 
           # Apply the Postgres baseline migrations to the service default database.
-          "$SMOKE_ROOT/bin/wardmast" eval 'Wardmast.Release.migrate()'
+          "$SMOKE_ROOT/bin/archeto" eval 'Archeto.Release.migrate()'
 
-          "$SMOKE_ROOT/bin/wardmast" start >"$SMOKE_DATA/server.log" 2>&1 &
+          "$SMOKE_ROOT/bin/archeto" start >"$SMOKE_DATA/server.log" 2>&1 &
           SERVER_PID=$!
 
           ready=0
@@ -925,7 +925,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -942,26 +942,26 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
       - name: Verify the release vendors playwright-core (bd-71t1wd)
         run: |
-          scripts/check-release-capture.sh _build/prod/rel/wardmast "${RELEASE_VERSION}"
+          scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Build ward escript and smoke-test it on the bundled erts
         # bd-d5mg29: the tarball ships bin/ward + bin/ward.escript; `ward
         # --version` must work with only the release's erts on PATH (no system
         # Erlang), which is what a toolchain-free macOS install has.
         run: |
-          (cd apps/wardmast_cli && MIX_ENV=prod mix escript.build)
-          cp apps/wardmast_cli/ward _build/prod/rel/wardmast/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/wardmast apps/wardmast_cli/ward
+          (cd apps/archeto_cli && MIX_ENV=prod mix escript.build)
+          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
+          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           MIX_ENV: prod
@@ -971,7 +971,7 @@ jobs:
         # (ad hoc, no identity) after the release is assembled and before it is
         # archived, then verify each signature.
         run: |
-          REL="_build/prod/rel/wardmast"
+          REL="_build/prod/rel/archeto"
           signed=0
           while IFS= read -r -d '' f; do
             case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
@@ -992,7 +992,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="arbiter-${TAG}-darwin-arm64.tar.gz"
-          REL="_build/prod/rel/wardmast"
+          REL="_build/prod/rel/archeto"
           # No systemd on macOS: drop the node agent's user unit overlay.
           rm -f "${REL}/share/arbiter-node/arbiter-node.service"
           # Strip extended attributes (quarantine / provenance) so they are not
@@ -1637,7 +1637,7 @@ jobs:
 
       - name: Install asset build tools
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.setup
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.setup
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -1654,26 +1654,26 @@ jobs:
 
       - name: Build and digest web assets
         run: |
-          MIX_ENV=prod mix cmd --app wardmast_web mix assets.deploy
+          MIX_ENV=prod mix cmd --app archeto_web mix assets.deploy
 
       - name: Build OTP release
         run: |
-          MIX_ENV=prod mix release wardmast
+          MIX_ENV=prod mix release archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
       - name: Verify the release vendors playwright-core (bd-71t1wd)
         run: |
-          scripts/check-release-capture.sh _build/prod/rel/wardmast "${RELEASE_VERSION}"
+          scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
       - name: Build ward escript and smoke-test it on the bundled erts
         # bd-d5mg29: the tarball ships bin/ward + bin/ward.escript; `ward
         # --version` must work with only the release's erts on PATH (no system
         # Erlang), which is what a toolchain-free macOS install has.
         run: |
-          (cd apps/wardmast_cli && MIX_ENV=prod mix escript.build)
-          cp apps/wardmast_cli/ward _build/prod/rel/wardmast/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/wardmast apps/wardmast_cli/ward
+          (cd apps/archeto_cli && MIX_ENV=prod mix escript.build)
+          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
+          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
           MIX_ENV: prod
@@ -1683,7 +1683,7 @@ jobs:
         # (ad hoc, no identity) after the release is assembled and before it is
         # archived, then verify each signature.
         run: |
-          REL="_build/prod/rel/wardmast"
+          REL="_build/prod/rel/archeto"
           signed=0
           while IFS= read -r -d '' f; do
             case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
@@ -1704,7 +1704,7 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.name }}"
           TARBALL="arbiter-${TAG}-darwin-x86_64.tar.gz"
-          REL="_build/prod/rel/wardmast"
+          REL="_build/prod/rel/archeto"
           # No systemd on macOS: drop the node agent's user unit overlay.
           rm -f "${REL}/share/arbiter-node/arbiter-node.service"
           # Strip extended attributes (quarantine / provenance) so they are not
@@ -1971,7 +1971,7 @@ jobs:
   # secret absent this job warns and publishes nothing: the release itself is
   # unaffected (nothing needs this job, and it does not need to succeed for the
   # tarballs, packages or images to be published). The public half belongs in
-  # apps/wardmast_cli/priv/update_public_keys.txt.
+  # apps/archeto_cli/priv/update_public_keys.txt.
   update-manifest:
     name: Signed update manifest
     needs: [build, build-macos, build-macos-intel]
