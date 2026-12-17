@@ -34,6 +34,10 @@ defmodule ArchetoCli.Cmd.Doctor.ProviderClis do
       "ok" ->
         %{base | status: :ok, detail: "#{cli["version"]} at #{cli["path"]}"}
 
+      # bd-c51abk: the server places every workspace remote_only: absent on purpose.
+      "na" ->
+        %{base | status: :na, detail: cli["detail"]}
+
       "missing" ->
         %{base | status: :warn, detail: cli["detail"], hint: install_hint(cli, "install")}
 

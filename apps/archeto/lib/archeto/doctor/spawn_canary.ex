@@ -62,6 +62,7 @@ defmodule Archeto.Doctor.SpawnCanary do
   alias Archeto.Agents
   alias Archeto.Agents.ProviderRouting
   alias Archeto.Agents.SecurityPolicy
+  alias Archeto.Doctor.Headless
   alias Archeto.Doctor.Scope
   alias Archeto.MCP
   alias Archeto.Mergers
@@ -169,6 +170,13 @@ defmodule Archeto.Doctor.SpawnCanary do
 
   defp provider_result(type, adapter_type, label, info, workspaces, opts) do
     cond do
+      headless?(type, workspaces, opts) ->
+        not_applicable(
+          type,
+          label,
+          "the server runs no #{label} CLI (remote_only placement or an agy service account)"
+        )
+
       not in_use?(info) ->
         not_applicable(type, label, "#{label} is not configured for any workspace")
 
@@ -179,6 +187,23 @@ defmodule Archeto.Doctor.SpawnCanary do
         candidates = Enum.filter(workspaces, &(&1.name in info.workspaces))
         workspace = Enum.find(candidates, &(Pause.blocking(type, &1.id) == nil)) || hd(candidates)
         canary(type, adapter_type, label, workspace, opts)
+    end
+  end
+
+  # bd-c51abk: the canary spawns the CLI on the server. Under remote_only that
+  # CLI is intentionally absent; agy with a service account has no login here.
+  # `:headless` (tests): `:all` | `:agy` | nil.
+  defp headless?(type, workspaces, opts) do
+    case Keyword.get(opts, :headless) do
+      :all ->
+        true
+
+      :agy ->
+        type == "gemini"
+
+      _ ->
+        Headless.remote_only?(workspaces) or
+          (type == "gemini" and Headless.agy_service_account?())
     end
   end
 

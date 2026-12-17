@@ -6415,12 +6415,15 @@ defmodule Archeto.Worker.Dispatch do
   # immediately, instead of only showing up later as a credential-watchdog
   # false positive that requires live debugging to explain (bd-bi5t54).
   defp maybe_verify_codex_mcp_connection(
-         %Issue{id: task_id},
+         %Issue{id: task_id} = task,
          :codex,
          :ok,
          write_opts,
          worktree_path
        ) do
+    # bd-c51abk: a `remote_only` workspace has no `codex` on this host.
+    headless_dispatch? = Placement.mode(load_workspace(task)) == :remote_only
+
     Task.Supervisor.start_child(Archeto.Worker.MCPVerifySupervisor, fn ->
       require Logger
 
@@ -6443,6 +6446,7 @@ defmodule Archeto.Worker.Dispatch do
         )
 
       case Codex.check_worker_config(worktree_path,
+             headless: headless_dispatch?,
              env: worker_env,
              cli_args:
                Archeto.Agents.Codex.mcp_argv(arb_token: Keyword.fetch!(write_opts, :scope_token)),

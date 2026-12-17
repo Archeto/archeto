@@ -21,6 +21,35 @@ defmodule Archeto.Doctor.PlatformTest do
     assert_received {:find, "gtimeout", ^expected}
   end
 
+  test "headless server: a missing CLI is n/a, not missing (bd-c51abk)" do
+    clis = Archeto.Agents.CliDetection.detect_all(path: "/nonexistent")
+
+    report =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: true,
+        clis: clis
+      )
+
+    assert report.headless == true
+    assert Enum.all?(report.clis, &(&1.status == :na))
+    assert Enum.all?(report.clis, &is_binary(&1.detail))
+
+    local =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: false,
+        clis: clis
+      )
+
+    assert local.headless == false
+    assert Enum.any?(local.clis, &(&1.status == :missing))
+  end
+
   test "linux: the PATH is unchanged" do
     report = Platform.report(os: {:unix, :linux}, path: "/usr/bin", find: fn _, _ -> nil end)
 

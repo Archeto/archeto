@@ -20,6 +20,7 @@ defmodule Archeto.Agents.Gemini.ModelCheck do
   alias Archeto.Accounts.ProviderSettings
   alias Archeto.Agents.Gemini.Config
   alias Archeto.Agents.Gemini.ModelCatalog
+  alias Archeto.Doctor.Headless
   alias Archeto.Tasks.Workspace
 
   require Logger
@@ -36,16 +37,27 @@ defmodule Archeto.Agents.Gemini.ModelCheck do
         }
 
   @type report :: %{
-          status: :ok | :missing | :unknown,
+          status: :ok | :missing | :unknown | :na,
           models: [String.t()] | nil,
           problems: [problem()]
         }
 
   @doc """
-  Options: `:workspaces` (default: all), `:probe` (tests; see `ModelCatalog`).
+  Options: `:workspaces` (default: all), `:probe` (tests; see `ModelCatalog`),
+  `:headless` (tests; `true` reports `:na` without probing agy).
   """
   @spec report(keyword()) :: report()
   def report(opts \\ []) do
+    if Headless.agy_cli_skipped?(opts) do
+      # bd-c51abk: the server runs no agy (remote_only / service account): n/a,
+      # not an unreadable-listing warning.
+      %{status: :na, models: nil, problems: []}
+    else
+      do_report(opts)
+    end
+  end
+
+  defp do_report(opts) do
     workspaces = Keyword.get_lazy(opts, :workspaces, fn -> Ash.read!(Workspace) end)
 
     case ModelCatalog.refresh(Keyword.take(opts, [:probe, :now])) do
