@@ -269,6 +269,25 @@ defmodule Archeto.Tasks.BatchCreateTest do
       assert edges() == []
     end
 
+    # PG-5: refused inside the action (a `before_action` hook), not when the
+    # changeset is built. On Postgres Ash would roll the batch's transaction
+    # back itself, with the changeset as the reason, unless told not to.
+    test "an entry the create action refuses mid-action names the entry", %{ws: ws} do
+      assert {:error, {:invalid, msg, %{index: 1}}} =
+               run(
+                 [
+                   entry("ok one", %{"ref" => "a"}),
+                   entry("bad permission", %{"permissions" => ["no-such-permission"], "depends_on" => ["a"]})
+                 ],
+                 ws
+               )
+
+      assert msg =~ "tickets[1]"
+      assert msg =~ "no-such-permission"
+      assert titles(ws) == []
+      assert edges() == []
+    end
+
     test "an edge failing after earlier tickets were written rolls them all back", %{ws: ws} do
       writer = fn from, to, type, opts ->
         if type == :blocks,

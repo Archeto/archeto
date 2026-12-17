@@ -59,6 +59,45 @@ defmodule Archeto.EventsTest do
     end
   end
 
+  # PG-5: on Postgres every Ash action with hooks runs in a transaction, so a
+  # broadcast from an `after_action` hook reached subscribers before the commit
+  # and outlived a rollback.
+  describe "broadcast/3 inside a transaction" do
+    test "persists and broadcasts once the transaction commits", %{ws: ws} do
+      Phoenix.PubSub.subscribe(Archeto.PubSub, Events.pubsub_topic(ws.id))
+
+      assert {:ok, :ok} =
+               Repo.transaction(fn ->
+                 :ok = Events.broadcast(ws.id, "worker_done", %{task_id: "bd-tx-commit"})
+                 refute_received {:event, _}
+                 assert rows(ws, "bd-tx-commit") == []
+                 :ok
+               end)
+
+      assert_receive {:event, %{task_id: "bd-tx-commit", cursor: cursor}}, 500
+      assert [%Record{seq: ^cursor}] = rows(ws, "bd-tx-commit")
+    end
+
+    test "neither persists nor broadcasts when the transaction rolls back", %{ws: ws} do
+      Phoenix.PubSub.subscribe(Archeto.PubSub, Events.pubsub_topic(ws.id))
+
+      assert {:error, :boom} =
+               Repo.transaction(fn ->
+                 :ok = Events.broadcast(ws.id, "worker_done", %{task_id: "bd-tx-rollback"})
+                 Repo.rollback(:boom)
+               end)
+
+      refute_received {:event, _}
+      assert rows(ws, "bd-tx-rollback") == []
+    end
+  end
+
+  defp rows(ws, task_id) do
+    Record
+    |> Ash.read!()
+    |> Enum.filter(&(&1.workspace_id == ws.id and &1.payload["task_id"] == task_id))
+  end
+
   describe "replay/3" do
     test "returns nothing when no events have happened since the cursor", %{ws: ws} do
       Events.broadcast(ws.id, "worker_done", %{task_id: "bd-a"})

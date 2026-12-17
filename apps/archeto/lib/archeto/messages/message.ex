@@ -524,9 +524,14 @@ defmodule Archeto.Messages.Message do
   """
   def all_topic, do: "messages:*"
 
+  # Called from the actions' `after_action` hooks, which on Postgres run inside
+  # the action's transaction: send once it commits, so a subscriber reading the
+  # message back finds it, and never for a write that rolls back (PG-5).
   defp broadcast_both(workspace_id, payload) do
-    Phoenix.PubSub.broadcast(Archeto.PubSub, topic(workspace_id), payload)
-    Phoenix.PubSub.broadcast(Archeto.PubSub, all_topic(), payload)
+    Archeto.Repo.after_commit(fn ->
+      Phoenix.PubSub.broadcast(Archeto.PubSub, topic(workspace_id), payload)
+      Phoenix.PubSub.broadcast(Archeto.PubSub, all_topic(), payload)
+    end)
   end
 
   @doc """

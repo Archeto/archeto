@@ -17,6 +17,9 @@ defmodule Archeto.Tasks.Create do
        (dep → new ticket) and one per `blocks` entry (new ticket → target). Any
        edge failure (a cycle, an endpoint deleted after the preflight) rolls the
        ticket back too: a create with edges either lands whole or not at all.
+       The transaction is `Archeto.Repo.WriterLock.transaction/3` (`IMMEDIATE`
+       on SQLite); on Postgres each edge's cycle check holds its workspace's
+       dependency-graph lock until the commit (PG-5).
     4. **The upstream mirror**, after the commit. The ticket is created with
        `skip_upstream_create: true` inside the transaction and mirrored by
        `CreateUpstream.mirror/1` once it has committed, so a rolled-back create
@@ -59,6 +62,7 @@ defmodule Archeto.Tasks.Create do
   """
 
   alias Archeto.Repo
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.AcceptanceLint
   alias Archeto.Tasks.Dedup
   alias Archeto.Tasks.Dependencies
@@ -190,9 +194,8 @@ defmodule Archeto.Tasks.Create do
       |> Map.put("skip_upstream_create", true)
 
     tx =
-      Repo.transaction(fn ->
-        with {:ok, issue} <-
-               Ash.create(Issue, create_attrs, context: Keyword.get(opts, :context, %{})),
+      WriterLock.transaction([], fn ->
+        with {:ok, issue} <- Ash.create(Issue, create_attrs, in_transaction(opts)),
              :ok <- attach_edges(issue, parent_id, deps, blocks, opts) do
           issue
         else
@@ -206,10 +209,25 @@ defmodule Archeto.Tasks.Create do
     end
   end
 
+  @doc false
+  # `Ash.create/3` options for an `Issue.create` inside the caller's transaction
+  # (here and `Archeto.Tasks.BatchCreate`). `rollback_on_error?: false`: on
+  # Postgres a refused action would otherwise roll the caller's transaction back
+  # itself, before the caller could say what failed. The create's only
+  # `after_transaction` hook is `CreateUpstream`'s, a no-op under
+  # `skip_upstream_create: true` (mirrored after the commit), so Ash's warning
+  # about running it inside a transaction is silenced.
+  @spec in_transaction(keyword()) :: keyword()
+  def in_transaction(opts) do
+    context = opts |> Keyword.get(:context, %{}) |> Map.put(:warn_on_transaction_hooks?, false)
+    [context: context, rollback_on_error?: false]
+  end
+
   defp finish(issue, skip_upstream?, lint?) do
     {issue, upstream} = if skip_upstream?, do: {issue, nil}, else: CreateUpstream.mirror(issue)
 
-    # The `:created` broadcast fired inside the transaction, before the commit.
+    # The `:created` broadcast waited for the commit (`Repo.after_commit/1`);
+    # this one carries what the mirror added.
     Issue.broadcast_lifecycle(:updated, issue)
 
     case upstream_failures(upstream) do
