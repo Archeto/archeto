@@ -5,7 +5,6 @@ defmodule Wardmast.Loop.DetectorBackfillTest do
   use Wardmast.DataCase, async: false
 
   alias Wardmast.Loop.{DetectorBackfill, FindingBuckets, PendingWrite}
-  alias Wardmast.Repo
   alias Wardmast.ReviewGate.Round
   alias Wardmast.Tasks.Workspace
 
@@ -29,10 +28,13 @@ defmodule Wardmast.Loop.DetectorBackfillTest do
         run_id: run_id
       })
 
-    Repo.query!("UPDATE review_gate_rounds SET inserted_at = ?1 WHERE id = ?2", [
-      DateTime.to_iso8601(inserted_at),
-      round.id
-    ])
+    Wardmast.Test.FlavourSql.query!(
+      "UPDATE review_gate_rounds SET inserted_at = ?1 WHERE id = ?2",
+      [
+        inserted_at,
+        Wardmast.Test.FlavourSql.uuid(round.id)
+      ]
+    )
 
     round
   end

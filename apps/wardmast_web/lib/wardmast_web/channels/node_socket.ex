@@ -11,7 +11,7 @@ defmodule WardmastWeb.NodeSocket do
   `Wardmast.MCP.Scope` token of any tier, a revoked node's credential, a wrong
   secret and an absent one are all the same refusal (HTTP 403 on the upgrade, no
   oracle between them). It is read from the `token` connect param (the design's
-  shape) or the `x-arbiter-node-credential` request header, which keeps it out of
+  shape) or the `x-arbiter-node-credential` / `x-archeto-node-credential` request header, which keeps it out of
   a logged query string; the header wins.
 
   Refusals are rate limited (`Wardmast.Nodes.RateLimit`, rule `:socket_connect`:
@@ -35,7 +35,9 @@ defmodule WardmastWeb.NodeSocket do
 
   channel "node:*", WardmastWeb.NodeChannel
 
-  @credential_header "x-arbiter-node-credential"
+  # The header is dual-accepted for the Archeto rename (bd-nq9fkd): a node agent
+  # on either release can connect. The new name wins when both are sent.
+  @credential_headers ["x-archeto-node-credential", "x-arbiter-node-credential"]
 
   @impl true
   def connect(params, socket, connect_info) do
@@ -69,14 +71,12 @@ defmodule WardmastWeb.NodeSocket do
     do: WardmastWeb.Endpoint.broadcast(Nodes.socket_id(node_id), "disconnect", %{})
 
   defp credential(params, connect_info) do
-    header =
-      for {name, value} <- connect_info[:x_headers] || [],
-          String.downcase(name) == @credential_header,
-          do: value
+    headers =
+      for {name, value} <- connect_info[:x_headers] || [], do: {String.downcase(name), value}
 
-    case header do
-      [value | _] -> {:ok, value}
-      [] -> param_credential(params)
+    case Enum.find_value(@credential_headers, &List.keyfind(headers, &1, 0)) do
+      {_name, value} -> {:ok, value}
+      nil -> param_credential(params)
     end
   end
 

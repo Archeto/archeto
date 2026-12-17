@@ -446,6 +446,82 @@ defmodule Wardmast.Worker.MergeTrainTest do
       assert :ok = MergeTrain.acquire_merge(@key, "b", t)
     end
 
+    test "two tasks racing for one target: exactly one holds the slot, the other waits without holding it",
+         %{train: t} do
+      # Both asks are in flight at once from separate processes; the train
+      # serialises them, so one wins whatever the scheduler does.
+      results =
+        ["a", "b"]
+        |> Enum.map(fn id ->
+          Task.async(fn -> {id, MergeTrain.acquire_merge(@key, id, t)} end)
+        end)
+        |> Task.await_many()
+        |> Map.new()
+
+      assert [{winner, :ok}] = Enum.filter(results, &match?({_, :ok}, &1))
+      loser = if winner == "a", do: "b", else: "a"
+      assert results[loser] == {:busy, winner}
+
+      # The waiter holds nothing: the winner's release hands the slot over, and
+      # the winner (asking again, as its next poll would) is now the one waiting.
+      :ok = MergeTrain.release_merge(@key, winner, t)
+      assert :ok = MergeTrain.acquire_merge(@key, loser, t)
+      assert {:busy, ^loser} = MergeTrain.acquire_merge(@key, winner, t)
+    end
+
+    test "a holder that renews forever without releasing loses the slot to a waiter after merge_hold_max_ms" do
+      {:ok, clock} = Agent.start_link(fn -> 0 end)
+
+      t =
+        start_supervised!(
+          {MergeTrain,
+           name: nil,
+           settle_ms: 0,
+           merge_lease_ms: 1_000_000,
+           merge_hold_max_ms: 1_000,
+           clock: fn -> Agent.get(clock, & &1) end},
+          id: :hold_capped
+        )
+
+      assert :ok = MergeTrain.acquire_merge(@key, "a", t)
+
+      # "a" never releases but keeps asking, so the lease alone never lapses.
+      for at <- [400, 800, 999] do
+        Agent.update(clock, fn _ -> at end)
+        assert :ok = MergeTrain.acquire_merge(@key, "a", t)
+        assert {:busy, "a"} = MergeTrain.acquire_merge(@key, "b", t)
+      end
+
+      Agent.update(clock, fn _ -> 1_000 end)
+      assert :ok = MergeTrain.acquire_merge(@key, "b", t)
+
+      # "a" was evicted: its late release must not free "b"'s slot.
+      :ok = MergeTrain.release_merge(@key, "a", t)
+      assert {:busy, "b"} = MergeTrain.acquire_merge(@key, "a", t)
+    end
+
+    test "a holder that releases and asks again starts a new hold" do
+      {:ok, clock} = Agent.start_link(fn -> 0 end)
+
+      t =
+        start_supervised!(
+          {MergeTrain,
+           name: nil,
+           settle_ms: 0,
+           merge_lease_ms: 1_000_000,
+           merge_hold_max_ms: 1_000,
+           clock: fn -> Agent.get(clock, & &1) end},
+          id: :hold_reset
+        )
+
+      for at <- [0, 900, 1_800, 2_700] do
+        Agent.update(clock, fn _ -> at end)
+        assert :ok = MergeTrain.acquire_merge(@key, "a", t)
+        assert {:busy, "a"} = MergeTrain.acquire_merge(@key, "b", t)
+        :ok = MergeTrain.release_merge(@key, "a", t)
+      end
+    end
+
     test "within the lease a held slot stays held", %{train: t} do
       assert :ok = MergeTrain.acquire_merge(@key, "a", t)
       assert {:busy, "a"} = MergeTrain.acquire_merge(@key, "b", t)

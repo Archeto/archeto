@@ -267,6 +267,35 @@ defmodule Wardmast.Trackers.Jira do
     end
   end
 
+  # Remote-link `globalId` spellings, preferred first (Archeto rename bridge,
+  # bd-nq9fkd). A link already on the issue under either spelling is updated in
+  # place. New links are still written as `arbiter-pr=`; the surface release
+  # flips `@write_global_id_prefix`, and links written before then still match.
+  @global_id_prefixes ["archeto-pr=", "arbiter-pr="]
+  @write_global_id_prefix "arbiter-pr="
+
+  @doc "Every `globalId` a remote link for PR `url` may carry."
+  @spec remote_link_global_ids(String.t()) :: [String.t()]
+  def remote_link_global_ids(url) when is_binary(url),
+    do: Enum.map(@global_id_prefixes, &(&1 <> url))
+
+  # The globalId of a link for `url` already on `ref`, if any. Best effort: any
+  # failure to list the links falls back to posting under the write spelling.
+  defp existing_global_id(cfg, ref, url) do
+    case request(cfg, :get, "/issue/#{ref}/remotelink", []) do
+      {:ok, %Req.Response{status: 200, body: links}} when is_list(links) ->
+        wanted = remote_link_global_ids(url)
+
+        Enum.find_value(links, fn
+          %{"globalId" => id} when is_binary(id) -> id in wanted && id
+          _ -> nil
+        end)
+
+      _ ->
+        nil
+    end
+  end
+
   @impl true
   def add_remote_link(ref, url, title)
       when is_binary(ref) and is_binary(url) and is_binary(title) do
@@ -274,7 +303,7 @@ defmodule Wardmast.Trackers.Jira do
       # `globalId` makes the link idempotent: re-posting the same PR URL
       # updates the existing remote link rather than creating a duplicate.
       payload = %{
-        "globalId" => "arbiter-pr=#{url}",
+        "globalId" => existing_global_id(cfg, ref, url) || @write_global_id_prefix <> url,
         "object" => %{"url" => url, "title" => title}
       }
 

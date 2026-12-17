@@ -121,6 +121,7 @@ defmodule WardmastCli.Verbs do
          ["restart"],
          ["deploy"],
          ["migrate"],
+         ["db", "import-sqlite"],
          ["doctor"],
          ["version"],
          ["update-check"]

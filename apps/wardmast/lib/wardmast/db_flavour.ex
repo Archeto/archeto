@@ -33,4 +33,21 @@ defmodule Wardmast.DbFlavour do
           "at-rest encryption on the database server or volume)."}}
     end
   end
+
+  @doc """
+  `:ok` on Postgres; on SQLite `{:error, {:sqlite_flavour, message}}` saying
+  `operation` needs the Postgres build (the SQLite -> Postgres import writes
+  through the Postgres flavour's migrated schema, bd-88j3e1).
+  """
+  @spec require_postgres(String.t(), flavour()) :: :ok | {:error, {:sqlite_flavour, String.t()}}
+  def require_postgres(operation, flavour \\ current()) do
+    if sqlite?(flavour) do
+      {:error,
+       {:sqlite_flavour,
+        "#{operation} is Postgres-only and this is the SQLite flavour. " <>
+          "Run it from the Postgres release (the server image's `bin/wardmast`)."}}
+    else
+      :ok
+    end
+  end
 end

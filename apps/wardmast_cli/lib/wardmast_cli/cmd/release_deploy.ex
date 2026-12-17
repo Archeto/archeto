@@ -313,7 +313,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
     populate = fn target_dir ->
       {tarball_url, sha_url} = Github.release_assets(release, tag)
 
-      log("Downloading #{Github.asset_name(tag)} from #{repo}@#{tag}…")
+      log("Downloading #{Github.resolved_asset_name(release, tag)} from #{repo}@#{tag}…")
       tarball = Github.download_binary(tarball_url)
       expected_sha = Github.parse_sha256(Github.download_binary(sha_url))
 
@@ -339,7 +339,7 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
   # Opt-in (--verify-signature): the cosign keyless bundle published next to the
   # tarball must verify against the repo's release workflow identity.
   defp verify_signature!(release, tag, repo, tarball) do
-    bundle_asset = Signature.bundle_name(Github.asset_name(tag))
+    bundle_asset = Signature.bundle_name(Github.resolved_asset_name(release, tag))
 
     bundle_url =
       Github.release_asset_url(release, bundle_asset) ||
@@ -587,6 +587,14 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
   # integrity check aborts the deploy before the swap.
   defp take_backup(target_dir, tag) do
     Status.phase("backup")
+
+    case Backup.flavour_conflict() do
+      {shell, service} ->
+        log(flavour_conflict_warning(shell, service))
+
+      nil ->
+        :ok
+    end
 
     case Backup.take(target_dir, tag) do
       :skipped ->
@@ -860,6 +868,19 @@ defmodule WardmastCli.Cmd.ReleaseDeploy do
     Doctor.checks(spawn: :skip)
     |> Enum.filter(&(&1.status == :fail and &1.blocks_readiness))
     |> Enum.map(& &1.name)
+  end
+
+  @doc false
+  def flavour_conflict_warning(shell, service) do
+    hint =
+      case shell do
+        :postgres -> "DATABASE_URL / DATABASE_URL_REF / WARDMAST_DB_HOST"
+        :sqlite -> "DATABASE_PATH"
+      end
+
+    "WARNING: your shell environment implies the #{shell} flavour but the service's " <>
+      "wardmast.env implies #{service}. Using #{service} (the service's flavour); " <>
+      "unset the stray #{hint} in your shell."
   end
 
   @doc false

@@ -24,6 +24,9 @@ System.at_exit(fn _ -> File.rm_rf(cli_fixture_root) end)
 Application.put_env(:wardmast, :merge_freshness_probe, fn _r, _b, _h -> {:ok, 0} end)
 
 System.delete_env("WARDMAST_WORKTREE_ROOT")
+# bd-2oszus: `Paths.worktree_root/0` falls back to `<cache root>/worktrees`, so an
+# exported WARDMAST_CACHE_ROOT would redirect it the same way.
+System.delete_env("WARDMAST_CACHE_ROOT")
 System.delete_env("WARDMAST_OUTPUT_LOG_ROOT")
 # bd-aprlbb: same reason as the two above — `Wardmast.Config.Paths.resolve/3` is
 # env-first, so an exported WARDMAST_SESSIONS_ROOT would beat both `config/test.exs`

@@ -100,19 +100,45 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end
   end
 
+  @db_vars ~w(DATABASE_URL DATABASE_URL_REF WARDMAST_DB_HOST WARDMAST_DB_PORT WARDMAST_DB_USER
+              WARDMAST_DB_PASSWORD WARDMAST_DB_PASSWORD_REF WARDMAST_DB_NAME WARDMAST_DB_SSLMODE
+              WARDMAST_DB_SSL_CA_FILE)
+
   @postgres_vars ["DATABASE_URL", "DATABASE_URL_REF", "WARDMAST_DB_HOST"]
 
   @doc """
-  True when the service is configured for the Postgres flavour (a `DATABASE_URL[_REF]`
-  or `WARDMAST_DB_HOST`, in the environment or the service's `wardmast.env`). The
-  SQLite flavour refuses these, so their presence identifies the flavour.
+  True when the service is configured for the Postgres flavour: a `DATABASE_URL[_REF]`
+  or `WARDMAST_DB_HOST` in the service's `wardmast.env`. The flavour is whatever the
+  service boots with, so the operator's shell (a stray `DATABASE_URL` from another
+  project) deliberately does not decide it; see `shell_postgres?/0`.
   """
   @spec postgres?() :: boolean()
-  def postgres? do
-    file = env_file()
+  def postgres?, do: any_set?(&Map.get(env_file(), &1))
 
-    Enum.any?(@postgres_vars, fn name ->
-      value = System.get_env(name) || Map.get(file, name)
+  @doc "True when the CLI's own process environment names Postgres (advisory only)."
+  @spec shell_postgres?() :: boolean()
+  def shell_postgres?, do: any_set?(&System.get_env/1)
+
+  @doc """
+  `{shell, service}` flavours when the shell environment and `wardmast.env`
+  disagree, else `nil`. The service's file wins; callers should warn.
+  """
+  @spec flavour_conflict() :: nil | {:postgres | :sqlite, :postgres | :sqlite}
+  def flavour_conflict do
+    shell =
+      cond do
+        shell_postgres?() -> :postgres
+        any_set?(["DATABASE_PATH"], &System.get_env/1) -> :sqlite
+        true -> nil
+      end
+
+    service = if postgres?(), do: :postgres, else: :sqlite
+    if shell in [nil, service], do: nil, else: {shell, service}
+  end
+
+  defp any_set?(names \\ @postgres_vars, getter) do
+    Enum.any?(names, fn name ->
+      value = getter.(name)
       is_binary(value) and String.trim(value) != ""
     end)
   end
@@ -121,8 +147,15 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     dest = Path.join(snapshots_dir(), "wardmast-pre-#{tag}-#{utc_stamp()}.sqlite3")
     File.mkdir_p!(snapshots_dir())
 
+    file = env_file()
+
+    # The service's wardmast.env decides the flavour; stray shell DB variables
+    # must not reach `runtime.exs` (DbConfig.resolve! raises on a mixed source).
+    unset = for v <- @db_vars, not Map.has_key?(file, v), do: {v, nil}
+
     env =
-      Enum.to_list(env_file()) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
+      unset ++
+        Enum.to_list(file) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
 
     bin = Path.join(release_dir, "bin/wardmast")
 
@@ -330,6 +363,18 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
     end)
   end
 
+  @doc false
+  # The service's environment file as a map, for the other host-local evals
+  # (`arb server db import-sqlite`).
+  @spec service_env() :: %{String.t() => String.t()}
+  def service_env, do: env_file()
+
+  @doc false
+  # Secret redaction without the 600-char cut `scrub/2` applies to error text:
+  # the import's JSON report is thousands of bytes and must stay parseable.
+  @spec redact(String.t(), [{String.t(), String.t()}]) :: String.t()
+  def redact(out, env), do: redact_secrets(String.trim(out), env)
+
   # The service's `EnvironmentFile=` (KEY=VALUE lines): what the eval needs to
   # get through `runtime.exs`. systemd's quoting is a superset of this; the file
   # `arb install service` writes only ever holds plain or single/double-quoted
@@ -371,13 +416,12 @@ defmodule WardmastCli.Cmd.ReleaseDeploy.Backup do
 
   # Command output is shown to the operator; never echo an env value (secret key
   # base, GITHUB_TOKEN) the eval might have printed.
-  defp scrub(out, env) do
+  defp scrub(out, env), do: out |> String.trim() |> redact_secrets(env) |> String.slice(0, 600)
+
+  defp redact_secrets(text, env) do
     env
     |> Enum.map(fn {_k, v} -> v end)
     |> Enum.filter(&(is_binary(&1) and byte_size(&1) >= 8))
-    |> Enum.reduce(String.trim(out), fn secret, acc ->
-      String.replace(acc, secret, "[redacted]")
-    end)
-    |> String.slice(0, 600)
+    |> Enum.reduce(text, fn secret, acc -> String.replace(acc, secret, "[redacted]") end)
   end
 end

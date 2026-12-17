@@ -449,13 +449,18 @@ defmodule Wardmast.Release.UpdateCheck do
     end
   end
 
-  # The `arbiter-<tag>-migrations.txt` asset's download URL, if the release has one.
+  # The `arbiter-<tag>-migrations.txt` asset's download URL, if the release has
+  # one. Also accepts the `wardmast-` and `archeto-` spellings (Archeto rename
+  # bridge, bd-nq9fkd): releases will dual-publish the new name.
   defp manifest_url(%{"assets" => assets}, tag) when is_list(assets) do
-    name = "arbiter-#{tag}-migrations.txt"
+    names =
+      for prefix <- ["arbiter", "wardmast", "archeto"], do: "#{prefix}-#{tag}-migrations.txt"
 
-    Enum.find_value(assets, fn
-      %{"name" => ^name, "browser_download_url" => url} when is_binary(url) -> url
-      _ -> nil
+    Enum.find_value(names, fn name ->
+      Enum.find_value(assets, fn
+        %{"name" => ^name, "browser_download_url" => url} when is_binary(url) -> url
+        _ -> nil
+      end)
     end)
   end
 

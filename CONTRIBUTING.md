@@ -43,7 +43,13 @@ mix precommit
 
 # Run static analysis and security scanning (credo, sobelow, dialyzer, etc.)
 mix audit
+
+# Check dependencies for advisories / retired packages (report-only, not part of `mix audit`)
+mix audit.deps   # alias for `mix hex.audit`
 ```
+
+Dependency advisories never fail CI. The `audit` job reports them as a warning and job
+summary, and a daily workflow keeps a single `security`-labelled issue up to date.
 
 Before opening a pull request (or committing for review), run `mix precommit && mix audit`
 and fix any issues. If you make further edits after running these, re-run to catch any new issues.

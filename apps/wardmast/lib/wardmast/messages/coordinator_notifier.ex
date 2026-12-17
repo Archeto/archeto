@@ -2338,6 +2338,9 @@ defmodule Wardmast.Messages.CoordinatorNotifier do
 
   defp block_label(:draft), do: "the PR is still a draft"
 
+  defp block_label(:merge_slot_stuck),
+    do: "another MR has held the target's merge slot for many polls"
+
   defp block_label(:no_pipeline),
     do: "no pipeline exists on the head commit, and the project requires one"
 
@@ -2410,6 +2413,13 @@ defmodule Wardmast.Messages.CoordinatorNotifier do
         after_approval_note(auto_merge?)
 
   defp block_remediation(:draft, _auto_merge?), do: "mark the PR ready for review."
+
+  defp block_remediation(:merge_slot_stuck, _auto_merge?),
+    do:
+      "one merge at a time lands on a target, and the MR named holds that slot without " <>
+        "merging. The merge train frees a holder that stops renewing or holds past its bound; " <>
+        "if this page repeats, check that MR's task (parked, closed or merged out of band) " <>
+        "and merge or close it by hand."
 
   defp block_remediation(:no_pipeline, _auto_merge?),
     do:

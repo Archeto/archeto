@@ -100,6 +100,26 @@ jobs:
         id: audit
         run: mix audit
 
+      # Report-only (operator ruling 2026-12-16): an advisory or retired
+      # package must not block merges. Findings surface as a warning
+      # annotation and a job-summary section; the job stays green.
+      - name: mix hex.audit (report-only)
+        continue-on-error: true
+        run: |
+          if mix hex.audit > "$RUNNER_TEMP/hex-audit.txt" 2>&1; then
+            cat "$RUNNER_TEMP/hex-audit.txt"
+          else
+            cat "$RUNNER_TEMP/hex-audit.txt"
+            {
+              echo "## Dependency advisories (hex.audit, report-only)"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/hex-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=hex.audit::Dependency advisories or retired packages found; see the job summary. Not blocking."
+          fi
+
       - name: SBOM is produced and parses (BND-9)
         # The release workflow attaches this SBOM to every release; fail here
         # rather than at tag time if it stops generating or loses a section.
