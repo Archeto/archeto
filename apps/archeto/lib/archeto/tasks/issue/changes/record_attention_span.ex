@@ -15,8 +15,8 @@ defmodule Archeto.Tasks.Issue.Changes.RecordAttentionSpan do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.AttentionSpans
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context), do: record(changeset)

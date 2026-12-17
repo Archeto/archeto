@@ -31,8 +31,8 @@ defmodule Archeto.PaperTrail.StampActor do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Actor
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, opts, context) do

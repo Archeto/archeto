@@ -19,8 +19,8 @@ defmodule Archeto.Tasks.Workspace.Changes.EnforceGuardrailAuthority do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Guardrails.Authority
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

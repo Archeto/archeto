@@ -38,9 +38,9 @@ defmodule Archeto.Tasks.Issue.Changes.Transition do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Issue.Changes.ClearAttention
   alias Archeto.Tasks.Lifecycle
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, opts, _context) do

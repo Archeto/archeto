@@ -10,9 +10,9 @@ defmodule Archeto.Release.DbImport.Source do
   file's WAL is not touched when no other connection exists).
   """
 
-  alias Exqlite.Sqlite3
   alias Archeto.DbEncryption
   alias Archeto.Release.Backup
+  alias Exqlite.Sqlite3
 
   @type conn :: Sqlite3.db()
 

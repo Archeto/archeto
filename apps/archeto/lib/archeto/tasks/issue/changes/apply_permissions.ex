@@ -19,9 +19,9 @@ defmodule Archeto.Tasks.Issue.Changes.ApplyPermissions do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Guardrails.Permissions, as: Vocabulary
   alias Archeto.Tasks.Permissions
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

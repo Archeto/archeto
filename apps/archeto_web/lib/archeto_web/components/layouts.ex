@@ -6,8 +6,8 @@ defmodule ArchetoWeb.Layouts do
   use ArchetoWeb, :html
   import ArchetoWeb.QuotaHelpers
 
-  alias Phoenix.LiveView.AsyncResult
   alias Archeto.Messages.Message
+  alias Phoenix.LiveView.AsyncResult
 
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML

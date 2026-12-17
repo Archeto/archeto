@@ -11,8 +11,8 @@ defmodule Archeto.Tasks.Issue.Changes.RankOnPromote do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Issue.Changes.AssignRank
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

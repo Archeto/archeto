@@ -9,8 +9,8 @@ defmodule Archeto.Tasks.Issue.Changes.NormalizeProviderConstraint do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Agents.ProviderConstraint
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

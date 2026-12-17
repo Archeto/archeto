@@ -25,12 +25,12 @@ defmodule ArchetoWeb.UsageLive do
   use ArchetoWeb, :live_view
   import ArchetoWeb.QuotaHelpers
 
-  alias Phoenix.LiveView.AsyncResult
   alias Archeto.Agents.ModelDisplay
   alias Archeto.Tasks.Issue
   alias Archeto.Usage
   alias Archeto.Usage.Event
   alias ArchetoWeb.CoreComponents.{Data, Domain, Feedback, Navigation}
+  alias Phoenix.LiveView.AsyncResult
   require Ash.Query
   require Logger
 

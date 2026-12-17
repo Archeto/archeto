@@ -16,8 +16,8 @@ defmodule Archeto.Tasks.Issue.Changes.GuardDemote do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Worker.Registry, as: WorkerRegistry
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

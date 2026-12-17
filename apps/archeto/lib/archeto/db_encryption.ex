@@ -28,8 +28,8 @@ defmodule Archeto.DbEncryption do
   by `Archeto.Release.DbEncrypt` (migrate a plaintext database, rekey, revert).
   """
 
-  alias Exqlite.Sqlite3
   alias Archeto.SecretRefs.External
+  alias Exqlite.Sqlite3
 
   @key_env "WARDMAST_DB_KEY"
   @sqlite_magic "SQLite format 3\0"

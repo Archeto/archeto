@@ -18,8 +18,8 @@ defmodule Archeto.Tasks.Workspace.Changes.RejectUnknownConfigKeys do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Workspace.ConfigSchema
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

@@ -24,12 +24,12 @@ defmodule ArchetoWeb.TaskNewLive do
 
   use ArchetoWeb, :live_view
 
-  alias Phoenix.LiveView.AsyncResult
   alias Archeto.Tasks.Create
   alias Archeto.Tasks.IssueRepo
   alias Archeto.Tasks.Workspace
   alias Archeto.Worker.Dispatch
   alias ArchetoWeb.TaskForm
+  alias Phoenix.LiveView.AsyncResult
   require Logger
 
   @impl true

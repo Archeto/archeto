@@ -26,8 +26,8 @@ defmodule Archeto.Release.Backup do
   which prints one JSON line and exits non-zero on failure.
   """
 
-  alias Exqlite.Sqlite3
   alias Archeto.DbEncryption
+  alias Exqlite.Sqlite3
 
   @type result :: {:ok, %{path: String.t(), bytes: non_neg_integer()}} | {:error, term()}
 

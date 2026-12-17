@@ -19,8 +19,8 @@ defmodule Archeto.Tasks.Workspace.Changes.RewriteDeprecatedConfigPaths do
 
   require Logger
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Workspace.DeprecatedConfigPaths
+  alias Ash.Changeset
 
   @impl true
   def change(%Changeset{action: %{name: :patch_config}} = changeset, _opts, _context) do

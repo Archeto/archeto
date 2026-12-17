@@ -25,8 +25,8 @@ defmodule Archeto.Tasks.Issue.Changes.ResolveRepo do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.IssueRepo
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

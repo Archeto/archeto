@@ -23,9 +23,9 @@ defmodule Archeto.Tasks.Issue.Changes.ClearAttention do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Messages.Message
   alias Archeto.Tasks.Issue.Changes.RecordAttentionSpan
+  alias Ash.Changeset
 
   @fields [
     :attention_cause,

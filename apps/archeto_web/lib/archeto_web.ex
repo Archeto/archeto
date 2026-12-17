@@ -151,8 +151,8 @@ defmodule ArchetoWeb do
       import ArchetoWeb.Labels
 
       # Common modules used in templates
-      alias Phoenix.LiveView.JS
       alias ArchetoWeb.Layouts
+      alias Phoenix.LiveView.JS
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())

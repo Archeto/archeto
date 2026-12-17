@@ -21,8 +21,8 @@ defmodule Archeto.Tasks.Workspace.Changes.PatchConfig do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Workspace.ConfigPath
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

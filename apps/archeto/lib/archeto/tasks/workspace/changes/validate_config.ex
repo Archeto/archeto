@@ -121,11 +121,11 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Workspace.ConfigSchema
   alias Archeto.Worker.Egress.Policy, as: EgressPolicy
   alias Archeto.Worker.Image.RepoConfig
   alias Archeto.Worker.VisualBaselines.Config, as: VisualBaselinesConfig
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do

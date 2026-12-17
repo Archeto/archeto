@@ -20,8 +20,8 @@ defmodule Archeto.Tasks.Issue.Changes.SetFloor do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.MCP.Scope
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, context) do

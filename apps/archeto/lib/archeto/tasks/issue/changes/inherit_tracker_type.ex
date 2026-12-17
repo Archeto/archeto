@@ -33,9 +33,9 @@ defmodule Archeto.Tasks.Issue.Changes.InheritTrackerType do
 
   use Ash.Resource.Change
 
-  alias Ash.Changeset
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Ash.Changeset
 
   @valid ~w(none jira shortcut linear github gitlab)
 

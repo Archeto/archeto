@@ -31,10 +31,10 @@ defmodule ArchetoWeb.ReportsLive do
     Throughput
   }
 
-  alias Phoenix.LiveView.AsyncResult
   alias Archeto.Tasks.{Issue, Workspace}
   alias ArchetoWeb.Charts
   alias ArchetoWeb.CoreComponents.Feedback
+  alias Phoenix.LiveView.AsyncResult
   require Ash.Query
   require Logger
 

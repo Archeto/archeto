@@ -29,10 +29,10 @@ defmodule Archeto.Tasks.Issue.Changes.SetRank do
 
   require Ash.Query
 
-  alias Ash.Changeset
   alias Archeto.Repo.Dialect
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Issue.Changes.AssignRank
+  alias Ash.Changeset
 
   @impl true
   def change(changeset, _opts, _context) do
