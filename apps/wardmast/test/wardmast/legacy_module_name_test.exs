@@ -40,6 +40,7 @@ defmodule Wardmast.LegacyModuleNameTest do
 
     assert LegacyModuleName.normalize("ArbiterProFake") == "ArbiterProFake"
     assert LegacyModuleName.normalize("ArchetoProFake") == "ArchetoProFake"
+    # rename:keep: a legacy-looking name that is not a namespace
     assert LegacyModuleName.normalize("WardmastProFake") == "WardmastProFake"
   end
 

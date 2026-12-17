@@ -661,8 +661,8 @@ defmodule Wardmast.Trackers.LinearTest do
       assert {:ok, "ENG-99"} = Linear.create(%{title: "New Issue"})
     end
 
-    for {wardmast, linear} <- [{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 4}] do
-      test "sends Linear priority #{linear} for Wardmast P#{wardmast} (inverse of extract_priority/1)" do
+    for {ours, linear} <- [{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 4}] do
+      test "sends Linear priority #{linear} for Wardmast P#{ours} (inverse of extract_priority/1)" do
         test_pid = self()
 
         Req.Test.stub(Wardmast.Trackers.Linear.HTTP, fn conn ->
@@ -694,12 +694,12 @@ defmodule Wardmast.Trackers.LinearTest do
         end)
 
         assert {:ok, "ENG-99"} =
-                 Linear.create(%{title: "New Issue", priority: unquote(wardmast)})
+                 Linear.create(%{title: "New Issue", priority: unquote(ours)})
 
         assert_received {:issue_create, parsed}
         input = parsed["variables"]["input"]
         assert input["priority"] == unquote(linear)
-        assert {:ok, unquote(min(wardmast, 3))} = Linear.extract_priority(input)
+        assert {:ok, unquote(min(ours, 3))} = Linear.extract_priority(input)
       end
     end
 
