@@ -1197,7 +1197,7 @@ defmodule Archeto.MCP.Catalog do
           "the ticket — no worker starts on it while the session lives. A live session is " <>
           "reopened, never duplicated (`reopened: true`). Backlog, Ready and In-progress " <>
           "tickets only, and never while a worker drives the ticket. The session opens in the " <>
-          "dashboard's dock. CLI twin: `ward pair <ticket>`.",
+          "dashboard's dock. CLI twin: `archeto pair <ticket>`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
@@ -1221,7 +1221,7 @@ defmodule Archeto.MCP.Catalog do
           "call it with `id`; inside a pair session, the session's own token calls it with no " <>
           "`id`, on the operator's word. No other worker token may. Waits up to four minutes; " <>
           "past that it answers `route: running` and Done carries on. CLI twin: " <>
-          "`ward pair done <ticket>`.",
+          "`archeto pair done <ticket>`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
@@ -1241,7 +1241,7 @@ defmodule Archeto.MCP.Catalog do
         "End the ticket's pair session **without** Done (bd-7p6a9o). Only the session ends: " <>
           "its token is revoked and its claim released, and the worktree, its commits and the " <>
           "pushed branch stay exactly as they are, for a later pair session or a worker to " <>
-          "continue from. CLI twin: `ward pair end <ticket>`.",
+          "continue from. CLI twin: `archeto pair end <ticket>`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
@@ -3745,7 +3745,7 @@ defmodule Archeto.MCP.Catalog do
       name: "update_check",
       tiers: @coordinator,
       description:
-        "Check GitHub for a newer Wardmast release now (the dashboard's \"Check for updates\" " <>
+        "Check GitHub for a newer Archeto release now (the dashboard's \"Check for updates\" " <>
           "button, `arb server update-check`). Returns `latest`, `running`, `update_available`, " <>
           "`release_url`, `checked_at`, `cached` and `error`. Rate-limited to one real GitHub " <>
           "call per 60 s: inside the window the cached result comes back with `cached: true`. " <>
@@ -4144,7 +4144,7 @@ defmodule Archeto.MCP.Catalog do
       tiers: @both,
       description:
         "Re-run CI for a ticket's PR, choosing the GRANULARITY of the re-run (bd-5mzzww). " <>
-          "Wardmast previously had no CI-retry verb at all — every retry was a human clicking " <>
+          "Archeto previously had no CI-retry verb at all — every retry was a human clicking " <>
           "the forge UI, and the button a human reaches for first ('re-run failed jobs') " <>
           "reuses every job that already succeeded. When the failing check tests an artifact " <>
           "an EARLIER job in the same run produced (a review app, a built image), that re-run " <>
@@ -4340,7 +4340,7 @@ defmodule Archeto.MCP.Catalog do
           "validation errors). Run it before `arb done`; a red result there is sent back to you. " <>
           "If you run in a pod or on a cluster node, the host cannot see your worktree: pass the " <>
           "file's text as `plan` and the host records it for the commit gate (re-send it after " <>
-          "any edit). CLI twin: `ward screenshots check`.",
+          "any edit). CLI twin: `archeto screenshots check`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{

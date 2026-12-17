@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.CaptureRunner do
   @moduledoc """
-  The host screenshot-capture runner check of `ward server doctor` (bd-71t1wd): node,
+  The host screenshot-capture runner check of `archeto server doctor` (bd-71t1wd): node,
   `playwright-core` and Chromium on the *server's* host, from the platform's `capture_runner`
   (`Archeto.Doctor.CaptureRunner`). No row when no repo enables screenshots (or an older server).
   """

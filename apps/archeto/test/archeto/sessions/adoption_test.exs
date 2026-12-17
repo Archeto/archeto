@@ -3,7 +3,7 @@ defmodule Archeto.Sessions.AdoptionTest do
   Boot-time adoption sweep (bd-bpt0ag, RFC §4.6 item 1) — acceptance
   criterion 4.
 
-  The sweep is the *only* thing that reconnects Wardmast to sessions after
+  The sweep is the *only* thing that reconnects Archeto to sessions after
   `systemctl --user restart wardmast`, because nothing in the BEAM holds a
   handle to them. Its three obligations:
 

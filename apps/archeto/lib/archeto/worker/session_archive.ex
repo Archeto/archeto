@@ -1,16 +1,16 @@
 defmodule Archeto.Worker.SessionArchive do
   @moduledoc """
   Durable, per-run archive of the agent CLI's **own session JSONL** — the
-  full-fidelity record Wardmast reads but, until bd-db0p38, never kept.
+  full-fidelity record Archeto reads but, until bd-db0p38, never kept.
 
   ## Why this exists
 
-  Everything else Wardmast persists about a run is a *rendering*. The durable
+  Everything else Archeto persists about a run is a *rendering*. The durable
   transcript (`Archeto.Worker.OutputLog`) holds every emitted display line but
   truncates each tool result to 40 lines; `worker_runs.output_lines` keeps a
   1000-line tail; `Archeto.Workers.RunStep` keeps a 200-char input summary and
   a 2000-char output summary. Thinking blocks, per-message token usage, model
-  / effort / requestId, and full tool inputs exist *nowhere* in Wardmast.
+  / effort / requestId, and full tool inputs exist *nowhere* in Archeto.
 
   They do exist on disk: Claude Code writes every event to
   `<config_dir>/projects/<slug>/<session_id>.jsonl`, which
@@ -24,7 +24,7 @@ defmodule Archeto.Worker.SessionArchive do
   already lost their file, and nothing survived before 2026-08-22.
 
   This module is the write side. It copies the file out of the CLI's
-  self-pruning store into `Archeto.Worker.OutputLog.root/0`, which Wardmast
+  self-pruning store into `Archeto.Worker.OutputLog.root/0`, which Archeto
   owns and never prunes.
 
   ## Path convention (stable — external readers may rely on it)
@@ -66,7 +66,7 @@ defmodule Archeto.Worker.SessionArchive do
   ## `--resume` shares one file across runs
 
   `Archeto.Worker.Dispatch.resume_session/2` re-spawns with `--resume <sid>`
-  and the CLI **appends to the same `<sid>.jsonl`**, while Wardmast opens a new
+  and the CLI **appends to the same `<sid>.jsonl`**, while Archeto opens a new
   `Run` row. The token reader and the step backfill each window that file by
   timestamp, because attributing another run's tokens or tool calls is a
   correctness bug. Archiving is the opposite case: windowing would drop

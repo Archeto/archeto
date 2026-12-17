@@ -18,7 +18,7 @@ defmodule ArchetoCli.Cmd.Trust do
   The Loop proposes a promotion when the §6.3 thresholds hold (a
   `trust_promotion` proposal, which `arb loop apply` refuses), but only this
   command applies it. It first mints a short-lived coordinator token over the
-  operator socket (peer-credential checked, refused for any process Wardmast
+  operator socket (peer-credential checked, refused for any process Archeto
   spawned) and sends that — never `ARB_TOKEN`, which a coordinator session also
   holds. Run it from your own shell on the server host. There is no MCP twin:
   no MCP tool, at any tier, can promote. Tiers: quarantine, probation, trusted,
@@ -56,7 +56,7 @@ defmodule ArchetoCli.Cmd.Trust do
   # ---- show ---------------------------------------------------------------------
 
   defp show(argv, mode) do
-    {_opts, rest, _mode} = ArgParser.parse(argv, command: "ward trust show", switches: [])
+    {_opts, rest, _mode} = ArgParser.parse(argv, command: "archeto trust show", switches: [])
 
     case rest do
       [] -> list(mode)
@@ -256,7 +256,7 @@ defmodule ArchetoCli.Cmd.Trust do
   defp promote(argv, mode) do
     {opts, rest, _mode} =
       ArgParser.parse(argv,
-        command: "ward trust promote",
+        command: "archeto trust promote",
         switches: [to: :string, reason: :string]
       )
 
@@ -281,7 +281,7 @@ defmodule ArchetoCli.Cmd.Trust do
   # ---- confirm / dismiss (the coordinator's own token) ------------------------------
 
   defp confirm(argv, mode) do
-    {_opts, rest, _mode} = ArgParser.parse(argv, command: "ward trust confirm", switches: [])
+    {_opts, rest, _mode} = ArgParser.parse(argv, command: "archeto trust confirm", switches: [])
 
     case rest do
       [subject] ->
@@ -299,7 +299,7 @@ defmodule ArchetoCli.Cmd.Trust do
 
   defp dismiss(argv, mode) do
     {opts, rest, _mode} =
-      ArgParser.parse(argv, command: "ward trust dismiss", switches: [reason: :string])
+      ArgParser.parse(argv, command: "archeto trust dismiss", switches: [reason: :string])
 
     case {rest, opts[:reason]} do
       {[subject], reason} when is_binary(reason) and reason != "" ->

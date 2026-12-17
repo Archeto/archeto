@@ -3,22 +3,22 @@ defmodule ArchetoCli.Cmd.Pair do
   Pair on a ticket (bd-7p6a9o): a hands-on agent session bound to one ticket,
   worked together with you.
 
-      ward pair <ticket>         open (or reopen) the ticket's pair session
-      ward pair done <ticket>    Done: commit gate, then PR, ReviewGate, CI, merge queue
-      ward pair end <ticket>     end the session without Done (worktree and branch kept)
+      archeto pair <ticket>         open (or reopen) the ticket's pair session
+      archeto pair done <ticket>    Done: commit gate, then PR, ReviewGate, CI, merge queue
+      archeto pair end <ticket>     end the session without Done (worktree and branch kept)
 
-  `ward pair <ticket>` launches the session in the ticket's own worktree, on
+  `archeto pair <ticket>` launches the session in the ticket's own worktree, on
   its branch, and opens it in the dashboard's dock; attach from a terminal on
-  this host with `ward session attach <session-id>`. While the session lives,
+  this host with `archeto session attach <session-id>`. While the session lives,
   no worker is dispatched on the ticket.
 
-  `ward pair done <ticket>` waits for the commit gate — the repo's pre-push
+  `archeto pair done <ticket>` waits for the commit gate — the repo's pre-push
   checks can take a few minutes. A red check prints its output and the session
   stays open: fix it, commit, and run Done again. On success the PR is opened
   labelled `pair-authored` (after the ReviewGate's approval, when the
   workspace requires review) and the session ends.
 
-  `ward pair end <ticket>` ends the session and leaves everything else: a later
+  `archeto pair end <ticket>` ends the session and leaves everything else: a later
   pair session or a worker continues from the branch. Push before you end.
 
   Wraps `POST /api/issues/:id/pair`, `POST /api/issues/:id/pair/done` and
@@ -32,14 +32,14 @@ defmodule ArchetoCli.Cmd.Pair do
   # the HTTP call waits a little longer than that.
   @done_receive_timeout_ms 300_000
 
-  @usage "usage: ward pair <ticket> | ward pair done <ticket> | ward pair end <ticket>"
+  @usage "usage: archeto pair <ticket> | archeto pair done <ticket> | archeto pair end <ticket>"
 
   @spec run([String.t()]) :: :ok
   def run(argv) do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, rest, mode} = ArgParser.parse(argv, command: "ward pair", switches: [])
+      {_opts, rest, mode} = ArgParser.parse(argv, command: "archeto pair", switches: [])
 
       case rest do
         ["done", id] -> done(id, mode)
@@ -86,11 +86,11 @@ defmodule ArchetoCli.Cmd.Pair do
     IO.puts("  worktree: #{data["worktree"]}")
 
     IO.puts(
-      "It is in the dashboard's dock; attach here with: ward session attach #{data["session_id"]}"
+      "It is in the dashboard's dock; attach here with: archeto session attach #{data["session_id"]}"
     )
 
     IO.puts(
-      "Finish with `ward pair done #{data["ticket_id"]}`, or end it with `ward pair end #{data["ticket_id"]}`."
+      "Finish with `archeto pair done #{data["ticket_id"]}`, or end it with `archeto pair end #{data["ticket_id"]}`."
     )
 
     :ok

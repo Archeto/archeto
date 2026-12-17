@@ -184,7 +184,7 @@ defmodule Archeto.Agents.Qwen.Stream do
       44,
       :crashed,
       "qwen's own sandbox failed to start (exit 44)",
-      "qwen runs with its sandbox off under the Wardmast jail; check the settings the worker was given."
+      "qwen runs with its sandbox off under the Archeto jail; check the settings the worker was given."
     )
   end
 

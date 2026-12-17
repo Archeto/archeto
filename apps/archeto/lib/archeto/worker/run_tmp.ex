@@ -4,7 +4,7 @@ defmodule Archeto.Worker.RunTmp do
 
   `/tmp` is tmpfs (RAM) on the dogfood host, and agents that invent their own
   `/tmp/<name>` scratch dirs filled it with 11 GB of leftovers from finished
-  runs. Wardmast instead creates one directory per run under
+  runs. Archeto instead creates one directory per run under
   `Archeto.Config.Paths.worker_tmp_root/0` (disk-backed), hands it to the child
   as `TMPDIR`/`TMP`/`TEMP`, removes it when the run's worker terminates
   (`remove/1`, whatever the outcome), and sweeps orphans left by runs that died

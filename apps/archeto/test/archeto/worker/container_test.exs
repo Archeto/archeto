@@ -587,7 +587,7 @@ defmodule Archeto.Worker.ContainerTest do
       assert List.last(rest_b) == "arb-b"
     end
 
-    test "never removes a container Wardmast did not name" do
+    test "never removes a container Archeto did not name" do
       test_pid = self()
 
       runner = fn cmd, args, _ ->

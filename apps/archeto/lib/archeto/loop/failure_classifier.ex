@@ -57,7 +57,7 @@ defmodule Archeto.Loop.FailureClassifier do
 
   `context_exhaustion?/1` and friends are *re-derivations*.
   `Archeto.Worker.StopReason` already classified the death **typed**, at the
-  moment it happened, with the whole captured output in hand — and Wardmast
+  moment it happened, with the whole captured output in hand — and Archeto
   then kept only the English sentence it renders (`reason.summary` becomes
   `failure_reason`). Persisting the typed `category` alongside it
   (`worker_runs.stop_category`) turns the corroboration into a lookup instead
@@ -229,7 +229,7 @@ defmodule Archeto.Loop.FailureClassifier do
       (`worker_runs.stop_category`), as an atom or the string read back off the
       column. When it is one of `conclusive_stop_categories/0` it decides the
       verdict outright and no transcript is consulted. Anything else (nil, an
-      ambiguous category, a value from a newer/older Wardmast) is ignored and
+      ambiguous category, a value from a newer/older Archeto) is ignored and
       the transcript/label path runs exactly as before.
 
   """
@@ -329,7 +329,7 @@ defmodule Archeto.Loop.FailureClassifier do
   end
 
   # Narrow, unambiguous infra-fingerprint substrings (lowercased) — they can
-  # only come from Wardmast's own infrastructure, never from application code
+  # only come from Archeto's own infrastructure, never from application code
   # or prose the agent was reading, so a full-transcript scan for these
   # carries no false-positive risk. Exposed via `infra_fingerprints/0` so
   # `Archeto.Loop.Corpus` can scan whole transcripts for them without
@@ -349,11 +349,11 @@ defmodule Archeto.Loop.FailureClassifier do
   def infra_fingerprints, do: @infra_fingerprints
 
   @doc """
-  True when a line shows Wardmast's own infrastructure (proxy, database, etc.)
+  True when a line shows Archeto's own infrastructure (proxy, database, etc.)
   has failed. These are distinct from Anthropic API failures and must be
   classified as operational, routed to ops, and excluded from
   prompt-shaping. Detects by specific error classes (Phoenix/Ecto, DBConnection)
-  that are unambiguous markers of Wardmast's own infrastructure failure.
+  that are unambiguous markers of Archeto's own infrastructure failure.
   """
   @spec proxy_5xx?([String.t()]) :: boolean()
   def proxy_5xx?(transcript_lines) do

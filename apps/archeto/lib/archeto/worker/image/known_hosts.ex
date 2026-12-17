@@ -18,7 +18,7 @@ defmodule Archeto.Worker.Image.KnownHosts do
   the test checks the fingerprints. A forge that rotates its key needs this list
   updated, and the base image rebuilt. A self-hosted forge is not covered.
 
-  This fixes images built on the Wardmast base. A repo whose image is built by its
+  This fixes images built on the Archeto base. A repo whose image is built by its
   own CI (`Archeto.Worker.Image.Prebuilt`, `FROM ghcr.io/<owner>/wardmast-worker-base:<hash>`)
   keeps failing until that CI rebuilds on the new base hash.
   """

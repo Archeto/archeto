@@ -3,11 +3,11 @@
 Start with:
 
 ```sh
-ward server doctor --all
+archeto server doctor --all
 ```
 
 Each check is `ok`, `warn`, `fail` or `n/a`, with a hint for anything that is
-not `ok`. Only `fail` makes the exit status 1. `ward server doctor --spawn`
+not `ok`. Only `fail` makes the exit status 1. `archeto server doctor --spawn`
 also starts a real test worker per enabled provider.
 
 ## Collect diagnostics for a bug report
@@ -15,13 +15,13 @@ also starts a real test worker per enabled provider.
 Dashboard: **About** → **Download diagnostics bundle**. Terminal:
 
 ```sh
-ward support bundle --out bundle.tar.gz
+archeto support bundle --out bundle.tar.gz
 ```
 
 It contains the version, platform, configuration and the tail of the server
 log, with secrets redacted. Read it before you attach it anywhere.
 
-## `ward` cannot reach the server
+## `archeto` cannot reach the server
 
 - Is the server running? Desktop app: is it open (tray icon)? Service:
   `systemctl --user status wardmast.service`, or on macOS
@@ -29,10 +29,10 @@ log, with secrets redacted. Read it before you attach it anywhere.
 - Wrong data home or port. The desktop app on macOS keeps data in
   `~/Library/Application Support/Wardmast`; point the CLI there with
   `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
-  `ward server doctor` flags a data-home mismatch. The desktop app picks a
+  `archeto server doctor` flags a data-home mismatch. The desktop app picks a
   free port if 4848 is taken; the CLI follows `WARDMAST_PORT` if set.
 - `ward: command not found`: add `~/.local/bin` to `PATH`.
-- Version mismatch between `ward` and the server: `ward self-update`, or
+- Version mismatch between `archeto` and the server: `archeto self-update`, or
   upgrade the server ([Upgrade](upgrade.md)).
 
 ## The server will not start
@@ -54,27 +54,27 @@ output when boot fails.
 ## A worker will not run
 
 - **Ticket is Ready but nothing starts.** The Board shows the reason. Common
-  ones: the autopilot is paused (`ward scheduler status`), a concurrency limit
-  is reached, the provider is paused (`ward provider list`) or over its
-  quota pace, or the repo is not registered (`ward repo list`).
+  ones: the autopilot is paused (`archeto scheduler status`), a concurrency limit
+  is reached, the provider is paused (`archeto provider list`) or over its
+  quota pace, or the repo is not registered (`archeto repo list`).
 - **Provider shows Not installed / Needs upgrade / auth failure.** Install or
   upgrade the CLI, then sign in again from **Providers** → **Re-authenticate**.
-  `ward server doctor --all` lists provider checks.
+  `archeto server doctor --all` lists provider checks.
 - **Worker finished but nothing merged.** Open the ticket and **Merge queue**.
   A parked ticket is waiting on CI, a conflict or your ruling:
-  `ward attention`.
+  `archeto attention`.
 - **Tracker connection fails.** Use **Test connection** on the tracker pane;
-  re-enter the token with `ward workspace secret set`.
+  re-enter the token with `archeto workspace secret set`.
 
 ## The dashboard asks me to sign in
 
 The dashboard has no address bypass. From the server host run
-`ward dashboard login`, open the printed link in the browser and confirm it;
+`archeto dashboard login`, open the printed link in the browser and confirm it;
 the link works once and expires within a couple of minutes. For a remote
 browser, tunnel the port first ([remote access](../remote-access.md)).
 
 ## An update failed
 
-The banner shows the result. `ward server doctor` reports the last deploy and
+The banner shows the result. `archeto server doctor` reports the last deploy and
 the snapshot path. A failed update rolls back by itself; see
 [Upgrade](upgrade.md#rolling-back).

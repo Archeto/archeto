@@ -239,7 +239,7 @@ defmodule Archeto.Workflows.ReviewReply do
   # `ClaudeAdapter.build_argv/3` wraps the spawn in `sh -c 'exec "$@" <
   # /dev/null'` (or the stdin-tmpfile variant for an oversized prompt) — the
   # same E2BIG-safe, stdin-closed invocation every other Claude spawn in
-  # Wardmast uses. Before this fix this composer called `System.cmd/3`
+  # Archeto uses. Before this fix this composer called `System.cmd/3`
   # directly with no stdin redirection at all and `stderr_to_stdout: true`,
   # so a stdin pipe that was never written left the CLI waiting, it emitted
   # its "no stdin data received in 3s" warning, and `stderr_to_stdout`
@@ -248,7 +248,7 @@ defmodule Archeto.Workflows.ReviewReply do
   # stdin explicitly means the CLI never waits and never warns; capturing
   # only stdout (no `stderr_to_stdout`) means a diagnostic printed to stderr
   # can't reach the body even if the CLI's behavior changes again. `path` is
-  # the Claude CLI location resolved from Wardmast's own agent config, not
+  # the Claude CLI location resolved from Archeto's own agent config, not
   # from a request or a task field, so there's no shell-injection surface in
   # `sh -c` here.
   defp default_compose(thread_context, _state) do
@@ -280,7 +280,7 @@ defmodule Archeto.Workflows.ReviewReply do
   end
 
   # `argv` comes from `ClaudeAdapter.build_argv/3` above, built from `path`
-  # (resolved from Wardmast's own agent config, never a request field), so
+  # (resolved from Archeto's own agent config, never a request field), so
   # there's no shell-injection surface here.
   #
   # bd-2oelme: routed through `ReleaseEnv.cmd/3` so the CLI child doesn't

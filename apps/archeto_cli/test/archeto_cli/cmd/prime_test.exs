@@ -850,7 +850,7 @@ defmodule ArchetoCli.Cmd.PrimeTest do
               "standing_orders" => [
                 "Watch the Coordinator inbox — stand a ~60s background poll.",
                 %{
-                  "title" => "Never boot a second Wardmast instance",
+                  "title" => "Never boot a second Archeto instance",
                   "detail" => "it sweeps live runs"
                 },
                 %{"title" => "No merge to main without the ReviewGate review gate"}
@@ -867,7 +867,7 @@ defmodule ArchetoCli.Cmd.PrimeTest do
 
       assert out =~ "== Standing Orders =="
       assert out =~ "[ ] Watch the Coordinator inbox — stand a ~60s background poll."
-      assert out =~ "[ ] Never boot a second Wardmast instance — it sweeps live runs"
+      assert out =~ "[ ] Never boot a second Archeto instance — it sweeps live runs"
       assert out =~ "[ ] No merge to main without the ReviewGate review gate"
 
       # Surfaced within the workspace block, before the work list.
@@ -1221,7 +1221,7 @@ defmodule ArchetoCli.Cmd.PrimeTest do
             "first_run" => true,
             "reasons" => ["no_workspace"],
             "state" => %{"has_workspace" => false, "can_dispatch" => false},
-            "brief" => "Server-rendered checklist: run `ward doctor` and `workspace_list`."
+            "brief" => "Server-rendered checklist: run `archeto doctor` and `workspace_list`."
           }, 200}},
         {{"get", "/api/workspaces"}, {%{"data" => []}, 200}},
         {{"get", "/api/messages"}, {%{"data" => []}, 200}}
@@ -1230,7 +1230,7 @@ defmodule ArchetoCli.Cmd.PrimeTest do
       {out, _err, 0} = capture(fn -> Prime.run([]) end)
 
       assert out =~ "== First Run =="
-      assert out =~ "Server-rendered checklist: run `ward doctor` and `workspace_list`."
+      assert out =~ "Server-rendered checklist: run `archeto doctor` and `workspace_list`."
     end
 
     test "renders the same checklist from the shared template when server omits brief" do
@@ -1258,7 +1258,7 @@ defmodule ArchetoCli.Cmd.PrimeTest do
       {out, _err, 0} = capture(fn -> Prime.run([]) end)
 
       assert out =~ "== First Run =="
-      assert out =~ "ward doctor"
+      assert out =~ "archeto doctor"
       assert out =~ "workspace_list"
       assert out =~ "repo_list"
       assert out =~ "account_list"

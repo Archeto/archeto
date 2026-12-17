@@ -435,7 +435,7 @@ defmodule Archeto.Sessions.TranscriptDistillation do
     %{first_turn: first, last_turn: last, total_turns: total} = ctx.window
 
     """
-    You are reviewing the transcript of a finished Wardmast coordinator session
+    You are reviewing the transcript of a finished Archeto coordinator session
     to find durable lessons it never wrote down as memories. A memory is
     something a future session would need: who the operator is and what they
     prefer, guidance they gave on how to work, a pointer to an external
@@ -676,7 +676,7 @@ defmodule Archeto.Sessions.TranscriptDistillation do
   defp parse_range(_value), do: :error
 
   # A `project` memory belongs to the distilled session's workspace, which
-  # Wardmast knows and the model does not. A cross-workspace session's project
+  # Archeto knows and the model does not. A cross-workspace session's project
   # memory would mount for no session, so promotion would refuse it.
   defp workspace("project", %{workspace_id: nil}), do: {:error, :project_without_workspace}
   defp workspace("project", %{workspace_id: workspace_id}), do: {:ok, workspace_id}

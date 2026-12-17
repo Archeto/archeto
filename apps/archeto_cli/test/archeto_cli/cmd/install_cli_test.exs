@@ -34,7 +34,7 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
     end
 
     test "ARB_HOME pointing to a valid checkout builds (stubbed)" do
-      # Point ARB_HOME at a dir that looks like an Wardmast checkout.
+      # Point ARB_HOME at a dir that looks like an Archeto checkout.
       fake_root = Path.join(System.tmp_dir!(), "arb-fake-checkout-#{:os.getpid()}")
       cli_dir = Path.join(fake_root, "apps/archeto_cli")
       File.mkdir_p!(cli_dir)
@@ -107,7 +107,7 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
   describe "project_root/0 stale recorded_home" do
     test "skips a recorded home that is a plain dir (no umbrella markers)" do
       # Simulate what CI leaves behind: a path that exists as a plain dir
-      # but is not an Wardmast checkout.
+      # but is not an Archeto checkout.
       stale = Path.join(System.tmp_dir!(), "arb-recorded-stale-#{:os.getpid()}")
       File.mkdir_p!(stale)
       on_exit(fn -> File.rm_rf(stale) end)

@@ -8,7 +8,7 @@ defmodule ArchetoCli.ClientSessionTest do
 
   alias ArchetoCli.Client
 
-  describe "inside an Wardmast session (ARB_SESSION_ID set)" do
+  describe "inside an Archeto session (ARB_SESSION_ID set)" do
     setup do
       on_exit(fn ->
         System.delete_env("ARB_SESSION_ID")

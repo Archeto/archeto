@@ -21,11 +21,11 @@ defmodule ArchetoCli.Client do
       memory — never on disk, where a same-user worker could read it. If the
       socket refuses (a worker or session without its own token) the request
       goes out unauthenticated and the server's 401 says why.
-    * `ARB_SESSION_ID` — set by every Wardmast session's `launch.sh`
+    * `ARB_SESSION_ID` — set by every Archeto session's `launch.sh`
       (`Archeto.Sessions.Provisioning`), absent everywhere else (the
       operator's own shell, a Claude Code session opened against a plain
       `arb init` checkout). When set, this client is running **inside** an
-      Wardmast session, and never makes an unauthenticated call even over
+      Archeto session, and never makes an unauthenticated call even over
       loopback (bd-5b5hq7) — the session's own MCP token, read from a
       mode-`0600` file at `$ARB_SESSION_ROOT/mcp_token`
       (`Archeto.Sessions.Layout.mcp_token_path/1`), is used instead. That
@@ -60,7 +60,7 @@ defmodule ArchetoCli.Client do
     # (bd-8381tk); `message` is the server's reason. `:no_token` — a mint
     # against a remote `ARB_HOST` with no token to authenticate it.
     #
-    # `:no_session_token` — inside an Wardmast session (`ARB_SESSION_ID` set)
+    # `:no_session_token` — inside an Archeto session (`ARB_SESSION_ID` set)
     # with no usable token: no `ARB_TOKEN` override and no readable
     # `$ARB_SESSION_ROOT/mcp_token` file. The request is refused before it is
     # ever sent (bd-5b5hq7) rather than going out unauthenticated.
@@ -285,7 +285,7 @@ defmodule ArchetoCli.Client do
          message: "no MCP token available for this session",
          hint:
            "ARB_SESSION_ID is set but no session token file was found — this session has " <>
-             "no usable Wardmast credential, so the request was refused rather than sent " <>
+             "no usable Archeto credential, so the request was refused rather than sent " <>
              "unauthenticated. Set ARB_TOKEN explicitly to override."
        }}
     end
@@ -339,9 +339,9 @@ defmodule ArchetoCli.Client do
     end
   end
 
-  # Selects the Wardmast entry by name (never "whichever key the map
+  # Selects the Archeto entry by name (never "whichever key the map
   # enumerates first") so a `.mcp.json` with other MCP servers configured
-  # can't leak a third-party server's bearer credential to the Wardmast host.
+  # can't leak a third-party server's bearer credential to the Archeto host.
   defp arbiter_mcp_server(servers) do
     name = System.get_env("ARB_MCP_SERVER_NAME") || "arbiter"
 
@@ -401,8 +401,8 @@ defmodule ArchetoCli.Client do
           "server is busy (HTTP #{error.status}), gave up after #{attempt + 1} attempts: " <>
             error.message,
         hint:
-          "The Wardmast server is shedding load; wait a moment and retry, " <>
-            "or run fewer `ward` commands at once."
+          "The Archeto server is shedding load; wait a moment and retry, " <>
+            "or run fewer `archeto` commands at once."
     }
   end
 
@@ -518,21 +518,21 @@ defmodule ArchetoCli.Client do
     case Process.get(:bd2_mint_error) do
       %Error{message: message} ->
         "no ARB_TOKEN, and minting one over the operator socket failed: #{message}. " <>
-          "Run ward from your own shell on the server host, or set ARB_TOKEN to a token you hold."
+          "Run archeto from your own shell on the server host, or set ARB_TOKEN to a token you hold."
 
       nil ->
         cond do
           System.get_env("ARB_TOKEN") not in [nil, ""] ->
             "ARB_TOKEN is set but was rejected; it may belong to another server. " <>
-              "Unset it, or set one minted on this server (`ward mcp token mint`)."
+              "Unset it, or set one minted on this server (`archeto mcp token mint`)."
 
           loopback_host?() ->
             "set ARB_TOKEN to a token you hold (mint one on the server host with " <>
-              "`ward mcp token mint`)"
+              "`archeto mcp token mint`)"
 
           true ->
             "set ARB_TOKEN — a remote server requires a token (mint one on the server host with " <>
-              "`ward mcp token mint`)"
+              "`archeto mcp token mint`)"
         end
     end
   end

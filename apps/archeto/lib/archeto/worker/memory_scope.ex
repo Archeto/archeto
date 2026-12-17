@@ -394,7 +394,7 @@ defmodule Archeto.Worker.MemoryScope do
   This install's id: 8 hex chars, stable across restarts, derived from the
   database it runs against (`opts[:install_id]` / `opts[:database]` override).
   It is part of every scope unit name (`arb-run-i<id>-<task>-<hex>`) so that two
-  Wardmast installs sharing one systemd user manager each see only their own
+  Archeto installs sharing one systemd user manager each see only their own
   scopes (bd-a2e7hk).
   """
   @spec install_id(keyword()) :: String.t()
@@ -441,7 +441,7 @@ defmodule Archeto.Worker.MemoryScope do
       "--scope",
       "--quiet",
       "--unit=#{unit}",
-      "--description=Wardmast worker #{task_id || "run"}",
+      "--description=Archeto worker #{task_id || "run"}",
       "-p",
       "MemoryMax=#{max}",
       "-p",

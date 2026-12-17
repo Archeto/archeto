@@ -12,7 +12,7 @@ defmodule Archeto.Workers.OutputOffload do
 
   ## The decision: offload to the files that already exist, never delete
 
-  Both columns are *renderings* of something Wardmast already keeps on disk
+  Both columns are *renderings* of something Archeto already keeps on disk
   under `Archeto.Worker.OutputLog.root/0`:
 
     * `output_lines` is the 500-line tail of `<run_id>.log` — the uncapped

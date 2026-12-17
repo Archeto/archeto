@@ -5,7 +5,7 @@ defmodule Archeto.MCP.AgentConfig do
   config file differs per agent type.
 
   Each agent adapter implements `write_mcp_config/2`, emitting the right config
-  file into the spawn's worktree, pointing at the same Wardmast MCP URL with the
+  file into the spawn's worktree, pointing at the same Archeto MCP URL with the
   spawn's scope token. Phase 1 ships the Claude Code adapter
   (`Archeto.MCP.AgentConfig.Claude`, a `.mcp.json`); Phase 3 adds Gemini and
   Codex.

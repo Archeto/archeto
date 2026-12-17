@@ -5,7 +5,7 @@ defmodule Archeto.Screenshots.Capture.Services do
   each declared in `screenshots.services` (`Archeto.Screenshots.Config`).
 
   The app runs in the capture sandbox (`Archeto.Screenshots.Capture.Sandbox`), which has no
-  network, so it cannot start them or reach any on the host. Wardmast starts them, **host side,
+  network, so it cannot start them or reach any on the host. Archeto starts them, **host side,
   fresh for every boot** (the merge-base boot and the head boot each get their own, as does a
   named-seed boot), and hands the sandbox one endpoint per service: a host Unix socket that leads
   to the service. The sandbox turns that into `127.0.0.1:<port>` (and the declared `socket` path)

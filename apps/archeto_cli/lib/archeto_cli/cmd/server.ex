@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Server do
   @moduledoc """
-  `arb server <verb>` — manage the Wardmast server stack (SQLite + Phoenix).
+  `arb server <verb>` — manage the Archeto server stack (SQLite + Phoenix).
 
       arb server start    [--timeout SECONDS] [--json]
       arb server restart  [--timeout SECONDS] [--json]
@@ -55,7 +55,7 @@ defmodule ArchetoCli.Cmd.Server do
                           [--no-backup] [--release DIR] [--json]
                           move a stopped SQLite install into a migrated, empty
                           Postgres database, with verification (see
-                          `ward server db --help` and
+                          `archeto server db --help` and
                           docs/sqlite-to-postgres-import.md).
       arb server doctor   [--all|-v] [--json]
                           health checks: ok / warn / fail (exit 1 only on
@@ -155,7 +155,7 @@ defmodule ArchetoCli.Cmd.Server do
       IO.puts(@moduledoc)
     else
       {opts, _rest, _mode} =
-        ArgParser.parse(argv, command: "ward server migrate", switches: @migrate_switches)
+        ArgParser.parse(argv, command: "archeto server migrate", switches: @migrate_switches)
 
       mode = Output.mode(argv)
       timeout_ms = max(1, opts[:timeout] || @default_migrate_timeout_s) * 1000
@@ -168,8 +168,8 @@ defmodule ArchetoCli.Cmd.Server do
 
           :error ->
             Output.die(
-              "could not locate the Wardmast project root (no compose.yml found)",
-              "Set ARB_HOME to your Wardmast checkout, or run `arb server migrate` from inside it."
+              "could not locate the Archeto project root (no compose.yml found)",
+              "Set ARB_HOME to your Archeto checkout, or run `arb server migrate` from inside it."
             )
         end
 

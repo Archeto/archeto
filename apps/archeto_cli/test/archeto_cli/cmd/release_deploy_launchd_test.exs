@@ -159,7 +159,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
       {out, _err, code} = capture(fn -> ReleaseDeploy.run(["--local", local_tarball()]) end)
 
       assert code == 0
-      assert out =~ "Wardmast restarted"
+      assert out =~ "Archeto restarted"
       assert out =~ "[ ok ] phoenix reachable"
 
       assert {:ok, link_target} = File.read_link(Path.join(home, "current"))

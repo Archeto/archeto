@@ -21,7 +21,7 @@
 //     `Ctrl+C` is SIGINT, `Escape` interrupts the agent, `Tab` completes, and
 //     Alt is left alone for the agent's own meta bindings (`macOptionIsMeta:
 //     false`). Nothing here is reserved for the dashboard.
-//   * **Wardmast's own window-level key handling ignores terminal keystrokes.**
+//   * **Archeto's own window-level key handling ignores terminal keystrokes.**
 //     `insideTerminal/1` below is how it tells, and every pane the hook mounts
 //     into carries `data-arb-terminal` so that it can.
 //   * **`Ctrl/Cmd+Shift+Escape` releases focus** back to the page. A widget

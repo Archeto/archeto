@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Start do
   @moduledoc """
-  `arb start [--timeout SECONDS] [--json]` — boot the Wardmast stack if it's down.
+  `arb start [--timeout SECONDS] [--json]` — boot the Archeto stack if it's down.
 
   A convenience for the common "I just want to work" moment: start Phoenix
   without remembering the exact invocation.
@@ -50,7 +50,7 @@ defmodule ArchetoCli.Cmd.Start do
       IO.puts(@moduledoc)
     else
       {opts, _rest, _mode} =
-        ArgParser.parse(argv, command: "ward server start", switches: @switches)
+        ArgParser.parse(argv, command: "archeto server start", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
       timeout_ms = max(1, opts[:timeout] || @default_timeout_s) * 1000
@@ -80,7 +80,7 @@ defmodule ArchetoCli.Cmd.Start do
   end
 
   defp already_running(:text) do
-    IO.puts("Wardmast stack already running at #{Client.base_url()}")
+    IO.puts("Archeto stack already running at #{Client.base_url()}")
     IO.puts("")
     Doctor.report()
   end
@@ -95,8 +95,8 @@ defmodule ArchetoCli.Cmd.Start do
 
         :error ->
           Output.die(
-            "could not locate the Wardmast project root (no mix.exs found walking up from cwd)",
-            "Set ARB_HOME to your Wardmast checkout, or run `arb start` from inside it."
+            "could not locate the Archeto project root (no mix.exs found walking up from cwd)",
+            "Set ARB_HOME to your Archeto checkout, or run `arb start` from inside it."
           )
       end
 
@@ -117,7 +117,7 @@ defmodule ArchetoCli.Cmd.Start do
   # beam cache) while Phoenix is still busy building .beam files in the
   # background.
   defp compile_project(root) do
-    log_text("Compiling Wardmast (mix compile)…")
+    log_text("Compiling Archeto (mix compile)…")
 
     case run_cmd("mix", ["compile"], cd: root, stderr_to_stdout: true) do
       {_out, 0} ->
@@ -247,7 +247,7 @@ defmodule ArchetoCli.Cmd.Start do
 
   defp emit_started(:text, _actions, _ok, _timeout_ms) do
     IO.puts("")
-    IO.puts("Wardmast stack is up at #{Client.base_url()}")
+    IO.puts("Archeto stack is up at #{Client.base_url()}")
     IO.puts("")
     Doctor.report()
   end
@@ -272,7 +272,7 @@ defmodule ArchetoCli.Cmd.Start do
 
   defp emit_timeout(:text, _actions, timeout_ms) do
     IO.puts("")
-    IO.puts("Wardmast stack did not come up within #{div(timeout_ms, 1000)}s.")
+    IO.puts("Archeto stack did not come up within #{div(timeout_ms, 1000)}s.")
     IO.puts("Last status:")
     IO.puts("")
     Doctor.report()
@@ -294,7 +294,7 @@ defmodule ArchetoCli.Cmd.Start do
 
   Resolution order:
 
-    1. `ARB_HOME` — explicit override; set this to your Wardmast checkout path
+    1. `ARB_HOME` — explicit override; set this to your Archeto checkout path
        if the other heuristics can't find it (e.g. when running from `$HOME`
        with an on-PATH escript install).
     2. The umbrella inferred from the running escript's path (build-tree only:
@@ -335,7 +335,7 @@ defmodule ArchetoCli.Cmd.Start do
   end
 
   @doc """
-  Record `root` as the Wardmast home path so future invocations from any
+  Record `root` as the Archeto home path so future invocations from any
   working directory can resolve it without `ARB_HOME`. Called by
   `arb install-service` after it has resolved the project root.
   """

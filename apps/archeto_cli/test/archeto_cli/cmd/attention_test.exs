@@ -68,6 +68,6 @@ defmodule ArchetoCli.Cmd.AttentionTest do
     {_out, err, code} = capture(fn -> Attention.run(["--bogus"]) end)
 
     assert code == 1
-    assert err =~ "unknown option --bogus for ward attention"
+    assert err =~ "unknown option --bogus for archeto attention"
   end
 end

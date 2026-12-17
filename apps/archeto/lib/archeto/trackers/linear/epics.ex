@@ -66,7 +66,7 @@ defmodule Archeto.Trackers.Linear.Epics do
   }
 
   @doc """
-  The Wardmast issue type of a fetched issue: the epic label (the configured
+  The Archeto issue type of a fetched issue: the epic label (the configured
   `epic_label` or `"epic"`) wins, then an explicit Bug / Feature / Improvement
   label, then — structurally — an issue that has sub-issues is an `:epic`.
   """

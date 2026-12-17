@@ -1,10 +1,10 @@
 ---
 name: deploy-watch
-description: Deploying a Wardmast release safely and proving it actually landed. Use before any restart or deploy, and after one.
+description: Deploying an Archeto release safely and proving it actually landed. Use before any restart or deploy, and after one.
 ---
 # Deploy and watch
 
-Wardmast runs as a systemd user service from a prebuilt OTP release. The host
+Archeto runs as a systemd user service from a prebuilt OTP release. The host
 needs a Mix/Elixir toolchain only to *build* a release, not to run one. Check
 the install's own deploy runbook (`docs/deploy.md` in the coordinator home)
 for host-specific paths; this skill is the sequence and the traps.

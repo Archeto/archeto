@@ -1,7 +1,7 @@
 defmodule Archeto.Worker.MCPConfigSpawnTest do
   @moduledoc """
   bd-7e8ezw / #2045: every Claude spawn path that gets an isolated worktree
-  must hand the agent a working Wardmast MCP config — a `.mcp.json` carrying a
+  must hand the agent a working Archeto MCP config — a `.mcp.json` carrying a
   freshly minted worker token, passed **explicitly** via `--mcp-config`.
 
   Two separate failures made fix-pass workers report the `arbiter` server as
@@ -82,7 +82,7 @@ defmodule Archeto.Worker.MCPConfigSpawnTest do
   end
 
   # The prompt only offers the `arb` CLI fallback to a session that positively
-  # has no Wardmast MCP tools, so a failed config write must say so.
+  # has no Archeto MCP tools, so a failed config write must say so.
   test "inject_config flags a failed write with mcp_tools?: false, a good write does not",
        %{sandbox: sandbox, ws: ws} do
     {:ok, task} = Ash.create(Issue, %{title: "no mcp", workspace_id: ws.id})

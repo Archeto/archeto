@@ -98,7 +98,7 @@ defmodule Archeto.Worker.SpawnEnv do
 
   @prefixes ["LC_"]
 
-  # Every provider-credential var Wardmast knows, grouped by the provider whose
+  # Every provider-credential var Archeto knows, grouped by the provider whose
   # worker may hold it. `Archeto.Accounts.Census.credential_keys/0` covers the
   # account-managed subset; the Gemini adapter's API-key names are not in it.
   @own_credentials %{

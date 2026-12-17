@@ -5,7 +5,7 @@ defmodule Archeto.Sessions do
 
   ## The one load-bearing property
 
-  **Wardmast holds no long-lived handle to the PTY.** Not a `Port`, not a pid,
+  **Archeto holds no long-lived handle to the PTY.** Not a `Port`, not a pid,
   not a file descriptor, not a linked process. A session is launched as
 
       systemd-run --user --scope --unit=wardmast-session-<id> --collect \\

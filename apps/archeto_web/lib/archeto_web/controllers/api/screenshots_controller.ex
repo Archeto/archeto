@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.Api.ScreenshotsController do
   @moduledoc """
   `POST /api/issues/:task_id/screenshots/check` (bd-adrym0): the `arb done` screenshots-plan check
-  (`Archeto.Screenshots.TaskCheck`), asked early. The CLI twin is `ward screenshots check`, the
+  (`Archeto.Screenshots.TaskCheck`), asked early. The CLI twin is `archeto screenshots check`, the
   MCP twin `screenshots_plan_check`. Own task for a worker (`ApiPolicy` `:own_task`).
   """
 

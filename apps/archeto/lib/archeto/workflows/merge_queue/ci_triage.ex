@@ -6,7 +6,7 @@ defmodule Archeto.Workflows.MergeQueue.CiTriage do
   Of 127 fix passes in 14 days only ~21 changed code; 35 reported "not my diff,
   re-ran CI" (flaky or unrelated tests, runner/infra failures) and most of the
   rest left no message. Telling those apart from the job data is mechanical, so
-  it is Wardmast's chore, not an agent's. `classify/3` sorts a failed pipeline's
+  it is Archeto's chore, not an agent's. `classify/3` sorts a failed pipeline's
   checks (`Archeto.Mergers.Merger.failing_check/0`) into one of:
 
     * `:infra` - every failing job died of the runner, not the code: a job

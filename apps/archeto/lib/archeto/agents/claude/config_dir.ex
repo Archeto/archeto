@@ -374,9 +374,9 @@ defmodule Archeto.Agents.Claude.ConfigDir do
   @spec worker_memory() :: String.t()
   def worker_memory do
     """
-    # Wardmast Worker — Operating Context
+    # Archeto Worker — Operating Context
 
-    You are an autonomous **Wardmast worker**: a non-interactive worker spawned
+    You are an autonomous **Archeto worker**: a non-interactive worker spawned
     via `claude --print` inside a git worktree. Your whole job is the task in the
     prompt you were handed — nothing else.
 
@@ -396,7 +396,7 @@ defmodule Archeto.Agents.Claude.ConfigDir do
       upload anything to a public or anonymous file or paste host, and never
       create a gist.
 
-    ## Wardmast MCP tools
+    ## Archeto MCP tools
 
     If an `arbiter` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb` for these structured operations:

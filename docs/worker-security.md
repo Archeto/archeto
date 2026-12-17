@@ -175,7 +175,7 @@ another Responses-API backend is covered the same.
 
 Probed against codex-cli 0.153.4 with a mock Responses server (no quota): under
 `--dangerously-bypass-approvals-and-sandbox`, `git push --force origin main`
-and `cd /tmp && git push --force …` were rejected with `Wardmast deny:
+and `cd /tmp && git push --force …` were rejected with `Archeto deny:
 no_force_push` and the push did not happen; `git push origin main` ran.
 
 What it does not cover, and what to use instead:
@@ -476,11 +476,11 @@ each reached by an in-namespace `socat` on loopback:
 | In the jail | Goes to |
 |---|---|
 | `127.0.0.1:3128` (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`) | the run's filtering CONNECT proxy (`Archeto.Worker.Egress`) |
-| `127.0.0.1:<Wardmast port>` (4848 by default) | Wardmast's endpoint, so `arb` and the MCP URL are unchanged |
+| `127.0.0.1:<Archeto port>` (4848 by default) | Archeto's endpoint, so `arb` and the MCP URL are unchanged |
 | `127.0.0.1:<port>` per fixed tunnel | one fixed `host:port` |
 | `ssh` (git over SSH) | `GIT_SSH_COMMAND` carries `-o 'ProxyCommand socat - PROXY:127.0.0.1:%h:%p,proxyport=3128'`, so the proxy sees `github.com:22` |
 
-`NO_PROXY=127.0.0.1,localhost,::1` keeps loopback URLs (the Wardmast bridge,
+`NO_PROXY=127.0.0.1,localhost,::1` keeps loopback URLs (the Archeto bridge,
 a test server in the namespace) off the proxy. The proxy's baseline is the
 adapter's infra hosts plus the host of each git remote in the worktree.
 
@@ -492,7 +492,7 @@ own `lo`. List it per workspace (or per repo) as
 destination, on the host side, through a `t<n>` socket. The destination is
 fixed by operator config, not by the agent, and the layers union like
 `writable_paths`. Malformed entries are dropped. A local port that collides
-with the proxy (3128) or Wardmast bridge fails the spawn (`duplicate_bridge_port`).
+with the proxy (3128) or Archeto bridge fails the spawn (`duplicate_bridge_port`).
 
 **Egress levels** (bd-5yydxh). `sandbox.egress` is `open` (the default: no host
 filtering, nothing changes for a workspace that does not opt in), `allowlist`
@@ -501,7 +501,7 @@ or `none`. `sandbox.allow_hosts` is the operator-written baseline (exact
 
 | Class | Contents | Reachable at |
 |---|---|---|
-| infra | the adapter's API hosts, Wardmast, the ticket's git remote | `none`, `allowlist` |
+| infra | the adapter's API hosts, Archeto, the ticket's git remote | `none`, `allowlist` |
 | toolchain | package registries (`repo.hex.pm`, `registry.npmjs.org`, …) among `allow_hosts` | `none`, `allowlist` |
 | extras | every other `allow_hosts` entry | `allowlist` |
 | ticket grants | a ticket's `network:` grants | `allowlist` |
@@ -550,11 +550,11 @@ not a hostile kernel exploit):
 * Submodule git dirs (`<common>/modules/*`) are not protected.
 * Tools that hard-code `$HOME/.cache` instead of honouring `XDG_CACHE_HOME`
   reach the operator's cache entries through the agy HOME's passthrough
-  symlinks, which are read-only in the jail (for example Wardmast's own test
+  symlinks, which are read-only in the jail (for example Archeto's own test
   config, which puts its scratch root under `$HOME/.cache/arbiter/scratch`).
   Use `sandbox.writable_paths` for those.
 * Nothing can be handed between the host and the worker through `/tmp`.
-* The agy HOME is writable from inside the jail and Wardmast writes into it on
+* The agy HOME is writable from inside the jail and Archeto writes into it on
   the host at the next spawn. `ConfigDir` removes a symlink planted where one
   of its own directories or files goes rather than follow it, and the
   toolchain dirs get the same treatment.
@@ -773,7 +773,7 @@ throwaway `$HOME`:
   `rm ./inside.txt` came back `permission check failed for unsandboxed ...` and
   the file survived. This is why `security_enforced?/0` can answer `true`.
 * **`toolPermission: "strict"` is a dead end for headless use (bd-25ivqe).**
-  This was the original mapping for Wardmast's `:strict` mode, and it looked
+  This was the original mapping for Archeto's `:strict` mode, and it looked
   right in review and in unit tests that only asserted on the generated
   settings document — but live, `permissions.allow` is never consulted under
   agy's own `"strict"` value in headless/print mode. A bare `command(arb)`, a
@@ -899,7 +899,7 @@ future agy change), the jail answers `read-only file system`
 (`Archeto.Worker.JailTest`). On 2026-09-29, agy 1.2.13 was probe-verified under
 `:strict` (bd-9xiwu1 / chore-68), confirming that writes outside the worktree
 and denied tool calls are correctly blocked. On 2026-09-30: on v0.2.2, agy under
-`:strict` made Wardmast MCP calls (bd-cy4ls6) and an agy review reached a verdict
+`:strict` made Archeto MCP calls (bd-cy4ls6) and an agy review reached a verdict
 (bd-cwe9n2). `:auto` and `:bypass` do not get
 the working set: `always-proceed` never consults `allow`.
 
@@ -1021,7 +1021,7 @@ quota probes (`CloudCode` agy usage, `GrantRefresher`).
   An install that exported any of these in `~/.wardmast/wardmast.env` and relied
   on workers picking them up loses that behaviour silently: `ANTHROPIC_BASE_URL`,
   `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CONFIG_DIR` (when
-  worker config isolation is off; with isolation on, Wardmast sets its own),
+  worker config isolation is off; with isolation on, Archeto sets its own),
   `CODEX_HOME`, and `XDG_RUNTIME_DIR`. To keep one, set it per workspace in
   `worker_env` — that is now the only route, and it applies to every provider's
   worker in that workspace.
@@ -1322,9 +1322,9 @@ container cannot reach a host socket): it never runs on the operator's agent.
 `arb server doctor` (guardrails report) flags a binding that names a secret the
 workspace does not have (`binding_secret_missing`).
 
-## Research read access to Wardmast's own data (`research_read`, bd-6ircwr)
+## Research read access to Archeto's own data (`research_read`, bd-6ircwr)
 
-A research run that studies Wardmast itself (run history, logs, usage, review rounds,
+A research run that studies Archeto itself (run history, logs, usage, review rounds,
 transcripts) is refused by the worker tier: `arb worker runs|log|show` and `arb usage`
 are coordinator-only routes, and the transcript archive is hidden from the sandbox.
 `research_read` is a ticket permission (G12 vocabulary, no argument, never optional) that
@@ -1527,7 +1527,7 @@ Whatever proof is chosen has to separate two processes with the same uid.
 ### The mechanism
 
 What *does* differ between the operator and a worker is where the process
-came from. Everything Wardmast runs is started by the server's own BEAM:
+came from. Everything Archeto runs is started by the server's own BEAM:
 `beam.smp` → `erl_child_setup` → the agent CLI → its shell → the tools it
 runs. The operator's terminal or ssh session is not. Under systemd,
 everything the server starts also inherits its service cgroup
@@ -1550,7 +1550,7 @@ cgroups; see "On macOS" below for what replaces each.)
    run from a terminal shares that terminal's scope, so the check is skipped
    there, and a dev server's worker that double-forks gets past checks 2
    and 3 (see the same-UID limits below);
-4. **not inside a Wardmast session's scope.** Coordinator, refine and login
+4. **not inside an Archeto session's scope.** Coordinator, refine and login
    sessions are launched as
    `systemd-run --user --scope --unit=arb-session-<id> … tmux new-session -d`
    (`Archeto.Sessions.launch_argv/2`). The tmux server daemonizes, so its
@@ -1655,9 +1655,9 @@ inside a worker and from a session pane.
 | Operator on another machine | `ssh <host> arb mcp token mint` (socket on the server host), or `ARB_TOKEN` + HTTP | as above |
 | Holder of a token (`ARB_TOKEN`, a session's own `arb`) | bearer HTTP | capped at the caller's authority (bd-5b5hq7). Worker and refine callers get 403. |
 | Workers and reviewers | minted by the server at dispatch (`Scope.mint_worker`) | unchanged, never self-served |
-| Wardmast coordinator/refine sessions | minted by the server at provisioning (`Scope.mint_session` / `mint_refine`) | unchanged |
+| Archeto coordinator/refine sessions | minted by the server at provisioning (`Scope.mint_session` / `mint_refine`) | unchanged |
 | `arb mcp token mint` (or a raw socket client) run inside a worker | operator socket | refused: `spawned_by_arbiter`, or `in_arbiter_cgroup` for a double-forked orphan (release / systemd unit only; on a dev server an orphan passes) |
-| `arb mcp token mint` (or a raw socket client, with `ARB_SESSION_ID`/`ARB_TOKEN` cleared) run inside a Wardmast session | operator socket | refused: `in_session_scope` |
+| `arb mcp token mint` (or a raw socket client, with `ARB_SESSION_ID`/`ARB_TOKEN` cleared) run inside an Archeto session | operator socket | refused: `in_session_scope` |
 | The same, on macOS | operator socket | refused: `spawned_by_arbiter` inside a worker, `in_session_scope` below a session's tmux server. A double-forked orphan of either **gets a token** (no cgroup; see "On macOS" above) |
 
 ### What the jail adds
@@ -1683,7 +1683,7 @@ socket isn't reachable at all:
 
 These checks ran from a real worker of the live release. The listener was
 the real `OperatorSocket` running this branch's code, with its policy's
-server pid set to the live Wardmast BEAM. The client was the real `arb`
+server pid set to the live Archeto BEAM. The client was the real `arb`
 escript built from this branch:
 
 * **This worker's shell** (descendant of the live server BEAM): refused,
@@ -1735,9 +1735,9 @@ escript built from this branch:
   reparented to `systemd --user` in the terminal's own scope, so it passes
   checks 2 and 3. Run the release as `wardmast.service` for the full check.
 
-### The jailed worker's Wardmast bridge is the worker (bd-c1qq7l, G9)
+### The jailed worker's Archeto bridge is the worker (bd-c1qq7l, G9)
 
-A jailed agy worker reaches Wardmast through `<run>.arb.sock`, a byte bridge to
+A jailed agy worker reaches Archeto through `<run>.arb.sock`, a byte bridge to
 the server's loopback port. By address that is anonymous loopback, so the
 bridge's identity is recorded out of band instead:
 
@@ -1801,7 +1801,7 @@ page carries, and the pages are refused.
   2. `systemctl --user restart wardmast`.
   3. Re-mint every coordinator token (`arb mcp token mint`, `arb init
      --force`) and update each `.mcp.json` and `ARB_TOKEN`. Running
-     Wardmast sessions hold tokens signed with the old key, so restart them.
+     Archeto sessions hold tokens signed with the old key, so restart them.
      Workers get fresh tokens at their next dispatch.
 
 ## Bearer tokens on every `/api` route (bd-asawcq)
@@ -1846,7 +1846,7 @@ the request had got past auth.
   Every other route, the other `/api/server/*` health reads included, needs a
   token: they name credential paths, accounts and repos.
 * **`arb` always sends a token.** `ArchetoCli.Client` uses `ARB_TOKEN` when
-  set. Inside a Wardmast session it uses the session's own token
+  set. Inside an Archeto session it uses the session's own token
   (bd-5b5hq7). Otherwise, against this machine's server, it mints a
   one-hour coordinator token over the operator socket on its first request
   and reuses it for the rest of the invocation, re-minting once if it
@@ -1922,11 +1922,11 @@ it is given is scoped the same way. No worker is given a token with `gist` or
 | Doctor | `git_credential_unconfigured` (a repo whose pushes would be refused) and `git_credential_secret_missing` | `Guardrails.Report` |
 
 **Honest limits.** Unsandboxed Claude/Codex still run as the operator's uid, so
-scoping stops Wardmast *handing over* the operator's credential but cannot stop
+scoping stops Archeto *handing over* the operator's credential but cannot stop
 a same-uid process from reading `~/.ssh` (see "Residual risk: same UID"); the
 bwrap jail and podman close that. A remote-node podman run that needs a scoped
 credential is refused. The forge enforces the one-repo scope of a key or token;
-Wardmast's tests cover the mint request, the helper's path pinning and every
+Archeto's tests cover the mint request, the helper's path pinning and every
 delivery path, not GitHub itself.
 
 ## Guardrail event capture (bd-8r392h, G17)

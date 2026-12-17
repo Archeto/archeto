@@ -11,7 +11,7 @@ defmodule Archeto.ReleaseBin do
   here rather than naming either script, and builds an `eval` expression from
   `:namespace`.
 
-  Lives in `:archeto_release_env` because both the server and the `ward`
+  Lives in `:archeto_release_env` because both the server and the `archeto`
   escript need it.
   """
 

@@ -51,7 +51,7 @@ defmodule Archeto.Trackers.Linear.Config do
 
   ## `epic_mode` / `epic_label`
 
-  How a Wardmast `:epic` is mirrored upstream (`docs/design/native-tracker-epics.md`
+  How an Archeto `:epic` is mirrored upstream (`docs/design/native-tracker-epics.md`
   §1.5):
 
     * `"parent_issue"` (default) — an epic is an ordinary Linear issue and its

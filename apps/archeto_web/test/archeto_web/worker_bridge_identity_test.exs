@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.WorkerBridgeIdentityTest do
   @moduledoc """
   bd-c1qq7l (G9): what the endpoint makes of a request that arrives through a
-  jailed worker's Wardmast bridge (`<run>.arb.sock`), driven end to end.
+  jailed worker's Archeto bridge (`<run>.arb.sock`), driven end to end.
 
   A real `Archeto.Worker.Egress` run is started with `JailRun.start/1`, its
   `arb` bridge socket is opened with a raw HTTP/1.1 client, and the bridge

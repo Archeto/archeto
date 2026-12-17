@@ -229,7 +229,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   of its own (bd-80ecol).
 
   Fired by `Archeto.Worker.Dispatch`'s auth guard with the
-  `Archeto.Agents.Claude.CredentialCheck` answer. Wardmast used to paper over
+  `Archeto.Agents.Claude.CredentialCheck` answer. Archeto used to paper over
   this case by copying the operator's `.credentials.json` into the worker
   (mode B), whose refresh-token rotation locked the operator out; now the
   dispatch is held and this page names the command that fixes it.
@@ -254,7 +254,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
             [
               "Refused to dispatch #{title_for(task_id)}: #{missing.summary}.",
               "Every Claude dispatch in this workspace is held until it has a credential of " <>
-                "its own. Wardmast no longer falls back to copying the operator's " <>
+                "its own. Archeto no longer falls back to copying the operator's " <>
                 "~/.claude/.credentials.json into a worker: Claude rotates that grant's " <>
                 "refresh token on every refresh, so two holders lock each other out (bd-80ecol).",
               "Fix: #{missing.fix}",
@@ -1570,7 +1570,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
             "(`~/.claude/.credentials.json`), and that login has lapsed — its access token " <>
             "only refreshes while an interactive `claude` session is running. The account's " <>
             "setup token (`CLAUDE_CODE_OAUTH_TOKEN`) cannot authenticate this endpoint.",
-          "Fix: run `claude` on the Wardmast host (log in if prompted) to refresh " <>
+          "Fix: run `claude` on the Archeto host (log in if prompted) to refresh " <>
             "`~/.claude/.credentials.json`; the next poll recovers on its own.",
           "Workers are not affected — they run on their own setup token, not this file. " <>
             "Until then the dispatch gate runs on an aging snapshot: #{aging_snapshot_impact()}"
@@ -1641,7 +1641,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
     [
       account && "Account: #{account} (first failure; one notice per episode).",
       quota_grant_cause(cause, path),
-      "Fix: on the Wardmast host, from a neutral directory (e.g. `cd /tmp` — never the " <>
+      "Fix: on the Archeto host, from a neutral directory (e.g. `cd /tmp` — never the " <>
         "coordinator dir or a repo), run `CLAUDE_CONFIG_DIR=#{config_dir} claude auth login` " <>
         "and complete the browser login. Use this dedicated config dir only: logging in " <>
         "there does not touch the operator's own `~/.claude` session. The next poll " <>
@@ -2105,7 +2105,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
     end)
   end
 
-  # Whether `repo` is the installation's own Wardmast repo — the only repo whose
+  # Whether `repo` is the installation's own Archeto repo — the only repo whose
   # merge the running server's boot time says anything about. No repo is treated
   # as own (legacy single-repo case). Otherwise the repo's mapped checkout
   # (`LocalCompare.repo_path/2`) must equal `Paths.primary_checkout/0`

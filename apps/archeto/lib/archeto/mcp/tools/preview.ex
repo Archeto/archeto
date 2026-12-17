@@ -2,7 +2,7 @@ defmodule Archeto.MCP.Tools.Preview do
   @moduledoc """
   `Archeto.MCP.Tools` handlers for app previews (`Archeto.Preview`):
   `preview_start` / `preview_stop` / `preview_list` / `preview_logs` — the MCP
-  twins of `ward preview start|stop|list|logs`.
+  twins of `archeto preview start|stop|list|logs`.
 
   Coordinator-only: a preview runs the repo's configured command in a checkout
   on the primary. Every tool resolves the ticket through

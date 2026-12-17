@@ -1,8 +1,8 @@
 defmodule Archeto.MCP.Tools.Pair do
   @moduledoc """
   The pair session's MCP tools (bd-7p6a9o): `pair_open`, `pair_done` and
-  `pair_end` — the twins of `ward pair <ticket>`, `ward pair done <ticket>` and
-  `ward pair end <ticket>` (`POST /api/issues/:id/pair`, `POST
+  `pair_end` — the twins of `archeto pair <ticket>`, `archeto pair done <ticket>` and
+  `archeto pair end <ticket>` (`POST /api/issues/:id/pair`, `POST
   /api/issues/:id/pair/done`, `DELETE /api/issues/:id/pair`). Each is a thin
   door onto `Archeto.Sessions.Pair`, which owns the rules.
 

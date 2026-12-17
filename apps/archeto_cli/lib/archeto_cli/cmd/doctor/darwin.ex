@@ -102,7 +102,7 @@ defmodule ArchetoCli.Cmd.Doctor.Darwin do
           detail:
             "the log rotator watches #{rotator} but the plist (#{svc.plist}) writes #{out}: the log never rotates",
           hint:
-            "Re-run `ward install service` so the plist exports WARDMAST_SERVER_LOG, then restart the server."
+            "Re-run `archeto install service` so the plist exports WARDMAST_SERVER_LOG, then restart the server."
       }
     end
   end
@@ -175,7 +175,7 @@ defmodule ArchetoCli.Cmd.Doctor.Darwin do
       name: "launchd mode",
       status: :na,
       detail:
-        "no launchd job installed (server started by hand?); `ward install service` adds one"
+        "no launchd job installed (server started by hand?); `archeto install service` adds one"
     }
   end
 
@@ -197,7 +197,7 @@ defmodule ArchetoCli.Cmd.Doctor.Darwin do
       detail:
         "both a LaunchAgent and a LaunchDaemon (#{svc.plist}) are installed: two servers would fight over one port",
       hint:
-        "Keep one: `ward install service --uninstall` (agent) or `sudo ward install service --system --uninstall` (daemon)."
+        "Keep one: `archeto install service --uninstall` (agent) or `sudo archeto install service --system --uninstall` (daemon)."
     }
   end
 
@@ -219,18 +219,18 @@ defmodule ArchetoCli.Cmd.Doctor.Darwin do
 
   defp daemon_problem(%{user: user}) when user in [nil, "", "root"] do
     {"no unprivileged UserName, so launchd would run the server as root",
-     "Re-run `sudo ward install service --system --service-user <dedicated account>`."}
+     "Re-run `sudo archeto install service --system --service-user <dedicated account>`."}
   end
 
   defp daemon_problem(%{owner_uid: uid}) when is_integer(uid) and uid != 0 do
     {"the plist is not root-owned, so launchd will refuse to load it",
-     "sudo chown root:wheel the plist, or re-run `sudo ward install service --system`."}
+     "sudo chown root:wheel the plist, or re-run `sudo archeto install service --system`."}
   end
 
   defp daemon_problem(%{file_mode: mode}) when is_integer(mode) do
     if Bitwise.band(mode, 0o022) != 0 do
       {"the plist is group/world-writable (mode #{Integer.to_string(mode, 8)}), so launchd will refuse to load it",
-       "sudo chmod 644 the plist, or re-run `sudo ward install service --system`."}
+       "sudo chmod 644 the plist, or re-run `sudo archeto install service --system`."}
     end
   end
 

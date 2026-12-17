@@ -141,10 +141,10 @@ defmodule Archeto.Workers.ReconcilerTest do
   describe "sweep_worker_scopes/1 (bd-6zm33r)" do
     defp scope_opts(test_pid) do
       listing = """
-      arb-run-iaaaaaaaa-bd-dead-1.scope loaded active running Wardmast worker bd-dead
-      arb-run-iaaaaaaaa-bd-live-2.scope loaded active running Wardmast worker bd-live
-      arb-run-ibbbbbbbb-bd-other-3.scope loaded active running Wardmast worker bd-other
-      arb-run-bd-legacy-4.scope loaded active running Wardmast worker bd-legacy
+      arb-run-iaaaaaaaa-bd-dead-1.scope loaded active running Archeto worker bd-dead
+      arb-run-iaaaaaaaa-bd-live-2.scope loaded active running Archeto worker bd-live
+      arb-run-ibbbbbbbb-bd-other-3.scope loaded active running Archeto worker bd-other
+      arb-run-bd-legacy-4.scope loaded active running Archeto worker bd-legacy
       """
 
       [

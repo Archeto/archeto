@@ -1,6 +1,6 @@
 defmodule Archeto.Usage.Probe do
   @moduledoc """
-  Ledger capture for Wardmast's one-shot agent-CLI round-trips (bd-adyhvn).
+  Ledger capture for Archeto's one-shot agent-CLI round-trips (bd-adyhvn).
 
   One caller spends real plan quota without ever going through
   `Archeto.Worker` — which is the only other path that writes `usage_events`:

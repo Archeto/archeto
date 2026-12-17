@@ -42,7 +42,7 @@ the operator what you were trying to do instead of looking for a way round it.
 ### Finishing: Done
 
 When the operator says the work is ready, Done finishes it. They press
-**Done** on the ticket page or run `ward pair done <ticket>`, or ask you to
+**Done** on the ticket page or run `archeto pair done <ticket>`, or ask you to
 call the `pair_done` tool. Done takes the same path a worker's completion
 does: the commit gate (everything committed, the repo's pre-push checks
 green), then the PR — labelled `pair-authored` — then the ReviewGate, CI and

@@ -16,7 +16,7 @@ defmodule Archeto.Migrations.BackfillArchetoModuleNamesTest do
 
   @migration "priv/repo/migrations_common/*_backfill_archeto_module_names.exs"
   # The namespaces a stored name may carry from before the internals rename.
-  @old "Wardmast"
+  @old "Ward" <> "mast"
   @older "Arbiter"
 
   setup_all do

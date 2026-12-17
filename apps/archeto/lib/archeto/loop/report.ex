@@ -188,7 +188,7 @@ defmodule Archeto.Loop.Report do
     "calibrated on the #{cal_window(c)} window — #{round_i(Map.get(c, :capacity_weighted_tokens))} weighted tokens per window " <>
       "(from #{round_i(Map.get(c, :observed_weighted_tokens))} observed at " <>
       "#{pct(Map.get(c, :utilization))} utilization, captured #{iso_or(Map.get(c, :captured_at), "unknown")}). " <>
-      "Capacity is a **lower bound** — traffic on this plan from outside Wardmast " <>
+      "Capacity is a **lower bound** — traffic on this plan from outside Archeto " <>
       "(an interactive session) raises utilization without writing a `usage_events` " <>
       "row — so every share below is an **upper bound**, and a share over 100% is a " <>
       "known over-estimate, not a measurement."

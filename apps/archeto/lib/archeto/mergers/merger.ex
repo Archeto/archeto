@@ -408,7 +408,7 @@ defmodule Archeto.Mergers.Merger do
   Re-run CI for `mr_ref`, choosing the *granularity* of the re-run
   (bd-5mzzww / #1448).
 
-  Wardmast had no CI-retry verb at all: every retry was a human clicking the
+  Archeto had no CI-retry verb at all: every retry was a human clicking the
   forge UI, and the affordance a human reaches for first — GitHub's "re-run
   failed jobs" — reuses every job that already succeeded. When the failing
   check consumes an artifact an earlier job in the same run produced (a review

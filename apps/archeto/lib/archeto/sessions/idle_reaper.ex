@@ -15,8 +15,8 @@ defmodule Archeto.Sessions.IdleReaper do
   from the in-scope dead-man's switch (§4.6 item 3, the launch wrapper's own
   watchdog) — §4.6 names all three separately because they cover different
   failure modes: a live-but-forgotten session (this one), a live scope
-  Wardmast's own model of the host does not recognise (`OrphanReaper`), and
-  Wardmast never coming back at all (the wrapper).
+  Archeto's own model of the host does not recognise (`OrphanReaper`), and
+  Archeto never coming back at all (the wrapper).
 
   ## Reaped is relaunchable (bd-avph78, HC T12)
 

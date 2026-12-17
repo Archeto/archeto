@@ -9,7 +9,7 @@ defmodule Archeto.Worker.PrivateClone do
   A linked worktree keeps its refs, config and hooks in the main repo's common
   dir, so a container would need that dir mounted read-write, and the P1 spike
   showed a worker could then rewrite a sibling's branch. A private clone owns
-  its refs: nothing it writes reaches the main repo until Wardmast fetches its
+  its refs: nothing it writes reaches the main repo until Archeto fetches its
   branch back (`sync_back/1`).
 
   ## Shape

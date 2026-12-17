@@ -4,10 +4,10 @@ defmodule Archeto.Worker.GitCredential.GitlabBot do
 
   GitLab project access tokens (`gitlab_project_token`) are a Premium/Ultimate
   feature. On a Free group the operator instead creates a **bot user** whose only
-  memberships are Developer on the target projects, and gives Wardmast that user's
+  memberships are Developer on the target projects, and gives Archeto that user's
   personal access token (`read_api`, `read_repository`, `write_repository`, with
   an expiry). The PAT is limited to those projects *by membership*, not by
-  construction, so Wardmast checks it before every delivery:
+  construction, so Archeto checks it before every delivery:
 
     * `GET /personal_access_tokens/self` — the token is active, carries only
       `read_api` / `read_repository` / `write_repository` (so never `api` or

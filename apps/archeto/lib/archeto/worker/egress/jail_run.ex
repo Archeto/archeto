@@ -9,7 +9,7 @@ defmodule Archeto.Worker.Egress.JailRun do
     * the filtering proxy, whose baseline is the adapter's infra hosts plus the
       host of every git remote the worktree has (the ticket's remote), so a
       push and the model API work and nothing else is granted by default;
-    * a bridge to Wardmast's own endpoint, on the same loopback port inside the
+    * a bridge to Archeto's own endpoint, on the same loopback port inside the
       namespace as outside it, so `arb` and the MCP URL work unchanged;
     * a bridge per fixed-destination tunnel, `{local_port, host, port}`.
 
@@ -38,7 +38,7 @@ defmodule Archeto.Worker.Egress.JailRun do
   `:infra` (`host:port` entries), `:tunnels`, `:enforce` (default `false`:
   learn mode, see the note on `Archeto.Worker.Egress`), `:task_id`,
   `:grants`, `:safe_defaults_exclude`, `:arb_token` (the worker's own scope
-  token: the identity of everything arriving on the Wardmast bridge), `:dir`, `:arbiter_url` (default
+  token: the identity of everything arriving on the Archeto bridge), `:dir`, `:arbiter_url` (default
   `Archeto.MCP.server_url/0`), `:allow_local_dial`.
   """
   @spec start(keyword()) :: {:ok, keyword(), String.t()} | {:error, term()}
@@ -97,7 +97,7 @@ defmodule Archeto.Worker.Egress.JailRun do
   end
 
   # bd-c1qq7l (G9): the worker's own token is what everything arriving on this
-  # run's Wardmast bridge is authenticated as (`BridgeIdentity`). A resume
+  # run's Archeto bridge is authenticated as (`BridgeIdentity`). A resume
   # mints a fresh token for the same run, so this replaces the recorded one.
   # No token means the bridge refuses every request, not that it is anonymous.
   defp record_identity(network, run_id, owner, opts) do
@@ -181,7 +181,7 @@ defmodule Archeto.Worker.Egress.JailRun do
   end
 
   @doc """
-  The port to bridge for an Wardmast endpoint URL, only for a loopback one:
+  The port to bridge for an Archeto endpoint URL, only for a loopback one:
   the jailed `arb` and MCP config name `127.0.0.1:<port>`, so that is where the
   in-namespace listener goes. A remote endpoint is `{:error, :not_loopback}`.
   """

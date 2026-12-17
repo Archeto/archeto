@@ -1,8 +1,8 @@
 defmodule Archeto.MCP.PairToolsTest do
   @moduledoc """
   bd-7p6a9o: the pair session's MCP surface — `pair_open`, `pair_done` and
-  `pair_end`, the twins of `ward pair <ticket>`, `ward pair done <ticket>` and
-  `ward pair end <ticket>`.
+  `pair_end`, the twins of `archeto pair <ticket>`, `archeto pair done <ticket>` and
+  `archeto pair end <ticket>`.
 
   Opening and ending are the coordinator's (and so the operator's) calls.
   `pair_done` is also the pair session's own: its ticket-scoped token may

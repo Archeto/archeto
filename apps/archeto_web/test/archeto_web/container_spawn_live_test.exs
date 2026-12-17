@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.ContainerSpawnLiveTest do
   @moduledoc """
   bd-d2o3xb (P7): a Claude worker spawned under `sandbox.backend: podman`,
-  against a REAL rootless podman, the REAL Wardmast endpoint (over a Bandit
+  against a REAL rootless podman, the REAL Archeto endpoint (over a Bandit
   socket) and a REAL `Archeto.Worker.Egress` run. The command is the
   `ClaudeSession` spawn path's own (`ContainerSpawn.wrap_port/1`); the CLI that
   runs inside is the host's real `claude` binary and real `arb` escript.
@@ -171,16 +171,16 @@ defmodule ArchetoWeb.ContainerSpawnLiveTest do
     curl -sS -m 30 -o /dev/null -w 'example.org status=%{http_code}\\n' https://example.org/ 2>&1 | tail -1
     echo "== claude (the host's binary, mounted read-only)"
     claude --version
-    echo "== MCP through the Wardmast bridge: initialize with the worker token"
+    echo "== MCP through the Archeto bridge: initialize with the worker token"
     curl -sS -m 20 -X POST "$ARB_HOST/mcp" \\
       -H "authorization: Bearer $ARB_TOKEN" -H 'content-type: application/json' \\
       -H 'accept: application/json, text/event-stream' \\
       -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"p7","version":"1"}}}' \\
       -o /dev/null -w 'mcp initialize status=%{http_code}\\n'
-    echo "== REST through the Wardmast bridge: the identity is the worker's own (G9), not the header's"
+    echo "== REST through the Archeto bridge: the identity is the worker's own (G9), not the header's"
     curl -sS -m 20 -o /dev/null -w 'own task, no header status=%{http_code}\n' "$ARB_HOST/api/issues/$ARB_WORKER_BEAD_ID"
     curl -sS -m 20 -o /dev/null -w 'other workspace status=%{http_code}\n' "$ARB_HOST/api/issues/#{foreign.id}"
-    echo "== arb through the Wardmast bridge"
+    echo "== arb through the Archeto bridge"
     arb ticket show $ARB_WORKER_BEAD_ID --json 2>&1 | grep -o '"id":"[^"]*"' | head -1
     echo "== claude mcp list (reads .mcp.json in the clone)"
     claude mcp list 2>&1 | head -5
@@ -242,7 +242,7 @@ defmodule ArchetoWeb.ContainerSpawnLiveTest do
     assert out =~ ~r/api\.anthropic\.com status=[1-5]\d\d/
     assert out =~ ~r/example\.org status=[1-5]\d\d/
 
-    # MCP and arb through the Wardmast bridge, as this worker.
+    # MCP and arb through the Archeto bridge, as this worker.
     assert out =~ "mcp initialize status=200"
     assert out =~ "own task, no header status=200"
     refute out =~ "other workspace status=200"

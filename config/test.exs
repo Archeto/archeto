@@ -211,7 +211,7 @@ config :archeto, Archeto.NodeAgent,
 #
 # bd-b6noq9 (#1930): NOT under `System.tmp_dir!()`. A worktree holds real git
 # data for the lifetime of the run using it, and on the dogfood host `/tmp` is
-# a tmpfs swept daily by `systemd-tmpfiles` — a root nothing in Wardmast
+# a tmpfs swept daily by `systemd-tmpfiles` — a root nothing in Archeto
 # controls. `scratch_root/0` is disk-backed and under `$HOME/.cache`.
 # Mirrors `Archeto.Config.Paths.scratch_root/0`, which cannot be called from a
 # config script (the app isn't loaded yet) — hence the inline resolution. The

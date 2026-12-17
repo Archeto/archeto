@@ -625,7 +625,7 @@ defmodule Archeto.Workers.Run do
     # bd-apwfmy: `failure_reason` above is `StopReason.summary` — the English
     # sentence. `Archeto.Worker.StopReason.classify/2` computed a typed
     # `category` alongside it, at the moment of death and with the whole
-    # captured output in hand, and Wardmast then threw the type away and made
+    # captured output in hand, and Archeto then threw the type away and made
     # every later consumer (`Loop.FailureClassifier`, `Worker.Dispatch`'s
     # context-thrash resume guard) re-derive it with a regex over transcript
     # prose. Keep the type. Nil on runs that ended any other way (a clean

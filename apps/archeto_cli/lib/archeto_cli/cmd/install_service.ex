@@ -1,11 +1,11 @@
 defmodule ArchetoCli.Cmd.InstallService do
   @moduledoc """
   `arb install-service [--system] [--uninstall] [--json]` — install a systemd
-  unit so the Wardmast stack comes up automatically at machine boot.
+  unit so the Archeto stack comes up automatically at machine boot.
 
   On macOS the same command installs a per-user launchd LaunchAgent instead
   (`Cmd.InstallService.Launchd`; source checkout or release install), or with `--system` a system-wide LaunchDaemon
-  for a shared team Mac: `sudo ward install service --system [--service-user
+  for a shared team Mac: `sudo archeto install service --system [--service-user
   NAME]` (default `_wardmast`; the account must already exist, release mode
   only, runs as that account at boot). Everything below about systemd and
   `systemctl` describes the Linux path.
@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.InstallService do
     * **Release install (default)** — when the root is not a source checkout,
       `ExecStart` is `~/.wardmast/current/bin/wardmast start`, the
       self-contained OTP release.
-    * **Dev-mode source checkout** — when the root looks like an Wardmast
+    * **Dev-mode source checkout** — when the root looks like an Archeto
       source checkout (`mix.exs` + `apps/`, the same heuristic
       `Cmd.Start.umbrella_root?/1` uses), `ExecStart` instead runs
       `<root>/.run-server.sh`, a small `exec`-chain launcher that `cd`s to
@@ -109,7 +109,7 @@ defmodule ArchetoCli.Cmd.InstallService do
   def run(argv) do
     ArgParser.unless_help(argv, @moduledoc, fn ->
       {opts, _rest, mode} =
-        ArgParser.parse(argv, command: "ward install service", switches: @switches)
+        ArgParser.parse(argv, command: "archeto install service", switches: @switches)
 
       scope = if opts[:system], do: :system, else: :user
       force = opts[:force] || false
@@ -206,7 +206,7 @@ defmodule ArchetoCli.Cmd.InstallService do
   defp logrotate_service_contents(config_path, state_file) do
     """
     [Unit]
-    Description=Rotate Wardmast log file
+    Description=Rotate Archeto log file
 
     [Service]
     Type=oneshot
@@ -217,7 +217,7 @@ defmodule ArchetoCli.Cmd.InstallService do
   defp logrotate_timer_contents do
     """
     [Unit]
-    Description=Daily rotation of Wardmast log file
+    Description=Daily rotation of Archeto log file
 
     [Timer]
     OnCalendar=daily
@@ -288,8 +288,8 @@ defmodule ArchetoCli.Cmd.InstallService do
 
       :error ->
         Output.die(
-          "could not locate the Wardmast project root (no compose.yml found)",
-          "Set ARB_HOME to your Wardmast checkout, or run `arb install-service` from inside it."
+          "could not locate the Archeto project root (no compose.yml found)",
+          "Set ARB_HOME to your Archeto checkout, or run `arb install-service` from inside it."
         )
     end
   end

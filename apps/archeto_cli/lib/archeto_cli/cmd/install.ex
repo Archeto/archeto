@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Install do
   @moduledoc """
-  `arb install <target>` — install Wardmast's local artifacts.
+  `arb install <target>` — install Archeto's local artifacts.
 
       arb install cli       [--json]
                             build and install the CLI escript to ~/.local/bin/arb.

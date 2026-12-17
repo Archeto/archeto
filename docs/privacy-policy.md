@@ -1,12 +1,12 @@
 > **DRAFT: not approved, not in force.** For operator review. Replace `[LEGAL ENTITY]`, `[CONTACT EMAIL]` and `[EFFECTIVE DATE]` and delete this banner before publishing.
 
-# Wardmast Privacy Policy
+# Archeto Privacy Policy
 
 **Effective date:** [EFFECTIVE DATE]
 
 ## Who we are
 
-Wardmast (also called Arbiter) is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY]** ("we", "the project"). Contact: **[CONTACT EMAIL]**.
+Archeto (also called Arbiter) is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY]** ("we", "the project"). Contact: **[CONTACT EMAIL]**.
 
 The short version: **the project receives nothing from your install unless you opt in to crash reporting.** Apart from the GitHub version check (section 2), the dashboard fonts (section 3) and the public package and image sources listed in section 4, your install contacts only services you configure. None of these requests carry data about you or your work.
 
@@ -47,9 +47,9 @@ The dashboard stylesheet loads the Geist fonts from Google Fonts, so your **brow
 
 ## 4. Data your install sends to services you configure
 
-Wardmast acts on your behalf with accounts you set up. **This traffic goes from your install straight to your own accounts at those services. The project never receives it**, and it is governed by those services' own privacy policies. It includes:
+Archeto acts on your behalf with accounts you set up. **This traffic goes from your install straight to your own accounts at those services. The project never receives it**, and it is governed by those services' own privacy policies. It includes:
 
-- **AI providers:** agent CLIs you run (Claude, Codex, Grok and similar) send prompts, code and transcripts to their providers; Wardmast also calls the providers' usage and token-refresh endpoints with your own credentials (Anthropic usage, ChatGPT usage and OpenAI token refresh, Grok OIDC refresh).
+- **AI providers:** agent CLIs you run (Claude, Codex, Grok and similar) send prompts, code and transcripts to their providers; Archeto also calls the providers' usage and token-refresh endpoints with your own credentials (Anthropic usage, ChatGPT usage and OpenAI token refresh, Grok OIDC refresh).
 - **Forges and trackers:** GitHub, GitLab, Jira, Linear and Shortcut (issues, pull/merge requests, CI status, comments, uploaded screenshots, and git credential/token exchange).
 - **Package and image sources:** public sources the project hardcodes, which receive ordinary download requests (your IP address, no account or project data): the npm registry and GitHub releases for agent CLIs; Google Cloud Storage (`storage.googleapis.com`) for the Antigravity CLI tarballs; Docker Hub (`docker.io/library/erlang`, `elixir`, `node` and `debian`) as base images for worker images; and the Debian mirrors `deb.debian.org` and `snapshot.debian.org` for packages installed into those images. Also a container registry you configure when publishing worker images.
 - **Secret stores:** AWS Secrets Manager / SSM (and the AWS credential endpoints) if you use `aws-sm:` / `aws-ssm:` references.
@@ -62,7 +62,7 @@ Your database, tickets, transcripts, credentials and settings live on your infra
 
 ## 6. Children
 
-Wardmast is a developer tool and is not directed at children under 16. We do not knowingly collect data from children.
+Archeto is a developer tool and is not directed at children under 16. We do not knowingly collect data from children.
 
 ## 7. Your rights and contact
 

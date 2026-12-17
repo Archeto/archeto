@@ -3,7 +3,7 @@ defmodule ArchetoWeb.SessionIndexLive do
   The sessions list at `/sessions` (bd-c76fu9, phase 5 of
   `docs/browser-hosted-coordinator-sessions.md`).
 
-  Every browser-hosted coordinator session Wardmast has ever launched, newest
+  Every browser-hosted coordinator session Archeto has ever launched, newest
   first, with the three fleet-level things an operator does to one: launch,
   open, and kill.
 
@@ -845,7 +845,7 @@ defmodule ArchetoWeb.SessionIndexLive do
           icon="hero-command-line"
           title="Sessions"
           count={length(@sessions)}
-          subtitle="Coordinator sessions Wardmast hosts. They live in their own systemd scope, so they survive an arbiter restart."
+          subtitle="Coordinator sessions Archeto hosts. They live in their own systemd scope, so they survive an arbiter restart."
           stack_on_mobile
         >
           <:actions>

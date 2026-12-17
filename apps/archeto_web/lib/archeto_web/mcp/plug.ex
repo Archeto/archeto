@@ -29,7 +29,7 @@ defmodule ArchetoWeb.MCP.Plug do
     * Codex CLI — `[mcp_servers.archeto] url`.
     * Antigravity / `agy` — its streamable-HTTP (`url`) server entry.
 
-  That is what every MCP config Wardmast generates already writes — see
+  That is what every MCP config Archeto generates already writes — see
   `Archeto.MCP.AgentConfig.Claude` (`"type" => "http"`), `.Gemini`, `.Codex`,
   and the `arb init` template (`apps/archeto_cli/priv/templates/mcp_json.eex`).
 
@@ -41,7 +41,7 @@ defmodule ArchetoWeb.MCP.Plug do
   answered inline — is worse than not serving it at all: the client blocks to
   its 30s ceiling and reports `CONNECT_TIMEOUT`, which reads as "server down"
   (bd-3e58bd). So rather than carry both transports on one path, `/mcp` carries
-  the single one every client Wardmast targets speaks, and `"type": "sse"` is an
+  the single one every client Archeto targets speaks, and `"type": "sse"` is an
   unsupported configuration — switch such a client to `"type": "http"`.
 
   ### `/.well-known/oauth-protected-resource` must stay a 404
@@ -50,7 +50,7 @@ defmodule ArchetoWeb.MCP.Plug do
   `/.well-known/oauth-protected-resource` (and `/.../mcp`) for OAuth discovery.
   Those paths must stay **unrouted**: a `404` tells the client there is no OAuth
   and it falls back to its configured token, whereas routing them into this plug
-  answers `405` and strands the client in the OAuth branch. Wardmast
+  answers `405` and strands the client in the OAuth branch. Archeto
   authenticates with a scope token, never OAuth.
 
   ## Capability is the token

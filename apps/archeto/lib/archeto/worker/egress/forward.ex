@@ -5,7 +5,7 @@ defmodule Archeto.Worker.Egress.Forward do
   run's `<run>.<name>.sock` is spliced to one `host:port` the operator chose,
   with no policy decision and no request parsing.
 
-  Two things use it: the run's Wardmast endpoint (so `arb` and the MCP URL work
+  Two things use it: the run's Archeto endpoint (so `arb` and the MCP URL work
   unchanged inside the namespace) and the fixed-destination tunnels (a
   host-loopback test database, a read replica). The target is fixed when the
   run starts, so the jailed process can reach that one destination and nothing
@@ -15,10 +15,10 @@ defmodule Archeto.Worker.Egress.Forward do
 
   Before relaying, the connection to the target is registered with
   `Archeto.Worker.Egress.BridgeIdentity` under its own local `{address, port}`
-  as this run's. A target that is Wardmast's endpoint then sees a connection it
+  as this run's. A target that is Archeto's endpoint then sees a connection it
   can attribute to the run (`ArchetoWeb.WorkerBridge`) instead of an anonymous
   loopback peer. If the registration cannot be made the client is closed, and
-  nothing is relayed: an unattributable connection to Wardmast must not exist.
+  nothing is relayed: an unattributable connection to Archeto must not exist.
   """
 
   require Logger

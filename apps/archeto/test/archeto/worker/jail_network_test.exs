@@ -2,7 +2,7 @@ defmodule Archeto.Worker.JailNetworkTest do
   @moduledoc """
   bd-cfktou (G6): the jail's network mode. `--unshare-net` leaves the namespace
   with only `lo`; `socat` bridges inside it reach the run's per-run Unix
-  sockets (the G5 proxy, the Wardmast bridge, fixed tunnels), and the proxy env
+  sockets (the G5 proxy, the Archeto bridge, fixed tunnels), and the proxy env
   and `GIT_SSH_COMMAND` point the agent and git at them.
 
   The argv/wrap tests are pure. The `:bwrap` tests run the real `bwrap` and
@@ -359,7 +359,7 @@ defmodule Archeto.Worker.JailNetworkTest do
       assert out =~ "ROUTES:0"
     end
 
-    test "the Wardmast bridge and a tunnel answer on loopback ports; the proxy admits an allowed host, refuses a public-upload host",
+    test "the Archeto bridge and a tunnel answer on loopback ports; the proxy admits an allowed host, refuses a public-upload host",
          %{wt: wt, network: network, port: port} do
       script = ~s"""
       printf 'via-arb' | socat -d -d -t2 - TCP:127.0.0.1:4848

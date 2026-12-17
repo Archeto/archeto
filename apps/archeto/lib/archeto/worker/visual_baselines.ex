@@ -231,7 +231,7 @@ defmodule Archeto.Worker.VisualBaselines do
   CI-red revise round, a `send_back` or `worker resume` of a ticket parked on it):
   stage the head's images in `checkout` (`hand_off/2`, exactly `ctx.result.head_sha`
   only) and return the brief section, `""` when it is not a visual failure.
-  Never raises; Wardmast commits nothing.
+  Never raises; Archeto commits nothing.
   """
   @spec stage_brief(ctx(), String.t()) :: String.t()
   def stage_brief(ctx, checkout) do
@@ -244,7 +244,7 @@ defmodule Archeto.Worker.VisualBaselines do
 
   @doc """
   The fix-pass brief section for a `hand_off/2` outcome. The agent (and then the
-  reviewer) judges the images: Wardmast never copies them over a baseline.
+  reviewer) judges the images: Archeto never copies them over a baseline.
   """
   @spec hand_off_brief({:ok, [hand_off_entry()]} | {:skip, term()} | nil) :: String.t()
   def hand_off_brief(nil), do: ""
@@ -272,7 +272,7 @@ defmodule Archeto.Worker.VisualBaselines do
     #{list}
     Look at them. If they show the change this ticket intends, copy them over the
     listed baselines and commit them. If they show a regression, fix the code
-    instead and do NOT copy them. Wardmast has not copied anything for you.
+    instead and do NOT copy them. Archeto has not copied anything for you.
     """
   end
 

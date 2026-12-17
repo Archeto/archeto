@@ -28,7 +28,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   and its plugin docs name `.agents/plugins/` as an example customization root.
   That reads like a worktree-local hook, so it was probed end-to-end rather than
   assumed. It is not one — in `--print` (headless) mode, which is the only mode
-  Wardmast ever runs, agy performs **no workspace customization discovery at
+  Archeto ever runs, agy performs **no workspace customization discovery at
   all**.
 
   ### Probe (reproducible; ~4 agy turns)

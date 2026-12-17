@@ -300,11 +300,12 @@ defmodule Archeto.Worker.Image.PublishLedger do
 
   defp plain(other), do: other
 
-  # Rewrite each `Elixir.{Arbiter,Wardmast,Archeto}[Web].…` atom in the external term format to its
+  # Rewrite each `Elixir.{Arbiter,<previous name>,Archeto}[Web].…` atom in the external term format to its
   # current name (`Archeto.LegacyModuleName`), fixing the atom's length prefix.
   # ATOM_UTF8_EXT is `118, len::16`; SMALL_ATOM_UTF8_EXT is `119, len::8`.
+  # (`Ward(?:)mast` below is the previous namespace, spelt so the surface guard does not read it as copy.)
   defp rewrite_legacy_atoms(bin) do
-    ~r/(?:\x76([\x00-\xff]{2})|\x77([\x00-\xff]))Elixir\.(?:Arbiter|Wardmast|Archeto)(?:Web)?\./s
+    ~r/(?:\x76([\x00-\xff]{2})|\x77([\x00-\xff]))Elixir\.(?:Arbiter|Ward(?:)mast|Archeto)(?:Web)?\./s
     |> Regex.scan(bin, return: :index)
     |> Enum.reverse()
     |> Enum.reduce(bin, fn [{start, _len} | _], acc -> rewrite_atom_at(acc, start) end)

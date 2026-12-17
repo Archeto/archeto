@@ -27,7 +27,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
       IO.puts(@moduledoc)
     else
       {opts, _rest, _mode} =
-        ArgParser.parse(argv, command: "ward install cli", switches: @switches)
+        ArgParser.parse(argv, command: "archeto install cli", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
 
@@ -38,8 +38,8 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
           :error ->
             Output.die(
-              "could not locate the Wardmast project root (no compose.yml found)",
-              "Set ARB_HOME to your Wardmast checkout, or run `arb install-cli` from inside it."
+              "could not locate the Archeto project root (no compose.yml found)",
+              "Set ARB_HOME to your Archeto checkout, or run `arb install-cli` from inside it."
             )
         end
 
@@ -61,7 +61,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
     else
       {:error,
        "CLI source directory not found: #{cli_dir}\n" <>
-         "  hint: resolved root (#{root}) is not an Wardmast checkout — " <>
+         "  hint: resolved root (#{root}) is not an Archeto checkout — " <>
          "set ARB_HOME to your checkout or run `arb install-cli` from inside it"}
     end
   end
@@ -134,6 +134,6 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
     IO.puts("")
     IO.puts("CLI escript built and installed at #{install_path}")
-    IO.puts("Run `ward help` to verify the new version is on your PATH.")
+    IO.puts("Run `archeto help` to verify the new version is on your PATH.")
   end
 end

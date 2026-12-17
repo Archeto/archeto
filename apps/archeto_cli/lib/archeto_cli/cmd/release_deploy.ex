@@ -1,14 +1,14 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy do
   @moduledoc """
   `arb server deploy [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force]
-  [--allow-active-workers] [--this-host] [--no-self-update] [--app-update]` — deploy the Wardmast server from a **GitHub Release** (the OTP release tarball
+  [--allow-active-workers] [--this-host] [--no-self-update] [--app-update]` — deploy the Archeto server from a **GitHub Release** (the OTP release tarball
   published by `.github/workflows/release.yml`), rather than a `git pull` + Mix
   rebuild of a working checkout.
 
   Before downloading anything the command refuses (`HostCheck`) when this host
   cannot run the Linux release, or when there is no install at the data home and
   the CLI targets a remote server (non-loopback `ARB_HOST`, or a loopback port
-  held by a non-Wardmast process such as an SSH tunnel). Run it on the server
+  held by a non-Archeto process such as an SSH tunnel). Run it on the server
   host; `--this-host` deliberately waives the remote-target check for a first
   install on a fresh Linux host.
 
@@ -41,7 +41,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   `--force`, it also lifts the guard's fail-closed refusal when the server answers
   401/403 to the worker listing.
 
-  This is the production deploy path: the box that runs Wardmast no longer needs
+  This is the production deploy path: the box that runs Archeto no longer needs
   a source checkout or a Mix/Elixir toolchain — only the prebuilt, self-contained
   OTP release. The legacy `git pull` deploy runs only on an explicit
   `arb server deploy --git-pull` (see `ArchetoCli.Cmd.Update`); this command never
@@ -242,7 +242,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   # code is held to it; see the note in .credo.exs.
   # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   defp do_deploy(argv) do
-    {opts, _rest, mode} = ArgParser.parse_strict!(argv, "ward server deploy", strict: @switches)
+    {opts, _rest, mode} =
+      ArgParser.parse_strict!(argv, "archeto server deploy", strict: @switches)
+
     timeout_ms = max(1, opts[:timeout] || @default_timeout_s) * 1000
     force = opts[:force] || false
     # `--allow-active-workers` lifts only the live-worker refusal (the dashboard's

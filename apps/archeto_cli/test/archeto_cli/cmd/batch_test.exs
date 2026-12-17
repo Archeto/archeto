@@ -142,7 +142,7 @@ defmodule ArchetoCli.Cmd.BatchTest do
     test "unknown flag is rejected" do
       {_out, err, code} = capture(fn -> Batch.run(["--bogus-flag"]) end, input: "")
       assert code == 1
-      assert err =~ "unknown option --bogus-flag for ward batch"
+      assert err =~ "unknown option --bogus-flag for archeto batch"
     end
   end
 end

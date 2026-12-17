@@ -1,7 +1,7 @@
 defmodule Archeto.Trackers.DeviceFlow do
   @moduledoc """
   OAuth 2.0 device authorization grant (RFC 8628) for the GitHub and GitLab
-  trackers, so an operator can authorise Wardmast from the dashboard instead of
+  trackers, so an operator can authorise Archeto from the dashboard instead of
   pasting a personal access token.
 
   The flow:
@@ -20,7 +20,7 @@ defmodule Archeto.Trackers.DeviceFlow do
   the flow). It comes from the `:client_id` option, else
   `config :archeto, :github_oauth_client_id` / `:gitlab_oauth_client_id`, else
   the `WARDMAST_GITHUB_OAUTH_CLIENT_ID` / `WARDMAST_GITLAB_OAUTH_CLIENT_ID`
-  environment variable. Wardmast ships none: register an OAuth app on the
+  environment variable. Archeto ships none: register an OAuth app on the
   provider (GitHub: enable "Device Flow"; GitLab 17.2+: a non-confidential
   application with the `api` scope).
 

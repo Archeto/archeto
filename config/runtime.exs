@@ -54,7 +54,7 @@ agent? =
   end
 
 # BND-11: PEM CA bundle for a self-hosted forge (GitHub Enterprise / self-managed
-# GitLab); see `Archeto.Forge.Trust`. ADDITIVE: Wardmast combines the system
+# GitLab); see `Archeto.Forge.Trust`. ADDITIVE: Archeto combines the system
 # trust store with this PEM (written under the data home), so supply just the CA.
 if ca = System.get_env("WARDMAST_FORGE_CA_BUNDLE") do
   config :archeto, forge_ca_bundle: ca

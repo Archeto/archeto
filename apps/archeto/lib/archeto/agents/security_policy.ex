@@ -69,7 +69,7 @@ defmodule Archeto.Agents.SecurityPolicy do
 
   | Class | Contents | Reachable at |
   |---|---|---|
-  | `:infra` | The adapter's API hosts, Wardmast, the ticket's git remote | `:none`, `:allowlist` |
+  | `:infra` | The adapter's API hosts, Archeto, the ticket's git remote | `:none`, `:allowlist` |
   | `:toolchain` | Registries the build needs (`allow_host_class/1`) | `:none`, `:allowlist` |
   | `:extras` | Every other `allow_hosts` entry | `:allowlist` |
   | `:grants` | A ticket's `network:` grants | `:allowlist` |
@@ -189,7 +189,7 @@ defmodule Archeto.Agents.SecurityPolicy do
       `interactive_session_base/0` leaves it out, since an operator or
       coordinator session commenting on an issue is ordinary work.
     * `:no_ci_watch`        — `gh run watch`/`gh run view` and every `gh pr checks` form.
-      Wardmast re-runs and watches CI after the push; a worker that polls it burns
+      Archeto re-runs and watches CI after the push; a worker that polls it burns
       turns and tokens on a result it is handed (bd-d0q7s4). The prefix rule covers
       `gh pr checks 12 --watch` too. Reviewers get CI status in their briefing. Workers only.
 

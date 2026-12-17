@@ -17,7 +17,7 @@ defmodule Archeto.Worker.ContainerSpawnCodexPodmanTest do
 
   `ARB_LIVE_CODEX_HOME` overrides the login's home (default `~/.codex`).
   `ARB_LIVE_IMAGE` names a local image with `sh`, `socat` and `git` (the worker
-  images Wardmast builds qualify). Every container is named `arb-…` and removed
+  images Archeto builds qualify). Every container is named `arb-…` and removed
   by that exact name.
   """
   use Archeto.DataCase, async: false
@@ -204,7 +204,7 @@ defmodule Archeto.Worker.ContainerSpawnCodexPodmanTest do
     {out, status} = run_wrapped(ctx, request, argv, env)
     IO.puts("\n--- codex exec (in container) exit #{status} ---\n#{out}\n---")
 
-    # MCP: reached over the Wardmast bridge from the `-c` overrides, with the
+    # MCP: reached over the Archeto bridge from the `-c` overrides, with the
     # bearer. The CLI connects its MCP servers at startup, before any model turn.
     assert_receive {:mcp_request, %{rpc: "initialize", authorization: "Bearer live-arb-token"}},
                    5_000

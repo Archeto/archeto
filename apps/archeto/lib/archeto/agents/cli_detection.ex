@@ -14,7 +14,7 @@ defmodule Archeto.Agents.CliDetection do
 
   The lookup walks the same `PATH` a worker spawn sees (the server's `PATH` plus,
   on macOS, the Homebrew baseline dirs, `Archeto.Worker.SpawnEnv.darwin_baseline_path/3`),
-  so what the Providers page and `ward server doctor` report is what a spawn
+  so what the Providers page and `archeto server doctor` report is what a spawn
   resolves. When the server was launched from a GUI, `Archeto.Boot.LoginShellPath`
   has already widened that `PATH` at boot.
 

@@ -31,7 +31,7 @@ defmodule ArchetoCli.Cmd.Doctor.OutputTest do
     assert out =~ "<data-home>/current/bin/wardmast start"
     refute out =~ "&amp;"
     refute out =~ "&lt;"
-    assert out =~ "ward server doctor"
+    assert out =~ "archeto server doctor"
     refute out =~ "arb doctor"
   end
 end

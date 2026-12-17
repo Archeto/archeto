@@ -1,5 +1,5 @@
 defmodule ArchetoCli.Cmd.Doctor.ProviderClisTest do
-  @moduledoc "bd-5wfsj7: `ward server doctor` reports each provider CLI the server detected."
+  @moduledoc "bd-5wfsj7: `archeto server doctor` reports each provider CLI the server detected."
   use ArchetoCli.CliCase, async: true
 
   alias ArchetoCli.Cmd.Doctor.{Checks, ProviderClis}

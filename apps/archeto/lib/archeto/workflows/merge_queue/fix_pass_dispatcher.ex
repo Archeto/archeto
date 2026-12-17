@@ -844,7 +844,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
 
   The prompt is intentionally narrow: diagnose the failing checks, fix the root
   cause, commit, exit. It does NOT instruct the worker to re-implement the change
-  set or open a new PR. Wardmast runs pre-push checks, pushes to the branch, and
+  set or open a new PR. Archeto runs pre-push checks, pushes to the branch, and
   updates the PR. It is told to escalate via the mailbox when the failure isn't
   something it can fix, rather than thrashing.
 
@@ -872,7 +872,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
            deleting or skipping the test unless the test itself is genuinely wrong.
         3. Commit your fix (do NOT push):
            `git commit -m "<a short message>"`
-           Wardmast runs this repo's pre-push checks, pushes to `#{branch}` for you,
+           Archeto runs this repo's pre-push checks, pushes to `#{branch}` for you,
            and updates the PR (do NOT open a new PR).
         4. Exit by printing `arb done` on a line by itself.
 
@@ -889,7 +889,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
         * touch files unrelated to the failure,
         * disable or skip the check to make it "pass".
 
-      Do NOT poll CI. Wardmast re-runs and watches CI after it pushes your commit, so
+      Do NOT poll CI. Archeto re-runs and watches CI after it pushes your commit, so
       do not run `gh run watch`, `gh run view`, `gh pr checks` or any other command
       that waits on or re-reads CI status: the status and the failing output are
       above, and a saved full log (where listed) is on disk to read or grep.
@@ -949,12 +949,12 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
   # bd-2l0hzm: the Watchdog re-ran CI because every failing test was outside
   # the diff, and a test that failed before failed again. On #2003 a pass
   # "fixed" an unrelated flaky test on a docs-only branch; this says not to.
-  # GitHub #1144: Wardmast classified this red head before spawning the pass.
+  # GitHub #1144: Archeto classified this red head before spawning the pass.
   # Only a needs_agent verdict, or a re-run budget spent on the same failure,
   # gets here, so the evidence says why an agent was called.
   defp render_triage(triage) when is_binary(triage) and triage != "" do
     """
-    Wardmast's CI triage of this head, from the forge's job data (it re-runs
+    Archeto's CI triage of this head, from the forge's job data (it re-runs
     infra and untouched-test failures itself and spawns you only when the
     failure touches the diff, could not be classified, or kept failing across
     its re-runs):

@@ -362,7 +362,7 @@ defmodule ArchetoWeb.WorkspaceDetail.TrackerConfigComponent do
       <.rows :if={DeviceFlow.supported?(@type_preview)}>
         <.setting_row
           name={"Authorize with #{provider_label(@type_preview)}"}
-          consequence="approve Wardmast in your browser with a one-time code; the token is stored as a secret and never shown. Or paste a personal access token under Secrets."
+          consequence="approve Archeto in your browser with a one-time code; the token is stored as a secret and never shown. Or paste a personal access token under Secrets."
         >
           <:control>
             <.form

@@ -1064,7 +1064,7 @@ defmodule Archeto.Worker.Watchdog do
 
   @doc """
   A pass for `task_id`'s MR pushed `sha` with the forge's CI-skip mechanism
-  (bd-4y9dno): that head has no pipeline, so it must not merge until Wardmast has
+  (bd-4y9dno): that head has no pipeline, so it must not merge until Archeto has
   triggered one and it is green. A call, not a cast: the pass reports it before
   it is finished, so a poll that sees the pass finished has already heard of the
   skipped head. The lane records it too, for a Watchdog that restarts or is not
@@ -1197,7 +1197,7 @@ defmodule Archeto.Worker.Watchdog do
   Re-run CI for the watched PR, choosing the re-run *granularity*
   (bd-5mzzww / #1448 asks 1 & 2).
 
-  Wardmast had no CI-retry verb at all: the only retries available were whatever
+  Archeto had no CI-retry verb at all: the only retries available were whatever
   a human clicked in the forge UI, and the affordance a human reaches for first
   — GitHub's "re-run failed jobs" — reuses every job that already succeeded. On
   a pipeline where the failing check tests an artifact an *earlier job in the
@@ -1549,7 +1549,7 @@ defmodule Archeto.Worker.Watchdog do
       # (a 1-arity fun, `MergeProbe.check/1` by default); `probe` the last
       # verdict `%{head:, target_tip:, verdict:}`, so a target that has not moved
       # is not probed again. `ci_skipped_head` is the head a CI-skipped push left
-      # (no pipeline until `ci_triggered_head` says Wardmast started one);
+      # (no pipeline until `ci_triggered_head` says Archeto started one);
       # `ci_triggers` the triggers spent on it.
       conflict_probe: Keyword.get(opts, :conflict_probe, &MergeProbe.check/1),
       probe: nil,
@@ -5513,7 +5513,7 @@ defmodule Archeto.Worker.Watchdog do
     approval the branch advanced to #{head} with new content (for example a CI fix pass),
     and no review has covered that content yet, so the merge was refused.
 
-    Your only job: confirm the branch is committed (Wardmast pushes it if your sandbox cannot) (`git status`, `git log
+    Your only job: confirm the branch is committed (Archeto pushes it if your sandbox cannot) (`git status`, `git log
     --oneline -3`), make NO further changes, and print `arb done`. The ReviewGate then
     reviews just the commits since #{reviewed}.
 
@@ -5528,7 +5528,7 @@ defmodule Archeto.Worker.Watchdog do
     not approve it, and a `send_back` resolution only means another review round follows
     — it does not authorise a merge.
 
-    Your only job: confirm the branch is committed (Wardmast pushes it if your sandbox cannot) (`git status`, `git log
+    Your only job: confirm the branch is committed (Archeto pushes it if your sandbox cannot) (`git status`, `git log
     --oneline -3`), make NO further changes unless the unaddressed findings are still
     open, and print `arb done`. The ReviewGate then reviews the current head.
 
@@ -6253,7 +6253,7 @@ defmodule Archeto.Worker.Watchdog do
   #   * `put_ci_skip/2` — a pass dispatched for a waiting MR pushes with the
   #     forge's CI-skip mechanism.
   #   * `ci_skip_gate/3` — a head a CI-skipped push left has no pipeline. When
-  #     its turn comes (it is the merge head and current) Wardmast triggers one,
+  #     its turn comes (it is the merge head and current) Archeto triggers one,
   #     and the merge waits for it to be green: a skipped or absent pipeline
   #     never merges.
 

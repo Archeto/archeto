@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Create do
   @moduledoc """
-  `ward ticket create <title> [--description ...] [--acceptance ... | --acceptance-file PATH]
+  `archeto ticket create <title> [--description ...] [--acceptance ... | --acceptance-file PATH]
                               [--notes ...] [--qa-notes ...] [--deployment-notes ...]
                               [--priority N] [--difficulty N] [--type T]
                               [--deps|--depends-on id1,id2] [--blocks id1,id2] [--fixes id1,id2] [--labels a,b]
@@ -11,7 +11,7 @@ defmodule ArchetoCli.Cmd.Create do
                               [--require-provider P | --exclude-provider P] [--permission P]
                               [--force] [--ticket-only|--no-task|--unclaimed] [--local-only] [--json]`
 
-  `ward ticket create --from-file <batch.json|batch.yaml|-> [--promote] [--force] [--json]`
+  `archeto ticket create --from-file <batch.json|batch.yaml|-> [--promote] [--force] [--json]`
   (or `--stdin`) files a whole ticket graph atomically — see "Batch create" below.
 
   Creates a new issue in the resolved workspace (see `ArchetoCli.Workspace`).
@@ -107,11 +107,11 @@ defmodule ArchetoCli.Cmd.Create do
   set, you never have to pass it. In a multi-repo workspace with no
   `default_repo`, creation is **refused** with an error listing the
   configured repo keys — pass one of them, or set `default_repo` on the
-  workspace (`ward config set default_repo <key> [--workspace W]`). A `--repo` that
+  workspace (`archeto config set default_repo <key> [--workspace W]`). A `--repo` that
   is not a configured key is rejected outright rather than persisted for
   dispatch to fail on later.
 
-  An explicit `ward dispatch <id> <repo>` still overrides the issue's repo for
+  An explicit `archeto dispatch <id> <repo>` still overrides the issue's repo for
   that one run.
 
   `--parent <parent-id>` attaches the new issue as a child of an existing parent
@@ -143,7 +143,7 @@ defmodule ArchetoCli.Cmd.Create do
       the action argument.
     * `--ticket-only` / `--no-task` / `--unclaimed` — create ONLY the upstream
       tracker ticket, with NO local task. The ticket sits unclaimed on the
-      shared tracker; anyone can pick it up via `ward ticket claim <ref>`. The workspace
+      shared tracker; anyone can pick it up via `archeto ticket claim <ref>`. The workspace
       must have a tracker configured. Mutually exclusive with `--no-tracker` /
       `--local-only` (opposite intent).
       Honored: `--title`, `--description`, `--priority`, `--type`.
@@ -162,7 +162,7 @@ defmodule ArchetoCli.Cmd.Create do
 
   `--fixes id1,id2` marks the new ticket as a follow-up that fixes each listed
   ticket (`<new_id> fixes <id>`, same transaction). Its spend then rolls up into
-  the fixed ticket's `Spend:` line in `ward ticket show`.
+  the fixed ticket's `Spend:` line in `archeto ticket show`.
 
   ## Batch create (`--from-file` / `--stdin`)
 
@@ -192,7 +192,7 @@ defmodule ArchetoCli.Cmd.Create do
 
   A failure (unknown ref, cycle, bad repo, duplicate title without `force: true`
   on that ticket, ...) files nothing and the error names the offending ticket
-  (`tickets[i]`). On success `ward` prints the `ref -> id` map. `--promote` (or
+  (`tickets[i]`). On success `archeto` prints the `ref -> id` map. `--promote` (or
   `promote: true` in the file) promotes every created ticket after all the edges
   exist and prints the per-id result (exit 1 if any promote was refused; the batch
   itself stays filed). `--force` skips the duplicate-title check for every ticket.
@@ -207,7 +207,7 @@ defmodule ArchetoCli.Cmd.Create do
   its edges. An unknown or cross-workspace endpoint therefore refuses the whole
   create with nothing filed. Only a race (an endpoint deleted between the check
   and the write) can leave a ticket without an edge, and then — like a failed
-  tracker mirror — the ticket exists: `ward` exits non-zero, and with `--json` it
+  tracker mirror — the ticket exists: `archeto` exits non-zero, and with `--json` it
   still prints `{"id": "<created id>", "created": true, "error": {...}}` so a
   script can recover the id rather than file the ticket again.
 
@@ -224,13 +224,13 @@ defmodule ArchetoCli.Cmd.Create do
   token is refused.
 
   `--clear-provider-constraint` and `--remove-permission` are parsed (they are
-  shared with `ward ticket update`) but are no-ops on a new ticket.
+  shared with `archeto ticket update`) but are no-ops on a new ticket.
 
   `--labels` is accepted for interface parity with `bd` but the current Issue
   resource has no `labels` field; the value is reported back in a warning
   unless `--json` is set. The `labels` field is not yet part of the Issue resource.
 
-  `--assignee` is deprecated (bd-1ozks5): Wardmast is a local single-user app
+  `--assignee` is deprecated (bd-1ozks5): Archeto is a local single-user app
   and no longer tracks an assignee locally, so the flag is accepted and
   ignored with a stderr warning (unless `--json` is set) rather than
   rejected outright — for one release, so an existing script that still
@@ -303,7 +303,7 @@ defmodule ArchetoCli.Cmd.Create do
       IO.puts(@moduledoc)
     else
       {opts, rest, mode} =
-        ArgParser.parse(argv, command: "ward ticket create", strict: @all_switches)
+        ArgParser.parse(argv, command: "archeto ticket create", strict: @all_switches)
 
       opts = ArgParser.coerce_difficulty(opts)
 
@@ -387,11 +387,11 @@ defmodule ArchetoCli.Cmd.Create do
     IO.puts("  #{t["ref"] || "-"} -> #{t["id"]}  (#{t["state"]})  #{t["title"]}")
 
     for w <- t["warnings"] || [] do
-      IO.puts(:stderr, "ward: warning: #{t["id"]}: #{w}")
+      IO.puts(:stderr, "archeto: warning: #{t["id"]}: #{w}")
     end
 
     for f <- t["failures"] || [] do
-      IO.puts(:stderr, "ward: warning: #{t["id"]}: #{f["message"]}")
+      IO.puts(:stderr, "archeto: warning: #{t["id"]}: #{f["message"]}")
     end
   end
 
@@ -443,7 +443,7 @@ defmodule ArchetoCli.Cmd.Create do
     if ignored != [] and mode == :text do
       IO.puts(
         :stderr,
-        "ward: warning: --ticket-only ignores #{Enum.join(ignored, ", ")} (no local task is created)."
+        "archeto: warning: --ticket-only ignores #{Enum.join(ignored, ", ")} (no local task is created)."
       )
     end
 
@@ -506,7 +506,7 @@ defmodule ArchetoCli.Cmd.Create do
     if opts[:labels] && mode == :text do
       IO.puts(
         :stderr,
-        "ward: warning: --labels is accepted for interface parity but the ticket resource has no labels field (ignored)."
+        "archeto: warning: --labels is accepted for interface parity but the ticket resource has no labels field (ignored)."
       )
     end
 
@@ -559,7 +559,7 @@ defmodule ArchetoCli.Cmd.Create do
   # or an explicit waiver.
   defp print_acceptance_warnings(issue, :text) do
     for warning <- issue["warnings"] || [] do
-      IO.puts(:stderr, "ward: warning: #{warning}")
+      IO.puts(:stderr, "archeto: warning: #{warning}")
     end
   end
 
@@ -572,7 +572,7 @@ defmodule ArchetoCli.Cmd.Create do
   defp warn_deprecated_assignee(_value, :text) do
     IO.puts(
       :stderr,
-      "ward: warning: --assignee is deprecated and ignored — Wardmast is a local " <>
+      "archeto: warning: --assignee is deprecated and ignored — Archeto is a local " <>
         "single-user app and no longer tracks an assignee locally (bd-1ozks5)."
     )
   end

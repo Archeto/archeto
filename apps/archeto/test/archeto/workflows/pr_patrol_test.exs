@@ -1395,7 +1395,7 @@ defmodule Archeto.Workflows.PRPatrolTest do
     end
 
     # bd-cwigjh / #1550: an UNSET allowlist no longer means "everyone". It means
-    # "only what Wardmast itself opened" — patrolling a colleague's PR pushes
+    # "only what Archeto itself opened" — patrolling a colleague's PR pushes
     # unrequested commits onto their branch under the operator's identity.
     test "no allowlist → a PR by a foreign author is NOT patrolled", %{unscoped: ws} do
       pulls_stub(72, "anyone-at-all")
@@ -1422,7 +1422,7 @@ defmodule Archeto.Workflows.PRPatrolTest do
       assert task.source_pr == "74"
     end
 
-    test "no allowlist, PR linked to a Wardmast ticket (pr_ref) → patrolled", %{unscoped: ws} do
+    test "no allowlist, PR linked to an Archeto ticket (pr_ref) → patrolled", %{unscoped: ws} do
       create_pr_task!(ws, "owner/repo#75")
       pulls_stub(75, "operator-who-pushed-it")
 

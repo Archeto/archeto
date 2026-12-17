@@ -5,7 +5,7 @@ defmodule Archeto.Loop.Replay.CliRunnerTest do
   the workspace's security policy, against a stand-in `claude` on `PATH` (and a
   stand-in `podman` for the container path). It returns only the model's own
   text, kills a run past its deadline, hands the CLI nothing that reaches
-  production or Wardmast itself, refuses a model it cannot confine, and runs the
+  production or Archeto itself, refuses a model it cannot confine, and runs the
   repo's tests only in a container.
   """
   use Archeto.DataCase, async: false
@@ -206,7 +206,7 @@ defmodule Archeto.Loop.Replay.CliRunnerTest do
       assert rec |> Path.join("pwd") |> File.read!() |> String.trim() == spec.dir
     end
 
-    test "the environment carries the account's credential and nothing that reaches production or Wardmast",
+    test "the environment carries the account's credential and nothing that reaches production or Archeto",
          %{rec: rec, spec: spec} do
       output!(rec, [assistant("done\narb done")])
 

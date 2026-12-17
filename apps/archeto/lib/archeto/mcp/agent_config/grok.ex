@@ -15,7 +15,7 @@ defmodule Archeto.MCP.AgentConfig.Grok do
       url = "http://127.0.0.1:4848/mcp"
       headers = { "Authorization" = "Bearer <scope-token>" }
 
-  The file is regenerated from known keys on every write (Wardmast owns this
+  The file is regenerated from known keys on every write (Archeto owns this
   per-worker home, and the jailed worker can write free-form content into it, so
   nothing is merged). Anything already at the path — including a symlink the
   worker planted — is removed, never followed, and the fresh file is created

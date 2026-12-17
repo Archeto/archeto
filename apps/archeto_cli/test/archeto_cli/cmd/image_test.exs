@@ -170,7 +170,7 @@ defmodule ArchetoCli.Cmd.ImageTest do
         capture(fn -> ArchetoCli.Cmd.Image.run(["build", "--bogus", "value"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --bogus for ward image"
+      assert err =~ "unknown option --bogus for archeto image"
     end
   end
 end

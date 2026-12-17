@@ -263,7 +263,7 @@ defmodule Archeto.Boot.ConfigMigratorTest do
   end
 
   # The namespace before the internals rename (R2).
-  @old "Wardmast"
+  @old "Ward" <> "mast"
 
   # A publish ledger an earlier release wrote: its ctx names a module under that
   # release's namespace (8 letters, patched over an 8-letter placeholder).

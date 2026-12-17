@@ -53,13 +53,13 @@ defmodule ArchetoCli.UserDocsTest do
     end
   end
 
-  test "every ward ticket subcommand shown exists" do
+  test "every archeto ticket subcommand shown exists" do
     subs = Issue.subcommands()
 
     for page <- @pages,
         [_, sub] <- Regex.scan(~r/ward ticket ([a-z][a-z-]*)/, read(page)),
         sub not in ["is", "in", "and", "or"] do
-      assert sub in subs, "#{Path.basename(page)}: `ward ticket #{sub}` does not exist"
+      assert sub in subs, "#{Path.basename(page)}: `archeto ticket #{sub}` does not exist"
     end
   end
 

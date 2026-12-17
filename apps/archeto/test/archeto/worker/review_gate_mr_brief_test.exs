@@ -61,7 +61,7 @@ defmodule Archeto.Worker.ReviewGateMrBriefTest do
     prompt = ReviewGate.review_prompt(s)
     assert prompt =~ "Before you mark a"
     assert prompt =~ "MR/PR description and the pipeline data"
-    refute prompt =~ "Head pipeline (fetched by Wardmast)"
+    refute prompt =~ "Head pipeline (fetched by Archeto)"
   end
 
   test "bd-7m35lc: the prompt flags an author whose tests never ran", %{state: s} do

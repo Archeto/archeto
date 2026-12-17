@@ -157,7 +157,7 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     "apps/archeto/lib/archeto/release/deploy_status.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/test_services.ex" => :pure_tool,
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/status.ex" => :pure_tool,
-    # bd-9dzw94: `cosign verify-blob` for `ward server deploy --verify-signature`;
+    # bd-9dzw94: `cosign verify-blob` for `archeto server deploy --verify-signature`;
     # a static Go binary that never reads ROOTDIR/BINDIR nor boots a BEAM.
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/signature.ex" => :pure_tool,
     # bd-4sx1tl: in-app updater liveness probe of the desktop shell (`kill -0`,

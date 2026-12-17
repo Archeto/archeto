@@ -63,7 +63,7 @@ defmodule Archeto.Sessions.InstructionsDoctrineTest do
       assert doc =~ "## Concepts"
     end
 
-    test "never claims Wardmast has no memory subsystem while mounting memory/shared" do
+    test "never claims Archeto has no memory subsystem while mounting memory/shared" do
       doc = Instructions.render(session(), primary_checkout: nil)
 
       assert doc =~ "memory/shared"

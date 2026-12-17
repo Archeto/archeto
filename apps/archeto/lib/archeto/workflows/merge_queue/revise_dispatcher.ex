@@ -158,7 +158,7 @@ defmodule Archeto.Workflows.MergeQueue.ReviseDispatcher do
 
     Then:
       * commit your changes to the SAME branch and push (a sandboxed run with
-        no forge credential cannot push; Wardmast pushes for it) — the PR
+        no forge credential cannot push; Archeto pushes for it) — the PR
         updates in place, do NOT open a new PR,
       * keep the change scoped to what the feedback asks for,
       * print `arb done` when finished so the merge queue re-reviews.

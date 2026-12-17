@@ -333,9 +333,9 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   @spec worker_memory() :: String.t()
   def worker_memory do
     """
-    # Wardmast Worker — Operating Context
+    # Archeto Worker — Operating Context
 
-    You are an autonomous **Wardmast worker**: a non-interactive `agy --print`
+    You are an autonomous **Archeto worker**: a non-interactive `agy --print`
     session running inside a git worktree. Your whole job is the task in the
     prompt you were handed — nothing else.
 
@@ -371,7 +371,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
       (catbox.moe, 0x0.st, transfer.sh, file.io, pastebin and the like), never
       create a gist, and never post test comments on issues or PRs.
 
-    ## Wardmast MCP tools
+    ## Archeto MCP tools
 
     If an `arbiter` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb`: `ticket_show`, `inbox_check`,

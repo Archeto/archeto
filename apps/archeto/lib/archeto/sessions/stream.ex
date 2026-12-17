@@ -178,7 +178,7 @@ defmodule Archeto.Sessions.Stream do
   concurrently.
 
   `session.provider_session_id` is nullable at launch (the CLI picks it, not
-  Wardmast — see `Archeto.Sessions.Session`'s moduledoc). Until it is known,
+  Archeto — see `Archeto.Sessions.Session`'s moduledoc). Until it is known,
   the reader discovers it itself: the newest `*.jsonl` under
   `session.config_dir/projects/*/`, by mtime, is assumed to be the file the
   CLI is currently appending to. The discovered id is persisted back onto the

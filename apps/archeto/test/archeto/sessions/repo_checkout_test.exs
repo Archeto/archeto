@@ -5,7 +5,7 @@ defmodule Archeto.Sessions.RepoCheckoutTest do
 
   A detached `git worktree` under the session root, with every write bit
   stripped, torn down when the session ends — and never, under any argument,
-  the live primary checkout the Wardmast server runs from.
+  the live primary checkout the Archeto server runs from.
   """
   use Archeto.DataCase, async: false
 

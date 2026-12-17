@@ -3668,7 +3668,7 @@ defmodule Archeto.Worker.ReviewGateTest do
 
       # `record: :raw` — the recorded text is the reviewer's own output. If the
       # dispatcher recorded the bannered payload instead, this round would
-      # attribute Wardmast's warning to the reviewer.
+      # attribute Archeto's warning to the reviewer.
       refute approve.findings =~ "ACCEPTANCE CRITERIA NOT MET",
              "expected the recorded round to hold the reviewer's raw findings, not the banner"
 

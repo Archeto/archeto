@@ -21,7 +21,7 @@ defmodule ArchetoWeb.Api.SessionFirstRunControllerTest do
       assert "no_tracker" in body["reasons"]
       assert "no_prior_coordinator_session" in body["reasons"]
       assert body["brief"] == FirstRun.brief(FirstRun.state(can_dispatch: true))
-      assert body["brief"] =~ "ward doctor"
+      assert body["brief"] =~ "archeto doctor"
     end
 
     test "returns first_run: false and brief: nil once configured with a prior session", %{

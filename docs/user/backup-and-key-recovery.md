@@ -23,11 +23,11 @@ key backup** → **Back up the key**, which is the page `/settings/key-backup`.
 - **I have backed it up elsewhere** records that you keep the key somewhere
   else (a secret manager, a password manager).
 
-Either way Wardmast records the date, the method and a fingerprint (the first
+Either way Archeto records the date, the method and a fingerprint (the first
 8 hex characters of the key's SHA-256), never the key itself. To export
 again, delete `cloak-key-backup.json` from the data home.
 
-`ward server doctor` shows a `key backup` warning until a backup is recorded.
+`archeto server doctor` shows a `key backup` warning until a backup is recorded.
 
 **On a server install** the key is the `WARDMAST_CLOAK_KEY` line in
 `<data home>/wardmast.env`. Copy that value to your password manager. If you
@@ -36,13 +36,13 @@ and you back it up with that service. See [secrets at rest](../secrets-at-rest.m
 
 ## Back up the database
 
-Wardmast takes an integrity-checked snapshot automatically before every
+Archeto takes an integrity-checked snapshot automatically before every
 upgrade, into `<data home>/snapshots/` (it keeps the newest five). See
 [Upgrade](upgrade.md). For your own scheduled backups:
 
 1. Stop the server: quit the desktop app (or
    `systemctl --user stop wardmast.service` on a server). Wait for
-   `ward scheduler status` to report `quiescent` first if workers are running.
+   `archeto scheduler status` to report `quiescent` first if workers are running.
 2. Copy the database file and any `-wal` and `-shm` files beside it. They are
    in the data home (`ls "$HOME/.wardmast"/*.sqlite3*`).
 3. Start the server again.
@@ -61,7 +61,7 @@ taken.
 and cannot be recovered. The key must be restored from your backup. If it is
 truly gone: put the original key back if you can find it; otherwise start with
 a new key and re-enter every secret — tracker tokens
-(`ward workspace secret set`), provider credentials (the Providers page, Log
+(`archeto workspace secret set`), provider credentials (the Providers page, Log
 in) — since the old values are unreadable. Never discard the old database
 until you are sure.
 

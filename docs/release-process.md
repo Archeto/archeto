@@ -13,7 +13,7 @@ same gate as the images: the `sign` dispatch input or the repository variable
 | Asset | What it is |
 |---|---|
 | `arbiter-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below) |
-| `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `ward`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest |
+| `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `archeto`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest |
 | GitHub attestation | SLSA build provenance for all of the above (`actions/attest-build-provenance`) |
 
 The controller/worker images and the chart are signed separately (see the
@@ -49,16 +49,16 @@ its `.sigstore.json`, then:
       --certificate-identity-regexp '^https://github\.com/<owner>/<repo>/\.github/workflows/release\.yml@refs/(tags/v.+|heads/main)$' \
       arbiter-<tag>-linux.tar.gz
 
-The same command verifies `ward`, `arb`, the `.sha256` files, the migration manifest, the SBOM and the darwin tarball and its `.sha256`; swap the
+The same command verifies `archeto`, `arb`, the `.sha256` files, the migration manifest, the SBOM and the darwin tarball and its `.sha256`; swap the
 bundle and file names. Verify the SLSA provenance with:
 
     gh attestation verify arbiter-<tag>-linux.tar.gz --repo <owner>/<repo>
 
 Always verify the tarball's SHA-256 too (`sha256sum -c arbiter-<tag>-linux.tar.gz.sha256`).
 
-## `ward server deploy --verify-signature`
+## `archeto server deploy --verify-signature`
 
-    ward server deploy --verify-signature [--version vX.Y.Z]
+    archeto server deploy --verify-signature [--version vX.Y.Z]
 
 Opt-in; without the flag the deploy is unchanged. After the sha256 check and
 before anything is unpacked, the deploy downloads
@@ -71,14 +71,14 @@ signature does not verify. It applies to the GitHub-release source only
 
 ## Manual fallback
 
-If `ward server deploy` is unavailable, run the `cosign verify-blob` and
+If `archeto server deploy` is unavailable, run the `cosign verify-blob` and
 `sha256sum -c` commands above on the downloaded tarball, then unpack it to
 `<data-home>/releases/<tag>/` and swap the `current` symlink as the deploy does.
 
 ## Homebrew tap
 
 The release workflow's `homebrew` job renders `wardmast.rb` (cask for the
-`.dmg`s) and `ward.rb` (formula for the `ward` CLI) from `packaging/homebrew/`
+`.dmg`s) and `ward.rb` (formula for the `archeto` CLI) from `packaging/homebrew/`
 with the release's real version and sha256 values, checks `ruby -c`, and attaches
 them to the release as `wardmast-cask.rb` and `ward-formula.rb`. Its final step
 publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
@@ -151,7 +151,7 @@ server image and chart.
 
 | Artifact | Flavour | Used by |
 |---|---|---|
-| `arbiter-<tag>-linux.tar.gz`, `arbiter-<tag>-darwin-*.tar.gz`, `wardmast-<tag>-fips.tar.gz` | SQLite | `scripts/install.sh`, `ward server deploy`, systemd/launchd installs, Homebrew |
+| `arbiter-<tag>-linux.tar.gz`, `arbiter-<tag>-darwin-*.tar.gz`, `wardmast-<tag>-fips.tar.gz` | SQLite | `scripts/install.sh`, `archeto server deploy`, systemd/launchd installs, Homebrew |
 | `.dmg`, `.AppImage`, `.deb` (desktop) | SQLite | desktop installs |
 | `arbiter-<tag>-linux-postgres.tar.gz` (+ `.sha256`) | Postgres | the Postgres server image (bd-a8ha4n) and the chart (bd-2n3eur) |
 
@@ -166,6 +166,6 @@ same build, checks and smoke on every PR (and push to main) that touches the
 release scripts, `release.yml`, `mix.exs`, `config/runtime.exs`, `rel/**` or the
 repo migrations, and via `workflow_dispatch`; or dispatch `release.yml` with an
 existing tag. The Postgres tarball carries no `bin/ward` escript, is not signed
-by `sign-and-attest` yet, and is not an `install.sh` or `ward server deploy`
+by `sign-and-attest` yet, and is not an `install.sh` or `archeto server deploy`
 target; point `DATABASE_URL` (or the `WARDMAST_DB_*` parts) at the database
 when running it.

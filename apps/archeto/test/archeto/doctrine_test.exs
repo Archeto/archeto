@@ -97,7 +97,7 @@ defmodule Archeto.DoctrineTest do
   end
 
   describe "memory wording" do
-    test "says workers start cold without claiming Wardmast has no memory at all" do
+    test "says workers start cold without claiming Archeto has no memory at all" do
       memory = Doctrine.render(:memory, %{})
 
       refute memory =~ ~r/no memory subsystem/i

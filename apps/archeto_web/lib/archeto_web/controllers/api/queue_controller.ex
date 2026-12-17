@@ -116,7 +116,7 @@ defmodule ArchetoWeb.Api.QueueController do
   Re-run CI for a task's PR, choosing the **granularity** of the re-run
   (bd-5mzzww).
 
-  Wardmast had no CI-retry verb at all: every retry was a human clicking the
+  Archeto had no CI-retry verb at all: every retry was a human clicking the
   forge UI, and the button a human reaches for first — "re-run failed jobs" —
   reuses every job that already succeeded. When the failing check tests an
   artifact an *earlier job in the same run* produced (a per-branch review app, a

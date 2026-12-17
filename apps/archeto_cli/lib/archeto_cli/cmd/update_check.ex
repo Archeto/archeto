@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.UpdateCheck do
       IO.puts(@moduledoc)
     else
       {_opts, _rest, mode} =
-        ArgParser.parse(argv, command: "ward server update-check", switches: [])
+        ArgParser.parse(argv, command: "archeto server update-check", switches: [])
 
       case Client.post("/api/server/update_check", %{}) do
         {:ok, body} -> emit(body, mode)

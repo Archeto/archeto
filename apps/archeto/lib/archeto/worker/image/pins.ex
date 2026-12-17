@@ -3,7 +3,7 @@ defmodule Archeto.Worker.Image.Pins do
   The base-image digest pin store (bd-9r5jdt, design §2.2 and §2.4).
 
   A worker image's `FROM` lines are pinned by digest, so a registry tag that
-  moves under an unchanged Containerfile cannot change what Wardmast builds
+  moves under an unchanged Containerfile cannot change what Archeto builds
   (supply chain, §8). The pin for `docker.io/library/debian:trixie-slim` is
   looked up here: the first request resolves the tag against the registry and
   records the digest, later requests reuse it, and the **weekly base refresh**

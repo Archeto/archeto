@@ -1,6 +1,6 @@
 defmodule Archeto.Worker.GitCredentialGitlabTest do
   @moduledoc """
-  bd-3llb3y: the `gitlab_project_token` kind. Wardmast mints a per-run GitLab
+  bd-3llb3y: the `gitlab_project_token` kind. Archeto mints a per-run GitLab
   project access token from a primary-only parent credential, restricted to the
   one project (`read_api` + `write_repository`, Developer), delivers it like the
   `github_app` token (local helper, podman secrets, a node's tmpfs secrets file)

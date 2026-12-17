@@ -75,7 +75,7 @@ defmodule Archeto.Worker.Container do
   (`podman rm --force --ignore --time 0`). `run/2` does that in an `after`, so
   success, a non-zero exit, a crash and a timeout all end with the container
   gone. `stop/2` refuses a name without the `arb-` prefix: teardown can never
-  touch a container Wardmast did not start.
+  touch a container Archeto did not start.
 
   Not covered: the BEAM itself being killed between `podman run` and the
   `after` (nothing can run then). A caller that spawns through a `Port`

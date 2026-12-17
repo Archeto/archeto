@@ -289,7 +289,7 @@ defmodule ArchetoWeb.WorkspaceDetail.PolicyConfigComponent do
             <.mobile_group title="Tracker, merge & routing">
               <.setting_row
                 name="Tracker type"
-                consequence="which tracker tickets sync to; none keeps them local to Wardmast"
+                consequence="which tracker tickets sync to; none keeps them local to Archeto"
               >
                 <:control>
                   <Forms.select
@@ -605,7 +605,7 @@ defmodule ArchetoWeb.WorkspaceDetail.PolicyConfigComponent do
             <.mobile_group title="PR patrol">
               <.setting_row
                 name="PR-patrol authors"
-                consequence="pr_patrol.author_logins — the patrol only touches PRs from these logins; blank = only PRs Wardmast opened; * = everyone's"
+                consequence="pr_patrol.author_logins — the patrol only touches PRs from these logins; blank = only PRs Archeto opened; * = everyone's"
               >
                 <:control>
                   <Forms.input

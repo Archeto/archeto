@@ -290,7 +290,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.Interactive do
     end
   end
 
-  @event_monitor_context "Arm the Wardmast event monitor now: run $ARB_SESSION_ROOT/monitor.sh " <>
+  @event_monitor_context "Arm the Archeto event monitor now: run $ARB_SESSION_ROOT/monitor.sh " <>
                            "via the Monitor tool with persistent: true — never background Bash " <>
                            "(an infinite loop never exits, so it never produces a notification). " <>
                            "The stream is a wake-up signal only: call coordinator_inbox for the " <>

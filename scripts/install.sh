@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Wardmast installer for Linux and macOS (bd-dvonlz, PKG 30).
+# Archeto installer for Linux and macOS (bd-dvonlz, PKG 30).
 #
 #   curl -fsSLO https://github.com/wardmast/wardmast/releases/latest/download/install.sh
 #   less install.sh && bash install.sh
@@ -75,7 +75,7 @@ esac
 PLATFORM="${OS}-${ARCH}"
 case "$PLATFORM" in
   linux-x86_64 | macos-arm64 | macos-x86_64) ;;
-  *) die "no Wardmast build for ${PLATFORM} (builds: linux-x86_64, macos-arm64, macos-x86_64)" ;;
+  *) die "no Archeto build for ${PLATFORM} (builds: linux-x86_64, macos-arm64, macos-x86_64)" ;;
 esac
 
 if [ -z "$COMPONENT" ]; then COMPONENT=desktop; fi
@@ -189,7 +189,7 @@ case "$COMPONENT" in
       say "  sudo apt install ${out}/${ASSET}"
     elif [ "$OS" = macos ]; then
       out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
-      say "Verified. Open ${out}/${ASSET} and drag Wardmast to Applications."
+      say "Verified. Open ${out}/${ASSET} and drag Archeto to Applications."
       case "$ASSET" in
         *-unsigned.dmg | *-unnotarised.dmg)
           say "This .dmg is not notarised: on first launch right-click the app and choose Open." ;;

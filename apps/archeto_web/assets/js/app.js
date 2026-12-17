@@ -80,7 +80,7 @@ if (process.env.NODE_ENV === "development") {
     // never to the dashboard. Without this, typing `d` at a session prompt
     // arms jump-to-definition and the next click inside the terminal opens an
     // editor instead of placing the cursor. It is the only window-level key
-    // handler Wardmast has today, and it is the template for the next one.
+    // handler Archeto has today, and it is the template for the next one.
     let keyDown
     window.addEventListener("keydown", e => { if(!insideTerminal(e.target)) keyDown = e.key })
     window.addEventListener("keyup", _e => keyDown = null)

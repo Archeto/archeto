@@ -466,7 +466,7 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
       assert "list-a" in slugs and "list-b" in slugs
     end
 
-    test "carries each account's credential health (what `ward account list` prints)", %{
+    test "carries each account's credential health (what `archeto account list` prints)", %{
       conn: conn
     } do
       account = create_account!(%{provider: :claude, slug: "health-a"})

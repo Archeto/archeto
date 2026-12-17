@@ -18,7 +18,7 @@ same way at once, check this first.
 
 ## "Rate-limited" at low usage is probably a 529, not a 429
 
-Wardmast lumps HTTP 429 (you are rate-limited) and 529 (the provider is
+Archeto lumps HTTP 429 (you are rate-limited) and 529 (the provider is
 overloaded) into one `:rate_limited` category. If the gauge shows low
 utilization and `allowed`, the error is almost certainly a provider-side 529
 on the premium model, the most capacity-constrained one, where D3+ work routes

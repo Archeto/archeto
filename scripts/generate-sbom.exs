@@ -1,4 +1,4 @@
-# Generate (and self-check) a CycloneDX 1.5 JSON SBOM for a Wardmast release.
+# Generate (and self-check) a CycloneDX 1.5 JSON SBOM for an Archeto release.
 #
 #   elixir -pa _build/prod/lib/jason/ebin scripts/generate-sbom.exs --out sbom.cdx.json \
 #       [--release-dir _build/prod/rel/archeto] [--tag v1.2.3] [--require-release]

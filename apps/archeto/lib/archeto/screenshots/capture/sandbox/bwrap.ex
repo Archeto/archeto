@@ -422,7 +422,7 @@ defmodule Archeto.Screenshots.Capture.Sandbox.Bwrap do
 
   # bd-3glf2a: a boot's service sockets (`box.services`, each at its host path and, when the
   # config declares one, at its `sandbox_socket` path too) and the deps cache (`box.cache_dirs`)
-  # are Wardmast's own files: read-only, and re-opened after the masks like the boot's own dirs.
+  # are Archeto's own files: read-only, and re-opened after the masks like the boot's own dirs.
   defp app_mounts(box) do
     services = Map.get(box, :services, [])
 

@@ -52,7 +52,7 @@ defmodule ArchetoCli.Cmd.Message do
   defp send(argv) do
     {opts, positional, mode} =
       ArgParser.parse(argv,
-        command: "ward message send",
+        command: "archeto message send",
         strict: [subject: :string, task: :string, directive: :string, kind: :string]
       )
 

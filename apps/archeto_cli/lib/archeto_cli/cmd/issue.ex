@@ -1,12 +1,12 @@
 defmodule ArchetoCli.Cmd.Issue do
   @moduledoc """
-  `ward ticket <verb>` — the ticket resource. `ward issue <verb>` is a
+  `archeto ticket <verb>` — the ticket resource. `archeto issue <verb>` is a
   deprecated alias: it runs the same verb and prints a one-line note on stderr.
 
-      ward ticket list     [--state ...] [--type ...] [--priority ...]
+      archeto ticket list     [--state ...] [--type ...] [--priority ...]
                            [--labels ...] [--tracker]
-      ward ticket show     <id>
-      ward ticket create   <title> [--description ...] [--priority ...]
+      archeto ticket show     <id>
+      archeto ticket create   <title> [--description ...] [--priority ...]
                            [--type ...] [--deps id1,id2] [--labels a,b]
                            [--parent <parent-id>] [--auto-close]
                            [--repo <repo_paths key>]
@@ -14,9 +14,9 @@ defmodule ArchetoCli.Cmd.Issue do
                            [--notes t] [--qa-notes t] [--deployment-notes t]
                            [--tracker-ref R] [--tracker-type T]
                            [--tracker-context-type T] [--tracker-context-ref R]
-      ward ticket create   --from-file <batch.json|batch.yaml|-> [--promote] [--force]
+      archeto ticket create   --from-file <batch.json|batch.yaml|-> [--promote] [--force]
                            (a whole ticket graph, atomically; refs, depends_on, blocks)
-      ward ticket update   <id> [--title ...] [--priority N] [--difficulty N] [--type T]
+      archeto ticket update   <id> [--title ...] [--priority N] [--difficulty N] [--type T]
                            [--description d] [--notes t | --append-notes t]
                            [--acceptance a | --acceptance-file PATH]
                            [--qa-notes text] [--deployment-notes text]
@@ -25,25 +25,25 @@ defmodule ArchetoCli.Cmd.Issue do
                            [--tracker-context-type T] [--tracker-context-ref R]
                            [--auto-close | --no-auto-close]
                            ("" clears a field)
-      ward ticket close    <id> [--reason ...] [--no-upstream]
-      ward ticket reopen   <id>
-      ward ticket promote  <id> [<id> ...] [--stdin] [--waive REASON]
-      ward ticket demote   <id> [<id> ...] [--stdin]
-      ward ticket rank     <id> [<id> ...] [--stdin] --top | --bottom | --before <id> | --after <id> [--pin | --unpin]
-      ward ticket rank     <id> --pin | --unpin
-      ward ticket verify   <id> --observed "<evidence>" | --failed "<evidence>"
-      ward ticket resolve  <id> --accept-as-is|--amend|--send-back|--reject "<why>"
+      archeto ticket close    <id> [--reason ...] [--no-upstream]
+      archeto ticket reopen   <id>
+      archeto ticket promote  <id> [<id> ...] [--stdin] [--waive REASON]
+      archeto ticket demote   <id> [<id> ...] [--stdin]
+      archeto ticket rank     <id> [<id> ...] [--stdin] --top | --bottom | --before <id> | --after <id> [--pin | --unpin]
+      archeto ticket rank     <id> --pin | --unpin
+      archeto ticket verify   <id> --observed "<evidence>" | --failed "<evidence>"
+      archeto ticket resolve  <id> --accept-as-is|--amend|--send-back|--reject "<why>"
                            [--gate g] [--round N] [--fix-round-attempt N]
-                           (alias: ward review resolve — bd-4qjl0q)
-      ward ticket permit   <id> <permission> [--deny] [--reason "<why>"]
-      ward ticket handoff  <id> --note "<what the operator has to do>"
-      ward ticket handback <id> [--note "<what changed>"]
-      ward ticket claim    <issue#> [--force] [--repo <repo>]
-      ward ticket claim    (--epic <id> | --query <q>) [--yes] [--force] [--repo <repo>]
-      ward ticket sync     [--dry]
-      ward ticket sync-upstream-close <id>
-      ward ticket ready
-      ward ticket dispatch <id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent]
+                           (alias: archeto review resolve — bd-4qjl0q)
+      archeto ticket permit   <id> <permission> [--deny] [--reason "<why>"]
+      archeto ticket handoff  <id> --note "<what the operator has to do>"
+      archeto ticket handback <id> [--note "<what changed>"]
+      archeto ticket claim    <issue#> [--force] [--repo <repo>]
+      archeto ticket claim    (--epic <id> | --query <q>) [--yes] [--force] [--repo <repo>]
+      archeto ticket sync     [--dry]
+      archeto ticket sync-upstream-close <id>
+      archeto ticket ready
+      archeto ticket dispatch <id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent]
                            [--model <name>] [--force] [--over-cap]
                            [--force-quota [--force-quota-reason <why>]]
   """

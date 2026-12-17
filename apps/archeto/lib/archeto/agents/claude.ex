@@ -535,7 +535,7 @@ defmodule Archeto.Agents.Claude do
   end
 
   # bd-1zz5mn / bd-606zlr: the Claude CLI's OWN markers for "an asynchronous
-  # wait is now armed" — text this Wardmast build did not write and the agent
+  # wait is now armed" — text this Archeto build did not write and the agent
   # did not choose the wording of. Emitted when a `Bash` call is backgrounded
   # (either up front or after blowing its tool timeout), when a `Monitor`
   # starts, or when a `ScheduleWakeup` is booked. Matching the CLI's phrasing
@@ -629,7 +629,7 @@ defmodule Archeto.Agents.Claude do
   # worktree of the repo, and a `disabledMcpjsonServers: ["archeto"]` there
   # silently drops the worktree's auto-loaded `.mcp.json` — the operator
   # declining the server for their own interactive session cut every worker
-  # off from Wardmast's MCP tools. `--mcp-config` servers are not subject to
+  # off from Archeto's MCP tools. `--mcp-config` servers are not subject to
   # that list. Only set by callers that wrote the file themselves
   # (`Archeto.Worker.Dispatch.inject_mcp_config/3`), never derived from
   # whatever `.mcp.json` happens to sit in the cwd: a review spawn runs in

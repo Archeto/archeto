@@ -151,7 +151,7 @@ defmodule ArchetoWeb.Layouts do
 
       <span
         class="flex-none max-sm:hidden"
-        aria-label="Wardmast"
+        aria-label="Archeto"
         title={ArchetoWeb.VersionHelper.get_tooltip()}
       >
         <.brandmark form="wordmark" size={120} tone="accent" />
@@ -163,7 +163,7 @@ defmodule ArchetoWeb.Layouts do
             one-off pixel hack. --%>
       <span
         class="flex-none sm:hidden"
-        aria-label="Wardmast"
+        aria-label="Archeto"
         title={ArchetoWeb.VersionHelper.get_tooltip()}
       >
         <.brandmark form="icon" size={26} tone="accent" />
@@ -890,7 +890,7 @@ defmodule ArchetoWeb.Layouts do
   # pending (the update check reads the release's migration manifest against this
   # database), and that the server restarts.
   defp update_confirm_text(update, live_workers) do
-    "Update Wardmast to #{update.latest}?\n\n" <>
+    "Update Archeto to #{update.latest}?\n\n" <>
       migrations_sentence(update[:migrations_pending]) <>
       "\n\nA database backup is taken first, then the server restarts; if the new release " <>
       "does not come back healthy it is rolled back. " <> live_workers_sentence(live_workers)

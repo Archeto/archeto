@@ -515,7 +515,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
     with {:ok, values} <- values(spec, server) do
       {:ok,
        """
-       # Wardmast cluster node #{spec.node_name} -- chart values rendered by the primary for
+       # Archeto cluster node #{spec.node_name} -- chart values rendered by the primary for
        # the wardmast-node Helm chart. This file contains no secret. Install into namespace
        # #{spec.namespace} after creating the namespace and the wardmast-join Secret.
        """ <> strip_document_marker(Ymlr.document!(values))}
@@ -606,7 +606,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
 
   defp header(spec) do
     """
-    # Wardmast cluster node #{spec.node_name} -- rendered by the primary. This file contains no
+    # Archeto cluster node #{spec.node_name} -- rendered by the primary. This file contains no
     # secret: no join token, no node credential, no CA key. Create the join Secret
     # separately (the token is read from your terminal):
     #   read -rs T && printf %s "$T" | kubectl -n #{spec.namespace} create secret generic wardmast-join --from-file=token=/dev/stdin
@@ -644,7 +644,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
       "preemptionPolicy" => "PreemptLowerPriority",
       "globalDefault" => false,
       "description" =>
-        "Wardmast node controller: losing it interrupts every run on the node, so it outranks batch work."
+        "Archeto node controller: losing it interrupts every run on the node, so it outranks batch work."
     }
   end
 
@@ -656,7 +656,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
       "value" => -100,
       "preemptionPolicy" => "Never",
       "globalDefault" => false,
-      "description" => "Wardmast worker pods: every other workload wins a contention."
+      "description" => "Archeto worker pods: every other workload wins a contention."
     }
   end
 

@@ -5117,7 +5117,7 @@ defmodule Archeto.Worker do
   # ClaudeSession.track_async_tasks/2) still read a background task as
   # RUNNING — e.g. a `mix test`/`mix precommit` agy backgrounded and never
   # confirmed finished before answering. Deliberately does NOT block or fail
-  # the completion: Wardmast cannot tell a task the worker still depends on
+  # the completion: Archeto cannot tell a task the worker still depends on
   # from one it correctly decided to abandon (a scratch `sleep` command, a
   # speculative build it gave up on), and refusing completion on a false
   # positive would strand a real, finished task. Record it on the run instead
@@ -7288,7 +7288,7 @@ defmodule Archeto.Worker do
 
       1. Call the `ticket_update_progress` MCP tool with its `append_notes`
          argument set to your findings / results summary for this directive
-         (Markdown is fine). If this session has NO Wardmast MCP tools, run
+         (Markdown is fine). If this session has NO Archeto MCP tools, run
          `arb ticket update #{task_id} --append-notes "<findings>"` instead.
       2. Make it self-contained: what you investigated, what you found, and any
          recommendation or conclusion the coordinator needs.
@@ -7311,7 +7311,7 @@ defmodule Archeto.Worker do
 
       1. Call the `ticket_update_progress` MCP tool with its `notes` argument set
          to your findings / results summary for this directive (Markdown is fine).
-         If this session has NO Wardmast MCP tools, run
+         If this session has NO Archeto MCP tools, run
          `arb ticket update #{task_id} --append-notes "<findings>"` instead.
       2. Make it self-contained: what you investigated, what you found, and any
          recommendation or conclusion the coordinator needs — they read it via
@@ -8767,7 +8767,7 @@ defmodule Archeto.Worker do
 
     #{detail_blurb}#{notes_gate_denial_blurb(meta)}
 
-    The ticket is parked, not completed. Typical causes: the run had no Wardmast MCP
+    The ticket is parked, not completed. Typical causes: the run had no Archeto MCP
     tools or no `arb` on its PATH, or its token was refused (403, e.g. no
     `research_read`), so it could not write. Check the run's output, fix what it
     was missing, and re-dispatch.
@@ -11732,7 +11732,7 @@ defmodule Archeto.Worker do
   # replaced and fail on "previously applied" ones. Any other shape goes the
   # ordinary way: reconcile, then a plain push. Never a bare `--force`.
   #
-  # bd-6ao60c: the lease clearance is the remote head Wardmast last pushed or
+  # bd-6ao60c: the lease clearance is the remote head Archeto last pushed or
   # observed for this branch (`RemoteHead`), recorded on the ticket so a run that
   # resumed on another backend (a cluster pass interrupted, then a local
   # `implement`) still has it. Without it only a clean, patch-equivalent rebase
@@ -11757,7 +11757,7 @@ defmodule Archeto.Worker do
     end
   end
 
-  # bd-6ao60c: what the push just landed is the remote head Wardmast now holds for
+  # bd-6ao60c: what the push just landed is the remote head Archeto now holds for
   # the branch; the next run's lease (`plan_hosted_push/2`) pins to it.
   # Only recorded while the worktree is on the pushed branch, so HEAD is what landed.
   defp record_pushed_head(worktree, task_id, pushed_branch \\ nil) do

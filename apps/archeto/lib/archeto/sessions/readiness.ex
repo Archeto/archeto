@@ -15,7 +15,7 @@ defmodule Archeto.Sessions.Readiness do
     * `:account` — at least one provider account is connected: not soft-deleted,
       merged away or parked.
     * `:workspace` — a workspace exists (`Archeto.FirstRun.workspace_exists?/0`).
-    * `:boot_start` — Wardmast starts without a login: on Linux the
+    * `:boot_start` — Archeto starts without a login: on Linux the
       `wardmast.service` user unit is installed **and** `loginctl` linger is on;
       on macOS the `com.wardmast.server` LaunchAgent is installed. This is
       advisory (`:warn`, never `:fail`): a server started by hand works, it just
@@ -109,7 +109,7 @@ defmodule Archeto.Sessions.Readiness do
           :fail,
           "None of #{format_list(executables())} is on the server's PATH.",
           "Install a provider CLI (for example `npm install -g @anthropic-ai/claude-code`) " <>
-            "so it is on the server's PATH, then restart Wardmast if you changed the PATH. " <>
+            "so it is on the server's PATH, then restart Archeto if you changed the PATH. " <>
             "Install commands are on the Providers page (/providers)."
         )
 
@@ -160,13 +160,13 @@ defmodule Archeto.Sessions.Readiness do
 
   defp darwin_boot_start(label, installed?) do
     if resolve(installed?),
-      do: item(:boot_start, label, :pass, "The Wardmast LaunchAgent is installed."),
+      do: item(:boot_start, label, :pass, "The Archeto LaunchAgent is installed."),
       else:
         item(
           :boot_start,
           label,
           :warn,
-          "No Wardmast LaunchAgent is installed: Wardmast stops when you log out.",
+          "No Archeto LaunchAgent is installed: Archeto stops when you log out.",
           "Run `arb install service` to install the LaunchAgent."
         )
   end
@@ -205,7 +205,7 @@ defmodule Archeto.Sessions.Readiness do
         :boot_start,
         label,
         :warn,
-        "No wardmast.service user unit is installed: Wardmast stops when you log out.",
+        "No wardmast.service user unit is installed: Archeto stops when you log out.",
         "Run `arb install service` to install the unit and enable linger."
       )
     end

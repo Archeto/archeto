@@ -29,7 +29,7 @@ defmodule Archeto.Sessions.FirstRun do
 
   `apps/archeto/priv/first_run_brief.md.eex` backs both the Claude Code
   `SessionStart` hook (`Archeto.Agents.Claude.ConfigDir.Interactive`) and
-  `ward prime` (`GET /api/sessions/first_run` + `ArchetoCli.Cmd.Prime` for
+  `archeto prime` (`GET /api/sessions/first_run` + `ArchetoCli.Cmd.Prime` for
   bring-your-own sessions).
   """
 

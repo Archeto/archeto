@@ -212,7 +212,7 @@ defmodule ArchetoCli.Cmd.InitTest do
       agents = File.read!(Path.join(dir, "AGENTS.md"))
 
       # Plain coordinator term, capitalised in the heading.
-      assert agents =~ "# Coordinator — Wardmast command session"
+      assert agents =~ "# Coordinator — Archeto command session"
       assert agents =~ "workers"
       assert agents =~ "issue"
 
@@ -447,7 +447,7 @@ defmodule ArchetoCli.Cmd.InitTest do
       {out, _err, exit_code} = capture(fn -> Init.run([dir, "--force"]) end)
       assert exit_code == 0
       assert out =~ "overwritten"
-      assert File.read!(Path.join(dir, "AGENTS.md")) =~ "Wardmast command session"
+      assert File.read!(Path.join(dir, "AGENTS.md")) =~ "Archeto command session"
     end
   end
 

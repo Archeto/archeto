@@ -1,6 +1,6 @@
 defmodule Archeto.Tasks.Issue.Changes.SyncTrackerTest do
   @moduledoc """
-  Wiring tests for Wardmast→tracker sync on ticket state transitions.
+  Wiring tests for Archeto→tracker sync on ticket state transitions.
 
   Exercises the full Ash action path (`:close` / `:reopen` / `:start` /
   `:requeue`) with the

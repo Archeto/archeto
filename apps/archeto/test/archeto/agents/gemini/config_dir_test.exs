@@ -95,7 +95,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
              ]["deny"]
     end
 
-    test "writes an Wardmast worker GEMINI.md and never the operator's persona", %{
+    test "writes an Archeto worker GEMINI.md and never the operator's persona", %{
       worktree: wt,
       source: source
     } do
@@ -103,7 +103,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
 
       memory = File.read!(Path.join(home, ".gemini/GEMINI.md"))
       refute memory =~ "Darth Persona"
-      assert memory =~ "Wardmast worker"
+      assert memory =~ "Archeto worker"
 
       # And the operator's real file is untouched.
       assert File.read!(Path.join(source, ".gemini/GEMINI.md")) =~ "Darth Persona"

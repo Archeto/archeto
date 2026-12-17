@@ -343,7 +343,7 @@ defmodule Archeto.Sessions.Memory.Promotion do
     end
   end
 
-  # The model that wrote the candidate, from what Wardmast itself recorded —
+  # The model that wrote the candidate, from what Archeto itself recorded —
   # never from the candidate's own frontmatter.
   defp author_model(session_id) do
     case Sessions.get(session_id) do

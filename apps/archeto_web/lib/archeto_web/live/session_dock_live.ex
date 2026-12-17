@@ -1904,7 +1904,7 @@ defmodule ArchetoWeb.SessionDockLive do
   end
 
   defp unavailable_detail(_never_captured) do
-    "No transcript was captured for it — it ended before Wardmast recorded session output, or " <>
+    "No transcript was captured for it — it ended before Archeto recorded session output, or " <>
       "its reader never started."
   end
 

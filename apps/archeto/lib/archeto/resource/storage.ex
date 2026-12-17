@@ -1,7 +1,7 @@
 defmodule Archeto.Resource.Storage do
   @moduledoc """
   The storage build flavour: the Ash data layer and Ash repo this build of
-  Wardmast keeps its resources in.
+  Archeto keeps its resources in.
 
   An Ash resource's data layer is fixed when the resource compiles, so Postgres
   support is a build flavour, not a runtime switch (bd-ikxop3). The flavour is

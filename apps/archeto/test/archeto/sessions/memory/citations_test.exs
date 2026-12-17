@@ -37,7 +37,7 @@ defmodule Archeto.Sessions.Memory.CitationsTest do
     end
 
     test "ignores single-segment names" do
-      assert Citations.modules("Wardmast and Phoenix are names, not citations.") == []
+      assert Citations.modules("Archeto and Phoenix are names, not citations.") == []
     end
   end
 

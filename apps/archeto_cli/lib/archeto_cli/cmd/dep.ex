@@ -66,7 +66,7 @@ defmodule ArchetoCli.Cmd.Dep do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward dep",
+          command: "archeto dep",
           switches: [type: :string, workspace: :string, json: :boolean, stdin: :boolean]
         )
 

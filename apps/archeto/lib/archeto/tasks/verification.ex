@@ -28,7 +28,7 @@ defmodule Archeto.Tasks.Verification do
   The upstream issue is closed at **merge** time, exactly as before the flag
   existed, for both flagged and unflagged tasks. Deferring it would be a
   fiction: the PR body carries a `Closes #N` keyword, so GitHub closes the
-  upstream issue the moment the PR merges whatever Wardmast does, and a local
+  upstream issue the moment the PR merges whatever Archeto does, and a local
   record claiming the upstream is still open is precisely the drift
   `Archeto.Tasks.Claim`'s check exists to catch. `failed/2` reopens the
   upstream issue along with the task (the `:reopen` action's own

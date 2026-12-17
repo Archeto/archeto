@@ -1,6 +1,6 @@
 defmodule Archeto.Test.MiniCel do
   @moduledoc """
-  A small interpreter for the subset of CEL the Wardmast `ValidatingAdmissionPolicy`
+  A small interpreter for the subset of CEL the Archeto `ValidatingAdmissionPolicy`
   uses (`docs/design/remote-workers.md` §7), so the policy's expressions can be
   evaluated **verbatim** against built pods without a cluster (K4).
 

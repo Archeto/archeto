@@ -164,7 +164,7 @@ defmodule Archeto.Sessions.TranscriptDistillationTest do
       assert [%{id: ^id, type: "feedback"}] = Promotion.list_candidates()
     end
 
-    test "cite their source transcript and turn range, stamped by Wardmast" do
+    test "cite their source transcript and turn range, stamped by Archeto" do
       path = archive!(conversation())
 
       assert {:ok, _} = distill(invoker: invoker(reply([candidate(%{"turn_range" => [1, 1]})])))

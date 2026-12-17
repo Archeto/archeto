@@ -14,7 +14,7 @@ defmodule ArchetoCli.Cmd.Version do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, _rest, mode} = ArgParser.parse(argv, command: "ward version", switches: [])
+      {_opts, _rest, mode} = ArgParser.parse(argv, command: "archeto version", switches: [])
       cli_info = cli_version()
       server_result = fetch_server_version()
 

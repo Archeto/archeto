@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.Demote do
 
   defp do_run(argv) do
     {opts, rest, _mode} =
-      ArgParser.parse(argv, command: "ward ticket demote", switches: @switches)
+      ArgParser.parse(argv, command: "archeto ticket demote", switches: @switches)
 
     mode = if opts[:json], do: :json, else: :text
 

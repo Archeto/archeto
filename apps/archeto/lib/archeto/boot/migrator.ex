@@ -3,7 +3,7 @@ defmodule Archeto.Boot.Migrator do
   Run pending Ecto migrations during application boot, before the endpoint
   accepts traffic.
 
-  Wardmast has no auto-migrator, and neither `mix phx.server` (dev) nor a
+  Archeto has no auto-migrator, and neither `mix phx.server` (dev) nor a
   release boot runs migrations on their own. So any boot after new migration
   files land — `mix phx.server`, `arb start`, `arb restart`, `arb update` —
   could otherwise come up against a stale schema and fail at runtime the first

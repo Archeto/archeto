@@ -2,7 +2,7 @@
 # Coordinator Operator Field Guide
 
 Hard-won operating knowledge for the coordinator seat. Generic — applies to
-any Wardmast install. Update it as you learn.
+any Archeto install. Update it as you learn.
 
 Run `arb prime` at the start of every session. Deep, situational runbooks
 live in `docs/` — this guide stays short on purpose; it points there rather
@@ -248,7 +248,7 @@ are in `docs/quota-and-auth.md`.
 
 `mcp__wardmast__worker_review` (CLI: `arb worker review <task-id>`) reviews a
 PR/MR tracker-side: fetches the diff and posts findings + verdict via the
-configured tracker API. The PR author needs **no** Wardmast setup.
+configured tracker API. The PR author needs **no** Archeto setup.
 
 For a review with the tracker issue's acceptance criteria in context, prefer
 a **local** ticket (`tracker_type: none`) with the criteria pasted in and

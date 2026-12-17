@@ -14,7 +14,7 @@ defmodule Archeto.Errors do
       malformed (a missing or mistyped parameter).
     * `:conflict` — 409 `conflict` — the request is well formed and valid, the
       current state refuses it (closed ticket, live session, full account).
-    * `:already_claimed` — 409 `already_claimed` — another Wardmast installation
+    * `:already_claimed` — 409 `already_claimed` — another Archeto installation
       already claimed the tracker issue (`force` overrides).
     * `:not_assigned` — 403 `not_assigned` — the tracker issue is not assigned to
       the workspace user (`force` overrides).

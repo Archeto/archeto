@@ -43,7 +43,7 @@ defmodule ArchetoWeb.Api.RepoControllerTest do
       assert is_integer(alpha["worktrees"])
     end
 
-    # bd-2rdfsh: the primary-checkout staleness `ward server doctor` warns on.
+    # bd-2rdfsh: the primary-checkout staleness `archeto server doctor` warns on.
     test "reports the primary checkout's staleness and sync opt-in", %{conn: conn} do
       alias Archeto.Test.GitFixture
       git = GitFixture.forge_and_checkout()

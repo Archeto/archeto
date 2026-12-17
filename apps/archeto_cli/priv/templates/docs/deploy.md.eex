@@ -48,7 +48,7 @@ terminal/log redirection `mix phx.server &` was started with.
 <% else %><% _ = assigns %>
 # Runbook: Deploy
 
-Wardmast runs as a **systemd user service** from a prebuilt **OTP release** at
+Archeto runs as a **systemd user service** from a prebuilt **OTP release** at
 `~/.wardmast/current` (or `$ARB_DATA_HOME`). The box doesn't need a Mix/Elixir
 toolchain to *run* it — only to build a release from source.
 

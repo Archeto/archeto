@@ -102,7 +102,7 @@ defmodule Archeto.Preview.Leases do
 
   defp reserved(opts), do: Keyword.get(opts, :reserved, []) ++ server_ports()
 
-  @doc "The ports Wardmast itself serves on (the live server must never be leased)."
+  @doc "The ports Archeto itself serves on (the live server must never be leased)."
   @spec server_ports() :: [non_neg_integer()]
   def server_ports do
     endpoint = Application.get_env(:archeto_web, :endpoint_module, ArchetoWeb.Endpoint)

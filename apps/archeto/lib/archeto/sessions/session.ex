@@ -5,7 +5,7 @@ defmodule Archeto.Sessions.Session do
 
   A row is the **durable identity** of a session whose actual process lives
   outside the BEAM entirely: a `systemd-run --user --scope` transient unit
-  holding a tmux server holding the agent's PTY (§4.3). Wardmast keeps no port,
+  holding a tmux server holding the agent's PTY (§4.3). Archeto keeps no port,
   pid or fd — see `Archeto.Sessions` — so this table plus the two derived
   names in `Archeto.Sessions.Naming` are the *whole* of what survives a
   `systemctl --user restart wardmast`, and the boot-time adoption sweep
@@ -15,7 +15,7 @@ defmodule Archeto.Sessions.Session do
   ## Fields
 
     * `name` — an operator-supplied display name (bd-o2vtsz), passed through to
-      `claude --name` at launch (`Archeto.Sessions.Provisioning`) so Wardmast and
+      `claude --name` at launch (`Archeto.Sessions.Provisioning`) so Archeto and
       the session agree. **Not** the cwd-derived name Claude Code keeps in its
       own `sessions/<pid>.json` — every session's cwd basename is the literal
       string `workspace`, so that name collides across the whole fleet and is

@@ -1,6 +1,6 @@
 defmodule Archeto.Extensions.Core do
   @moduledoc """
-  Wardmast's own adapters, registered the way an external package would.
+  Archeto's own adapters, registered the way an external package would.
 
   `Archeto.Extensions` loads this first and applies exactly the same checks to
   it as to anything named in `config :archeto, :extensions`. Because it is

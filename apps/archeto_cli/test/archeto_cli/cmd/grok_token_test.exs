@@ -46,7 +46,7 @@ defmodule ArchetoCli.Cmd.GrokTokenTest do
       %{
         "error" => %{
           "type" => "grok_reauth_required",
-          "message" => "Run `grok login --device-code` on the Wardmast host.",
+          "message" => "Run `grok login --device-code` on the Archeto host.",
           "details" => %{}
         }
       },

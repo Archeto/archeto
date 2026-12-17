@@ -48,19 +48,19 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
       if tag, do: "Wardmast-#{tag}-linux-x86_64.deb", else: "Wardmast-<version>-linux-x86_64.deb"
 
     {:refused, :deb,
-     "Wardmast was installed from a .deb package, which the app does not modify. " <>
+     "Archeto was installed from a .deb package, which the app does not modify. " <>
        "Download #{file} from the release page and run `sudo apt install ./#{file}` to update."}
   end
 
   defp check_kind(nil, _tag) do
     {:refused, :not_desktop,
-     "This server was not started by the Wardmast desktop app, so the desktop updater does not apply. " <>
+     "This server was not started by the Archeto desktop app, so the desktop updater does not apply. " <>
        "Update it with `arb server deploy`."}
   end
 
   defp check_kind(kind, _tag) do
     {:refused, :other,
-     "Wardmast was installed as #{inspect(kind)}, which the app cannot update itself. " <>
+     "Archeto was installed as #{inspect(kind)}, which the app cannot update itself. " <>
        "Download the new package from the release page and install it the way you installed this one."}
   end
 

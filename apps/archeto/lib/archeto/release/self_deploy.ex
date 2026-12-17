@@ -344,7 +344,7 @@ defmodule Archeto.Release.SelfDeploy do
         "--user",
         "--unit=#{unit}",
         "--collect",
-        "--description=Wardmast self-update to #{tag}",
+        "--description=Archeto self-update to #{tag}",
         "--property=EnvironmentFile=-" <> Path.join(home, "wardmast.env"),
         "--setenv=WARDMAST_DATA_HOME=#{home}",
         # The `arb` CLI (renamed in a sibling ticket) still reads ARB_DATA_HOME.

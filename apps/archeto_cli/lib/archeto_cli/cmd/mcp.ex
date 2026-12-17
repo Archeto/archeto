@@ -10,7 +10,7 @@ defmodule ArchetoCli.Cmd.Mcp do
 
           Run it on the server host from your own shell: with no ARB_TOKEN it
           proves operator identity over the server's local operator socket,
-          which refuses any process Wardmast itself started (workers,
+          which refuses any process Archeto itself started (workers,
           sessions). With ARB_TOKEN set it mints over HTTP, capped at that
           token's own authority. From another machine:
           `ssh <host> arb mcp token mint`.
@@ -61,7 +61,7 @@ defmodule ArchetoCli.Cmd.Mcp do
     else
       {opts, _rest, _mode} =
         ArgParser.parse(argv,
-          command: "ward mcp token mint",
+          command: "archeto mcp token mint",
           switches: [tier: :string, ttl: :integer, workspace: :string, json: :boolean],
           aliases: [w: :workspace]
         )
@@ -132,7 +132,7 @@ defmodule ArchetoCli.Cmd.Mcp do
       IO.puts(@moduledoc)
     else
       {opts, rest, mode} =
-        ArgParser.parse(argv, command: "ward mcp token verify", switches: [file: :string])
+        ArgParser.parse(argv, command: "archeto mcp token verify", switches: [file: :string])
 
       token =
         case {rest, opts[:file]} do

@@ -10,7 +10,7 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
 
   This is the production CLI-update path: the machine no longer needs a source
   checkout or a Mix/Elixir toolchain to stay current. It mirrors
-  `ward server deploy` — download a released artifact, verify, swap — so CLI
+  `archeto server deploy` — download a released artifact, verify, swap — so CLI
   and server self-maintain the same way.
 
   ## What it does
@@ -163,7 +163,7 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
 
       :error ->
         fail(
-          "could not determine which GitHub repo publishes Wardmast releases",
+          "could not determine which GitHub repo publishes Archeto releases",
           "Set ARB_RELEASE_REPO=owner/repo, or use a release-built arb (it carries its own repo)."
         )
     end

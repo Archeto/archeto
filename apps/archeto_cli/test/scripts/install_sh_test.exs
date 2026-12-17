@@ -131,7 +131,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         ])
 
       assert status != 0
-      assert out =~ "no Wardmast build for linux-arm64"
+      assert out =~ "no Archeto build for linux-arm64"
     end
   end
 

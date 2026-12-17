@@ -1,6 +1,6 @@
 defmodule ArchetoWeb.VersionHelper do
   @moduledoc """
-  Caches the Wardmast version string for efficient access in template renders.
+  Caches the Archeto version string for efficient access in template renders.
 
   The version string is computed once at boot and stored in `:persistent_term`
   to avoid calling `Archeto.Version` functions (which shell out to git) on
@@ -14,7 +14,7 @@ defmodule ArchetoWeb.VersionHelper do
   def init_cache do
     version = Archeto.Version.app_version()
     sha = Archeto.Version.git_sha()
-    tooltip = "Wardmast v#{version} (#{sha})"
+    tooltip = "Archeto v#{version} (#{sha})"
     :persistent_term.put(@info_key, %{version: version, sha: sha})
     :persistent_term.put(@cache_key, tooltip)
     tooltip
@@ -22,7 +22,7 @@ defmodule ArchetoWeb.VersionHelper do
 
   @doc """
   The cached `%{version, sha}` behind `get_tooltip/0` — same values, same
-  format (`"Wardmast v<version> (<sha>)"`), no git on the render path.
+  format (`"Archeto v<version> (<sha>)"`), no git on the render path.
   """
   @spec get_version() :: %{version: String.t(), sha: String.t()}
   def get_version do

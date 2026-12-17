@@ -548,7 +548,7 @@ defmodule Archeto.Agents.Codex do
         :ok
 
       # A 401 only means the access token was stale when read: nothing in
-      # Wardmast refreshes it, the `codex` CLI does that itself. Marking Codex
+      # Archeto refreshes it, the `codex` CLI does that itself. Marking Codex
       # expired here would refuse every dispatch, so no CLI would ever run to
       # refresh it. Defer to the argv probe (which refreshes the token, and only
       # spends a turn when the token really is stale).

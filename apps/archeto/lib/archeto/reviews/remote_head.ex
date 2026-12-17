@@ -1,12 +1,12 @@
 defmodule Archeto.Reviews.RemoteHead do
   @moduledoc """
-  The remote head Wardmast last pushed or observed for a ticket's own branch
+  The remote head Archeto last pushed or observed for a ticket's own branch
   (bd-6ao60c, #1203), recorded on the ticket so it outlives any one run.
 
   ## Why this exists
 
   A rebase of the ticket's own branch is delivered with `--force-with-lease`
-  pinned to a remote SHA Wardmast already holds (`PushState.rewrite_lease/3`,
+  pinned to a remote SHA Archeto already holds (`PushState.rewrite_lease/3`,
   bd-4axlg0). Until now the only carrier of that SHA was in-memory: the
   ReviewGate's `pushed_remote_head`, seeded when a fix round was placed. A
   ticket's own implement run had none, so a rebase whose commits no longer
@@ -15,7 +15,7 @@ defmodule Archeto.Reviews.RemoteHead do
   approved my-app tickets, each after a `conflict` pass on the cluster was
   interrupted and an `implement` run resumed on `local`.
 
-  So every push Wardmast makes, and every time its review gate sees the remote
+  So every push Archeto makes, and every time its review gate sees the remote
   carrying exactly the head it holds, the SHA is written to the ticket's
   `review_gate_state`. Any later run, on any backend, reads it back
   (`recorded/2`) and hands it to `PushState` as `:expected_remote`.

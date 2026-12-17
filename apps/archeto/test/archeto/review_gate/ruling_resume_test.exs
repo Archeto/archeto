@@ -1,7 +1,7 @@
 defmodule Archeto.ReviewGate.RulingResumeTest do
   @moduledoc """
   A merge-permitting ruling (`accept_as_is` / `amend`) puts the ticket back on
-  the ordinary merge path: Wardmast waits for CI on the ruled head, merges
+  the ordinary merge path: Archeto waits for CI on the ruled head, merges
   exactly that head, closes the ticket and says so on the `review_gate` event
   stream — the coordinator no longer waits for the pipeline and merges by hand.
 

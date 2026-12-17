@@ -28,7 +28,7 @@ defmodule Archeto.Accounts.Serializer do
   (the dollar spend cap with the metered spend so far in its window, or `nil`).
   `credential_health?: true` adds `credential_health` — each active credential's
   kind, health and expiry (`Archeto.Accounts.CredentialHealth`), which is what
-  `ward account list` prints (bd-6y4pj6).
+  `archeto account list` prints (bd-6y4pj6).
   """
   @spec data(ProviderAccount.t(), keyword()) :: map()
   def data(%ProviderAccount{} = account, opts \\ []) do

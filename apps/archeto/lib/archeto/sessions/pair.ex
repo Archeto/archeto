@@ -11,7 +11,7 @@ defmodule Archeto.Sessions.Pair do
 
   ## What opening one does
 
-  `open/2` is the one door (the ticket page's **Pair** button, `ward pair
+  `open/2` is the one door (the ticket page's **Pair** button, `archeto pair
   <ticket>`, the `pair_open` MCP tool and `POST /api/issues/:id/pair` all go
   through it):
 
@@ -297,7 +297,7 @@ defmodule Archeto.Sessions.Pair do
 
   @doc """
   The operator-facing sentence for any `{:error, reason}` this module returns —
-  one wording for the ticket page, `ward pair`, its REST route and the MCP
+  one wording for the ticket page, `archeto pair`, its REST route and the MCP
   tools, so the same refusal never reads two ways.
   """
   @spec describe_error(term()) :: String.t()

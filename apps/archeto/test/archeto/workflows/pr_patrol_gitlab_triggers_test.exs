@@ -326,7 +326,7 @@ defmodule Archeto.Workflows.PRPatrolGitlabTriggersTest do
       assert task.source_pr == "42"
     end
 
-    test "unset author_logins → an MR linked to a Wardmast ticket (pr_ref) is patrolled",
+    test "unset author_logins → an MR linked to an Archeto ticket (pr_ref) is patrolled",
          %{ws: ws} do
       ws = set_patrol_config(ws, %{"author_logins" => nil})
 

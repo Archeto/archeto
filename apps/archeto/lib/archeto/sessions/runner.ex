@@ -8,7 +8,7 @@ defmodule Archeto.Sessions.Runner do
   collects the output, and hands back `{output, exit_status}`. Nothing is
   retained. That is the deliberate opposite of `Port.open`, which would leave
   the BEAM owning a handle on the child, and it is what makes RFC §4.3's claim
-  ("Wardmast holds no long-lived handle to the PTY") a property of the code
+  ("Archeto holds no long-lived handle to the PTY") a property of the code
   rather than a promise — see `Archeto.Sessions.NoPtyHandleTest`.
 
   Being a behaviour makes it the test seam as well: `Archeto.Sessions` takes a

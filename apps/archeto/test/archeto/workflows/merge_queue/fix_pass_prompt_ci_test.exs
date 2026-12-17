@@ -36,21 +36,21 @@ defmodule Archeto.Workflows.MergeQueue.FixPassPromptCiTest do
           "CI triage: needs_agent - 1 of 1 failing job(s) touch the diff\n  - mix test: touches_diff"
       })
 
-    assert text =~ "Wardmast's CI triage"
+    assert text =~ "Archeto's CI triage"
     assert text =~ "CI triage: needs_agent"
     assert text =~ "mix test: touches_diff"
   end
 
   test "no triage section when the Watchdog passed none" do
-    refute prompt([%{name: "mix test", summary: "x"}]) =~ "Wardmast's CI triage"
+    refute prompt([%{name: "mix test", summary: "x"}]) =~ "Archeto's CI triage"
   end
 
   test "the briefing forbids polling
- CI and says Wardmast re-runs and watches it" do
+ CI and says Archeto re-runs and watches it" do
     text = prompt([%{name: "mix test", summary: "x"}])
 
     assert text =~ "Do NOT poll CI"
     assert text =~ "gh run watch"
-    assert text =~ "Wardmast re-runs and watches CI"
+    assert text =~ "Archeto re-runs and watches CI"
   end
 end

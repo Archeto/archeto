@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Screenshots do
   @moduledoc """
   UI screenshots plan, checked before `arb done`:
 
-      ward screenshots check [<ticket>]
+      archeto screenshots check [<ticket>]
                                         — validate .arbiter/screenshots.json the way the
                                           `arb done` commit gate will. Exits 1 when the branch
                                           touches the repo's ui_paths and the plan is missing or
@@ -22,7 +22,7 @@ defmodule ArchetoCli.Cmd.Screenshots do
       IO.puts(@moduledoc)
     else
       {_opts, rest, mode} =
-        ArgParser.parse(argv, command: "ward screenshots", switches: [])
+        ArgParser.parse(argv, command: "archeto screenshots", switches: [])
 
       case rest do
         ["check" | args] -> check(List.first(args) || System.get_env("ARB_WORKER_BEAD_ID"), mode)
@@ -33,13 +33,13 @@ defmodule ArchetoCli.Cmd.Screenshots do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "ward: unknown screenshots subcommand")
-    IO.puts(:stderr, "Run `ward screenshots --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown screenshots subcommand")
+    IO.puts(:stderr, "Run `archeto screenshots --help` for usage.")
     Output.halt(2)
   end
 
   defp check(nil, _mode),
-    do: Output.die("ward screenshots check requires: <ticket> (or $ARB_WORKER_BEAD_ID)")
+    do: Output.die("archeto screenshots check requires: <ticket> (or $ARB_WORKER_BEAD_ID)")
 
   defp check(ticket, mode) do
     case Client.post("/api/issues/#{Client.path_segment(ticket)}/screenshots/check", payload()) do

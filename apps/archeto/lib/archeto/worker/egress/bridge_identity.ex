@@ -1,9 +1,9 @@
 defmodule Archeto.Worker.Egress.BridgeIdentity do
   @moduledoc """
-  Who is on the other end of a jailed worker's Wardmast bridge (bd-c1qq7l, G9;
+  Who is on the other end of a jailed worker's Archeto bridge (bd-c1qq7l, G9;
   `docs/design/guardrail-profiles.md` §2.5, §4.4).
 
-  The jailed worker reaches Wardmast through `<run>.arb.sock`, a byte bridge
+  The jailed worker reaches Archeto through `<run>.arb.sock`, a byte bridge
   (`Archeto.Worker.Egress.Forward`) that dials the real endpoint on host
   loopback. To the endpoint such a request is indistinguishable from any other
   process on this host, which is anonymous loopback, and loopback is not an

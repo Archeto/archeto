@@ -1,6 +1,6 @@
 defmodule Archeto.Version do
   @moduledoc """
-  Version and git metadata for the Wardmast application.
+  Version and git metadata for the Archeto application.
 
   In release builds without git at runtime, all fields are captured at compile
   time, so a deployed instance carries an exact record of what it was built from.
@@ -28,7 +28,7 @@ defmodule Archeto.Version do
   # app_version() function always reflects current git state.)
   #
   # `Path.join(project_root, ".git")` only resolves the real git-dir for a
-  # plain clone. In a `git worktree` checkout (how every Wardmast worker
+  # plain clone. In a `git worktree` checkout (how every Archeto worker
   # operates — see CLAUDE.md), `.git` is a *file* containing a `gitdir:`
   # pointer, not a directory: `File.read/1` on a path built by joining onto
   # it fails (ENOTDIR), so `@git_ref_path` silently resolved to `nil` and

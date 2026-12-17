@@ -1,6 +1,6 @@
 defmodule Archeto.Worker.Egress.BridgeIdentityTest do
   @moduledoc """
-  bd-c1qq7l (G9): the registry behind the Wardmast bridge's identity. The
+  bd-c1qq7l (G9): the registry behind the Archeto bridge's identity. The
   end-to-end behaviour (a real bridge into the real endpoint) is in
   `ArchetoWeb.WorkerBridgeIdentityTest`.
   """

@@ -10,7 +10,7 @@ forth for a bounded number of rounds, then it merges or escalates to you.
 ## It cannot self-approve its own PRs
 
 GitHub blocks a bot identity from approving its own PR. For a PR authored
-under Wardmast's identity the reviewer posts a *comment* verdict and the
+under Archeto's identity the reviewer posts a *comment* verdict and the
 merge **parks waiting on a human teammate**. That is expected, not a bug. For
 a coworker's PR a normal formal review is possible.
 

@@ -87,7 +87,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
 
   defp plist_path(ctx), do: Path.join(ctx.daemons, "com.wardmast.server.plist")
 
-  describe "ward install service --system (darwin backend)" do
+  describe "archeto install service --system (darwin backend)" do
     test "writes a LaunchDaemon plist whose UserName is the service account", ctx do
       record_cmds(ctx)
 
@@ -281,7 +281,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
     end
   end
 
-  describe "ward install service --system --uninstall" do
+  describe "archeto install service --system --uninstall" do
     test "boots the system job out and removes the plist, leaving data and account", ctx do
       record_cmds(ctx)
       assert {_, _, 0} = capture(fn -> InstallService.run(["--system"]) end)

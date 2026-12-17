@@ -538,7 +538,7 @@ defmodule Archeto.Trackers.Shortcut do
     end
   end
 
-  # Shortcut's `story_type` is bug | feature | chore; any other Wardmast
+  # Shortcut's `story_type` is bug | feature | chore; any other Archeto
   # issue type has no Shortcut equivalent and keeps the workspace default.
   defp maybe_put_story_type(payload, attrs) do
     case issue_type_name(attrs) do
@@ -891,7 +891,7 @@ defmodule Archeto.Trackers.Shortcut do
   def extract_estimate(%{"estimate" => pts}) when is_number(pts), do: pts
   def extract_estimate(_), do: nil
 
-  # Shortcut's `story_type` is bug | feature | chore, which are Wardmast issue types.
+  # Shortcut's `story_type` is bug | feature | chore, which are Archeto issue types.
   @impl true
   def extract_issue_type(%{"story_type" => "bug"}), do: {:ok, :bug}
   def extract_issue_type(%{"story_type" => "feature"}), do: {:ok, :feature}

@@ -22,7 +22,7 @@ defmodule ArchetoCli.Cmd.Alert do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward alert",
+          command: "archeto alert",
           switches: [workspace: :string, kind: :string]
         )
 

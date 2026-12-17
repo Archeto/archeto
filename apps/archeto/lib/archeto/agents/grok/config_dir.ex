@@ -17,7 +17,7 @@ defmodule Archeto.Agents.Grok.ConfigDir do
   so the spawn is refused instead (`Archeto.Agents.Grok.default_argv/2`).
 
   Each spawn also gets a `config.toml` in the `GROK_HOME` (rewritten on every
-  `ensure/1`) holding the settings Wardmast owns: today
+  `ensure/1`) holding the settings Archeto owns: today
   `[models] rate_limit_retry_threshold`, a low total-attempt ceiling so a
   free-tier 429 (`subscription:free-usage-exhausted`, grok's default is 15
   retries) fails the run in seconds instead of burning wall-clock (bd-cwq8b0;

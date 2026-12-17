@@ -8,7 +8,7 @@ defmodule Archeto.MCP.OperatorSocketTest do
   as a worker is the child of the real server. That is the refused case. The
   accepted case points the policy's `:server_pid` at an unrelated process,
   which makes the same client look like the operator's shell (outside
-  Wardmast's tree).
+  Archeto's tree).
   """
   use ExUnit.Case, async: true
 
@@ -71,7 +71,7 @@ defmodule Archeto.MCP.OperatorSocketTest do
 
       refute Map.has_key?(resp, "token")
       assert resp["error"]["reason"] == "spawned_by_arbiter"
-      assert resp["error"]["message"] =~ "started by the Wardmast server"
+      assert resp["error"]["message"] =~ "started by the Archeto server"
     end
 
     test "the refusal waits for the request, so a slow client still reads the reason", %{

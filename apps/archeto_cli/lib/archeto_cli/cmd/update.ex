@@ -5,14 +5,14 @@ defmodule ArchetoCli.Cmd.Update do
   ## Deploy mode — `arb update [--timeout SECONDS] [--json]`
 
   With **no issue id**, `arb update` deploys freshly-merged work: it
-  `git pull --ff-only`s the integration branch (`main`) in the Wardmast
+  `git pull --ff-only`s the integration branch (`main`) in the Archeto
   checkout, then runs an explicit deploy sequence: migrations → CLI escript
   rebuild (if changed) → Phoenix restart. One verb for the contributor +
   coordinator to ship merged work.
 
   Steps:
 
-    1. **Locate the checkout** — the Wardmast project root (same resolution as
+    1. **Locate the checkout** — the Archeto project root (same resolution as
        `arb start`/`arb restart`: `ARB_HOME`, the escript's umbrella, or a
        walk up for `compose.yml`).
     2. **Refuse to clobber work.** Abort if the working tree is dirty, or if
@@ -83,7 +83,7 @@ defmodule ArchetoCli.Cmd.Update do
   (use `--resume-review`) and `skills`. `state`, `rank`, `close_reason` and
   `source_pr` move only through their own verbs.
 
-  `--assignee` is deprecated (bd-1ozks5): Wardmast is a local single-user app
+  `--assignee` is deprecated (bd-1ozks5): Archeto is a local single-user app
   and no longer tracks an assignee locally, so the flag is accepted and
   ignored with a stderr warning rather than rejected outright — for one
   release, so an existing script that still passes it doesn't break.
@@ -257,7 +257,7 @@ defmodule ArchetoCli.Cmd.Update do
   # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   defp do_deploy(argv) do
     {opts, _rest, mode} =
-      ArgParser.parse_strict!(argv, "ward update",
+      ArgParser.parse_strict!(argv, "archeto update",
         strict: @deploy_switches,
         hint: fn flag ->
           "To deploy, run `arb update` with no ticket id. To edit a ticket, " <>
@@ -275,8 +275,8 @@ defmodule ArchetoCli.Cmd.Update do
 
         :error ->
           Output.die(
-            "could not locate the Wardmast project root (no compose.yml found)",
-            "Set ARB_HOME to your Wardmast checkout, or run `arb update` from inside it."
+            "could not locate the Archeto project root (no compose.yml found)",
+            "Set ARB_HOME to your Archeto checkout, or run `arb update` from inside it."
           )
       end
 
@@ -377,7 +377,7 @@ defmodule ArchetoCli.Cmd.Update do
     refuse_status_flag!(argv)
 
     {opts, rest, mode} =
-      ArgParser.parse(argv, command: "ward ticket update", switches: @all_edit_switches)
+      ArgParser.parse(argv, command: "archeto ticket update", switches: @all_edit_switches)
 
     opts = ArgParser.coerce_difficulty(opts)
 
@@ -541,7 +541,7 @@ defmodule ArchetoCli.Cmd.Update do
   defp warn_deprecated_assignee(_value, :text) do
     IO.puts(
       :stderr,
-      "arb: warning: --assignee is deprecated and ignored — Wardmast is a local " <>
+      "arb: warning: --assignee is deprecated and ignored — Archeto is a local " <>
         "single-user app and no longer tracks an assignee locally (bd-1ozks5)."
     )
   end

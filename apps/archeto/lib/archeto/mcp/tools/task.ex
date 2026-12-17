@@ -798,7 +798,7 @@ defmodule Archeto.MCP.Tools.Task do
   # The edges-before-promote rule, on the response of every refine-tier
   # promotion. Coordinators already own the scheduling doctrine; a refine session
   # is a fresh agent in a narrow scope, and the one ordering mistake it can make
-  # that Wardmast cannot undo is promoting before wiring.
+  # that Archeto cannot undo is promoting before wiring.
   defp with_promotion_note(result, %Scope{tier: :refine}),
     do: Map.put(result, :promotion_note, @edges_before_promote)
 

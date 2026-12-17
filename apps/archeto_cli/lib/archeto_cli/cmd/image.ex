@@ -3,7 +3,7 @@ defmodule ArchetoCli.Cmd.Image do
   Worker images for the podman sandbox backend (bd-9r5jdt):
 
       arb image list [--json]
-                                  Wardmast's local dev images (one shared base
+                                  Archeto's local dev images (one shared base
                                   plus a toolchain layer per distinct Erlang /
                                   Elixir / Node tuple) and the base-image
                                   digest pins
@@ -33,7 +33,7 @@ defmodule ArchetoCli.Cmd.Image do
       IO.puts(@moduledoc)
     else
       {opts, rest, mode} =
-        ArgParser.parse(argv, command: "ward image", switches: [workspace: :string])
+        ArgParser.parse(argv, command: "archeto image", switches: [workspace: :string])
 
       case rest do
         ["list" | _] -> list(mode)

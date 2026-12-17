@@ -67,8 +67,8 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
     assert r.detail =~ "/cli/home"
     assert r.detail =~ "/pinned/home"
     assert r.hint =~ "WARDMAST_DATA_HOME"
-    assert r.hint =~ "ward install service"
-    assert r.hint =~ "ward restart"
+    assert r.hint =~ "archeto install service"
+    assert r.hint =~ "archeto restart"
     refute r.hint =~ "arb install service"
     refute r.hint =~ "arb restart"
   end
@@ -77,7 +77,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
     r = run(cli_home: "/h", unit_file: plist!(dir, nil), server: nil)
 
     assert r.status == :warn
-    assert r.detail =~ "ward install service"
+    assert r.detail =~ "archeto install service"
     refute r.detail =~ "arb install service"
   end
 
@@ -86,7 +86,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
 
     File.write!(
       path,
-      "[Unit]\nDescription=Wardmast [dev-mode source checkout]\n[Service]\nEnvironment=ARB_HOME=/x\nExecStart=/bin/sh /x/.run-server.sh\n"
+      "[Unit]\nDescription=Archeto [dev-mode source checkout]\n[Service]\nEnvironment=ARB_HOME=/x\nExecStart=/bin/sh /x/.run-server.sh\n"
     )
 
     assert %Result{status: :ok} = run(cli_home: "/h", unit_file: path, server: server("/h"))

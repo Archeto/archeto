@@ -6,7 +6,7 @@ Pick the shape that fits:
 | --- | --- | --- |
 | A Mac (macOS 13+, Apple silicon) | [macOS app](#macos-app) | A window, a menu-bar icon, and the server inside |
 | A Linux desktop (x86_64) | [Linux desktop app](#linux-desktop-app) | `.deb` or `.AppImage` |
-| A Linux box with no screen | [Server tarball](#server-tarball-linux) | Runs as a service; you use the browser or `ward` |
+| A Linux box with no screen | [Server tarball](#server-tarball-linux) | Runs as a service; you use the browser or `archeto` |
 
 All builds are published on the project's GitHub Releases page. Every file has
 a matching `.sha256`; check it before you run anything.
@@ -46,8 +46,8 @@ What it does and does not do:
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
 - `--component server` unpacks the tarball into `~/.wardmast/releases/<tag>`
-  and links `ward`, as in [Server tarball](#server-tarball-linux).
-  `--component cli` installs only `ward` into `~/.local/bin`; that file is an
+  and links `archeto`, as in [Server tarball](#server-tarball-linux).
+  `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
 
@@ -56,7 +56,7 @@ With [Homebrew](https://brew.sh), from the `wardmast/tap` tap:
 ```sh
 brew tap wardmast/tap
 brew install --cask wardmast    # desktop app
-brew install ward               # the ward CLI
+brew install ward               # the archeto CLI
 ```
 
 The tap is updated automatically for each full release (not drafts or
@@ -83,7 +83,7 @@ in the menu bar when you close the window. The menu-bar menu has **Open
 dashboard**, **Start at login** and **Quit**. Quitting with workers running
 asks first.
 
-Your data lives in `~/Library/Application Support/Wardmast`. To use `ward` in a
+Your data lives in `~/Library/Application Support/Wardmast`. To use `archeto` in a
 terminal against the app's data, point it there:
 
 ```sh
@@ -148,12 +148,12 @@ start the service:
 
 ```sh
 echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> "$D/wardmast.env"
-ward install service
-ward server doctor
+archeto install service
+archeto server doctor
 ```
 
-`ward install service` writes a systemd user unit, enables lingering so it
-starts at boot, and starts the server. Use `sudo ward install service --system`
+`archeto install service` writes a systemd user unit, enables lingering so it
+starts at boot, and starts the server. Use `sudo archeto install service --system`
 for a system-wide unit. Secrets and `PATH` are kept in `$D/wardmast.env`
 (readable only by you). The unit logs to the journal:
 `journalctl --user -u wardmast.service -f`.
@@ -163,12 +163,12 @@ for a system-wide unit. Secrets and `PATH` are kept in `$D/wardmast.env`
 
 The dashboard listens on `127.0.0.1:4848` only. To use it from another machine,
 tunnel the port over SSH ([remote access](../remote-access.md)), then sign the
-browser in with `ward dashboard login` run on the server.
+browser in with `archeto dashboard login` run on the server.
 
 ## Check it worked
 
 ```sh
-ward server doctor
+archeto server doctor
 ```
 
 It prints one summary line and only the checks that are warning or failing,

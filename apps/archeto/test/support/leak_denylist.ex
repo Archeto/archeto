@@ -1,6 +1,6 @@
 defmodule Archeto.Test.LeakDenylist do
   @moduledoc """
-  The strings that must never appear in anything Wardmast ships to every
+  The strings that must never appear in anything Archeto ships to every
   installation (bundled doctrine, bundled coordinator skills): installation or
   host names, personal names, persona text and host-specific paths.
 

@@ -2,7 +2,7 @@ defmodule Archeto.Loop.Canary.Metrics do
   @moduledoc """
   The measurement behind a Stage 3 canary: what each arm actually did.
 
-  Everything here is derived from telemetry Wardmast already writes —
+  Everything here is derived from telemetry Archeto already writes —
   `worker_runs`, `review_gate_rounds`, `usage_events`. No new dispatch-time
   recording, no migration, and nothing that has to be kept in sync with the
   routing decision: the arm is recomputed from the task id with the same

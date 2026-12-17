@@ -1,6 +1,6 @@
 defmodule Archeto.NodeAgent do
   @moduledoc """
-  The node agent: the Wardmast release run in the `agent` role
+  The node agent: the Archeto release run in the `agent` role
   (`docs/design/remote-workers.md` §3, §4.2, §6).
 
   A node runs the same release as the primary with `ARB_ROLE=agent`.

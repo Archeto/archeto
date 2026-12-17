@@ -2,7 +2,7 @@ defmodule Archeto.Fips do
   @moduledoc """
   FIPS 140-3 runtime enforcement, status reporting, and TLS suite restriction.
 
-  When `WARDMAST_FIPS=1` (or `"true"`), Wardmast requires Erlang/OTP `:crypto`
+  When `WARDMAST_FIPS=1` (or `"true"`), Archeto requires Erlang/OTP `:crypto`
   to run with OpenSSL's FIPS provider active (`:crypto.info_fips() == :enabled`).
   If FIPS cannot be enabled (for example, on a standard non-FIPS release build
   where `:crypto.info_fips()` returns `:not_supported`), boot fails fast with

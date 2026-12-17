@@ -645,7 +645,7 @@ defmodule Archeto.Trackers.GitHub do
     end)
   end
 
-  # Maps a GitHub label to an Wardmast issue_type. Only *unambiguous* single-
+  # Maps a GitHub label to an Archeto issue_type. Only *unambiguous* single-
   # word conventional labels are mapped; anything else (custom labels,
   # multi-word labels with no recognized synonym) returns nil so the schema
   # default (`:feature`) holds. `:task` and `:research` (the non-reviewable,

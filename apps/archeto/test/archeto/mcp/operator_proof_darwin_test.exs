@@ -26,14 +26,14 @@ defmodule Archeto.MCP.OperatorProofDarwinTest do
   # pid => {ppid, comm}
   @tree %{
     1 => {0, "/sbin/launchd"},
-    # the Wardmast server (a launchd agent) and what it spawned
+    # the Archeto server (a launchd agent) and what it spawned
     @server => {1, "/Users/op/.wardmast/current/erts-16.1/bin/beam.smp"},
     501 => {@server, "/Users/op/.wardmast/current/erts-16.1/bin/erl_child_setup"},
     502 => {501, "/opt/homebrew/bin/claude"},
     # a worker's double-forked orphan, reparented to launchd: no cgroup
     # remembers where it came from
     503 => {1, "/bin/sh"},
-    # a Wardmast session: Runner.Darwin's tmux server daemonized under launchd
+    # an Archeto session: Runner.Darwin's tmux server daemonized under launchd
     700 => {1, "/opt/homebrew/bin/tmux"},
     701 => {700, "-zsh"},
     702 => {701, "/opt/homebrew/bin/claude"},

@@ -25,7 +25,7 @@ defmodule Archeto.Worker.DepsRelocate do
   which costs a rebuild, never a wrong build.
 
   The pod's `seed-layer` script runs this file (with `DepsRelocate.Etf`) under the
-  image's own `elixir`, so it depends on nothing else in Wardmast.
+  image's own `elixir`, so it depends on nothing else in Archeto.
   """
 
   alias Archeto.Worker.DepsRelocate.Etf

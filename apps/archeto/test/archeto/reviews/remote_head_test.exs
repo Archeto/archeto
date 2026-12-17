@@ -1,6 +1,6 @@
 defmodule Archeto.Reviews.RemoteHeadTest do
   @moduledoc """
-  bd-6ao60c (#1203): the remote head Wardmast last pushed or observed for a
+  bd-6ao60c (#1203): the remote head Archeto last pushed or observed for a
   ticket's own branch is recorded durably on the ticket, so a later run — on
   any node, after an interrupted pass — can pin its `--force-with-lease` to it.
   """

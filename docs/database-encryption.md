@@ -1,6 +1,6 @@
 # Database encryption at rest (SC-28)
 
-Wardmast's data — tickets, audit trail, configuration, run and transcript
+Archeto's data — tickets, audit trail, configuration, run and transcript
 *references* — lives in one SQLite file (`DATABASE_PATH`, default
 `<data home>/arbiter.sqlite3`). The Cloak vault (`docs/secrets-at-rest.md`)
 encrypts individual secret *fields*; this page covers encrypting the **whole
@@ -184,7 +184,7 @@ or a cloud-encrypted disk, with the key managed by the platform. Then:
 
 * no SQLCipher build and no `WARDMAST_DB_KEY`; the database stays plain SQLite;
 * `arb doctor` reports `ok` when it sees dm-crypt under `DATABASE_PATH`, or when
-  you set `WARDMAST_DB_VOLUME_ENCRYPTED=1` (an attestation: Wardmast cannot see
+  you set `WARDMAST_DB_VOLUME_ENCRYPTED=1` (an attestation: Archeto cannot see
   a provider's volume encryption, so it is only as true as the deployer says);
 * transcript logs and archives are covered *because* they are on the same volume.
 

@@ -35,7 +35,7 @@ defmodule ArchetoCli.Cmd.PreflipGate do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, _rest, mode} = ArgParser.parse(argv, command: "ward preflip-gate", switches: [])
+      {_opts, _rest, mode} = ArgParser.parse(argv, command: "archeto preflip-gate", switches: [])
 
       case Client.get("/api/coverage_shadow/preflip_gate", []) do
         {:ok, %{"data" => data}} -> emit(data, mode)

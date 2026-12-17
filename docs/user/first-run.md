@@ -13,7 +13,7 @@ once a step is done), or leave the whole wizard with **Skip setup — I'll do it
 myself**. Once you finish or skip, the wizard does not return on its own;
 **Settings** has a link to reopen it, or browse to `/welcome`.
 
-Before you start, [install](install.md) Wardmast and have one git repository
+Before you start, [install](install.md) Archeto and have one git repository
 on this machine ready to try, with at least one agent CLI installed.
 
 ## 1. Workspace
@@ -26,7 +26,7 @@ uses `bd`), then **Create workspace**.
 ## 2. Repo
 
 Type the **Path to the checkout** — a git repository on this machine — and
-press **Check**. Wardmast shows the remote, the default branch and any
+press **Check**. Archeto shows the remote, the default branch and any
 toolchain file it found (such as `.tool-versions`). Confirm or change the
 **Name** (what tickets call this repo) and press **Add repo**. Workers get
 their own worktree of it; your checkout is not changed. Registered repos are
@@ -34,7 +34,7 @@ listed with a check mark.
 
 ## 3. Tracker
 
-Choose where tickets are mirrored: **None — Wardmast only**, or one of the
+Choose where tickets are mirrored: **None — Archeto only**, or one of the
 supported trackers (GitHub, GitLab, Jira, Linear, Shortcut). You can change
 this later in the workspace settings. For a tracker, store its token as a
 secret (write-only: it is encrypted and never shown again), pick it as the
@@ -61,7 +61,7 @@ File a small first ticket: **Title**, optional **Description**,
 **Acceptance criteria** and, when you have several, the **Repo**. Press **File
 ticket**. It lands in **Backlog** and nothing runs.
 
-To start work, press **Move to Ready…**. Wardmast asks you to confirm because
+To start work, press **Move to Ready…**. Archeto asks you to confirm because
 a run uses your provider quota: **Yes — start a run and use quota**, or **Not
 now**. A repeated title is refused and points at the existing ticket. Press
 **Finish setup** when done.

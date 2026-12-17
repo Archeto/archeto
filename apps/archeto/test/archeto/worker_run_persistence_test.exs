@@ -701,7 +701,7 @@ defmodule Archeto.WorkerRunPersistenceTest do
   end
 
   # bd-apwfmy (Definition of done, item 1): StopReason already classifies the
-  # death typed, with the whole captured output in hand, and Wardmast then kept
+  # death typed, with the whole captured output in hand, and Archeto then kept
   # only the English sentence it renders. Persist the category itself so the
   # loop stops re-deriving it with a regex over the transcript tail.
   test "a stopped worker's typed StopReason category lands on the Run row" do

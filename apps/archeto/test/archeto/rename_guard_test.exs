@@ -40,6 +40,8 @@ defmodule Archeto.RenameGuardTest do
 
   # The files that use the marker, and why.
   @marker_allowlist %{
+    "README.md" =>
+      "the history line (the Formerly-Arbiter history line) names the old products on purpose",
     "apps/archeto/test/archeto/legacy_module_name_test.exs" =>
       "a legacy-looking name that is not a namespace must stay as written"
   }

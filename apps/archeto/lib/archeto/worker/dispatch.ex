@@ -2202,8 +2202,8 @@ defmodule Archeto.Worker.Dispatch do
   # not offer it — it names the way out instead.
   def refusal_message(task_id, {:pair_session, _session_id} = hold) do
     "#{task_id} is #{Lifecycle.describe_hold(hold)}, so no worker can start on it while " <>
-      "the session is live. Finish the session with Done (`ward pair done #{task_id}`) or end " <>
-      "it (`ward pair end #{task_id}`) to release the claim."
+      "the session is live. Finish the session with Done (`archeto pair done #{task_id}`) or end " <>
+      "it (`archeto pair end #{task_id}`) to release the claim."
   end
 
   def refusal_message(task_id, hold) do
@@ -4904,7 +4904,7 @@ defmodule Archeto.Worker.Dispatch do
       summary: "Claude dispatch held: " <> missing.summary,
       remediation:
         missing.fix <>
-          " Wardmast never copies the operator's ~/.claude/.credentials.json into a " <>
+          " Archeto never copies the operator's ~/.claude/.credentials.json into a " <>
           "worker (bd-80ecol); the task stays Ready and dispatches once a credential resolves.",
       exit_status: nil,
       signal: nil
@@ -5089,7 +5089,7 @@ defmodule Archeto.Worker.Dispatch do
             # worktree, but its `path` is an *isolated* detached inspect checkout
             # (bd-9r1tta), so the config can safely go there (`mcp_target/4`).
             # It used to be skipped, leaving research runs — whose deliverable is
-            # written with `ticket_update_progress` — with no Wardmast MCP tools,
+            # written with `ticket_update_progress` — with no Archeto MCP tools,
             # locally and on a node (a node run is seeded from the cwd's
             # `.mcp.json`, `ContainerSpawn.worktree_files/1`).
             #
@@ -6361,7 +6361,7 @@ defmodule Archeto.Worker.Dispatch do
         [mcp_config: Path.join(worktree_path, Archeto.MCP.AgentConfig.Claude.filename())]
 
       # A write was attempted and failed (agy with no isolated `$HOME` →
-      # `{:error, :unsupported}`): the session has no Wardmast MCP tools, so the
+      # `{:error, :unsupported}`): the session has no Archeto MCP tools, so the
       # prompt must give it the `arb` CLI fallback for notes/progress. `:skipped`
       # (injection off, no worktree) stays silent — MCP may still arrive via
       # the operator's own config.
@@ -6378,7 +6378,7 @@ defmodule Archeto.Worker.Dispatch do
   # per-spawn scope token has nowhere to live. Its adapter refuses with
   # `{:error, :unsupported}` rather than writing a `.gemini/settings.json` only
   # the *upstream* `gemini` CLI would read. Surface that at dispatch time: a
-  # silent no-op is what let agy workers run for weeks with no Wardmast MCP tools
+  # silent no-op is what let agy workers run for weeks with no Archeto MCP tools
   # and nobody noticing, because the fallback (`arb` CLI) works well enough to
   # hide it.
   #
@@ -6392,7 +6392,7 @@ defmodule Archeto.Worker.Dispatch do
       "Archeto.Worker.Dispatch: MCP config injection is UNSUPPORTED for provider=#{inspect(provider)} " <>
         "task=#{task_id} (cli=#{inspect(mcp_cli_flavour(provider))}) — this agent's CLI reads MCP " <>
         "config only from $HOME, so no per-spawn scope token can be injected into the worktree. " <>
-        "The worker will fall back to the `arb` CLI and will have NO typed Wardmast MCP tools. " <>
+        "The worker will fall back to the `arb` CLI and will have NO typed Archeto MCP tools. " <>
         "See Archeto.MCP.AgentConfig.Gemini's moduledoc."
     )
 
@@ -6408,7 +6408,7 @@ defmodule Archeto.Worker.Dispatch do
 
   # Codex MCP support has reports of *silent* connect failures (its own
   # moduledoc: `Archeto.MCP.AgentConfig.Codex`) — the process starts, the config
-  # file is on disk, but the session never actually reaches Wardmast's MCP
+  # file is on disk, but the session never actually reaches Archeto's MCP
   # server, e.g. because the wrong bearer token landed in `.codex/config.toml`.
   # Fire the module's own `verify_connection/1` off the dispatch path right
   # after a successful write so that failure surfaces as a loud log line
@@ -6432,7 +6432,7 @@ defmodule Archeto.Worker.Dispatch do
           Logger.error(
             "Archeto.Worker.Dispatch: Codex MCP connect check failed for task=#{task_id}: " <>
               inspect(reason) <>
-              " — .codex/config.toml was written but the session may never reach Wardmast's MCP server"
+              " — .codex/config.toml was written but the session may never reach Archeto's MCP server"
           )
       end
 
@@ -6491,7 +6491,7 @@ defmodule Archeto.Worker.Dispatch do
   # (bd-bbbxvp / agy-parity T8). `:gemini` covers two CLIs with different
   # discovery behaviour (`Archeto.MCP.AgentConfig.Gemini`'s moduledoc): the
   # upstream `gemini` CLI does read a worktree-local skills directory, but
-  # `agy` — the CLI Wardmast actually spawns whenever both are on `PATH` — was
+  # `agy` — the CLI Archeto actually spawns whenever both are on `PATH` — was
   # verified live to discover NOTHING worktree-local in `--print` (headless)
   # mode, including a `.agents/skills/<name>/SKILL.md` planted for that exact
   # probe. So only the non-agy Gemini-family CLI counts as discoverable.

@@ -91,7 +91,7 @@ defmodule Archeto.Sessions.BudgetWatchTest do
       assert BudgetWatch.observe(watch, session.id, 20.13, now: @t0) == :noted
 
       note = typed(session)
-      assert note =~ "[Wardmast] Soft budget reached"
+      assert note =~ "[Archeto] Soft budget reached"
       assert note =~ "$20.13"
       assert String.ends_with?(note, "\r")
       assert String.trim_trailing(note, "\r") |> String.contains?(["\r", "\n"]) == false
@@ -109,7 +109,7 @@ defmodule Archeto.Sessions.BudgetWatchTest do
       writes = for {:send_input, bytes} <- ScriptedPty.calls(session.id), do: bytes
 
       assert [text, "\r"] = writes
-      assert text =~ "[Wardmast] Soft budget reached"
+      assert text =~ "[Archeto] Soft budget reached"
       refute text =~ "\r"
     end
 
@@ -227,7 +227,7 @@ defmodule Archeto.Sessions.BudgetWatchTest do
       watch = watch(@cap ++ [auto_end: true, auto_end_grace_ms: 0])
 
       assert BudgetWatch.observe(watch, session.id, 20.0, now: @t0) == :ended
-      assert typed(session) =~ "[Wardmast] Soft budget reached"
+      assert typed(session) =~ "[Archeto] Soft budget reached"
       assert reload(session).status == :ended
     end
   end
@@ -263,7 +263,7 @@ defmodule Archeto.Sessions.BudgetWatchTest do
       :ok = Sessions.report_spend(session.id, 20.0)
       _ = :sys.get_state(watch)
 
-      assert typed(session) =~ "[Wardmast] Soft budget reached"
+      assert typed(session) =~ "[Archeto] Soft budget reached"
     end
 
     test "a disabled watch does not subscribe", %{session: session} do

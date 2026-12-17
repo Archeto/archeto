@@ -7,7 +7,7 @@ defmodule Archeto.Sessions.Guards do
 
   ## Self-kill — enforced here, now
 
-  A session must not be able to terminate **its own** scope through Wardmast's
+  A session must not be able to terminate **its own** scope through Archeto's
   API: the call would kill the caller mid-call, so the operator gets no answer
   and the row never records why it died. `check_self_kill/2` is wired into
   `Archeto.Sessions.kill/2`; the operator kills a session from the dashboard or
@@ -56,7 +56,7 @@ defmodule Archeto.Sessions.Guards do
     if normalize(target_id) == normalize(caller_session_id) do
       {:error,
        {:self_kill,
-        "session #{target_id} cannot kill its own session through Wardmast's API — " <>
+        "session #{target_id} cannot kill its own session through Archeto's API — " <>
           "the call would terminate the caller mid-call. Kill it from the dashboard " <>
           "or the CLI instead (§10.1)."}}
     else

@@ -33,7 +33,7 @@ defmodule Archeto.Usage.LiveSpend do
 
   — the directory the CLI writes *every* session it runs from that cwd into —
   and keeping the files modified since the worker started. Why that is
-  complete: every agent session Wardmast spawns for a task is a port owned by a
+  complete: every agent session Archeto spawns for a task is a port owned by a
   `Worker` whose task id folds to it, and that worker records the exact
   `CLAUDE_CONFIG_DIR` and cwd it spawned the CLI under (`meta.config_dir` /
   `meta.cwd`, stamped at spawn time, before any session id exists). Whatever

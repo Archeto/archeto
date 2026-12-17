@@ -70,9 +70,9 @@ defmodule Archeto.Worker.StopReasonTest do
   end
 
   describe "classify/2 — a worker's own tool output does not fake auth death (bd-35ujxv)" do
-    # bd-4420va, 2026-09-25 20:58Z: a worker whose task IS Wardmast ran `mix
+    # bd-4420va, 2026-09-25 20:58Z: a worker whose task IS Archeto ran `mix
     # test`, which logs fixture scenarios containing this exact wording
-    # verbatim. The worker's session ended normally, but Wardmast classified
+    # verbatim. The worker's session ended normally, but Archeto classified
     # the run as `:auth_expired` from this Bash tool-result text alone,
     # reopened the task, and counted toward the fleet-wide Claude AuthHold.
     test "mix test's own CredentialWatchdog/AuthHold fixture output, as a tagged tool result, is not auth_expired" do
@@ -450,7 +450,7 @@ defmodule Archeto.Worker.StopReasonTest do
 
     # bd-cfhj7z: run 7e9e5ea5 (task vs-1vd2hp, Fable, 2026-09-08). The worker
     # burned its whole 5h window in ~12 minutes and was cut off mid-report; the
-    # phrase led four separate lines of the durable log, yet Wardmast recorded
+    # phrase led four separate lines of the durable log, yet Archeto recorded
     # "agent subprocess crashed (exit code 1)". This is the verbatim five-line
     # tail from that run, including the `claude session error` lines that follow
     # the phrase — those trailing lines are the reason the tail is quoted in
@@ -957,7 +957,7 @@ defmodule Archeto.Worker.StopReasonTest do
   describe "classify/2 — agent stream schema drift (bd-80kdgy)" do
     test "a clean exit whose transcript is drift warnings is a harness bug" do
       lines = [
-        "⚠ codex: unrecognized stream event \"thread.started\" — this Wardmast build " <>
+        "⚠ codex: unrecognized stream event \"thread.started\" — this Archeto build " <>
           "does not understand your codex CLI's --json schema"
       ]
 
@@ -988,7 +988,7 @@ defmodule Archeto.Worker.StopReasonTest do
   # are smaller shapes of the same failure.
   describe "classify/2 — transient timeout beats stream schema drift (bd-aje0xn)" do
     @drift_marker "⚠ codex: unrecognized stream event \"item.completed item error\" — this " <>
-                    "Wardmast build does not understand your codex CLI's --json schema, so " <>
+                    "Archeto build does not understand your codex CLI's --json schema, so " <>
                     "this event was not transcribed (see bd-80kdgy)"
 
     test "run 49fe3970's real tail is a transient gateway error, not drift" do

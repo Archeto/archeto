@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.Archeto.Containerfile do
   @shortdoc "Print a Containerfile the primary also builds (controller, worker-base)"
   @moduledoc """
-  Prints the Containerfile for an image Wardmast publishes, from the same
+  Prints the Containerfile for an image Archeto publishes, from the same
   generator the primary uses, so release CI and the primary cannot drift
   (docs/design/remote-workers.md §20.8, KH7).
 

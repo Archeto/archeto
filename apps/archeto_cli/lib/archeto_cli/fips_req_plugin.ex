@@ -1,6 +1,6 @@
 defmodule ArchetoCli.FipsReqPlugin do
   @moduledoc """
-  Req plugin for the `ward` / `arb` CLI escript that restricts outbound HTTPS
+  Req plugin for the `archeto` / `arb` CLI escript that restricts outbound HTTPS
   TLS parameters to FIPS-approved versions, cipher suites, curves, and
   signature algorithms when FIPS mode is active.
 

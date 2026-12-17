@@ -1,6 +1,6 @@
 defmodule Archeto.Tasks.AssigneeCompat do
   @moduledoc """
-  bd-1ozks5: the local `Issue.assignee` field was removed (Wardmast is a
+  bd-1ozks5: the local `Issue.assignee` field was removed (Archeto is a
   single-user app; the column was unused). For one release, every surface
   that used to accept `assignee` (MCP `ticket_create`/`ticket_update`, the REST
   API, `arb create`/`arb update --assignee`) keeps accepting the key rather
@@ -10,7 +10,7 @@ defmodule Archeto.Tasks.AssigneeCompat do
   surfaces say the same thing.
   """
 
-  @warning "the `assignee` field is deprecated and ignored — Wardmast is a " <>
+  @warning "the `assignee` field is deprecated and ignored — Archeto is a " <>
              "local single-user app and no longer tracks an assignee locally (bd-1ozks5)"
 
   @doc "The shared deprecation warning text."

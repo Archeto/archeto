@@ -484,7 +484,7 @@ defmodule Archeto.Application do
   #     boot. See Archeto.Boot.ResumeGate.
   #   * session_adoption: reconcile the `sessions` table against the coordinator
   #     sessions systemd and tmux still have running (bd-bpt0ag, RFC §4.6). This
-  #     is the ONLY thing that reconnects Wardmast to a session after a restart —
+  #     is the ONLY thing that reconnects Archeto to a session after a restart —
   #     nothing in the BEAM holds a handle to one, by design — so it doubles as
   #     the reattach path and as orphan detection. Primary-gated: a duplicate
   #     boot must not mark the live instance's sessions ended. It never kills an

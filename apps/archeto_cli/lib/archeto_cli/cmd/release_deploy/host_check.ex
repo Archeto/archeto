@@ -54,7 +54,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.HostCheck do
           :ok
 
         reason ->
-          {:error, "no Wardmast install at #{ReleaseFiles.data_home()} and #{reason}",
+          {:error, "no Archeto install at #{ReleaseFiles.data_home()} and #{reason}",
            "This looks like a machine that only talks to a remote server. Run the deploy on " <>
              "the server host. To deliberately install a server on this host, pass `--this-host`."}
       end
@@ -67,7 +67,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.HostCheck do
         "the CLI targets a remote server (ARB_HOST=#{Client.base_url()})"
 
       port_owner(port()) == :foreign ->
-        "port #{port()} is held by a process that is not an Wardmast server (an SSH tunnel?)"
+        "port #{port()} is held by a process that is not an Archeto server (an SSH tunnel?)"
 
       true ->
         nil

@@ -1410,7 +1410,7 @@ defmodule Archeto.Worker.WorktreeTest do
     } do
       {:ok, wt} = Worktree.create(repo, "feature/seed-exclude", "main")
 
-      # Wardmast's own umbrella apps: compiled under _build/.../lib but never
+      # Archeto's own umbrella apps: compiled under _build/.../lib but never
       # fetched, so no matching deps/<app> entry exists.
       for app <- ~w(arbiter archeto_web archeto_cli) do
         dir = Path.join([repo, "_build", "test", "lib", app])
@@ -1432,11 +1432,11 @@ defmodule Archeto.Worker.WorktreeTest do
       end
     end
 
-    test "excludes the TARGET repo's own compiled app dir even when its name isn't in Wardmast's umbrella (bd-iz7483)",
+    test "excludes the TARGET repo's own compiled app dir even when its name isn't in Archeto's umbrella (bd-iz7483)",
          %{repo: repo} do
       {:ok, wt} = Worktree.create(repo, "feature/seed-exclude-other-repo", "main")
 
-      # Simulate a non-Wardmast managed repo (e.g. vstim): its own compiled
+      # Simulate a non-Archeto managed repo (e.g. vstim): its own compiled
       # app dir has no matching deps/<name> entry, unlike a real dependency.
       own_app_dir = Path.join([repo, "_build", "test", "lib", "vstim"])
       File.mkdir_p!(own_app_dir)
@@ -1451,7 +1451,7 @@ defmodule Archeto.Worker.WorktreeTest do
       assert File.dir?(Path.join(lib, "phoenix")), "real dep 'phoenix' should be copied"
 
       refute File.exists?(Path.join(lib, "vstim")),
-             "target repo's own app dir 'vstim' must NOT be copied even though it's not in Wardmast's hardcoded app list"
+             "target repo's own app dir 'vstim' must NOT be copied even though it's not in Archeto's hardcoded app list"
     end
 
     test "seeds both test and dev envs when both exist in source", %{repo: repo} do

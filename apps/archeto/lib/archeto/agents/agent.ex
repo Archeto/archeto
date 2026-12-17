@@ -228,7 +228,7 @@ defmodule Archeto.Agents.Agent do
 
   @doc """
   The harness's OWN fixed markers for "an asynchronous wait is now armed" —
-  text this Wardmast build did not write and the model did not choose the
+  text this Archeto build did not write and the model did not choose the
   wording of, emitted when a tool call is backgrounded (up front or after
   blowing its tool timeout), a monitor starts, or a wakeup is booked
   (bd-1zz5mn / bd-606zlr).

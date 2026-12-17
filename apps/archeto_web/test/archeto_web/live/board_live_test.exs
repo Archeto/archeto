@@ -202,7 +202,7 @@ defmodule ArchetoWeb.BoardLiveTest do
       assert html =~ "collapse duplicate status helpers"
     end
 
-    test "the mine/all toggle is not rendered (Wardmast is single-user)", %{conn: conn} do
+    test "the mine/all toggle is not rendered (Archeto is single-user)", %{conn: conn} do
       {:ok, view, _html} = live_board(conn)
 
       refute has_element?(view, ~s(button[phx-click="scope"]))

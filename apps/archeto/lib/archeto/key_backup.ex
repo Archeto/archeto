@@ -37,7 +37,7 @@ defmodule Archeto.KeyBackup do
           fingerprint: String.t()
         }
 
-  @warning "Losing the Cloak key makes every stored secret unreadable. Wardmast cannot " <>
+  @warning "Losing the Cloak key makes every stored secret unreadable. Archeto cannot " <>
              "regenerate or recover it: without this key, the provider credentials and " <>
              "other secrets stored in your workspaces cannot be decrypted. Store the " <>
              "exported key somewhere safe and separate from this machine (a password " <>
@@ -86,7 +86,7 @@ defmodule Archeto.KeyBackup do
     end
   end
 
-  @doc "Record a backup made outside Wardmast. Never exposes the key."
+  @doc "Record a backup made outside Archeto. Never exposes the key."
   @spec acknowledge() :: {:ok, t()} | {:error, :already_recorded | term()}
   def acknowledge do
     case status() do

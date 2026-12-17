@@ -1,7 +1,8 @@
 # Rename plan: Wardmast -> Archeto
 
-Status: R1 (the bridge) is released. R2 (the internals rename) is in this release;
-see "What R2 did" under phase 2. R3-R8 follow this document.
+Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
+CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
+"What R3 did" under phase 3. R4-R8 follow this document.
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
 as any change to the plan.
@@ -238,6 +239,47 @@ one root named after the release; an R1 release has root `wardmast/` and
   pre-push recipe runs `cd apps/wardmast && mix test ...` until the server runs R2.
 
 ### Phase 3: release C "surface" (R3): CLI, MCP, brand, assets
+
+#### What R3 did
+
+- **CLI.** The escript is `archeto`; `ato` is the short alias (a symlink, so a
+  `ato` run is an `archeto` run). Both are installed everywhere the CLI is:
+  `install.sh`, the release asset, the Homebrew formula (`archeto.rb`), `archeto
+  install-cli`, and `archeto self-update`. `ward` and `wm` are shell shims that
+  print a one-line stderr notice and exec `archeto`; they stay through the shim
+  window (R8 removes them). `arb` stays the frozen worker-contract binary (a
+  shim without a notice, so worker output is unchanged). `self-update` defers
+  replacing a shim the running escript is executing from (#1433) and lands it
+  on the next invocation.
+- **Assets.** The release publishes `archeto` (+ `.sha256`) and legacy-named
+  copies `ward` and `arb`, so an old self-updater can cross. Readers try
+  `archeto`, then `ward`, then `arb`. The server's CLI launcher in the tarball
+  is `bin/archeto-cli` (`bin/archeto` is the release start script); `bin/ward`
+  and `bin/wm` stay as shims that forward to it.
+- **MCP.** `Archeto.MCP.server_name/0` defaults to `archeto` and every
+  `agent_config` writer (Claude, Codex, Gemini, Grok, Qwen) uses it. `archeto
+  install mcp --migrate [--from wardmast] [--to archeto] [--dry-run]
+  [--project-dir DIR]` rewrites `.mcp.json`, Codex `config.toml` tables and the
+  `.claude/settings*.json` allowlists (`mcp__<from>__*`); it is idempotent and
+  `--from` is the rollback. `archeto doctor` lists leftover `wardmast`/`arbiter`
+  names. Existing coordinator sessions must be restarted after the migrate.
+- **Copy.** `scripts/rename/rehearse.sh --surface` applies
+  `scripts/rename/surface.tsv` (display strings, `ward <verb>` command lines,
+  a/an fixes) to the UI, CLI help, docs and README. What stays Wardmast is in
+  the table: the legacy allowlist (shims, migrations, release plumbing, `.github`,
+  `charts`, `site`, `desktop`, the desktop artifact names until R7), and strings
+  that other people's repos or trackers carry (ownership markers, merge-train
+  commit text, repo-doc markers, tracker comments). The guard is
+  `apps/archeto/test/archeto/surface_guard_test.exs`: a new `Wardmast` display
+  string outside the allowlist fails it.
+- **Brand.** Rename only: `[/]` geometry and colours unchanged, files
+  `wardmast-*` -> `archeto-*`, wordmark text `archeto`. The geometry lives in
+  `archeto-mark.svg`, `scripts/gen_brand_icons.exs` and
+  `ArchetoWeb.CoreComponents.Brandmark`, so a new mark touches only those.
+- **Not in R3** (still to do): the Jira `archeto-pr=` write spelling, asset
+  manifests under both names, GHCR/chart, the Pages site and CNAME (R4); the
+  install footprint (R5); the desktop shell (R7).
+
 
 - CLI `archeto` (plus an optional short alias); `ward` becomes the deprecation
   shim; `arb` stays only as the worker-contract binary. Ship the shim chain via

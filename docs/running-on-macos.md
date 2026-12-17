@@ -1,4 +1,4 @@
-# Running Wardmast on macOS (dev mode)
+# Running Archeto on macOS (dev mode)
 
 macOS support has two install shapes and two service shapes. **Dev mode** runs
 from a source checkout; a **release install** is the prebuilt Apple Silicon
@@ -79,11 +79,11 @@ replaces that job. Re-run `arb install service` after upgrading to pick up the p
 ## Team Mac: system-wide LaunchDaemon
 
 For a shared Mac (for example a Mac mini that a team uses for Apple
-development) run Wardmast as a **LaunchDaemon**: it starts at boot, before
+development) run Archeto as a **LaunchDaemon**: it starts at boot, before
 anyone logs in, and runs as a dedicated, unprivileged service account rather
 than as whoever happens to be logged in. The free single-developer install
 stays the per-user LaunchAgent above; the daemon is the team-tier shape (a
-Linux team host uses the systemd system service, `sudo ward install service
+Linux team host uses the systemd system service, `sudo archeto install service
 --system`, instead).
 
 ### Set up
@@ -94,7 +94,7 @@ Linux team host uses the systemd system service, `sudo ward install service
    your macOS version before using it:
 
    ```sh
-   sudo sysadminctl -addUser _wardmast -fullName "Wardmast service" \
+   sudo sysadminctl -addUser _wardmast -fullName "Archeto service" \
      -home /Users/_wardmast -shell /usr/bin/false -password -
    sudo createhomedir -c -u _wardmast   # if /Users/_wardmast was not created
    ```
@@ -105,19 +105,19 @@ Linux team host uses the systemd system service, `sudo ward install service
 2. **Install**, as root (the daemon itself never runs as root):
 
    ```sh
-   sudo ward install service --system                    # account _wardmast
-   sudo ward install service --system --service-user ci  # or another account
+   sudo archeto install service --system                    # account _wardmast
+   sudo archeto install service --system --service-user ci  # or another account
    ```
 
 3. **Deploy a release** into the account's data home, as that account. A
    daemon is release mode only; it never runs out of someone's checkout:
 
    ```sh
-   sudo -H -u _wardmast ward server deploy
+   sudo -H -u _wardmast archeto server deploy
    ```
 
 4. **Verify**: `sudo launchctl print system/com.wardmast.server`, then
-   `ward doctor`: the `launchd mode` check reports `daemon mode` and the
+   `archeto doctor`: the `launchd mode` check reports `daemon mode` and the
    account (the agent reports `agent mode`).
 
 What `--system` does, in order: refuses unless root; refuses `root` or any
@@ -126,7 +126,7 @@ installed (two servers would fight over the one port; remove one first);
 creates `<service home>/.wardmast` (mode `0700`, owned by the account);
 captures secrets and `PATH` into its `wardmast.env`; writes the env-sourcing
 wrapper; writes the plist; creates the log directory; `launchctl bootstrap
-system`. Re-running is idempotent. `sudo ward install service --system
+system`. Re-running is idempotent. `sudo archeto install service --system
 --uninstall` unloads and removes the plist only. The account, its data and
 the logs stay. Installing the per-user agent while the daemon exists is
 refused the same way.
@@ -136,7 +136,7 @@ it, so expect to add API keys and tokens to
 `<service home>/.wardmast/wardmast.env` yourself (or use the `*_REF` secret
 manager pointers, see [secrets-at-rest.md](secrets-at-rest.md)). The captured
 `PATH` is root's; make sure the Homebrew directories are on it
-(`ward doctor` checks).
+(`archeto doctor` checks).
 
 ### Where things live
 
@@ -150,7 +150,7 @@ manager pointers, see [secrets-at-rest.md](secrets-at-rest.md)). The captured
 | Log | `<data home>/log/wardmast.log` | `/Library/Logs/Wardmast/wardmast.log` (`0750`, service account) |
 | Restart / stop | `arb restart`, `launchctl bootout gui/<uid>/…` | `sudo launchctl kickstart -k system/com.wardmast.server`, `sudo launchctl bootout system/com.wardmast.server` |
 
-`ward restart` run without root against a daemon stops with a "needs root"
+`archeto restart` run without root against a daemon stops with a "needs root"
 hint (the `sudo launchctl kickstart -k` command) and does not touch launchd.
 
 ### Security model on a multi-user host
@@ -164,7 +164,7 @@ login. Read these before putting it on a shared machine:
   (`/Library/Logs/Wardmast` is `0750`).
 - **The plist is the privilege boundary.** launchd only trusts a daemon plist
   that is root-owned and not group/world-writable, which is how the installer
-  writes it; `ward doctor` warns if it is not, and warns if a daemon plist
+  writes it; `archeto doctor` warns if it is not, and warns if a daemon plist
   has no unprivileged `UserName` (launchd would then run it as root). Whoever
   can write the plist can run code as root at next boot; whoever can write
   the wrapper script can run code as the service account. Keep admin rights
@@ -176,14 +176,14 @@ login. Read these before putting it on a shared machine:
   you would not give every dispatching teammate, and run untrusted workloads
   on a Linux node.
 - **Operator proof, and who counts as the operator.** Minting a coordinator
-  token (`ward mcp token mint`, dashboard login) requires *operator proof*
+  token (`archeto mcp token mint`, dashboard login) requires *operator proof*
   (see [worker-security.md](worker-security.md#operator-proof-for-token-minting-bd-8381tk)):
   a local Unix socket that accepts only a caller with the **same Unix user as
   the server** that the server itself did not start. In daemon mode the
   server's user is the service account, so a team member's own login is a
   *foreign uid* and is refused by design: being an admin on the box is not
   operator proof. Operator actions are performed *as the service account*,
-  from outside the server's process tree (`sudo -H -u _wardmast ward mcp token
+  from outside the server's process tree (`sudo -H -u _wardmast archeto mcp token
   mint`), which makes "who may be operator" an explicit `sudoers` decision
   instead of an accident of who is logged in.
   On macOS the socket identifies the caller with `LOCAL_PEERCRED` (uid) and
@@ -234,23 +234,23 @@ Then install the `arb` CLI from the same release and register the service:
 `arb install service` writes the LaunchAgent so it runs
 `<data-home>/current/bin/wardmast start`. Verify with `arb doctor`.
 
-### Running `ward` without a system Erlang
+### Running `archeto` without a system Erlang
 
-The tarball carries `bin/ward` (a launcher) and `bin/ward.escript` (the CLI),
+The tarball carries `bin/archeto-cli` (a launcher) and `bin/archeto.escript` (the CLI),
 plus `bin/no_dot_erlang.boot`. The launcher runs the CLI on the release's
 bundled erts and sets the `RELEASE_LIB` boot variable, so no `ERL_FLAGS` or
 manual file copies are needed and nothing has to be on `PATH`:
 
 ```sh
-"$D/current/bin/ward" --version
-ln -sf "$D/current/bin/ward" "$HOME/.local/bin/ward"   # optional; symlinks are resolved
+"$D/current/bin/archeto-cli" --version
+ln -sf "$D/current/bin/archeto-cli" "$HOME/.local/bin/archeto"   # optional; symlinks are resolved
 ```
 
-Running the bare `ward` escript directly needs an Erlang on `PATH`; with only
+Running the bare `archeto` escript directly needs an Erlang on `PATH`; with only
 the release's `erts-*/bin` on `PATH` it dies with `cannot get bootfile …
-no_dot_erlang.boot`. Use `bin/ward` instead (set `WARD_ESCRIPT` to point it at a
+no_dot_erlang.boot`. Use `bin/archeto-cli` instead (set `ARCHETO_CLI_ESCRIPT` to point it at a
 different escript). The release workflow runs
-`scripts/check-release-ward.sh` on both the Linux and macOS builds to keep this
+`scripts/check-release-cli.sh` on both the Linux and macOS builds to keep this
 working.
 
 ### Gatekeeper / quarantine (`xattr`)
@@ -320,7 +320,7 @@ aside rather than deleting it.
 | Terminal sessions (`arb-session-*`) | **Supported, without a scope.** Each session is a detached tmux server (`Archeto.Sessions.Runner.Darwin`) in `/tmp/arb-<hash>/sessions` (short, `0700`: macOS's 104-byte socket limit rules out `$TMPDIR`), tracked by a pidfile plus `tmux has-session`. They survive a server restart (`AbandonProcessGroup = true`) and are re-adopted at boot. A stop is `tmux kill-server` + `SIGTERM`, not a cgroup kill, so a deliberately `nohup`-ed grandchild can outlive it. `arb session list` / `attach` work with the server down. | Supported (systemd scope) |
 | Worker sandbox | **None.** Workers run unconfined as your user. | bwrap sandbox |
 | Per-worker memory cap | **Optional, best-effort.** There is no cgroup equivalent, so nothing is enforced by the kernel. Set `WARDMAST_WORKER_MEMORY_MAX` (e.g. `12G`, `40%`) and a watchdog polls the RSS of each worker's process group every 5 s and kills the group over the cap, recording `memory_cap_exceeded`. Off unless set; see [worker-memory-cap.md](worker-memory-cap.md#on-macos-an-optional-rss-watchdog). A runaway can outgrow the cap between polls. | systemd cgroup limits (default 40% of RAM) |
-| Operator proof (`ward mcp token mint`, dashboard login) | **Supported, without the cgroup check.** The peer comes from `LOCAL_PEERCRED`/`LOCAL_PEERPID`, its ancestry from `ps`, and sessions from their pidfiles. A worker's double-forked orphan is reparented to launchd and is not refused. See [worker-security.md](worker-security.md#on-macos-bd-5tg348). | Ancestry, service cgroup and session scope |
+| Operator proof (`archeto mcp token mint`, dashboard login) | **Supported, without the cgroup check.** The peer comes from `LOCAL_PEERCRED`/`LOCAL_PEERPID`, its ancestry from `ps`, and sessions from their pidfiles. A worker's double-forked orphan is reparented to launchd and is not refused. See [worker-security.md](worker-security.md#on-macos-bd-5tg348). | Ancestry, service cgroup and session scope |
 | `:strict` isolation mode | **Unavailable**, because it depends on the sandbox. | Available |
 | Workers surviving a server restart | **No.** The plist sets `AbandonProcessGroup = true` (so detached terminal sessions survive), which means launchd no longer kills the group; the server's own shutdown and the boot-time orphan sweep reap each worker's process group instead. Re-run `arb install service` to refresh an older plist that still says `false`. | Supported |
 | Start before login | **Agent: no** (it starts at login). **Daemon: yes** (starts at boot), see [Team Mac](#team-mac-system-wide-launchdaemon). | `loginctl enable-linger` |
@@ -337,20 +337,20 @@ See [worker-security.md](worker-security.md) and
 
 The server detects `claude`, `codex` and `agy`/`gemini` (installed? where? which
 version?) and shows the result on the Providers page and in
-`ward server doctor`. Each provider has a minimum supported version
+`archeto server doctor`. Each provider has a minimum supported version
 (`Archeto.Agents.CliDetection`; override with
 `config :archeto, Archeto.Agents.CliDetection, min_versions: %{"codex" => "..."}`):
 dispatch to a provider whose CLI is below it is refused with the installed and
 the required version. A missing or outdated CLI shows the vendor's documented
 install/upgrade command on the Providers page, to copy and run yourself;
-Wardmast never runs an installer.
+Archeto never runs an installer.
 
 A server started from a GUI session (a LaunchAgent, a desktop entry) inherits
 only `/usr/bin:/bin:/usr/sbin:/sbin`. When the `PATH` it starts with holds
 nothing else, it asks your login shell once at boot (`$SHELL -l -i -c`, 5 s
 timeout, `/bin/zsh` if `SHELL` is unset) for the `PATH` your rc files build and
 uses it for CLI detection and for every spawn. A richer `PATH` is never
-replaced. `ward server doctor` shows `server PATH` when this happened, or a
+replaced. `archeto server doctor` shows `server PATH` when this happened, or a
 warning when the shell gave no answer.
 
 ## Troubleshooting

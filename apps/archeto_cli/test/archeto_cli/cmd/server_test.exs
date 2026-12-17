@@ -106,7 +106,7 @@ defmodule ArchetoCli.Cmd.ServerTest do
       {out, _err, code} = capture(fn -> Server.run(["migrate"]) end)
 
       assert code == 0
-      assert out =~ "restarted" or out =~ "Wardmast"
+      assert out =~ "restarted" or out =~ "Archeto"
       # The restart lifecycle was triggered, not a standalone mix migrate.
       refute_received {:cmd, "mix", ["archeto.migrate"]}
       assert_received {:cmd, "sh", ["-c", script]}
@@ -182,7 +182,7 @@ defmodule ArchetoCli.Cmd.ServerTest do
       {out, _err, code} = capture(fn -> Server.run(["migrate", "--force"]) end)
 
       assert code == 0
-      assert out =~ "restarted" or out =~ "Wardmast"
+      assert out =~ "restarted" or out =~ "Archeto"
     end
   end
 

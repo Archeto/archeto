@@ -368,7 +368,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
     # else, and `launch.sh` cd's into the session cwd before exec'ing the agent.
     # So this is asserted against `session.cwd`, not a literal path: a config one
     # directory out is a config the session never reads, and the session would
-    # start with no Wardmast MCP server registered at all.
+    # start with no Archeto MCP server registered at all.
     test "sits in the session's cwd — the only place Claude Code loads it from" do
       session = launch!()
       in_cwd = Path.join(session.cwd, ".mcp.json")
@@ -906,7 +906,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
       session = launch!()
       context = session_start_context!(session)
 
-      assert context =~ "ward doctor"
+      assert context =~ "archeto doctor"
       assert context =~ "workspace_list"
       assert context =~ "account_list"
       assert context =~ "ticket_create"
@@ -926,14 +926,14 @@ defmodule Archeto.Sessions.ProvisioningTest do
         })
 
       first = launch!()
-      assert session_start_context!(first) =~ "ward doctor"
+      assert session_start_context!(first) =~ "archeto doctor"
 
       # Second coordinator session on a configured install: first_run is unset.
       second = launch!()
       context = session_start_context!(second)
 
       assert context =~ "monitor.sh"
-      refute context =~ "ward doctor"
+      refute context =~ "archeto doctor"
       refute context =~ "coordinator.first_run_completed"
     end
 
@@ -945,7 +945,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
       context = session_start_context!(session)
 
       assert context =~ "monitor.sh"
-      refute context =~ "ward doctor"
+      refute context =~ "archeto doctor"
       refute context =~ "coordinator.first_run_completed"
     end
 
@@ -964,7 +964,7 @@ defmodule Archeto.Sessions.ProvisioningTest do
         )
 
       context = session_start_context!(session)
-      refute context =~ "ward doctor"
+      refute context =~ "archeto doctor"
       refute context =~ "coordinator.first_run_completed"
     end
   end

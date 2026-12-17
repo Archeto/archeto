@@ -167,7 +167,7 @@ defmodule Archeto.Trackers.Jira.Config do
     fix_version: "fixVersions"
   }
 
-  # Priority name → Wardmast priority integer (0 = highest, 4 = lowest).
+  # Priority name → Archeto priority integer (0 = highest, 4 = lowest).
   # Configurable via workspace `tracker.config.priority_map`. Jira's standard
   # priority names; workspaces using custom names override them per-entry.
   @default_priority_map %{
@@ -436,7 +436,7 @@ defmodule Archeto.Trackers.Jira.Config do
   defp stringy(v) when is_binary(v), do: v
   defp stringy(_), do: nil
 
-  # priority_map: workspace-configurable name → Wardmast priority integer.
+  # priority_map: workspace-configurable name → Archeto priority integer.
   # String keys (Jira priority names); workspace overrides win per-entry.
   defp priority_map(raw) do
     user = Map.get(raw, "priority_map") || %{}
@@ -509,7 +509,7 @@ defmodule Archeto.Trackers.Jira.Config do
   # permanent leak into a VM-wide table (sobelow DOS.StringToAtom).
   #
   # `String.to_existing_atom/1` costs nothing here: every consumer of the
-  # merged maps looks a key up with an atom that Wardmast's own code wrote
+  # merged maps looks a key up with an atom that Archeto's own code wrote
   # (`Jira.translate_fields/2` derives its key from the caller's field map;
   # status lookups use literal lifecycle atoms), so an extra whose atom does
   # not already exist could never have matched anything. Unknown keys are

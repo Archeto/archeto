@@ -18,7 +18,7 @@ defmodule Archeto.Worker.CliFetcher do
       own manifest and re-checked here, so a bump is a code change that someone
       reviewed. The download is verified against that SHA-512 before a byte enters
       the cache; the archive's `antigravity` member is cached as `agy`.
-    * **arb** is pinned to the running Wardmast release's own `arb` GitHub release
+    * **arb** is pinned to the running Archeto release's own `arb` GitHub release
       asset (`Archeto.Version.app_version/0` at `Archeto.Version.release_repo/0`).
 
   Every download is verified before a byte enters the cache: the npm

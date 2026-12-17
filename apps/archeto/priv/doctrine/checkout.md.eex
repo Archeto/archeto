@@ -1,6 +1,6 @@
 <%= if assigns[:primary_checkout] do %>### The live checkout is off limits
 
-`<%= assigns[:primary_checkout] %>` is the **primary checkout the running Wardmast server is
+`<%= assigns[:primary_checkout] %>` is the **primary checkout the running Archeto server is
 serving from**. Writing there — even a half-saved file — is picked up by
 Phoenix hot-reload and can take down the live server, the coordinator, and
 every worker in flight. This has happened.

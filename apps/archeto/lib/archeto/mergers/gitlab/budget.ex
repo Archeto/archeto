@@ -1,6 +1,6 @@
 defmodule Archeto.Mergers.Gitlab.Budget do
   @moduledoc """
-  Wardmast's GitLab API budget (bd-dpimvl): the per-user rate limit is shared
+  Archeto's GitLab API budget (bd-dpimvl): the per-user rate limit is shared
   with the operator's `glab`, so every request is metered and cached.
 
     * `path_lookup/3` — `path_with_namespace` per `(host, project_id)` for the

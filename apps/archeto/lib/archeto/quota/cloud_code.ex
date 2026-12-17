@@ -20,14 +20,14 @@ defmodule Archeto.Quota.CloudCode do
   it, with `agy models` as a pure liveness check. In practice that stack of
   fallbacks degraded to a message telling the *operator* to go refresh the
   token by hand — not useful when nothing was actually wrong with the
-  account, just with Wardmast's own copy of its token.
+  account, just with Archeto's own copy of its token.
 
   `agy` (Antigravity's own CLI, `~/.local/bin/agy`) can report the real
   quota directly — `agy --output-format json --print "/usage"` — using
   whatever credential it holds in its own keyring/ADC/WIF chain, without us
   ever reading or holding a token ourselves. So Antigravity shells out to
   that command instead: see `antigravity/1` below. There is nothing left in
-  Wardmast's control to go stale.
+  Archeto's control to go stale.
 
   ## Flow — Antigravity (bd-d7hmqn)
 

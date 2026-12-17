@@ -1,7 +1,7 @@
 # Worker process groups
 
 Every local agent spawn (the agent CLI itself, or the `podman` client of a
-container run) is the leader of its own OS process group, and Wardmast kills
+container run) is the leader of its own OS process group, and Archeto kills
 that group as a whole:
 
 - **when the agent exits**: whatever it backgrounded (a `mix test`, a dev

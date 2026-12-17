@@ -264,9 +264,9 @@ defmodule Archeto.Worker.MemoryScopeTest do
 
   describe "stop/2, list/1 and sweep/2 (bd-6zm33r)" do
     @listing """
-    arb-run-iaaaaaaaa-bd-a-1111.scope   loaded active   running Wardmast worker bd-a
-    arb-run-iaaaaaaaa-bd-b-2222.scope   loaded failed   failed  Wardmast worker bd-b
-    arb-run-iaaaaaaaa-bd-c-3333.scope   loaded active   running Wardmast worker bd-c
+    arb-run-iaaaaaaaa-bd-a-1111.scope   loaded active   running Archeto worker bd-a
+    arb-run-iaaaaaaaa-bd-b-2222.scope   loaded failed   failed  Archeto worker bd-b
+    arb-run-iaaaaaaaa-bd-c-3333.scope   loaded active   running Archeto worker bd-c
     """
 
     defp scope_cmd(test_pid, stop_exit \\ 0) do
@@ -327,11 +327,11 @@ defmodule Archeto.Worker.MemoryScopeTest do
 
   describe "install-scoped scopes (bd-a2e7hk)" do
     @shared_listing """
-    arb-run-iaaaaaaaa-bd-a-1111.scope  loaded active running Wardmast worker bd-a
-    arb-run-iaaaaaaaa-bd-orphan-2222.scope loaded active running Wardmast worker bd-orphan
-    arb-run-ibbbbbbbb-bd-b-3333.scope  loaded active running Wardmast worker bd-b
-    arb-run-ibbbbbbbb-bd-b2-4444.scope loaded active running Wardmast worker bd-b2
-    arb-run-bd-legacy-5555.scope       loaded active running Wardmast worker bd-legacy
+    arb-run-iaaaaaaaa-bd-a-1111.scope  loaded active running Archeto worker bd-a
+    arb-run-iaaaaaaaa-bd-orphan-2222.scope loaded active running Archeto worker bd-orphan
+    arb-run-ibbbbbbbb-bd-b-3333.scope  loaded active running Archeto worker bd-b
+    arb-run-ibbbbbbbb-bd-b2-4444.scope loaded active running Archeto worker bd-b2
+    arb-run-bd-legacy-5555.scope       loaded active running Archeto worker bd-legacy
     """
 
     defp shared_opts(install, test_pid) do

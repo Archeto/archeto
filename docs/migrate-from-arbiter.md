@@ -1,6 +1,6 @@
-# Migrating an Arbiter install to Wardmast
+# Migrating an Arbiter install to Archeto
 
-The project was renamed from Arbiter to Wardmast. A fresh install uses `~/.wardmast`,
+The project was renamed from Arbiter to Archeto. A fresh install uses `~/.wardmast`,
 `wardmast.service` and `wardmast.env`; an install made before the rename still has
 `~/.arbiter`, `arbiter.service` and `arbiter.env`. `scripts/migrate-from-arbiter.sh`
 moves one host across in a single idempotent step. There is no multi-version
@@ -14,7 +14,7 @@ systemctl --user stop arbiter.service         # the script refuses while it is r
 scripts/migrate-from-arbiter.sh --dry-run     # optional: print what would change
 scripts/migrate-from-arbiter.sh
 systemctl --user start wardmast.service
-ward doctor
+archeto doctor
 ```
 
 What it does (each step checks its own precondition, so re-running is safe and a
@@ -42,7 +42,7 @@ active, when the data home's pid file names a live server, or when both `~/.arbi
 `~/.wardmast` are real directories (decide which is live and merge by hand).
 
 A system-wide unit (`/etc/systemd/system/arbiter.service`) is reported, not migrated
-(the script never uses sudo): stop and disable it, then `ward install service --system`.
+(the script never uses sudo): stop and disable it, then `archeto install service --system`.
 
 Rollback before you start the new unit:
 
@@ -79,9 +79,9 @@ Releases before the fix for #1425 could crash at the very end of
 replaced `~/.local/bin/arb` with the deprecation shim while that file was still
 running. The server side is fine (swapped, restarted, health-checked), but
 `deploy-status.json` stays at `running` / `updating cli`, and
-`ward server doctor` warns `deploy of vX was interrupted ... updating cli`.
+`archeto server doctor` warns `deploy of vX was interrupted ... updating cli`.
 
-If you hit that: run `ward server doctor` and ignore the "interrupted ...
+If you hit that: run `archeto server doctor` and ignore the "interrupted ...
 updating cli" warning when the server is otherwise healthy, or re-run the
-deploy with `ward server deploy --version <tag>`. Newer CLIs defer the shim
+deploy with `archeto server deploy --version <tag>`. Newer CLIs defer the shim
 until the deploy report and final status are written.

@@ -276,7 +276,7 @@ defmodule ArchetoCli.Cmd.Account do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {opts, rest, _mode} = ArgParser.parse(argv, command: "ward account", switches: @switches)
+      {opts, rest, _mode} = ArgParser.parse(argv, command: "archeto account", switches: @switches)
       mode = if opts[:json], do: :json, else: :text
 
       case rest do

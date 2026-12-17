@@ -13,7 +13,7 @@ defmodule Archeto.Workflows.MergeQueue.ReviseDispatcherTest do
     test "does not send a credential-less sandbox to retry git push (bd-dh1gg1)" do
       text = ReviseDispatcher.render_feedback(%{task_id: "bd-abc123", feedback: []})
 
-      assert text =~ "Wardmast pushes for it"
+      assert text =~ "Archeto pushes for it"
     end
 
     test "still renders the existing feedback + same-branch instructions" do

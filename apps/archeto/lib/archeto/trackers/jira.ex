@@ -419,7 +419,7 @@ defmodule Archeto.Trackers.Jira do
   end
 
   @doc """
-  Derives the Wardmast issue type from `fields.issuetype`. Returns `nil` for
+  Derives the Archeto issue type from `fields.issuetype`. Returns `nil` for
   unrecognised types. A configured epic type name (`epic_issue_type`) or a
   hierarchy level of 1 (Jira's Epic level) both map to `:epic`.
   """
@@ -1331,7 +1331,7 @@ defmodule Archeto.Trackers.Jira do
     |> Enum.reduce(%{}, fn {key, value}, acc ->
       # `String.to_existing_atom/1` (sobelow DOS.StringToAtom). A string key
       # with no existing atom cannot be in `cfg.field_ids` either — that map
-      # is keyed by atoms Wardmast's own code defined — so it would have
+      # is keyed by atoms Archeto's own code defined — so it would have
       # fallen through to the `customfield_` branch regardless. `nil` here
       # takes the same path, without minting a permanent atom first.
       atom_key = if is_atom(key), do: key, else: existing_atom(to_string(key))
@@ -1404,10 +1404,10 @@ defmodule Archeto.Trackers.Jira do
     {:ok, %{"fields" => fields}}
   end
 
-  # `CreateUpstream` passes the ticket's Wardmast issue type (`"bug"`,
-  # `"epic"`, ...), which is not a Jira issue-type name; mapping Wardmast types
+  # `CreateUpstream` passes the ticket's Archeto issue type (`"bug"`,
+  # `"epic"`, ...), which is not a Jira issue-type name; mapping Archeto types
   # onto Jira's is a separate concern. Only an explicit Jira name (e.g. `"Bug"`
-  # from `create_ticket_only`) is honoured; a lowercase Wardmast type falls back
+  # from `create_ticket_only`) is honoured; a lowercase Archeto type falls back
   # to the default so a mirrored create keeps its pre-existing `Task` shape.
   defp jira_issue_type(cfg, type) when is_atom(type) and not is_nil(type),
     do: jira_issue_type(cfg, Atom.to_string(type))

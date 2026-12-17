@@ -123,7 +123,7 @@ defmodule Archeto.Release.DbImport.Preflight do
         [
           failure(
             :server_running,
-            "another process has #{source} open: stop the Wardmast server that uses it " <>
+            "another process has #{source} open: stop the Archeto server that uses it " <>
               "(systemctl --user stop wardmast) and run the import again"
           )
         ]

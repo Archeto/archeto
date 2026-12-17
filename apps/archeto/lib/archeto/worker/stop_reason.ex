@@ -212,7 +212,7 @@ defmodule Archeto.Worker.StopReason do
   failure.
 
   bd-35ujxv: "broad" stops at tool-result content. A worker whose own task is
-  Wardmast itself routinely runs `mix test`, which logs fixture scenarios
+  Archeto itself routinely runs `mix test`, which logs fixture scenarios
   containing this exact vocabulary verbatim ("API Error: 401 Invalid
   authentication credentials", "AuthHold: Claude dispatch hold OPEN") — that
   is the *worker's own Bash tool output*, not evidence its own session hit an
@@ -334,7 +334,7 @@ defmodule Archeto.Worker.StopReason do
   # bd-cfhj7z: the four `usage limit reached` alternatives are RETAINED, kept
   # defensively rather than confirmed still-live — a scan of every run in the
   # live DB whose tail contains "limit reached" (14 runs, 2026-07-07..2026-09-09)
-  # turned up no CLI emission of that wording at line start, only Wardmast's own
+  # turned up no CLI emission of that wording at line start, only Archeto's own
   # log line and workers grepping this repo's fixtures. Absence of a recent hit
   # is not proof an older pinned CLI build never emits it, so they stay.
   @quota_signature ~r/
@@ -865,7 +865,7 @@ defmodule Archeto.Worker.StopReason do
         %__MODULE__{
           category: :stream_schema_drift,
           summary:
-            "the agent CLI emitted a --json event schema this Wardmast build does not " <>
+            "the agent CLI emitted a --json event schema this Archeto build does not " <>
               "understand — the transcript, token usage, and `arb done` detection for this " <>
               "run are all incomplete, so a clean exit here means nothing",
           remediation:
@@ -1667,7 +1667,7 @@ defmodule Archeto.Worker.StopReason do
 
   # bd-35ujxv: a worker's own tool output (most commonly `mix test` run via
   # Bash) routinely contains provider-error-shaped vocabulary verbatim —
-  # Wardmast's own test suite logs fixture strings like "API Error: 401
+  # Archeto's own test suite logs fixture strings like "API Error: 401
   # Invalid authentication credentials" and "AuthHold: Claude dispatch hold
   # OPEN" — which is not evidence the *worker's own* session hit that error.
   # Every display-line producer (`ClaudeSession.tool_result_lines/1`,

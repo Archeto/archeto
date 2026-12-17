@@ -206,7 +206,7 @@ defmodule Archeto.Sessions.SoftBudget do
   @spec stop_note(number(), config()) :: String.t()
   def stop_note(spent_usd, config) do
     base =
-      "[Wardmast] Soft budget reached: this coordinator session has spent " <>
+      "[Archeto] Soft budget reached: this coordinator session has spent " <>
         "#{money(spent_usd)} today against its daily share of #{money(cap_usd(config) || 0.0)}. " <>
         "Stop starting new work: finish or park what is in flight, write a short handoff " <>
         "(what is done, what is next), then stop and wait for the operator."

@@ -1,6 +1,6 @@
 defmodule Archeto.Repo do
   @moduledoc """
-  Wardmast's repo, on the build's storage flavour (`Archeto.Resource.Storage`):
+  Archeto's repo, on the build's storage flavour (`Archeto.Resource.Storage`):
   an `AshSqlite.Repo` in the default build, an `AshPostgres.Repo` in a
   `WARDMAST_DB_ADAPTER=postgres` one. `adapter_flavour/0` says which.
 

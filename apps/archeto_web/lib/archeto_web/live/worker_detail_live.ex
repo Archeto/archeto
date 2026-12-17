@@ -781,7 +781,7 @@ defmodule ArchetoWeb.WorkerDetailLive do
   # rather than inferring from the merger status: `effective_block_reason/1`
   # (arity-1) hardcodes `via_review_gate: false` and so never sees a park
   # reached through the ReviewGate-aware poll loop — exactly the standard
-  # Wardmast flow this action targets. `parked_on/1` is authoritative and needs
+  # Archeto flow this action targets. `parked_on/1` is authoritative and needs
   # no such inference.
   #
   # `:busy` (mid-poll, `parked_on/1` timed out) is treated as available

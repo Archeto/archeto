@@ -1,6 +1,6 @@
 defmodule Archeto.MCP do
   @moduledoc """
-  Wardmast's single in-process Model Context Protocol server — the agent-native
+  Archeto's single in-process Model Context Protocol server — the agent-native
   route back into the domain (read your task, check your mailbox, write your
   completion notes) as schema-backed tool calls instead of `arb …` argv guessing.
 

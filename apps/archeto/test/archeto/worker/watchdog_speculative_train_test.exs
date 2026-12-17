@@ -714,7 +714,7 @@ defmodule Archeto.Worker.WatchdogSpeculativeTrainTest do
       assert TrainForge.head(forge, "arbiter/train/a") == nil
     end
 
-    test "within up_to_date_tolerance it merges once the pipeline Wardmast triggers is green",
+    test "within up_to_date_tolerance it merges once the pipeline Archeto triggers is green",
          %{forge: forge} do
       heads = stale_mrs(forge, ~w(a), :neutral)
       ws = workspace(forge, %{"up_to_date_tolerance" => 1})

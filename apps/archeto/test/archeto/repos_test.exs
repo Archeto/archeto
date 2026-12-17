@@ -95,7 +95,7 @@ defmodule Archeto.ReposTest do
 
   # bd-2rdfsh: each repo reports how far its primary checkout's local target
   # branch trails origin, and whether the post-merge sync is opted in, so
-  # `ward server doctor` can warn before a stale local branch misleads a gate.
+  # `archeto server doctor` can warn before a stale local branch misleads a gate.
   describe "primary checkout staleness (bd-2rdfsh)" do
     alias Archeto.Test.GitFixture
 

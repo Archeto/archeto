@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.PairTest do
   @moduledoc """
-  bd-7p6a9o: `ward pair <ticket>`, `ward pair done <ticket>` and `ward pair end
+  bd-7p6a9o: `archeto pair <ticket>`, `archeto pair done <ticket>` and `archeto pair end
   <ticket>` — the CLI twins of MCP `pair_open`, `pair_done` and `pair_end`.
   """
   use ArchetoCli.CliCase, async: true
@@ -16,7 +16,7 @@ defmodule ArchetoCli.Cmd.PairTest do
     "end_reason" => nil
   }
 
-  describe "ward pair <ticket>" do
+  describe "archeto pair <ticket>" do
     test "opens the pair session and says where it is and how to attach" do
       stub_routes([
         {{"post", "/api/issues/bd-001/pair"},
@@ -33,7 +33,7 @@ defmodule ArchetoCli.Cmd.PairTest do
       assert out =~ "Opened pair session 5b1e0c2a"
       assert out =~ "bd-001"
       assert out =~ "/srv/worktrees/feature-bd-001-make-widgets-faster"
-      assert out =~ "ward session attach 5b1e0c2a-0000-4000-8000-000000000009"
+      assert out =~ "archeto session attach 5b1e0c2a-0000-4000-8000-000000000009"
     end
 
     test "says when it reopened the live one" do
@@ -93,7 +93,7 @@ defmodule ArchetoCli.Cmd.PairTest do
     end
   end
 
-  describe "ward pair done <ticket>" do
+  describe "archeto pair done <ticket>" do
     test "reports the route Done took" do
       stub_routes([
         {{"post", "/api/issues/bd-001/pair/done"},
@@ -145,7 +145,7 @@ defmodule ArchetoCli.Cmd.PairTest do
     end
   end
 
-  describe "ward pair end <ticket>" do
+  describe "archeto pair end <ticket>" do
     test "ends the session and says the worktree and branch are kept" do
       stub_routes([
         {{"delete", "/api/issues/bd-001/pair"},

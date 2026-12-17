@@ -52,7 +52,7 @@ defmodule Archeto.Trackers.Linear do
 
   ## Native epics (`docs/design/native-tracker-epics.md` §1.5)
 
-  By default a Wardmast `:epic` is an ordinary Linear issue and its children
+  By default an Archeto `:epic` is an ordinary Linear issue and its children
   are sub-issues: `create/1` sends `parentId` (the parent's UUID, resolved
   from its identifier) and `link_parent/2` / `unlink_parent/2` write
   `issueUpdate(parentId: ...)` / `parentId: null`. With `epic_label` set the
@@ -75,7 +75,7 @@ defmodule Archeto.Trackers.Linear do
   * `add_remote_link/3` — attaches a URL to the issue via Linear's
     `attachmentCreate` mutation (the canonical way to link a PR to a Linear
     ticket).
-  * `check_prior_claim/1` — scans issue comments for the Wardmast ownership
+  * `check_prior_claim/1` — scans issue comments for the Archeto ownership
     marker.
   * `signal_claim/3` — posts the ownership comment and assigns the viewer.
 
@@ -505,8 +505,8 @@ defmodule Archeto.Trackers.Linear do
   def extract_description(_), do: ""
 
   # Linear priority integers: 0=No priority (unset), 1=Urgent, 2=High,
-  # 3=Medium, 4=Low. Map to Wardmast P0..P3; 0 (None) → nil (use default P2).
-  # Note: Linear 4 (Low) maps to Wardmast P3, not P4 — Linear has no "Lowest".
+  # 3=Medium, 4=Low. Map to Archeto P0..P3; 0 (None) → nil (use default P2).
+  # Note: Linear 4 (Low) maps to Archeto P3, not P4 — Linear has no "Lowest".
   @impl true
   def extract_priority(%{"priority" => 1}), do: {:ok, 0}
   def extract_priority(%{"priority" => 2}), do: {:ok, 1}
@@ -1127,7 +1127,7 @@ defmodule Archeto.Trackers.Linear do
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   # Outbound inverse of `extract_priority/1`. Linear: 0=No priority, 1=Urgent,
-  # 2=High, 3=Medium, 4=Low. Wardmast P0..P3 → 1..4; P4 → 4 (Linear has no
+  # 2=High, 3=Medium, 4=Low. Archeto P0..P3 → 1..4; P4 → 4 (Linear has no
   # lower level than Low).
   defp maybe_put_priority(payload, p) when is_integer(p) and p >= 0 and p <= 4,
     do: Map.put(payload, "priority", min(p + 1, 4))

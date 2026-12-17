@@ -59,7 +59,7 @@ defmodule ArchetoCli.Cmd.Skill do
       IO.puts(@moduledoc)
     else
       {opts, rest, _mode} =
-        ArgParser.parse(argv, command: "ward skill", switches: @switches)
+        ArgParser.parse(argv, command: "archeto skill", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
 

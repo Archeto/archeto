@@ -3,7 +3,7 @@ defmodule Archeto.MCP.AgentConfig.Codex do
   OpenAI Codex CLI's `Archeto.MCP.AgentConfig` adapter (Phase 3).
 
   Writes a per-spawn `.codex/config.toml` into the worker's worktree,
-  declaring the Wardmast MCP server as a remote HTTP server with the spawn's
+  declaring the Archeto MCP server as a remote HTTP server with the spawn's
   scope token in a bearer header. The token can be provided in two ways:
 
   1. **Inline in config.toml** (default):
@@ -14,7 +14,7 @@ defmodule Archeto.MCP.AgentConfig.Codex do
       Authorization = "Bearer <scope-token>"
 
   2. **Via environment variable** (if `bearer_token_env_var` is specified;
-     what Wardmast's dispatch uses, so the token stays off disk):
+     what Archeto's dispatch uses, so the token stays off disk):
       [mcp_servers.archeto]
       url = "http://127.0.0.1:4848/mcp"
       bearer_token_env_var = "ARBITER_MCP_TOKEN"

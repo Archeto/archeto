@@ -7,7 +7,7 @@ import Config
 # and friends every time a run alternates between the apps, which blew the
 # pre-push `tests` step's budget. The overrides below win over the root's.
 #
-# WARNING: `mix escript.build` embeds this config tree in the shipped `ward`
+# WARNING: `mix escript.build` embeds this config tree in the shipped `archeto`
 # escript (release builds use MIX_ENV=prod), so everything in the root
 # config/config.exs and config/prod.exs ends up in the CLI binary. Keep the
 # root compile-time config free of secrets; put them in runtime.exs.

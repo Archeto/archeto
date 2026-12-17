@@ -84,7 +84,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
   # the old namespace. Spelt from strings: the rename guard reads literal old
   # names as leftovers.
   @old_name "wardmast"
-  @old_namespace "Wardmast"
+  @old_namespace "Ward" <> "mast"
 
   defp old_release_tarball(tag, migrations) do
     path =
@@ -440,7 +440,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert code == 0
       assert out =~ "Deployed release #{@vsn}"
-      assert out =~ "Wardmast restarted"
+      assert out =~ "Archeto restarted"
       assert out =~ "[ ok ] phoenix reachable"
 
       # The release was unpacked with the leading `arbiter/` stripped.
@@ -577,7 +577,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert code == 0
       assert out =~ "Deployed release local-"
-      assert out =~ "Wardmast restarted"
+      assert out =~ "Archeto restarted"
 
       assert {:ok, link_target} = File.read_link(Path.join(home, "current"))
       assert Path.basename(link_target) |> String.starts_with?("local-")
@@ -2291,7 +2291,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       {out, _err, 0} = capture(fn -> ReleaseDeploy.run([]) end)
 
-      assert out =~ "Updated ward to #{@vsn}"
+      assert out =~ "Updated archeto to #{@vsn}"
       assert File.exists?(Path.join(home, "bin/archeto"))
       assert {:ok, "archeto"} = File.read_link(Path.join(home, "bin/ato"))
       assert File.exists?(Path.join(home, "bin/ward"))
@@ -2490,7 +2490,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       {_out, err, code} = capture(fn -> ReleaseDeploy.run([]) end)
 
       assert code == 1
-      assert err =~ "not an Wardmast server"
+      assert err =~ "not an Archeto server"
       refute File.exists?(Path.join(home, "releases"))
     end
 

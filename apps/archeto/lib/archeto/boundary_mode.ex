@@ -4,7 +4,7 @@ defmodule Archeto.BoundaryMode do
 
   When `enabled?/0` is true (via `WARDMAST_BOUNDARY_MODE=true|1`,
   `config :archeto, :boundary_mode, true`, or the `boundary_mode` installation
-  setting), Wardmast refuses or disables every egress source outside explicitly
+  setting), Archeto refuses or disables every egress source outside explicitly
   configured internal endpoints:
 
     * **Update check** — disabled unless an internal mirror URL
@@ -439,7 +439,7 @@ defmodule Archeto.BoundaryMode do
 
   @doc """
   Structured boundary-mode report for `GET /api/server/boundary_mode` and
-  `ward server doctor`: lists every egress source and whether it is disabled,
+  `archeto server doctor`: lists every egress source and whether it is disabled,
   refused, bundled locally, or pointed at a configured endpoint.
   """
   @spec doctor_report() :: map()

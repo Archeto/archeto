@@ -785,7 +785,7 @@ defmodule Archeto.MCP.Tools do
   conflict passes and escalated (bd-4olwyg).
 
   Without this, once exhausted there is no supported way to try again short
-  of pushing a fix to the branch by hand, outside Wardmast's normal
+  of pushing a fix to the branch by hand, outside Archeto's normal
   worker/review flow. Calls `Archeto.Worker.Watchdog.retry_auto_resolve/1`,
   which bumps this episode's budget by exactly one attempt; the next
   watchdog poll (within its poll interval) picks it up. No cap on how many
@@ -874,7 +874,7 @@ defmodule Archeto.MCP.Tools do
   @doc """
   Re-run CI for a task's PR, choosing the *granularity* of the re-run.
 
-  Wardmast had no CI-retry verb at all: the only retries available were whatever
+  Archeto had no CI-retry verb at all: the only retries available were whatever
   a human clicked in the forge UI. Worse, the affordance a human reaches for
   first — GitHub's "re-run failed jobs" — reuses every job that already
   succeeded, so on a pipeline where the failing check tests an artifact an

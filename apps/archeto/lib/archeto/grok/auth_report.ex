@@ -181,7 +181,7 @@ defmodule Archeto.Grok.AuthReport do
 
         :fallback ->
           "No grok provider account exists, so the broker reads #{path}: run " <>
-            "`grok login --device-code` on the Wardmast host, or add a grok account and log in from the dashboard."
+            "`grok login --device-code` on the Archeto host, or add a grok account and log in from the dashboard."
 
         :explicit ->
           "The broker is pinned to #{path} (`:grok_broker, :auth_path`): log in so that file holds a fresh grok login."

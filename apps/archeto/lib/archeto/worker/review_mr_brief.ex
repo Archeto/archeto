@@ -2,7 +2,7 @@ defmodule Archeto.Worker.ReviewMrBrief do
   @moduledoc """
   The reviewer's MR/PR evidence brief (#1146): the current MR/PR description and
   the head pipeline's status plus a bounded log tail of each failed job, fetched
-  by Wardmast with its own forge token through the merge adapter's existing
+  by Archeto with its own forge token through the merge adapter's existing
   `get/1` and `failing_check_logs/1`. The reviewer needs no forge access, so a
   criterion backed by evidence in the description (a 50-run loop) or the
   pipeline is no longer failed for want of visibility.
@@ -23,7 +23,7 @@ defmodule Archeto.Worker.ReviewMrBrief do
     EVIDENCE IN THE MR/PR AND CI: the diff is not the only evidence. Before you mark a
     criterion NOT MET, check the MR/PR description and the pipeline data in the
     brief (when one is shown) for evidence of it — a run loop, a benchmark, a
-    pipeline result. You have no forge access; Wardmast fetched that data for you.
+    pipeline result. You have no forge access; Archeto fetched that data for you.
     """
   end
 
@@ -70,10 +70,10 @@ defmodule Archeto.Worker.ReviewMrBrief do
       end
 
     """
-    MR/PR description (current, fetched by Wardmast):
+    MR/PR description (current, fetched by Archeto):
     #{body}
 
-    Head pipeline (fetched by Wardmast):
+    Head pipeline (fetched by Archeto):
     pipeline: #{Map.get(mr, :pipeline) || "unknown"}
     failed jobs: #{jobs}
     """

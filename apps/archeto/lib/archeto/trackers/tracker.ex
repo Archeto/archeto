@@ -238,7 +238,7 @@ defmodule Archeto.Trackers.Tracker do
   @callback extract_checklist(map()) :: [String.t()]
 
   @doc """
-  Extracts the Wardmast priority (0..4, where 0 = P0 / highest) from a raw
+  Extracts the Archeto priority (0..4, where 0 = P0 / highest) from a raw
   issue map returned by `fetch/1`.
 
   Returns `{:ok, priority}` on a successful mapping, or `nil` when the
@@ -256,7 +256,7 @@ defmodule Archeto.Trackers.Tracker do
   @callback extract_priority(map()) :: {:ok, 0..4} | nil
 
   @doc """
-  Extracts the Wardmast difficulty (0..5, where 0 = D0 / trivial) from a raw
+  Extracts the Archeto difficulty (0..5, where 0 = D0 / trivial) from a raw
   issue map returned by `fetch/1`, derived from the tracker's
   estimate/story-points field via configurable buckets.
 
@@ -290,7 +290,7 @@ defmodule Archeto.Trackers.Tracker do
   @callback extract_estimate(map()) :: number() | nil
 
   @doc """
-  Derives the Wardmast `issue_type` (`:task | :research | :bug | :feature | :epic |
+  Derives the Archeto `issue_type` (`:task | :research | :bug | :feature | :epic |
   :chore | :decision`) from a raw issue map returned by `fetch/1`, typically via the
   tracker's own labels/type field.
 
@@ -370,7 +370,7 @@ defmodule Archeto.Trackers.Tracker do
               {:ok, [gating_field]} | {:error, term()}
 
   @doc """
-  Check whether the ref has already been claimed by another Wardmast
+  Check whether the ref has already been claimed by another Archeto
   installation. Returns `:ok` if clear, or
   `{:error, {:already_claimed, comment_body}}` if a prior-ownership marker is
   found. Optional — adapters without a comment/annotation mechanism skip the
@@ -389,7 +389,7 @@ defmodule Archeto.Trackers.Tracker do
   - `:task_id` — the newly-created task's id
   - `:workspace_name` / `:workspace_prefix` — the workspace identifiers
   - `:current_user` — the viewer's tracker identity
-  - `:host` — the Wardmast host string
+  - `:host` — the Archeto host string
   - `:assign` — when true, also assign the story to `:current_user`
 
   Returns `:ok`, or `{:warn, message}` when the (best-effort) assignment write

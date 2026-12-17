@@ -167,14 +167,14 @@ defmodule Archeto.Worker.ContainerPodmanTest do
     assert out =~ "/opt/arbiter/cli/arb"
     assert out =~ "arb 0.0.0-stub"
 
-    # No PATH in the spec: the image's own PATH is left alone (the Wardmast base
+    # No PATH in the spec: the image's own PATH is left alone (the Archeto base
     # image carries /opt/arbiter/cli; plain debian does not).
     assert {:ok, {_, rc}} = run.([])
     assert rc != 0
   end
 
   # bd-4pxt2i: the REAL host `arb` escript, mounted as the spec builds it, runs
-  # in the Wardmast beam image (an escript needs erl, which plain debian lacks).
+  # in the Archeto beam image (an escript needs erl, which plain debian lacks).
   # Skipped when this host has no `arb` or no beam image.
   test "the real host arb resolves and answers --version in the beam image", ctx do
     arb = System.find_executable("arb")

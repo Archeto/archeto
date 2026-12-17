@@ -1,15 +1,16 @@
 defmodule ArchetoCli.Main do
   @moduledoc """
-  Escript entry point. The CLI uses a `ward <resource> <verb>` grammar (`wm` is
-  a shorthand symlink; `arb` is a one-release deprecated shim that execs `ward`):
+  Escript entry point. The CLI uses an `archeto <resource> <verb>` grammar (`ato` is
+  its short alias, a symlink; `ward`, `wm` and `arb` are deprecation shims that exec
+  `archeto`):
   the first token names a resource (or a flat meta command), the second the
   action on it.
 
   ## Resources
 
-      ward ticket list     [--state ...] [--type ...] [--priority ...] [--labels ...] [--tracker]
-      ward ticket show     <id>
-      ward ticket create   <title> [--description ...] [--priority ...] [--type ...]
+      archeto ticket list     [--state ...] [--type ...] [--priority ...] [--labels ...] [--tracker]
+      archeto ticket show     <id>
+      archeto ticket create   <title> [--description ...] [--priority ...] [--type ...]
                                    [--acceptance a | --acceptance-file PATH]
                                    [--notes t] [--qa-notes t] [--deployment-notes t]
                                    [--deps id1,id2] [--labels a,b] [--parent <parent-id>]
@@ -17,8 +18,8 @@ defmodule ArchetoCli.Main do
                                    [--tracker-context-type T] [--tracker-context-ref R]
                                    [--require-provider p | --exclude-provider p]
                                    [--depends-on id1,id2] [--blocks id1,id2]
-      ward ticket create   --from-file <batch.json|batch.yaml|-> [--promote] [--force]   (atomic graph)
-      ward ticket update   <id> [--title ...] [--priority N] [--difficulty N] [--type T]
+      archeto ticket create   --from-file <batch.json|batch.yaml|-> [--promote] [--force]   (atomic graph)
+      archeto ticket update   <id> [--title ...] [--priority N] [--difficulty N] [--type T]
                                    [--description d] [--notes t | --append-notes t]
                                    [--acceptance a | --acceptance-file PATH]
                                    [--qa-notes text] [--deployment-notes text]
@@ -29,231 +30,231 @@ defmodule ArchetoCli.Main do
                                    [--require-provider p | --exclude-provider p |
                                     --clear-provider-constraint]
                                    [--permission p] [--remove-permission p]
-                                   ("" clears a field; `ward ticket update --help` lists all)
-      ward ticket close    <id> [--reason ...] [--no-upstream]
-      ward ticket reopen   <id>
-      ward attention       [--owner coordinator|operator] [--workspace <id|name>]
+                                   ("" clears a field; `archeto ticket update --help` lists all)
+      archeto ticket close    <id> [--reason ...] [--no-upstream]
+      archeto ticket reopen   <id>
+      archeto attention       [--owner coordinator|operator] [--workspace <id|name>]
                                    the open attention queue (tickets needing someone)
-      ward verify          <id> --observed "<evidence>" | --failed "<evidence>"   (== ward ticket verify)
-      ward ticket permit   <id> <permission> [--deny] [--reason "<why>"]
+      archeto verify          <id> --observed "<evidence>" | --failed "<evidence>"   (== archeto ticket verify)
+      archeto ticket permit   <id> <permission> [--deny] [--reason "<why>"]
                                    grant or deny a permission a worker asked for (operator-only
                                    bindings need operator proof; a network: grant is live)
-      ward ticket verify   <id> --observed "<evidence>" | --failed "<evidence>"
+      archeto ticket verify   <id> --observed "<evidence>" | --failed "<evidence>"
                                    record the post-merge restart-and-observe result
                                    for a ticket in state verifying
-      ward ticket resolve  <id> --accept-as-is|--amend|--send-back|--reject "<reasoning>"
+      archeto ticket resolve  <id> --accept-as-is|--amend|--send-back|--reject "<reasoning>"
                                    [--gate review_gate|notes_gate|commit_gate] [--round N]
                                    [--fix-round-attempt N]
                                    record your answer to a gate escalation — what the
                                    coordinator decided and why (bd-4qjl0q)
-      ward ticket claim    <ref> [--force] [--repo <repo>]
-      ward ticket sync     [--dry]
-      ward ticket ready
-      ward ticket dispatch <id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent]
+      archeto ticket claim    <ref> [--force] [--repo <repo>]
+      archeto ticket sync     [--dry]
+      archeto ticket ready
+      archeto ticket dispatch <id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent]
                            [--model <name>] [--force] [--over-cap]
                            [--force-quota [--force-quota-reason <why>]]
-                                   (== ward dispatch; --with-claude/--with-gemini are deprecated aliases)
+                                   (== archeto dispatch; --with-claude/--with-gemini are deprecated aliases)
 
-                                   `ward issue …` is a deprecated alias for `ward ticket …`:
+                                   `archeto issue …` is a deprecated alias for `archeto ticket …`:
                                    it still runs, and prints a one-line note on stderr.
 
-      ward epic floor      <id> P1|P2|P3|none
+      archeto epic floor      <id> P1|P2|P3|none
                                    set or clear an epic's priority floor: its children
                                    are scheduled as min(own priority, floor). Operator
                                    and coordinator only; P0 is never a floor.
 
-      ward worker list
-      ward worker show     <task-id>
-      ward worker runs     [<task-id>] [--kind K] [--state S] [--outcome O] [--before ISO] [--limit N]
-      ward worker runs     --run <run-id> | <task-id> --corpus
-      ward worker log      <task-id> [--run <run-id>] [--tail N]
-      ward worker prompt   <task-id> [--run <run-id>]
-      ward worker stop     <task-id>
-      ward worker resume   <task-id> [<repo> | --repo <repo>] [--model <name>] [--force]
+      archeto worker list
+      archeto worker show     <task-id>
+      archeto worker runs     [<task-id>] [--kind K] [--state S] [--outcome O] [--before ISO] [--limit N]
+      archeto worker runs     --run <run-id> | <task-id> --corpus
+      archeto worker log      <task-id> [--run <run-id>] [--tail N]
+      archeto worker prompt   <task-id> [--run <run-id>]
+      archeto worker stop     <task-id>
+      archeto worker resume   <task-id> [<repo> | --repo <repo>] [--model <name>] [--force]
                            [--force-quota [--force-quota-reason <why>]] [--mode session|briefing]
-      ward worker review   <task-id> [--repo <repo>] [--model <name>] [--force] [--automation <mode>]
+      archeto worker review   <task-id> [--repo <repo>] [--model <name>] [--force] [--automation <mode>]
                            [--force-quota [--force-quota-reason <why>]]
-      ward queue retry-auto-resolve <task-id>
-      ward queue restart-watchdog   <task-id>
-      ward queue rerun-ci           <task-id> [--mode <mode>] [--workflow <w>] [--input k=v]
-      ward queue mark-ci-external   <task-id> <note...>
-      ward review          <task-id> | --pr <url|number> [--report-only] [--force] [--follow-up|--no-follow-up]
+      archeto queue retry-auto-resolve <task-id>
+      archeto queue restart-watchdog   <task-id>
+      archeto queue rerun-ci           <task-id> [--mode <mode>] [--workflow <w>] [--input k=v]
+      archeto queue mark-ci-external   <task-id> <note...>
+      archeto review          <task-id> | --pr <url|number> [--report-only] [--force] [--follow-up|--no-follow-up]
                            [--scope diff|repo] [--automation <mode>] [--repo <repo>]
                            [--tracker-context-ref <ref> [--tracker-context-type <t>]]
-      ward review list     [--status running|completed|failed] [--since <ts>] [--limit <n>]
-      ward review show     <record-id>              proposed comments, numbered
-      ward review transcript <record-id> [--tail <n>] [--no-prompt]
-      ward review rounds   <task-id> [--limit <n>]  ReviewGate rounds + outcome
-      ward review greenlight <record-id> [--select all|none|0,2] [--no-post-verdict]
-      ward review resolve  <task-id> --amend "<reasoning>"   (== ward ticket resolve)
+      archeto review list     [--status running|completed|failed] [--since <ts>] [--limit <n>]
+      archeto review show     <record-id>              proposed comments, numbered
+      archeto review transcript <record-id> [--tail <n>] [--no-prompt]
+      archeto review rounds   <task-id> [--limit <n>]  ReviewGate rounds + outcome
+      archeto review greenlight <record-id> [--select all|none|0,2] [--no-post-verdict]
+      archeto review resolve  <task-id> --amend "<reasoning>"   (== archeto ticket resolve)
 
-      ward repo list
-      ward repo show       <name>
+      archeto repo list
+      archeto repo show       <name>
 
-      ward tracker migrate-epics [--apply | --rollback <manifest>] [--ref R] [--old-story archive|close]
+      archeto tracker migrate-epics [--apply | --rollback <manifest>] [--ref R] [--old-story archive|close]
                            [--manifest PATH] [--plan-out PATH] [--workspace <id|name>] [--dry-run] [--json]
 
-      ward skill list
-      ward skill show      <id|name>
-      ward skill create    <name> [--body ... | --body-file PATH | -] [--metadata JSON]
-      ward skill update    <id|name> [--name NEW] [--body ... | --body-file PATH | -]
+      archeto skill list
+      archeto skill show      <id|name>
+      archeto skill create    <name> [--body ... | --body-file PATH | -] [--metadata JSON]
+      archeto skill update    <id|name> [--name NEW] [--body ... | --body-file PATH | -]
                                    [--metadata JSON]
-      ward skill delete    <id|name> [--force]
+      archeto skill delete    <id|name> [--force]
 
-      ward account list                              [--provider p] [--include-merged] [--include-deleted]
-      ward account show    <ref>                      (uuid, provider:slug, or bare slug)
-      ward account create  <provider> <slug>          [--label ...] [--plan ...] [--max-concurrent N]
+      archeto account list                              [--provider p] [--include-merged] [--include-deleted]
+      archeto account show    <ref>                      (uuid, provider:slug, or bare slug)
+      archeto account create  <provider> <slug>          [--label ...] [--plan ...] [--max-concurrent N]
                            [--disable] [--provider-account-ref ID] [--provider-org-ref ID] [quota flags]
-      ward account set     <ref>                      [--label ...] [--plan ...] [--enable|--disable]
+      archeto account set     <ref>                      [--label ...] [--plan ...] [--enable|--disable]
                            [--max-concurrent N|none] [--budget-split queue|fair] [--threshold-mode flat|paced]
                            [--throttle-threshold F]
                            [--weekly-threshold F] [--paced-floor F] [--weekly-paced-floor F]
                            [--pace-curve plateau|ramp] [--daily-burn-cap F|none] [--daily-burn-cap-mode shadow|enforce] [--weekly-warning-policy ignore|hold] [--window-seconds LABEL=SECONDS]
                            [--pace-exempt-priority 0..4|none] [--pace-exempt-threshold F]
                            [--weekly-pace-exempt-threshold F] [--unset QUOTA_KEY]
-      ward account attach  <workspace> <provider> <ref> [--share N] [--weight N]
-      ward account detach  <workspace> <ref>
-      ward account rotate  <ref> --kind k --env-var V (--secret S | --secret-file PATH | -)
-      ward account merge   <from-ref> --into <into-ref>
+      archeto account attach  <workspace> <provider> <ref> [--share N] [--weight N]
+      archeto account detach  <workspace> <ref>
+      archeto account rotate  <ref> --kind k --env-var V (--secret S | --secret-file PATH | -)
+      archeto account merge   <from-ref> --into <into-ref>
 
-      ward dep add         <from> <type> <to>
-      ward dep add         --stdin   (JSON edges or `<from> <type> <to>` lines; per-edge results)
-      ward dep remove      <from> <to>
+      archeto dep add         <from> <type> <to>
+      archeto dep add         --stdin   (JSON edges or `<from> <type> <to>` lines; per-edge results)
+      archeto dep remove      <from> <to>
 
-      ward config get      [dotted.key] [--workspace W] [--json]
-      ward config set      <dotted.key> <value> [--workspace W] [--force]
-      ward config unset    <dotted.key> [--workspace W] [--force]
+      archeto config get      [dotted.key] [--workspace W] [--json]
+      archeto config set      <dotted.key> <value> [--workspace W] [--force]
+      archeto config unset    <dotted.key> [--workspace W] [--force]
 
-      ward server start    [--timeout SECONDS] [--json]
-      ward server restart  [--timeout SECONDS] [--json]
-      ward server deploy   [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force] [--allow-active-workers]
+      archeto server start    [--timeout SECONDS] [--json]
+      archeto server restart  [--timeout SECONDS] [--json]
+      archeto server deploy   [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force] [--allow-active-workers]
                            deploy from a GitHub Release (add --git-pull for the
                            legacy git-pull deploy).
-      ward server migrate  [--json]
-      ward server doctor   [--json]
-      ward server version  [--json]
+      archeto server migrate  [--json]
+      archeto server doctor   [--json]
+      archeto server version  [--json]
 
-      ward batch           [--file PATH] [--continue-on-error]
-                                   run many ward commands in ONE VM: one command per line from
+      archeto batch           [--file PATH] [--continue-on-error]
+                                   run many archeto commands in ONE VM: one command per line from
                                    stdin or --file, one JSON result per line. The CLI analogue
                                    of the bulk API/MCP verbs; use it instead of shell loops.
 
-      ward dashboard login [--json]   print a one-time browser login link
+      archeto dashboard login [--json]   print a one-time browser login link
 
-      ward workspace list
-      ward workspace show  <id>
+      archeto workspace list
+      archeto workspace show  <id>
 
-      ward message inbox   [--all | read <id> | clear | <task-id>]
-      ward message send    <recipient> <body> [--subject ...] [--task bd-x] [--kind ...]
+      archeto message inbox   [--all | read <id> | clear | <task-id>]
+      archeto message send    <recipient> <body> [--subject ...] [--task bd-x] [--kind ...]
                                    (--directive is a deprecated alias for --task)
-      ward message notify  [--limit N]
+      archeto message notify  [--limit N]
 
-      ward usage show      [--by day|task|epic|workspace|repo|model|step|provider]
+      archeto usage show      [--by day|task|epic|workspace|repo|model|step|provider]
                                    [--since 7d|24h|<iso>] [--workspace <id>] [--limit N]
-      ward usage events    [--task <task-id>] [--workspace <id>] [--step work|review]
+      archeto usage events    [--task <task-id>] [--workspace <id>] [--step work|review]
                                    [--since ...] [--limit N]
 
-      ward loop analyze    [--since 7d|24h|<iso>] [--until <iso>] [--limit N]
+      archeto loop analyze    [--since 7d|24h|<iso>] [--until <iso>] [--limit N]
                                    [--workspace <id>] [--propose] [--discover] [--difficulty-feed] [--competence-feed] [--json]
-      ward loop pending    [--state proposed|hypothesis|...] [--kind ...]
+      archeto loop pending    [--state proposed|hypothesis|...] [--kind ...]
                                    [--workspace <id>] [--limit N] [--json]
-      ward loop diff       <id>
-      ward loop apply      <id> | all [--state proposed]
-      ward loop reject     <id> [--reason "..."]
+      archeto loop diff       <id>
+      archeto loop apply      <id> | all [--state proposed]
+      archeto loop reject     <id> [--reason "..."]
 
-      ward trust show      [<provider/model>] [--json]   tiers, records, recent events, proposals
-      ward trust promote   <provider/model> --to <tier> --reason "..."
+      archeto trust show      [<provider/model>] [--json]   tiers, records, recent events, proposals
+      archeto trust promote   <provider/model> --to <tier> --reason "..."
                                    operator only: mints proof over the operator socket
-      ward trust confirm   <provider/model>              let an automatic suspension stand
-      ward trust dismiss   <provider/model> --reason "..."   a false positive: the tier returns
+      archeto trust confirm   <provider/model>              let an automatic suspension stand
+      archeto trust dismiss   <provider/model> --reason "..."   a false positive: the tier returns
 
-      ward settings get    [key] [--json]          install-wide settings (not workspace config)
-      ward settings set    <key> <value>
-      ward settings unset  <key>
-      ward settings schema [--json]
+      archeto settings get    [key] [--json]          install-wide settings (not workspace config)
+      archeto settings set    <key> <value>
+      archeto settings unset  <key>
+      archeto settings schema [--json]
 
-      ward scheduler pause|resume|status
-      ward scheduler wait  [--timeout SECS] [--interval SECS]
-      ward node add     [--name N] [--label k=v ...] [--max-workers N] [--ttl 15m] [--token-file PATH]
+      archeto scheduler pause|resume|status
+      archeto scheduler wait  [--timeout SECS] [--interval SECS]
+      archeto node add     [--name N] [--label k=v ...] [--max-workers N] [--ttl 15m] [--token-file PATH]
                         mint a join token: prints the one-liner for the new node and,
                         separately, the token (terminal or --token-file only)
-      ward node list|show <name|id>|events <name|id>
-      ward node set <name|id> [--name N] [--label k=v ...] [--max-workers N|none]
+      archeto node list|show <name|id>|events <name|id>
+      archeto node set <name|id> [--name N] [--label k=v ...] [--max-workers N|none]
                     [--workspace ID ...] [--allow-unenforced-network | --no-allow-unenforced-network]
 
-      ward provider pause <provider|account-ref> [--reason TEXT] [--stop-running]
-      ward provider resume <provider|account-ref>
-      ward provider list
+      archeto provider pause <provider|account-ref> [--reason TEXT] [--stop-running]
+      archeto provider resume <provider|account-ref>
+      archeto provider list
 
-      ward quota           [--workspace <id|name>] [--json]
+      archeto quota           [--workspace <id|name>] [--json]
 
-      ward preflip-gate    [--json]
+      archeto preflip-gate    [--json]
                                    §6.3's coverage-shadow rollout gate: may
                                    `merge.coverage_enabled` be flipped?
 
-      ward memory pending  [--state pending|rejected] [--json]   shared-memory promotion queue (operator only)
-      ward memory diff     <id>
-      ward memory apply    <id> [--overwrite]
-      ward memory reject   <id> --reason "..."
-      ward memory quarantine
-      ward memory restore  <name> [--reanchor]
-      ward memory distill  <session-id> [--max-bytes N] [--from-turn N] [--max-candidates N]
+      archeto memory pending  [--state pending|rejected] [--json]   shared-memory promotion queue (operator only)
+      archeto memory diff     <id>
+      archeto memory apply    <id> [--overwrite]
+      archeto memory reject   <id> --reason "..."
+      archeto memory quarantine
+      archeto memory restore  <name> [--reanchor]
+      archeto memory distill  <session-id> [--max-bytes N] [--from-turn N] [--max-candidates N]
                                    [--max-cost-usd X]
 
-      ward alert list      [--workspace <id|name>] [--kind <k>] [--json]
-      ward breaker list    [--workspace <id|name>] [--kind <k>] [--open] [--json]
-      ward breaker reset   <signature> | --all [--kind <k>] [--json]
+      archeto alert list      [--workspace <id|name>] [--kind <k>] [--json]
+      archeto breaker list    [--workspace <id|name>] [--kind <k>] [--open] [--json]
+      archeto breaker reset   <signature> | --all [--kind <k>] [--json]
 
-      ward preview start   <ticket> [--repo R] [--no-wait] [--timeout SECS]
+      archeto preview start   <ticket> [--repo R] [--no-wait] [--timeout SECS]
                                    run the ticket's checkout as a live app on its own
                                    port (worker.repos.<repo>.preview); prints the URL
-      ward preview stop    <ticket> [--repo R]
-      ward preview list    [--workspace <id|name>] [--json]
-      ward preview show    <ticket> [--repo R] [--json]
-      ward preview logs    <ticket> [-f] [--lines N] [--repo R]
+      archeto preview stop    <ticket> [--repo R]
+      archeto preview list    [--workspace <id|name>] [--json]
+      archeto preview show    <ticket> [--repo R] [--json]
+      archeto preview logs    <ticket> [-f] [--lines N] [--repo R]
 
-      ward screenshots check [<ticket>] [--json]
+      archeto screenshots check [<ticket>] [--json]
                                    check .arbiter/screenshots.json as the `arb done` gate will (exit 1 if red)
 
-      ward support bundle  [--out <file>]      redacted diagnostics archive (version, doctor, config, logs)
+      archeto support bundle  [--out <file>]      redacted diagnostics archive (version, doctor, config, logs)
 
-      ward grok-token                          a grok worker's GROK_AUTH_PROVIDER_COMMAND:
+      archeto grok-token                          a grok worker's GROK_AUTH_PROVIDER_COMMAND:
                                    prints {"access_token","expires_in"} from the server
 
-      ward image list      [--json]            worker images (podman backend) + base digest pins
-      ward image build     <repo> [--workspace <id|name>] [--json]
+      archeto image list      [--json]            worker images (podman backend) + base digest pins
+      archeto image build     <repo> [--workspace <id|name>] [--json]
                                    build <repo>'s image from its DEFAULT BRANCH
-      ward image refresh   [--json]            re-pin base images now, then prune
-      ward image prune     [--json]
+      archeto image refresh   [--json]            re-pin base images now, then prune
+      archeto image prune     [--json]
 
-      ward install cli     [--json]
-      ward install service [--system] [--uninstall] [--json]
+      archeto install cli     [--json]
+      archeto install service [--system] [--uninstall] [--json]
 
-      ward mcp token mint  --tier coordinator [--workspace <id>] [--ttl <seconds>] [--json]
-      ward mcp token verify <token> [--json]
+      archeto mcp token mint  --tier coordinator [--workspace <id>] [--ttl <seconds>] [--json]
+      archeto mcp token verify <token> [--json]
 
-      ward session list                        works with the server stopped (§4.7):
+      archeto session list                        works with the server stopped (§4.7):
                                                 reads systemd + tmux directly, never HTTP
-      ward session attach <id> [--read-only]
+      archeto session attach <id> [--read-only]
 
-      ward pair <ticket> [--json]               pair on a ticket: a hands-on agent session in
+      archeto pair <ticket> [--json]               pair on a ticket: a hands-on agent session in
                                    its worktree, worked with you; no worker starts on it meanwhile
-      ward pair done <ticket> [--json]          Done: commit gate, then PR (pair-authored),
+      archeto pair done <ticket> [--json]          Done: commit gate, then PR (pair-authored),
                                    ReviewGate, CI and the merge queue; ends the session
-      ward pair end <ticket> [--json]           end it without Done; worktree and branch kept
+      archeto pair end <ticket> [--json]           end it without Done; worktree and branch kept
 
   ## Meta commands (no resource)
 
-      ward prime                Mission briefing — run at the start of a session
-      ward where                Resolve the active workspace / paths
-      ward init [path] [--force]
-      ward self-update          [--version vX.Y.Z] [--json] [--force]
-                                download and atomically replace ~/.local/bin/ward
-                                (plus the wm symlink and arb shim) from the latest
+      archeto prime                Mission briefing — run at the start of a session
+      archeto where                Resolve the active workspace / paths
+      archeto init [path] [--force]
+      archeto self-update          [--version vX.Y.Z] [--json] [--force]
+                                download and atomically replace ~/.local/bin/archeto
+                                (plus the ato alias and the ward/wm/arb shims) from the latest
                                 GitHub Release (or --version).
-                                alias: ward upgrade
-      ward version
-      ward help
+                                alias: archeto upgrade
+      archeto version
+      archeto help
 
   ## Global flags
 
@@ -261,13 +262,13 @@ defmodule ArchetoCli.Main do
       -w, --workspace <n>  Target workspace by name or id; overrides WARDMAST_WORKSPACE
       -h, --help           Show usage
       --allow-fanout, --force
-                           Override the refusal when too many `ward` VMs already run
+                           Override the refusal when too many `archeto` VMs already run
 
   ## Env
 
       WARDMAST_HOST       Phoenix base URL (default http://127.0.0.1:4848; falls back to ARB_HOST)
       ARB_FANOUT_WARN / ARB_FANOUT_MAX
-                          Fan-out guard thresholds (default 16 / 64 other running `ward` VMs);
+                          Fan-out guard thresholds (default 16 / 64 other running `archeto` VMs);
                           ARB_ALLOW_FANOUT=1 lifts the refusal
       WARDMAST_WORKSPACE  Workspace name or id (unset: "default", else the sole workspace; falls back to ARB_WORKSPACE); overridden by -w / --workspace
   """
@@ -355,20 +356,20 @@ defmodule ArchetoCli.Main do
 
     case argv do
       [] ->
-        reject_flag!(flag, "ward")
+        reject_flag!(flag, "archeto")
         usage_and_exit(0)
 
       ["help" | rest] ->
-        reject_flag!(flag, "ward help")
+        reject_flag!(flag, "archeto help")
         help(rest)
 
       [h] when h in ["-h", "--help"] ->
-        reject_flag!(flag, "ward help")
+        reject_flag!(flag, "archeto help")
         usage_and_exit(0)
 
       [v] when v in ["-v", "--version"] ->
-        reject_flag!(flag, "ward version")
-        IO.puts("ward #{ArchetoCli.Version.app_version()}")
+        reject_flag!(flag, "archeto version")
+        IO.puts("archeto #{ArchetoCli.Version.app_version()}")
 
       [cmd | rest] ->
         dispatch(cmd, rest, flag, workspace)
@@ -434,19 +435,19 @@ defmodule ArchetoCli.Main do
 
         IO.puts(
           :stderr,
-          "ward: note: `ward #{cmd}` is now `ward #{new_form}` — running it for you."
+          "archeto: note: `archeto #{cmd}` is now `archeto #{new_form}` — running it for you."
         )
 
         dispatch_known(canonical, new_args, flag, ws_val)
 
       :none ->
-        IO.puts(:stderr, "ward: unknown command: #{cmd}")
+        IO.puts(:stderr, "archeto: unknown command: #{cmd}")
 
         if suggestions != [] do
           IO.puts(:stderr, "Did you mean: #{Enum.join(suggestions, ", ")}?")
         end
 
-        IO.puts(:stderr, "Run `ward help` for usage.")
+        IO.puts(:stderr, "Run `archeto help` for usage.")
         ArchetoCli.Output.halt(2)
     end
   end
@@ -485,7 +486,7 @@ defmodule ArchetoCli.Main do
 
     IO.puts(
       :stderr,
-      "ward: note: `ward issue` is deprecated; use `ward ticket` (same subcommands)."
+      "archeto: note: `archeto issue` is deprecated; use `archeto ticket` (same subcommands)."
     )
 
     run_entry(entry, args)
@@ -501,11 +502,11 @@ defmodule ArchetoCli.Main do
   defp check_workspace_guard!(entry, flag, ws_val) do
     cond do
       flag != nil and entry.workspace == :none ->
-        ArchetoCli.Output.die("unknown option #{flag_label(flag)} for ward #{entry.name}")
+        ArchetoCli.Output.die("unknown option #{flag_label(flag)} for archeto #{entry.name}")
 
       flag != nil and is_nil(ws_val) ->
         ArchetoCli.Output.die(
-          "option #{flag_label(flag)} for ward #{entry.name} requires a value"
+          "option #{flag_label(flag)} for archeto #{entry.name} requires a value"
         )
 
       true ->

@@ -13,7 +13,7 @@ your life — and you are a long-lived session, unlike a worker.
   operator while it runs.
 * **Investigation substantial enough to need a durable, citable record** —
   recurring failures, "why does this keep happening", anything you will
-  want to point at weeks from now → a **`research`- or `task`-type Wardmast
+  want to point at weeks from now → a **`research`- or `task`-type Archeto
   issue**. What makes that durable is the tracked issue: the findings land
   in `ticket_update_progress` notes and in the issue body, which are
   paper-trailed and survive you, and the run is addressable by its

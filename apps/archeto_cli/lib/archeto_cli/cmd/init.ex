@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Init do
   @moduledoc """
   `arb init [path] [--force] [--dev] [--diff]` — scaffold a coordinator home base.
 
-  A fresh Wardmast adopter has no coordinator working folder. This command
+  A fresh Archeto adopter has no coordinator working folder. This command
   pre-seeds one — pre-filled for *this* install — so a new session has role
   instructions, a memory index, and a notes drop the moment it starts.
 
@@ -68,7 +68,7 @@ defmodule ArchetoCli.Cmd.Init do
   By default the generated "Starting the server" section assumes a
   **production install**: a systemd user service running a prebuilt OTP
   release (`arb install-service` / `systemctl --user`). Pass `--dev` when
-  this install is a source checkout dogfooding Wardmast itself — that
+  this install is a source checkout dogfooding Archeto itself — that
   renders `mix phx.server` instructions instead.
 
   ## Templating
@@ -80,7 +80,7 @@ defmodule ArchetoCli.Cmd.Init do
 
     * dashboard / host URL (`ARB_HOST`, default `http://127.0.0.1:4848`)
     * active domain name + prefix (from `Workspace.resolve/0`)
-    * an Wardmast install-path hint (`ARB_HOME`, else best-effort) — used only
+    * an Archeto install-path hint (`ARB_HOME`, else best-effort) — used only
       in `--dev` mode
     * whether `--dev` was passed
 
@@ -213,7 +213,7 @@ defmodule ArchetoCli.Cmd.Init do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {opts, rest, _mode} = ArgParser.parse(argv, command: "ward init", switches: @switches)
+      {opts, rest, _mode} = ArgParser.parse(argv, command: "archeto init", switches: @switches)
       mode = if opts[:json], do: :json, else: :text
       force = opts[:force] || false
       dev_mode = opts[:dev] || false
@@ -423,12 +423,12 @@ defmodule ArchetoCli.Cmd.Init do
     end
   end
 
-  # Best-effort Wardmast checkout path for the "Starting the server" section.
+  # Best-effort Archeto checkout path for the "Starting the server" section.
   # `ARB_HOME` is the explicit override; otherwise we try to infer the
   # umbrella root from the running escript's path. Falls back to a clearly
   # marked placeholder the operator can edit.
   defp install_hint do
-    System.get_env("ARB_HOME") || escript_umbrella() || "<path to your Wardmast checkout>"
+    System.get_env("ARB_HOME") || escript_umbrella() || "<path to your Archeto checkout>"
   end
 
   defp escript_umbrella do

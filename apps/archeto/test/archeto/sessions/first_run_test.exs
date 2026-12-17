@@ -197,7 +197,7 @@ defmodule Archeto.Sessions.FirstRunTest do
       brief = FirstRun.brief(state)
 
       assert brief =~ ~r/welcome|first-run/i
-      assert brief =~ "ward doctor"
+      assert brief =~ "archeto doctor"
       assert brief =~ "workspace_list"
       assert brief =~ "repo_list"
       assert brief =~ "workspace_config_set"

@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.Api.IssuePairControllerTest do
   @moduledoc """
-  bd-7p6a9o: the REST twins of `ward pair <ticket>`, `ward pair done <ticket>`
-  and `ward pair end <ticket>` — `POST /api/issues/:id/pair`, `POST
+  bd-7p6a9o: the REST twins of `archeto pair <ticket>`, `archeto pair done <ticket>`
+  and `archeto pair end <ticket>` — `POST /api/issues/:id/pair`, `POST
   /api/issues/:id/pair/done` and `DELETE /api/issues/:id/pair`.
   """
   use ArchetoWeb.ConnCase, async: false

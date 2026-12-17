@@ -2,7 +2,7 @@ defmodule Archeto.Accounts.CredentialHealthTest do
   @moduledoc """
   Per-account credential health (bd-6y4pj6): the kind of each active credential,
   whether it is healthy, and when it expires where that is known — what
-  `ward server doctor`, `ward account list` and the dashboard show so a lapsing
+  `archeto server doctor`, `archeto account list` and the dashboard show so a lapsing
   login is seen before the quota goes blind.
   """
   use Archeto.DataCase, async: false

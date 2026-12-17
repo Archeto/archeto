@@ -175,7 +175,7 @@ defmodule Archeto.Sessions.LaunchProviders do
 
       :cli_missing ->
         "Install `#{executable}` so it is on the server's PATH (install commands are on " <>
-          "the Providers page), then restart Wardmast if you changed the PATH."
+          "the Providers page), then restart Archeto if you changed the PATH."
     end)
   end
 

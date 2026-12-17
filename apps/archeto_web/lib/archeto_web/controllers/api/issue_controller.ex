@@ -896,12 +896,12 @@ defmodule ArchetoWeb.Api.IssueController do
   # ---- pair sessions (bd-7p6a9o) ----
 
   # How long `POST /api/issues/:id/pair/done` waits on Done before answering
-  # that it is still running; `ward pair done` waits a little longer than this.
+  # that it is still running; `archeto pair done` waits a little longer than this.
   @pair_done_wait_ms 280_000
 
   @doc """
   Open — or reopen — the ticket's pair session (bd-7p6a9o), and ask every open
-  dock to show it. What `ward pair <ticket>` wraps; the twin of MCP
+  dock to show it. What `archeto pair <ticket>` wraps; the twin of MCP
   `pair_open`.
   """
   def pair_open(conn, %{"id" => id}) do
@@ -919,7 +919,7 @@ defmodule ArchetoWeb.Api.IssueController do
 
   @doc """
   Run Done on the ticket's pair session (bd-7p6a9o): the commit gate, then the
-  worker completion path. What `ward pair done <ticket>` wraps; the twin of MCP
+  worker completion path. What `archeto pair done <ticket>` wraps; the twin of MCP
   `pair_done`. A refusal is a 409 carrying the reason, the pre-push output
   included.
   """
@@ -934,7 +934,7 @@ defmodule ArchetoWeb.Api.IssueController do
 
   @doc """
   End the ticket's pair session without Done (bd-7p6a9o), leaving the worktree
-  and the branch. What `ward pair end <ticket>` wraps; the twin of MCP
+  and the branch. What `archeto pair end <ticket>` wraps; the twin of MCP
   `pair_end`.
   """
   def pair_end(conn, %{"id" => id}) do

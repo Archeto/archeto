@@ -18,7 +18,7 @@ respond, not 401.
 
 ## "Rate-limited" at low quota usage is probably a 529, not your 429
 
-Wardmast lumps HTTP 429 (you're rate-limited) and 529 (the provider is
+Archeto lumps HTTP 429 (you're rate-limited) and 529 (the provider is
 overloaded) into one `:rate_limited` category. If the quota gauge shows low
 utilization and `allowed`, a "rate-limited / overloaded" error is almost
 certainly an Anthropic-side **529 Overloaded** on the premium model — the

@@ -13,7 +13,7 @@ defmodule Archeto.Worker.Egress.Listener do
 
   A listener built with a `:handler` (`fun(socket)`, run in the connection's
   own process) serves something other than the CONNECT proxy: the fixed-target
-  bridges `Archeto.Worker.Egress.Forward` runs for a jailed run's Wardmast
+  bridges `Archeto.Worker.Egress.Forward` runs for a jailed run's Archeto
   endpoint and tunnels.
   """
   use GenServer

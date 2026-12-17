@@ -2147,7 +2147,7 @@ defmodule Archeto.Worker.ReviewGate do
     {:proceed, state |> ci_end_wait() |> ci_fall_back(reason)}
   end
 
-  # A head Wardmast deliberately CI-skipped (`ci_skipped_head`, bd-4y9dno: the
+  # A head Archeto deliberately CI-skipped (`ci_skipped_head`, bd-4y9dno: the
   # MR waits behind the train head) is the merge queue's to start, so the gate
   # must not undo the deferral; a head already triggered (`ci_triggered_head`,
   # recorded below) is not triggered again across a gate restart.
@@ -3307,7 +3307,7 @@ defmodule Archeto.Worker.ReviewGate do
     Map.get(state, :pushed_remote_head) || RemoteHead.recorded(Map.get(state, :task_id), branch)
   end
 
-  # Only a remote head Wardmast holds locally is one it pushed or reviewed. A
+  # Only a remote head Archeto holds locally is one it pushed or reviewed. A
   # `:behind` branch has a remote head AHEAD of the local head — commits someone
   # else pushed, which the reviewer never read — and recording that SHA would
   # let `PushState.rewrite_lease/3` clear a rewrite over the third party's work.
@@ -3771,7 +3771,7 @@ defmodule Archeto.Worker.ReviewGate do
 
      A rebase of the ticket's own branch is pushed automatically (with
      `--force-with-lease` pinned to the remote head); this one was not, because
-     `#{push_state.remote}/#{state.branch}` carries commits Wardmast did not push
+     `#{push_state.remote}/#{state.branch}` carries commits Archeto did not push
      (or the lease was lost to a push that landed meanwhile), and overwriting
      them could destroy another actor's work.
 
@@ -5943,7 +5943,7 @@ defmodule Archeto.Worker.ReviewGate do
       """
       `git push -u origin #{state.branch}` — the re-review and the merge
                request both read the PUSHED head (bd-2jkrqu). If the push fails
-               because this sandbox has no forge credential, do NOT retry: Wardmast
+               because this sandbox has no forge credential, do NOT retry: Archeto
                pushes the committed branch itself, so the commit is all you owe.
       """
       |> String.trim_trailing()

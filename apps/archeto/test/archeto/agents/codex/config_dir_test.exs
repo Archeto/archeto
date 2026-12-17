@@ -344,7 +344,7 @@ defmodule Archeto.Agents.Codex.ConfigDirTest do
       refute config =~ "mcp_servers"
 
       agents = File.read!(Path.join(dir, "AGENTS.md"))
-      assert agents =~ "Wardmast Worker"
+      assert agents =~ "Archeto Worker"
       refute agents =~ "Darth"
 
       # None of the operator's state or history.

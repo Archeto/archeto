@@ -1,5 +1,5 @@
 defmodule ArchetoWeb.Api.PreviewControllerTest do
-  @moduledoc "The transport behind `ward preview start|stop|list|logs`."
+  @moduledoc "The transport behind `archeto preview start|stop|list|logs`."
   use ArchetoWeb.ConnCase, async: false
 
   alias Archeto.Preview

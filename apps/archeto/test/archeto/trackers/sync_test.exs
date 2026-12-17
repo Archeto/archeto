@@ -764,7 +764,7 @@ defmodule Archeto.Trackers.SyncTest do
   # ---- Regression: benign already-at-target-state recovery (bd-5hi4u4) ------
   #
   # When a fleet PR merges with `Closes #N`, GitHub auto-closes the issue.
-  # Wardmast's bead-close then fires `transition_event(issue, :closed)`, which
+  # Archeto's bead-close then fires `transition_event(issue, :closed)`, which
   # GETs the issue (finds it open due to a race), attempts a PATCH, and GitHub
   # rejects it with 422 "Validation Failed" because the issue was just closed.
   # The fix: re-fetch after a validation_failed — if the item is already at the

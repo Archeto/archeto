@@ -124,7 +124,7 @@ defmodule ArchetoCli.Cmd.Doctor.Formatter do
       ]
       |> Enum.filter(& &1)
 
-    "ward server doctor — " <> Enum.join(parts, " · ")
+    "archeto server doctor — " <> Enum.join(parts, " · ")
   end
 
   defp plural([_]), do: ""

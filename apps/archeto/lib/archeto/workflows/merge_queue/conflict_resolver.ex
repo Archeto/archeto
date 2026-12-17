@@ -756,7 +756,7 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
         # run on a node (`PlacementWatch.watch/4`), which starts where the node was chosen.
         build = fn ->
           # bd-7e8ezw: same gap FixPassDispatcher had — this spawn never wrote
-          # its own `.mcp.json`, so the resolver ran with no Wardmast MCP config
+          # its own `.mcp.json`, so the resolver ran with no Archeto MCP config
           # or the original run's expired one.
           mcp_opts =
             Dispatch.inject_mcp_config(context.task, worktree_path,

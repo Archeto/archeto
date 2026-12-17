@@ -70,7 +70,7 @@ defmodule Archeto.Usage.Event do
   | `:preflight` | nil as of bd-2jgs2h (2026-09-18) | `Archeto.Agents.Preflight` via the `CredentialWatchdog`'s task-less periodic probe — the sole live producer. Task-attributed rows predating bd-2jgs2h are historical: a per-dispatch / per-resume auth check used to write them before it was retired (see `Archeto.Worker.Dispatch`'s moduledoc and `docs/quota-and-auth.md`) |
   | `:coordinator_session` | nil | a browser-hosted coordinator session (bd-cyxzvq), attributed by `session_id` |
   | `:terminal_session` | nil | an interactive terminal session, likewise by `session_id` |
-  | `:maintenance` | nil | Wardmast's own internal passes (the Loop analysis pass and transcript distillation; formerly the synthetic `loop-analyze` task id) |
+  | `:maintenance` | nil | Archeto's own internal passes (the Loop analysis pass and transcript distillation; formerly the synthetic `loop-analyze` task id) |
 
   A `nil` `task_id` is never a missing value — it means "this spend belongs to
   no task", which is why `Archeto.Usage.summarize/1` drops those rows from
@@ -243,7 +243,7 @@ defmodule Archeto.Usage.Event do
       default :task
       constraints one_of: @sources
 
-      description ~s[What kind of caller spent this. `task` — a worker/reviewer session on a task (the only source with a non-nil `task_id`). `probe` — historical: `Archeto.Quota.RefreshProbe`, deleted in bd-atyrrq. `preflight` — `Archeto.Agents.Preflight`. `coordinator_session` / `terminal_session` — an interactive session, attributed by `session_id`. `maintenance` — Wardmast's own internal passes (e.g. the Loop analysis pass).]
+      description ~s[What kind of caller spent this. `task` — a worker/reviewer session on a task (the only source with a non-nil `task_id`). `probe` — historical: `Archeto.Quota.RefreshProbe`, deleted in bd-atyrrq. `preflight` — `Archeto.Agents.Preflight`. `coordinator_session` / `terminal_session` — an interactive session, attributed by `session_id`. `maintenance` — Archeto's own internal passes (e.g. the Loop analysis pass).]
     end
 
     attribute :workspace_id, :string do

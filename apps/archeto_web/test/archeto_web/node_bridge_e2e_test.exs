@@ -380,7 +380,7 @@ defmodule ArchetoWeb.NodeBridgeE2ETest do
 
   # ---- scenarios ---------------------------------------------------------------
 
-  describe "the Wardmast bridge (arb and MCP)" do
+  describe "the Archeto bridge (arb and MCP)" do
     test "BridgeIdentity pins a tunnelled request to its run exactly as a local one", ctx do
       local_run = egress_run!(ctx, ctx.task, [])
       remote_run = egress_run!(ctx, ctx.task, [])

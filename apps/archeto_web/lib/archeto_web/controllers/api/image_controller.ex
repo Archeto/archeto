@@ -5,7 +5,7 @@ defmodule ArchetoWeb.Api.ImageController do
 
   Routes:
 
-    * `GET  /api/images` — Wardmast's local dev images, the base-image digest
+    * `GET  /api/images` — Archeto's local dev images, the base-image digest
       pins, and whether the weekly refresh is due
     * `POST /api/images/build` — `repo` (a registered repo name) and optional
       `workspace`: plan the image from the repo's **default branch** and build

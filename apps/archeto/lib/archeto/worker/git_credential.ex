@@ -25,13 +25,13 @@ defmodule Archeto.Worker.GitCredential do
     * `deploy_key` — an SSH private key registered as a deploy key on that one
       repo (GitHub and GitLab both bind a deploy key to a single repo).
     * `github_app` — a GitHub App installed on the repo. At each dispatch
-      Wardmast mints an installation token restricted (`repositories`) to that
+      Archeto mints an installation token restricted (`repositories`) to that
       repo with only the permissions a worker needs.
     * `token` — a fine-grained / project access token for one repo (GitHub or
       GitLab). A classic GitHub PAT is refused: it cannot be limited to a repo.
     * `gitlab_project_token` — GitLab, bd-3llb3y. A long-lived *parent* credential
       (a personal access token, `api` scope, of a Maintainer/Owner of the project)
-      that never leaves the primary. At each spawn Wardmast uses it to mint a
+      that never leaves the primary. At each spawn Archeto uses it to mint a
       project access token for that one project (`read_api` + `write_repository`,
       role Developer, expiring in days), revokes it when the worker exits, and
       hands the worker only the minted token: git push over https and the GitLab

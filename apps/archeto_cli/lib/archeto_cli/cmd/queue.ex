@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.Queue do
   `retry-auto-resolve` is the supported way to force a fresh fix-pass once the
   Watchdog's bounded auto-resolve retries are exhausted: without it, a task
   parked on a genuine `:ci_failed` block after exhaustion had no way to try
-  again short of pushing a fix to the branch by hand, outside Wardmast's normal
+  again short of pushing a fix to the branch by hand, outside Archeto's normal
   worker/review flow. It re-arms an exhausted conflict auto-resolve the same
   way, dispatching a fresh conflict-resolve pass (bd-4olwyg). `retry_auto_resolve` (underscored) is accepted as an
   undocumented alias for back-compat.
@@ -94,7 +94,7 @@ defmodule ArchetoCli.Cmd.Queue do
   defp dispatch([cmd | tail]) when cmd in ["rerun-ci", "rerun_ci"] do
     {opts, rest, mode} =
       ArgParser.parse(tail,
-        command: "ward queue rerun-ci",
+        command: "archeto queue rerun-ci",
         switches: [mode: :string, workflow: :string, input: [:string, :keep]]
       )
 
@@ -105,7 +105,7 @@ defmodule ArchetoCli.Cmd.Queue do
   end
 
   defp dispatch(argv) do
-    {_opts, rest, mode} = ArgParser.parse(argv, command: "ward queue", switches: [])
+    {_opts, rest, mode} = ArgParser.parse(argv, command: "archeto queue", switches: [])
 
     case rest do
       [cmd, task_id | _] when cmd in ["retry-auto-resolve", "retry_auto_resolve"] ->

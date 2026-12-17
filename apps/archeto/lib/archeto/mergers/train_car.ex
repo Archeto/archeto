@@ -14,7 +14,7 @@ defmodule Archeto.Mergers.TrainCar do
       car or target commit it stands on, and the MR head), so it carries no
       content of its own: a car commit is *non-authored* (`verify/2` proves it);
     * deterministic: the same base and head build the same commit (author and
-      committer are Wardmast's, dated by the newer parent), so a rebuild that
+      committer are Archeto's, dated by the newer parent), so a rebuild that
       changes nothing re-pushes nothing new.
 
   ## Why a car's pipeline can authorise the MR's own merge
@@ -155,7 +155,7 @@ defmodule Archeto.Mergers.TrainCar do
 
   @doc """
   Point `ref` (an Wardmast-owned branch) on `origin` at `sha`. Forced: the ref is
-  Wardmast's and a rebuilt car replaces the old one. `push_options` are extra
+  Archeto's and a rebuilt car replaces the old one. `push_options` are extra
   `git push` arguments the forge wants (GitLab: `-o ci.skip`, so the push itself
   starts no pipeline beside the one the train asks for).
   """

@@ -169,7 +169,7 @@ defmodule Archeto.Sessions.SoftBudgetTest do
     test "names the spend and the cap, says what to do, and is one line" do
       note = SoftBudget.stop_note(20.13, cfg(daily_budget_usd: 20.0))
 
-      assert note =~ "[Wardmast]"
+      assert note =~ "[Archeto]"
       assert note =~ "$20.13"
       assert note =~ "$20.00"
       assert note =~ "handoff"

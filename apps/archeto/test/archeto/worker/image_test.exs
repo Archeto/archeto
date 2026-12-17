@@ -687,7 +687,7 @@ defmodule Archeto.Worker.ImageTest do
       end
     end
 
-    test "list/1 returns only Wardmast's images, newest first" do
+    test "list/1 returns only Archeto's images, newest first" do
       images = [
         image("localhost/arbiter-dev/beam-1.19.4-28.2:aaaaaaaaaaaa", 100),
         image("localhost/arbiter-dev/base:bbbbbbbbbbbb", 300),
@@ -724,7 +724,7 @@ defmodule Archeto.Worker.ImageTest do
       refute_received {:podman, ["rmi", "localhost/arbiter-dev/base:" <> _]}
     end
 
-    test "prune/1 never forces removal and never names a non-Wardmast image" do
+    test "prune/1 never forces removal and never names a non-Archeto image" do
       images = [
         image("localhost/arbiter-dev/x:aaaaaaaaaaaa", 1),
         image("localhost/arbiter-dev/x:bbbbbbbbbbbb", 2),

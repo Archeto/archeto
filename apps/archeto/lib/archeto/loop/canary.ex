@@ -1,7 +1,7 @@
 defmodule Archeto.Loop.Canary do
   @moduledoc """
   **Stage 3** of the loop-engineering epic (#1011, task bd-6edc0u): the one
-  narrow slice of the proposal queue that Wardmast is allowed to apply to itself
+  narrow slice of the proposal queue that Archeto is allowed to apply to itself
   without a human — a **routing-tier adjustment**, applied to a *subset* of
   dispatches, measured against the untouched arm, and reverted automatically if
   it makes things worse.

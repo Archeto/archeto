@@ -1,4 +1,4 @@
-# Parity manifest: every operation Wardmast exposes, mapped to the surfaces that reach it.
+# Parity manifest: every operation Archeto exposes, mapped to the surfaces that reach it.
 #
 # Plain terms, read by `Archeto.Parity.Manifest.load!/0`. Three guard tests (one per
 # app, so each sees its own enumeration) fail when an MCP tool, `/api` route or `arb`

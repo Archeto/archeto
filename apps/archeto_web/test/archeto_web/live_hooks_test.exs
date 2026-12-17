@@ -50,7 +50,7 @@ defmodule ArchetoWeb.LiveHooksTest do
       # when the LiveView connects. The presence of a valid page confirms
       # that on_mount executed successfully and the production code filtered
       # the quotas without errors.
-      assert html =~ "Wardmast"
+      assert html =~ "Archeto"
     end
 
     # bd-4p6pw7 round 2, finding 1: an uncached `on_mount(:quota, ...)` still

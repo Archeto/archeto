@@ -273,14 +273,14 @@ defmodule Archeto.Reviews.PushState do
 
   defp refusal_sentence(:no_recorded_head),
     do:
-      " Not delivered as a rewrite: no recorded remote head for lease (Wardmast holds no " <>
+      " Not delivered as a rewrite: no recorded remote head for lease (Archeto holds no " <>
         "record of the remote SHA it last pushed or observed for this branch, and the " <>
         "rewritten commits do not patch-match the remote's)."
 
   defp refusal_sentence({:remote_moved, expected}),
     do:
-      " Not delivered as a rewrite: the remote branch moved since Wardmast last recorded it " <>
-        "at #{short(expected)}, so it carries a push Wardmast did not make."
+      " Not delivered as a rewrite: the remote branch moved since Archeto last recorded it " <>
+        "at #{short(expected)}, so it carries a push Archeto did not make."
 
   defp refusal_sentence(_), do: ""
 
@@ -312,13 +312,13 @@ defmodule Archeto.Reviews.PushState do
       could not be put there. A **diverged** branch is overwritten only when
       `rewrite_lease/3` clears it (a rebase of the ticket's own branch, pushed
       with `--force-with-lease` pinned to the observed remote head, never a bare
-      `--force`); if the remote carries commits Wardmast did not push, this
+      `--force`); if the remote carries commits Archeto did not push, this
       escalates instead.
 
   ## Options
 
   Those of `inspect_branch/3`, plus `:expected_remote` — the remote head SHA
-  Wardmast last pushed or reviewed, which clears a rewrite whose commits no
+  Archeto last pushed or reviewed, which clears a rewrite whose commits no
   longer patch-match the remote's (see `rewrite_lease/3`).
 
   Exactly one push attempt is made per call — the guard's bound
@@ -426,7 +426,7 @@ defmodule Archeto.Reviews.PushState do
   GitHub refuses a push made with an App token that creates or updates a file
   under `.github/workflows/` unless the App holds the `workflows` permission
   (`refusing to allow a GitHub App to create or update workflow `<path>` without
-  `workflows` permission`). Wardmast deliberately does not grant that permission
+  `workflows` permission`). Archeto deliberately does not grant that permission
   (workflow files run with repo secrets), so the push needs an operator:
   `{:needs_operator_push, files}` names the refused workflow paths (possibly
   none). Anything else is `:push_failed`.
@@ -484,9 +484,9 @@ defmodule Archeto.Reviews.PushState do
   push is rejected as non-fast-forward, and refusing outright parks a ticket
   whose local branch is right. But a divergence can equally be someone else's
   push to the branch, which a rewrite would destroy. So the rewrite is cleared
-  only when the remote holds nothing Wardmast does not already have:
+  only when the remote holds nothing Archeto does not already have:
 
-    * the remote head IS `:expected_remote` — the head Wardmast last pushed or
+    * the remote head IS `:expected_remote` — the head Archeto last pushed or
       reviewed (what a round started from); or
     * every commit the remote has and local HEAD lacks is patch-equivalent
       (`git cherry`) to a commit local HEAD carries — a clean rebase, nothing
@@ -511,7 +511,7 @@ defmodule Archeto.Reviews.PushState do
 
   @doc """
   Why `rewrite_lease/3` refused a diverged branch (bd-6ao60c): `:no_recorded_head`
-  when Wardmast holds no remote SHA to pin a lease to (`:expected_remote` unset),
+  when Archeto holds no remote SHA to pin a lease to (`:expected_remote` unset),
   `{:remote_moved, sha}` when it holds one the remote is no longer at (someone
   else pushed). The park text names it instead of the generic "could not be pushed".
   """

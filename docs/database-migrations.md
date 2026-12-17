@@ -1,6 +1,6 @@
 # Database migrations: where they go
 
-Wardmast ships two storage flavours (`Archeto.Resource.Storage`): SQLite, the
+Archeto ships two storage flavours (`Archeto.Resource.Storage`): SQLite, the
 default, and Postgres (`WARDMAST_DB_ADAPTER=postgres`, built into
 `_build_postgres`). One migration history cannot serve both, so the migrations
 live in three directories under `apps/archeto/priv/repo/` (bd-6qgvtd):
@@ -21,7 +21,7 @@ either flavour. Because the Postgres baseline sits at the legacy head, both
 flavours share every `schema_migrations` version from H on.
 
 Moving an existing SQLite install onto Postgres is
-`ward server db import-sqlite` (runbook: `docs/sqlite-to-postgres-import.md`).
+`archeto server db import-sqlite` (runbook: `docs/sqlite-to-postgres-import.md`).
 
 ## Adding a migration
 

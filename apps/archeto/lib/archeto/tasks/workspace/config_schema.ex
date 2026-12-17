@@ -163,14 +163,14 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                             to a fix pass naming the failing jobs (cancelled runs: a coordinator
                             escalation), with one ticket note. A new commit starts again (GitHub #1284).
       require_up_to_date    bool — (bd-5z9yvb) before merging an approved PR, if its head lacks
-                            the target tip, Wardmast syncs the branch once (update-branch), waits
+                            the target tip, Archeto syncs the branch once (update-branch), waits
                             for CI green on the synced head, then merges. Forge-independent: it
                             covers forges that never report "behind" (GitLab merge_method=merge
                             on Free, which has no merged-results pipelines or merge trains and
                             tests the branch head alone, so this MUST stay on there). A forge
                             that already reports behind_base is handled by the existing
                             update-branch path, with no double sync. (default: true)
-      sync_strategy         "merge" | "rebase" — how Wardmast brings an MR branch up to its target
+      sync_strategy         "merge" | "rebase" — how Archeto brings an MR branch up to its target
                             (behind-base and the pre-merge freshness sync). GitLab only; GitHub's
                             update-branch always merges. "merge" (default) merges origin/<target>
                             into the ticket worktree and pushes a plain fast-forward, so the
@@ -220,11 +220,11 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                             whenever the target moves, and resolve it while it waits (default true).
       train_ci_skip         boolean — (bd-4y9dno) push the commits of a waiting merge-train MR
                             (conflict resolutions, fix passes) with the forge's CI-skip mechanism
-                            (GitLab `-o ci.skip`, GitHub `[skip ci]`), and have Wardmast trigger the
+                            (GitLab `-o ci.skip`, GitHub `[skip ci]`), and have Archeto trigger the
                             pipeline when the MR becomes the merge head and merge only after it is
                             green (default true; GitHub needs train_ci_workflow).
       train_ci_workflow     string — (bd-4y9dno) GitHub only: the workflow file (or id) with a
-                            `workflow_dispatch` trigger that runs the PR's CI. Wardmast dispatches it
+                            `workflow_dispatch` trigger that runs the PR's CI. Archeto dispatches it
                             on the PR's head branch when a CI-skipped MR becomes the merge head.
                             Unset, GitHub pushes are never CI-skipped.
       train                 map — (bd-6dyva0) the auto-merge lane's speculative merge train.
@@ -662,7 +662,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                         ref              prebuilt only, per repo only: image reference
                                          (a tag or @sha256:...); read with the repo's
                                          credentials_ref when its host is registry's
-                        registry         host[:port][/path] Wardmast pushes this repo's
+                        registry         host[:port][/path] Archeto pushes this repo's
                                          images to
                         credentials_ref  "secret:<key>" — workspace secret holding the
                                          push credential, as "user:password" (the
@@ -705,7 +705,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                       map — refresh stale Playwright-style reference images without
                       an agent (bd-9obzu9, docs/visual-baseline-refresh.md). When a
                       red head's ONLY failed job is `job` and the failure is main's
-                      drift (not the branch's own work), Wardmast downloads the job's
+                      drift (not the branch's own work), Archeto downloads the job's
                       artifacts, overwrites just the failing snapshots' baselines,
                       commits and pushes; the new head goes back through review.
                         job              required: the CI job that takes the screenshots
@@ -795,7 +795,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                                          toolchain, a dependency cache), read-only; absolute
                                          or ~/ paths, never the home directory or above
                         services         map name (^[a-z][a-z0-9-]{0,15}$) -> {image, port,
-                                         env, command, ready, socket}: a container Wardmast
+                                         env, command, ready, socket}: a container Archeto
                                          starts fresh for EVERY boot (before and after get
                                          their own) with podman --network none, and removes
                                          after it (also on failure, timeout and shutdown).
@@ -852,7 +852,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                       host without a working bwrap, perl and socat skips the capture
                       ("capture needs a sandbox"), never runs it unsandboxed.
       preview         map — start a ticket's checkout as a running app, on a port
-                      Wardmast allocates, to see what a worktree is doing
+                      Archeto allocates, to see what a worktree is doing
                       (`arb preview start <ticket>`, the dashboard Preview
                       button; docs/app-preview.md). Set under
                       worker.repos.<repo>.preview, merged over a workspace-level
@@ -924,7 +924,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
         check_commands  map of repo => command the proposal names; otherwise
                     derived from the repo's red lint-job names
       autonomous_routing_enabled  bool — OFF on every workspace by default. Set
-                    true to let Wardmast apply one already-proposed routing-tier
+                    true to let Archeto apply one already-proposed routing-tier
                     adjustment on its own, to half of this workspace's
                     dispatches, and revert it automatically if first-pass review
                     convergence regresses. Nothing else is ever auto-applied.
@@ -943,7 +943,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
       canary_max_age_days         integer 1..90 — a canary that has not reached
                     canary_min_dispatches by then expires: the rule is dropped,
                     the proposal soft-rejected, the operator mailed (default: 14)
-      canary        (map) — written and removed by Wardmast itself while a canary
+      canary        (map) — written and removed by Archeto itself while a canary
                     runs; not meant to be hand-edited
 
     standing_orders  (list) — surfaced in `arb prime` AND injected into worker prompts
@@ -983,7 +983,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                            follow-ups and dispatch nothing for this workspace
                            (`arb server doctor` flags it)             (default: true)
       author_logins        whose PRs/MRs PRPatrol acts on. Unset (the default):
-                           only PRs Wardmast opened — one linked to a Wardmast
+                           only PRs Archeto opened — one linked to an Archeto
                            ticket, or authored by our_login. A list of forge
                            logins: only PRs by those authors. "*" (or a list
                            containing "*"): every open PR/MR, whoever wrote it.

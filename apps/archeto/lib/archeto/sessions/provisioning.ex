@@ -63,7 +63,7 @@ defmodule Archeto.Sessions.Provisioning do
   mode `0600` and sourced by `launch.sh` at exec time. The only credential-ish
   thing in argv is the *path* of a file the operator's user already owns.
 
-  Mode B's credential never moves through Wardmast at all — `ConfigDir`'s
+  Mode B's credential never moves through Archeto at all — `ConfigDir`'s
   copy-never-symlink seeding puts it straight into the session config dir.
 
   Neither token nor credential is ever written to the session row, an event, or
@@ -135,7 +135,7 @@ defmodule Archeto.Sessions.Provisioning do
       in mode B.
     * `:primary_checkout` — override for §10.2's live-checkout guard.
     * `:mcp` — `false` to skip minting and `.mcp.json` entirely (a session with
-      no Wardmast access at all). Defaults to `Archeto.MCP.enabled?/0`.
+      no Archeto access at all). Defaults to `Archeto.MCP.enabled?/0`.
     * `:extra_env` — extra **non-secret** pairs for the launch wrapper.
     * `:skills` — the registry skill names to materialise into a coordinator
       session's cwd (HC T6, `Archeto.Sessions.CoordinatorSkills`); defaults to
@@ -355,7 +355,7 @@ defmodule Archeto.Sessions.Provisioning do
   #
   # A pair session (bd-7p6a9o) is the one whose cwd is a real checkout — the
   # ticket's worktree — whose own `CLAUDE.md`/`AGENTS.md` are tracked files of
-  # the repo and not Wardmast's to overwrite. Its instructions go to the
+  # the repo and not Archeto's to overwrite. Its instructions go to the
   # session's `CLAUDE_CONFIG_DIR/CLAUDE.md`, the user-level memory Claude Code
   # loads from any cwd: the same place a dispatched worker's doctrine lives.
   defp write_instructions(session, paths, cwd, opts) do
@@ -566,9 +566,9 @@ defmodule Archeto.Sessions.Provisioning do
   # the cwd `GEMINI.md`, and repeating it here would load it twice.
   defp agy_session_memory(session) do
     """
-    # Wardmast session
+    # Archeto session
 
-    You are running in an interactive, operator-attended session that Wardmast
+    You are running in an interactive, operator-attended session that Archeto
     launched in a browser terminal — not a headless worker. Your operating
     instructions are in `#{Provider.Agy.instructions_path(session)}`; if they
     are not already in your context, read that file before anything else.
@@ -653,7 +653,7 @@ defmodule Archeto.Sessions.Provisioning do
   # auto-loads `.mcp.json` from the working directory only
   # (`Archeto.MCP.AgentConfig.Claude`), and `launch.sh` cd's into that cwd
   # before exec'ing the agent. One directory out and the session starts with no
-  # Wardmast MCP server at all.
+  # Archeto MCP server at all.
   #
   # agy (bd-7xuvfl) reads neither `.mcp.json` nor anything else in the cwd: its
   # only MCP source is `$HOME/.gemini/config/mcp_config.json` (bd-m8geh4), and

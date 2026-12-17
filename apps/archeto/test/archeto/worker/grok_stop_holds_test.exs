@@ -98,7 +98,7 @@ defmodule Archeto.Worker.GrokStopHoldsTest do
   end
 
   test "a free-usage-exhausted 429 records a quota stop and the gate holds on the ledger" do
-    # Wardmast's ledger saw 100K of it; the rest was unseen usage.
+    # Archeto's ledger saw 100K of it; the rest was unseen usage.
     Ash.create!(Event, %{
       task_id: "bd-grok-seen",
       source: :task,

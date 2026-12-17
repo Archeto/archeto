@@ -2,7 +2,7 @@ defmodule Archeto.Worker.GitCredentialGitlabBotTest do
   @moduledoc """
   bd-8ufzng: the `gitlab_bot_token` kind, for a GitLab Free group that cannot mint
   project access tokens. The operator's bot user holds a long-lived PAT limited to
-  its projects by membership; Wardmast delivers it like the minted kinds (local
+  its projects by membership; Archeto delivers it like the minted kinds (local
   helper, podman secrets, a node's tmpfs secrets file) and, because it is static,
   checks it at every dispatch: `GET /personal_access_tokens/self` for scopes and
   expiry, `GET /projects?membership=true` for reach. GitLab is stubbed with

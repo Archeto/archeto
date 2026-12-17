@@ -1,6 +1,6 @@
 defmodule Mix.Tasks.Archeto.BackfillTicketTransitionsTest do
   # A thin CLI wrapper over Archeto.Release.backfill/2 (bd-d8fi92), which
-  # starts only Ash + the Repo — never a second full Wardmast beside a live one.
+  # starts only Ash + the Repo — never a second full Archeto beside a live one.
   use ExUnit.Case, async: true
 
   @source File.read!("lib/mix/tasks/archeto.backfill_ticket_transitions.ex")

@@ -6,7 +6,7 @@ defmodule Archeto.Worker.WatchdogMergeTrainPhase2Test do
     * a waiting (non-head) approved MR gets a conflict probe when the target moves;
       a conflict dispatches the conflict pass now, a clean probe does nothing;
     * passes dispatched for a waiting MR carry the forge's CI-skip mechanism;
-    * a head whose last push skipped CI is merged only after Wardmast triggers its
+    * a head whose last push skipped CI is merged only after Archeto triggers its
       pipeline and that pipeline is green; a skipped pipeline never merges;
     * an MR alone in its queue behaves as before.
 

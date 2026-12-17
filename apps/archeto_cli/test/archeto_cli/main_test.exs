@@ -31,7 +31,7 @@ defmodule ArchetoCli.MainTest do
   end
 
   describe "arb ticket, and arb issue as its deprecated alias (bd-4jojpw)" do
-    @deprecation "ward: note: `ward issue` is deprecated; use `ward ticket` (same subcommands).\n"
+    @deprecation "archeto: note: `archeto issue` is deprecated; use `archeto ticket` (same subcommands).\n"
 
     # Every request answers 200 with a small record, so each verb gets as far
     # down its real path as a generic body allows — and a raise is recorded
@@ -99,11 +99,11 @@ defmodule ArchetoCli.MainTest do
       assert err =~ "ticket requires a subcommand"
     end
 
-    test "ward ticket --help documents the ticket grammar" do
+    test "archeto ticket --help documents the ticket grammar" do
       {out, _err, code} = capture(fn -> Main.main(["ticket", "--help"]) end)
       assert code == 0
-      assert out =~ "ward ticket list"
-      refute out =~ "ward issue list"
+      assert out =~ "archeto ticket list"
+      refute out =~ "archeto issue list"
       refute out =~ "arb issue list"
     end
   end
@@ -218,7 +218,7 @@ defmodule ArchetoCli.MainTest do
       {out, err, code} = capture(fn -> Main.main(["list"]) end)
       assert code == 0
       assert out =~ "bd-1"
-      assert err =~ "`ward list` is now `ward ticket list`"
+      assert err =~ "`archeto list` is now `archeto ticket list`"
     end
 
     test "arb update with no id redirects to server deploy" do
@@ -227,7 +227,7 @@ defmodule ArchetoCli.MainTest do
       # would run fails, so it never touches this checkout's git for real.
       Process.put(:bd2_cmd_runner, fn _cmd, _args, _opts -> {"stubbed", 1} end)
       {_out, err, _code} = capture(fn -> Main.main(["update"]) end)
-      assert err =~ "`ward update` is now `ward server deploy`"
+      assert err =~ "`archeto update` is now `archeto server deploy`"
     end
   end
 

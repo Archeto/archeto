@@ -3,7 +3,7 @@ defmodule Archeto.MCP.AgentConfig.Claude do
   Claude Code's `Archeto.MCP.AgentConfig` adapter (Phase 1).
 
   Writes a per-spawn `.mcp.json` into the worker's worktree declaring the
-  Wardmast MCP server as a remote HTTP server with the spawn's scope token in a
+  Archeto MCP server as a remote HTTP server with the spawn's scope token in a
   bearer header:
 
       {

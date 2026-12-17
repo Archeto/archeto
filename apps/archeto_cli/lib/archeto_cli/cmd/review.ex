@@ -143,7 +143,10 @@ defmodule ArchetoCli.Cmd.Review do
 
       true ->
         {sub, argv} = split_subcommand(argv)
-        {opts, rest, _mode} = ArgParser.parse(argv, command: "ward review", switches: @switches)
+
+        {opts, rest, _mode} =
+          ArgParser.parse(argv, command: "archeto review", switches: @switches)
+
         mode = if opts[:json], do: :json, else: :text
         dispatch(sub, opts, rest, mode)
     end

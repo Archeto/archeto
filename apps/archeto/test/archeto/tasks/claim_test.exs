@@ -341,7 +341,7 @@ defmodule Archeto.Tasks.ClaimTest do
       assert {:error, :tracker_not_supported} = Claim.claim(ws, "43")
     end
 
-    test "refuses when another Wardmast installation has already claimed the issue",
+    test "refuses when another Archeto installation has already claimed the issue",
          %{github_ws: ws} do
       prior_body =
         "Claimed as other-bd-abc123 by other-fleet (other). Wardmast installation: other-host."

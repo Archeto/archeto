@@ -510,7 +510,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
       assert context =~ "ticket_show"
 
       # By default (first_run unset) no first-run brief is injected.
-      refute context =~ "ward doctor"
+      refute context =~ "archeto doctor"
       refute context =~ "coordinator.first_run_completed"
     end
 
@@ -534,7 +534,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
       context = output["hookSpecificOutput"]["additionalContext"]
 
       assert context =~ "Monitor"
-      assert context =~ "ward doctor"
+      assert context =~ "archeto doctor"
       assert context =~ "workspace_list"
       assert context =~ "coordinator.first_run_completed"
     end

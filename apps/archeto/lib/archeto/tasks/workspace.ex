@@ -745,8 +745,8 @@ defmodule Archeto.Tasks.Workspace do
   Whose PRs/MRs PRPatrol may act on (bd-cwigjh / #1550), from
   `config["pr_patrol"]["author_logins"]`:
 
-    * `:own` — unset / empty / malformed. Only PRs Wardmast itself opened: one
-      linked to a Wardmast ticket (`pr_ref`) or authored by the configured fleet
+    * `:own` — unset / empty / malformed. Only PRs Archeto itself opened: one
+      linked to an Archeto ticket (`pr_ref`) or authored by the configured fleet
       login (`pr_patrol.our_login`). This is the safe default — patrol files
       follow-ups that PUSH to the PR's branch, and doing that on a colleague's
       branch is an unrequested push under the operator's identity.

@@ -1,6 +1,6 @@
 defmodule Archeto.Extension do
   @moduledoc """
-  Behaviour for a package that adds implementations to Wardmast's policy seams.
+  Behaviour for a package that adds implementations to Archeto's policy seams.
 
   An extension is install-global: it is named once in release config and read
   at boot,
@@ -13,7 +13,7 @@ defmodule Archeto.Extension do
   `merge.strategy`, `routing.policy`, `quota.gate`), at the point of use.
   Registration is the install's concern, selection is the workspace's.
 
-  Wardmast's own in-tree adapters register through this same behaviour
+  Archeto's own in-tree adapters register through this same behaviour
   (`Archeto.Extensions.Core`); nothing in the registry treats them specially.
   An extension can add keys but can never shadow one that is already
   registered (`docs/licensing-model.md` §6, additive-only).

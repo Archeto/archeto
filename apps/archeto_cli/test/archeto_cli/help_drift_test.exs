@@ -4,13 +4,13 @@ defmodule ArchetoCli.HelpDriftTest do
   alias ArchetoCli.Main
   alias ArchetoCli.Verbs
 
-  test "`ward --help` lists every non-deprecated registry verb and shows `ward` throughout" do
+  test "`archeto --help` lists every non-deprecated registry verb and shows `archeto` throughout" do
     {out, _err, 0} = capture(fn -> Main.main(["--help"]) end)
 
     missing =
       for %{name: name, kind: kind, deprecated: false} <- Verbs.all(),
           kind in [:resource, :shortcut],
-          not Regex.match?(~r/\bward #{Regex.escape(name)}\b/, out),
+          not Regex.match?(~r/\barcheto #{Regex.escape(name)}\b/, out),
           do: name
 
     assert missing == []
@@ -20,7 +20,7 @@ defmodule ArchetoCli.HelpDriftTest do
     assert out =~ "wm"
   end
 
-  test "`ward ticket create --help` (and `ward issue create --help`) documents every accepted flag and uses `ward` in the rubric" do
+  test "`archeto ticket create --help` (and `archeto issue create --help`) documents every accepted flag and uses `archeto` in the rubric" do
     {out, _err, 0} = capture(fn -> Main.main(["ticket", "create", "--help"]) end)
 
     missing =
@@ -30,7 +30,7 @@ defmodule ArchetoCli.HelpDriftTest do
           do: flag
 
     assert missing == []
-    assert out =~ "ward ticket create"
+    assert out =~ "archeto ticket create"
     assert out =~ "WARDMAST_WORKSPACE"
     refute out =~ ~r/\barb (ticket|create|config|dispatch|claim)\b/
 

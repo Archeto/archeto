@@ -239,7 +239,7 @@ defmodule Archeto.Settings.Registry do
       key: "boundary_mode",
       type: "boolean",
       description:
-        "BND-2: disable every egress Wardmast initiates outside explicitly configured endpoints " <>
+        "BND-2: disable every egress Archeto initiates outside explicitly configured endpoints " <>
           "(update check, crash reporting, public registry pulls, CLI downloads, public quota " <>
           "polling, curl | bash node join). Operator-only."
     },

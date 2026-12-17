@@ -136,7 +136,7 @@ defmodule Archeto.Agents.Codex.StreamTest do
     end
 
     # Neither codex schema reports the model the CLI actually chose, so the
-    # ledger's model slot can only be filled from the id Wardmast pre-resolved at
+    # ledger's model slot can only be filled from the id Archeto pre-resolved at
     # spawn time. `usage_fields/2` documents a `fallback_model` for exactly this
     # and no clause was using it.
     test "thread.started stamps the pre-resolved fallback model" do

@@ -1,7 +1,7 @@
 defmodule Archeto.MCP.Tools.RunTests do
   @moduledoc """
   `Archeto.MCP.Tools` handler for `run_tests` (bd-57nhsi): a worker runs `mix test`
-  through Wardmast, in its own run's environment, and gets back the counts and
+  through Archeto, in its own run's environment, and gets back the counts and
   each failing test's header and assertion — not the raw ExUnit output, which
   would ride in its context for the rest of the session. The full log is kept in
   the run's temp directory and its path returned.

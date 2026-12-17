@@ -36,7 +36,7 @@ defmodule Archeto.Umbrella.MixProject do
     ]
   end
 
-  # Dated 2026-12-09: advisories acknowledged as not affecting Wardmast where no
+  # Dated 2026-12-09: advisories acknowledged as not affecting Archeto where no
   # upstream fixed release exists yet. Remove each entry once a patched release
   # lands or the dependency is replaced.
   defp hex do

@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.Api.PreviewController do
   @moduledoc """
   REST endpoints for app previews (`Archeto.Preview`) — the transport behind
-  `ward preview start|stop|list|logs`.
+  `archeto preview start|stop|list|logs`.
 
     * `GET  /api/previews` — every preview (`?workspace=` scopes)
     * `POST /api/previews` — start one: `task_id`, optional `repo`, `wait`
