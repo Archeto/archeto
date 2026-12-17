@@ -854,7 +854,7 @@ defmodule Archeto.Worker.PromptBuilder do
   # any `:task`, this directive gets no branch worktree — its current
   # directory (when one is provisioned) is a disposable, detached checkout
   # with no branch of its own, so `gh pr checkout` there is always safe: there
-  # is nothing Wardmast-owned to collide with or lose.
+  # is nothing Archeto-owned to collide with or lose.
   # bd-cwigjh / #1550: when the PR's author is outside the workspace's pr_patrol
   # scope (`PRPatrol.AuthorScope.push_decision/3`) the dispatcher passes
   # `push_refused: reason`. The worker may still read, reply, resolve and

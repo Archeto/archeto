@@ -15,7 +15,7 @@ only by convention.
 
 On 2026-06-03 that posture bit us: with an empty deny and no sandbox, a
 stack-lifecycle worker's `git merge` wedged the live server. There was no
-Wardmast-level way to say "a worker in this domain may do X but not Y, and is
+Archeto-level way to say "a worker in this domain may do X but not Y, and is
 isolated to its worktree."
 
 This change makes the posture **explicit, configurable, and
@@ -729,7 +729,7 @@ lands in: one directory per worktree under `~/.cache/arbiter/worker-agy/`,
 seeded on every spawn with
 
 * the **generated** `settings.json` (never the operator's),
-* a Wardmast-owned, persona-forbidding `GEMINI.md`,
+* an Archeto-owned, persona-forbidding `GEMINI.md`,
 * `.gemini/config/mcp_config.json` when the dispatch has an MCP scope token, and
 * symlink passthrough for everything else in the operator's `$HOME` *except*
   `.gemini`, `.agents` and `.antigravity` — the three trees agy reads its
@@ -928,7 +928,7 @@ behaviour contract requires any adapter to:
 **Current status:** `Claude` enforces the policy unconditionally
 (`security_enforced? = true`). `Gemini` enforces it when — and only when — the
 CLI on `PATH` is `agy` *and* worker config isolation is on, since without an
-Wardmast-owned `$HOME` there is nowhere to put the generated settings document;
+Archeto-owned `$HOME` there is nowhere to put the generated settings document;
 it answers `false` otherwise, including for the upstream `gemini` CLI, which has
 no allow/deny mechanism at all. (The upstream Gemini CLI *provider* —
 `gemini_cli` accounts, quota and the Providers page entry — was dropped in
@@ -1724,7 +1724,7 @@ escript built from this branch:
   separate Unix user.
 * **The operator versus a coordinator session they started themselves** (a
   Claude Code session in their own terminal) is not separated. That session
-  is operator-delegated. Wardmast-provisioned sessions are separated by
+  is operator-delegated. Archeto-provisioned sessions are separated by
   check 4: their processes run in an `arb-session-<id>.scope`, and the
   socket refuses that scope. Sessions are unjailed, so this is the same kind
   of guardrail as for unjailed workers: a session process that re-launches

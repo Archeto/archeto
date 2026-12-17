@@ -220,7 +220,7 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     "apps/archeto/lib/archeto/mergers/sync_proof.ex" => :pure_tool,
     "apps/archeto/lib/archeto/mergers/routing_check.ex" => :pure_tool,
     # bd-6dyva0: git only (fetch / rev-parse / merge-tree / commit-tree / log /
-    # merge-base, and push / push --delete of the Wardmast-owned
+    # merge-base, and push / push --delete of the Archeto-owned
     # `arbiter/train/*` car refs) to build, verify and retire a speculative
     # merge-train car, through one literal `System.cmd("git", …)`.
     "apps/archeto/lib/archeto/mergers/train_car.ex" => :pure_tool,

@@ -37,7 +37,7 @@ defmodule Archeto.Workflows.PRPatrolFixPassGuardTest do
         name: "pp-gate-#{System.unique_integer([:positive])}",
         prefix: "pg",
         config: %{
-          # bd-cwigjh: an unset author scope patrols only Wardmast-opened PRs.
+          # bd-cwigjh: an unset author scope patrols only Archeto-opened PRs.
           "pr_patrol" => %{"author_logins" => "*"},
           "merge" => %{
             "strategy" => "github",

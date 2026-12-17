@@ -1527,7 +1527,7 @@ defmodule Archeto.Worker.Worktree do
   # to catch. See bd-dg0gs6 / #172 (originally filed against a symlink-based
   # seed that was never actually implemented — see bd-6040y1).
   #
-  # `.mcp.json` / `.gemini/` / `.codex/` are Wardmast-injected agent-config files
+  # `.mcp.json` / `.gemini/` / `.codex/` are Archeto-injected agent-config files
   # (see bd-9q966y). `.arbiter/` is the coordinator mailbox delivery
   # directory (`Archeto.Messages.WorktreeDelivery`, bd-bhrji9) — not a secret,
   # but equally an out-of-band Archeto artifact that must never land in a
@@ -1752,7 +1752,7 @@ defmodule Archeto.Worker.Worktree do
     end
   end
 
-  # Wardmast-injected paths that must NEVER appear in a committed diff. `.mcp.json`
+  # Archeto-injected paths that must NEVER appear in a committed diff. `.mcp.json`
   # / `.gemini/` / `.codex/` carry per-spawn bearer tokens (bd-9q966y); `.arbiter/`
   # is the coordinator/sibling mailbox delivery directory (bd-bhrji9) — not a
   # secret, but an out-of-band Archeto artifact that must equally never reach a
@@ -1760,7 +1760,7 @@ defmodule Archeto.Worker.Worktree do
   # directory prefix (ends with "/", matches any path within it).
   @injected_config_patterns ~w(.mcp.json .gemini/ .codex/ .arbiter/INBOX)
 
-  # Only `.arbiter/INBOX` (WorktreeDelivery) is Wardmast-written; the rest of
+  # Only `.arbiter/INBOX` (WorktreeDelivery) is Archeto-written; the rest of
   # `.arbiter/` is repo-authored image build context (bd-8mem7f). The Containerfile
   # stays listed for the extra-explicit exclude/readers.
   @committable_arbiter_files ~w(.arbiter/Containerfile)
@@ -1768,7 +1768,7 @@ defmodule Archeto.Worker.Worktree do
   @doc """
   Return `{:ok, true}` if the branch's own committed diff (relative to its
   merge-base with `base_ref`, NOT a literal `base_ref..HEAD` two-dot diff)
-  contains any Wardmast-injected path (`.mcp.json`, `.gemini/`, `.codex/`,
+  contains any Archeto-injected path (`.mcp.json`, `.gemini/`, `.codex/`,
   `.arbiter/`), else `{:ok, false}`.
 
   These paths must NEVER appear in commits: the first three carry per-spawn
@@ -1796,7 +1796,7 @@ defmodule Archeto.Worker.Worktree do
   end
 
   @doc """
-  The sorted list of Wardmast-injected paths the branch's committed diff adds —
+  The sorted list of Archeto-injected paths the branch's committed diff adds —
   the paths `has_injected_config_in_commits?/2` refuses on, so the escalation can
   name them. `.arbiter/Containerfile` is not one (see `@committable_arbiter_files`).
   Fails open (`{:ok, []}`) on any git error.
@@ -1880,7 +1880,7 @@ defmodule Archeto.Worker.Worktree do
 
   Work is any of:
 
-    * a staged or modified tracked file — except Wardmast-injected agent config
+    * a staged or modified tracked file — except Archeto-injected agent config
       (`.mcp.json`, `.gemini/`, ...), which is regenerated per spawn;
     * an untracked file that is not build junk (`__pycache__`, `_build`,
       `deps`, `node_modules`, `*.pyc`, injected config, ...);

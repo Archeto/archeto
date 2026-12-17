@@ -160,7 +160,7 @@ on by default) and needs the repo in `repo_paths`.
 
 **Where cars live.** A car is a merge commit Archeto builds with git plumbing
 (`merge-tree --write-tree` + `commit-tree`) in the repo's `repo_paths` checkout
-and pushes to a Wardmast-owned branch, `arbiter/train/<task>`
+and pushes to an Archeto-owned branch, `arbiter/train/<task>`
 (`merge.train.ref_prefix`). No MR branch and no worktree is touched. GitLab's
 own merge trains are Premium-only; these refs work on any tier and on GitHub.
 CI runs on the car ref: GitLab — the ref is pushed with `-o ci.skip` and the

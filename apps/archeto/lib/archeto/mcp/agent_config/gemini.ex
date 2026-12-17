@@ -81,7 +81,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   `<isolated-home>/.gemini/config/mcp_config.json` and the worktree stays empty.
 
   The refusal path is kept for the one case where it is still right: with
-  worker config isolation switched off there is no Wardmast-owned `$HOME`, and
+  worker config isolation switched off there is no Archeto-owned `$HOME`, and
   the only remaining location is the operator's own
   `~/.gemini/config/mcp_config.json` — which a per-task scope token must never
   be written into. `{:error, :unsupported}` then flows on to
@@ -160,7 +160,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
       (`Archeto.Agents.Gemini.ConfigDir`, keyed on the same `worktree`), which
       is the only path agy reads MCP servers from. Nothing is written into the
       worktree itself — agy would never read it. When worker config isolation
-      is switched off there is no Wardmast-owned `$HOME` to write into, and this
+      is switched off there is no Archeto-owned `$HOME` to write into, and this
       still returns `{:error, :unsupported}`: dropping a per-task scope token
       into the operator's own `~/.gemini/config/mcp_config.json` is never
       acceptable, and the loud refusal keeps the capability downgrade visible

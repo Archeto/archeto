@@ -6854,7 +6854,7 @@ defmodule Archeto.Worker.Watchdog do
   # its target boards the target's speculative train (`MergeTrain.board/3`)
   # instead of waiting for the one serial sync. Its car — a merge commit of the
   # car ahead of it (the target, at the front) and its head, on the
-  # Wardmast-owned ref `arbiter/train/<task>` (`Archeto.Mergers.TrainCar`) — runs
+  # Archeto-owned ref `arbiter/train/<task>` (`Archeto.Mergers.TrainCar`) — runs
   # CI beside the others. The MR's own branch never moves, and its merge is the
   # same guarded forge merge as ever, pinned to the covered head: the car only
   # answers the freshness half of the decision. It authorises the merge at the

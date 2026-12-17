@@ -232,7 +232,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                             per target synced and tested at a time). With depth K > 1, up to K
                             approved, green MRs that are behind the target are tested at once on
                             stacked merge commits (target + A, target + A + B, ...) pushed to
-                            Wardmast-owned refs (ref_prefix, default "arbiter/train/"), never to
+                            Archeto-owned refs (ref_prefix, default "arbiter/train/"), never to
                             the MR branches, and merge in order, each only when the forge's merge
                             would land exactly the tree its car tested. A red car of an MR's own
                             sends that MR back to the serial path. Per repo via

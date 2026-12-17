@@ -159,7 +159,7 @@ defmodule Archeto.Tasks.IssuePrStateTest do
   # A PR opened before its ticket recorded a lane — every PR open when
   # bd-741sid deploys. Its Watchdog, restarted from the row, must still know
   # the ReviewGate approved it, or it waits on a forge approval that an
-  # Wardmast-authored PR never gets.
+  # Archeto-authored PR never gets.
   describe "watch_opts/1 for a PR opened before its lane was recorded" do
     defp stamp_reviewed(id),
       do: Ash.update!(Ash.get!(Issue, id), %{last_reviewed_sha: String.duplicate("a", 40)})

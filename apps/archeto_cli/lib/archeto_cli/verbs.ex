@@ -201,7 +201,7 @@ defmodule ArchetoCli.Verbs do
     {"image", Module.concat(@cmd, Image),
      [workspace: :resolve, probes: [["list"], ["build", "r"], ["refresh"], ["prune"]]]},
     {"install", Module.concat(@cmd, Install),
-     [workspace: :none, host_local?: true, probes: [["cli"], ["service"]]]},
+     [workspace: :none, host_local?: true, probes: [["cli"], ["service"], ["mcp", "--migrate"]]]},
     {"mcp", Module.concat(@cmd, Mcp),
      [workspace: :resolve, probes: [["token", "mint"], ["token", "verify", "tok"]]]},
     {"skill", Module.concat(@cmd, Skill),

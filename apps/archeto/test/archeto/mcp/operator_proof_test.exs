@@ -26,7 +26,7 @@ defmodule Archeto.MCP.OperatorProofTest do
     # a worker's double-forked orphan: reparented to systemd --user, but still
     # inside the service's cgroup
     503 => {400, @service},
-    # an Wardmast-provisioned session: `systemd-run --user --scope` + a tmux
+    # an Archeto-provisioned session: `systemd-run --user --scope` + a tmux
     # server that daemonized, so its parent is systemd --user and its cgroup
     # is a sibling of the service's
     700 => {400, @session},

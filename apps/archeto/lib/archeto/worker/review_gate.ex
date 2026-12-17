@@ -9540,7 +9540,7 @@ defmodule Archeto.Worker.ReviewGate do
     # `worktree_path:` keys the agy spawn's isolated `$HOME`
     # (`Archeto.Agents.Gemini.ConfigDir`, bd-7s29yq) so a reviewer /
     # revise-round implementer gets the same generated permission posture
-    # and Wardmast-owned `GEMINI.md` as a first-round worker, rather than
+    # and Archeto-owned `GEMINI.md` as a first-round worker, rather than
     # the operator's `~/.gemini`. Adapters that don't recognise it ignore
     # it.
     role_opts =

@@ -249,7 +249,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   servers from (bd-m8geh4).
 
   Returns `{:ok, path}`, or `{:error, :disabled}` when there is no
-  Wardmast-owned `HOME` to write into (isolation off) — writing the operator's
+  Archeto-owned `HOME` to write into (isolation off) — writing the operator's
   own `~/.gemini/config/mcp_config.json` instead is never acceptable: it would
   put a per-task scope token into the file the operator's interactive agy
   sessions read.

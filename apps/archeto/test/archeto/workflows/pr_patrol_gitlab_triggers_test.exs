@@ -39,7 +39,7 @@ defmodule Archeto.Workflows.PRPatrolGitlabTriggersTest do
               "credentials_ref" => "test-gitlab-token"
             }
           },
-          # bd-cwigjh: an unset `author_logins` patrols only Wardmast-opened MRs;
+          # bd-cwigjh: an unset `author_logins` patrols only Archeto-opened MRs;
           # these tests exercise the triggers against an arbitrary author.
           "pr_patrol" => %{"author_logins" => "*"}
         }

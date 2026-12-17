@@ -77,7 +77,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
   end
 
   describe "ensure/1" do
-    test "generates an Wardmast-owned agy settings.json, never the operator's", %{worktree: wt} do
+    test "generates an Archeto-owned agy settings.json, never the operator's", %{worktree: wt} do
       assert {:ok, home} = ConfigDir.ensure(worktree: wt, security: strict())
 
       settings =
@@ -297,7 +297,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
       assert Jason.decode!(File.read!(path)) == config
     end
 
-    test "refuses when isolation is off — there is no Wardmast-owned HOME to write into", %{
+    test "refuses when isolation is off — there is no Archeto-owned HOME to write into", %{
       worktree: wt
     } do
       Application.put_env(:archeto, :worker_isolate_config, false)

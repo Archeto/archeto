@@ -30,7 +30,7 @@ defmodule Archeto.Loop.Apply.RepoDoc do
   # repo's own CLAUDE.md is a symlink to AGENTS.md, already handled by
   # `resolve_git_add_path/2` — but that only helps repos that HAVE a
   # CLAUDE.md). A repo with no CLAUDE.md at all is patched under AGENTS.md
-  # too, and once that first write plants an Wardmast-managed section in
+  # too, and once that first write plants an Archeto-managed section in
   # AGENTS.md, every later lesson patches both files so they never drift —
   # see `resolve_doc_paths/2`.
   @agents_path "AGENTS.md"
@@ -221,7 +221,7 @@ defmodule Archeto.Loop.Apply.RepoDoc do
   #     layout): they are the same file, so patch CLAUDE.md only —
   #     `resolve_git_add_path/2` already writes/stages through the symlink,
   #     and treating them as "both" would just upsert the same content twice.
-  #   * No CLAUDE.md but an AGENTS.md (human or Wardmast-managed) exists:
+  #   * No CLAUDE.md but an AGENTS.md (human or Archeto-managed) exists:
   #     patch AGENTS.md only — agy never discovers CLAUDE.md, so writing one
   #     into a repo whose actual convention is AGENTS.md would be invisible
   #     to it.

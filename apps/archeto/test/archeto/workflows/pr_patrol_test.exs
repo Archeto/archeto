@@ -29,7 +29,7 @@ defmodule Archeto.Workflows.PRPatrolTest do
               "credentials_ref" => "env:GITHUB_TOKEN"
             }
           },
-          # bd-cwigjh: an unset `author_logins` patrols only Wardmast-opened PRs;
+          # bd-cwigjh: an unset `author_logins` patrols only Archeto-opened PRs;
           # the bulk of this file exercises the trigger machinery against
           # arbitrary authors, so the default workspace opts in explicitly.
           "pr_patrol" => %{"author_logins" => "*"}

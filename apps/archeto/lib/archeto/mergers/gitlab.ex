@@ -299,7 +299,7 @@ defmodule Archeto.Mergers.Gitlab do
 
   # ---- speculative merge-train cars (bd-6dyva0) ------------------------------
   #
-  # A car is pushed to its Wardmast-owned ref with `-o ci.skip` and then given
+  # A car is pushed to its Archeto-owned ref with `-o ci.skip` and then given
   # exactly one pipeline here, through the pipelines API, carrying
   # `ARBITER_TRAIN_CAR=true` so a project's `workflow:rules` can admit it (a
   # project that only admits merge-request pipelines refuses it, and the train

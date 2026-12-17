@@ -1,7 +1,7 @@
 defmodule Archeto.Mergers.GitlabRefPipelineTest do
   @moduledoc """
   bd-6dyva0 — CI on a speculative merge-train car: a pipeline on an
-  Wardmast-owned ref (`arbiter/train/<task>`), started, read and cancelled through
+  Archeto-owned ref (`arbiter/train/<task>`), started, read and cancelled through
   GitLab's pipelines API. The car ref is pushed with `-o ci.skip`, so the one
   pipeline per car is the one the train creates.
   """

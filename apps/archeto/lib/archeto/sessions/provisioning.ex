@@ -1147,7 +1147,7 @@ defmodule Archeto.Sessions.Provisioning do
   end
 
   # Single-quote for /bin/sh, escaping embedded single quotes the only way sh
-  # allows. Paths here are Wardmast-derived, but a session id or a configured
+  # allows. Paths here are Archeto-derived, but a session id or a configured
   # root is still data, and data does not belong unquoted in a generated script.
   # Quote only what needs it. A model name or an effort flag is a plain token
   # in every real config, and `--model 'opus'` in a generated script reads like

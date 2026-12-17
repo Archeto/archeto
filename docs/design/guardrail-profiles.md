@@ -39,7 +39,7 @@ here is implemented. The ticket plan is in
    See [§5](#5-ticket-declared-permissions).
 3. **The kernel enforces egress; Archeto decides it.** Each worker runs in
    bubblewrap's `--unshare-net`, a network namespace with only loopback. The
-   only way out is a per-worker Unix socket to a Wardmast-owned filtering
+   only way out is a per-worker Unix socket to an Archeto-owned filtering
    CONNECT proxy. The proxy allows or denies by host:port and logs every
    decision.
    - Probed end to end on the Fedora laptop.

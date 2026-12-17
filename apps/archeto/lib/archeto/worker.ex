@@ -8438,8 +8438,7 @@ defmodule Archeto.Worker do
 
   defp commit_gate_failure_metadata(:secret_in_commit),
     do:
-      {:secret_in_commit,
-       "Worker committed an Wardmast-injected agent-config (bearer-token) file"}
+      {:secret_in_commit, "Worker committed an Archeto-injected agent-config (bearer-token) file"}
 
   # Pre-existing complexity 16 — baselined when bd-4x2yhq first
   # wired Credo up. Thresholds stay at the tool's own default so new
@@ -8477,7 +8476,7 @@ defmodule Archeto.Worker do
 
         :secret_in_commit ->
           "SECURITY: the committed diff (#{target}..HEAD on `#{branch}`) contains " <>
-            "an Wardmast-injected agent-config file (.mcp.json / .gemini/ / .codex/ / " <>
+            "an Archeto-injected agent-config file (.mcp.json / .gemini/ / .codex/ / " <>
             ".arbiter/INBOX). " <>
             "Offending path(s): #{injected_config_paths_blurb(worktree, target)}. " <>
             "The .mcp.json / .gemini/ / .codex/ files carry per-spawn bearer tokens and " <>
@@ -8559,7 +8558,7 @@ defmodule Archeto.Worker do
 
   @dirty_paths_in_subject 5
 
-  # The escalation subject names the dirty paths, so a stray Wardmast-side change
+  # The escalation subject names the dirty paths, so a stray Archeto-side change
   # (a tracked file deleted under the worker) reads differently from real
   # uncommitted work without opening the body (bd-g9sh0j).
   defp dirty_paths_suffix(%State{meta: meta}, :uncommitted) do

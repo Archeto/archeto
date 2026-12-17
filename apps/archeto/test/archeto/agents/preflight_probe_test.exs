@@ -204,7 +204,7 @@ defmodule Archeto.Agents.PreflightProbeTest do
   # scraping the agent's intermediate telemetry for failure signatures.
   #
   # Captured live from agy 1.2.6 on 2026-09-18. `ping` is not a ping to an
-  # agentic CLI: carrying the Wardmast-worker `GEMINI.md` from its isolated HOME,
+  # agentic CLI: carrying the Archeto-worker `GEMINI.md` from its isolated HOME,
   # agy answered it with a 14-step turn that shelled out to `arb prime`. The
   # backlog that printed contained a task titled "…generalise the 401-shaped
   # detection", and the line-scraping classifier read that text as proof the

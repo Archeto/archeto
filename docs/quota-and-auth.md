@@ -150,7 +150,7 @@ earlier probes the same day finished in 16s and 17s. The gate was a coin flip.
 The cause was that a one-word prompt is not a cheap round-trip to an agentic
 CLI: the gemini probe ran a full turn, tools enabled, `toolPermission:
 always-proceed`, rooted in whatever directory the BEAM was in (on this host,
-the live checkout Phoenix hot-reloads from), carrying a Wardmast-worker
+the live checkout Phoenix hot-reloads from), carrying an Archeto-worker
 `GEMINI.md`. It read `ping` as a task.
 
 The probe is now bounded on five axes:
@@ -192,7 +192,7 @@ did in fact arrive — that branch keyed on `exit_status == nil` alone.
 Bounding the probe surfaced a second, sharper defect. Measured live on
 2026-09-18 with the bounded argv above: agy answered `ping` with a **14-step
 agentic turn** — 7 `run_command` calls, ~71K input tokens, 31.9s — because the
-Wardmast-worker `GEMINI.md` in its isolated `$HOME` tells it it is a worker with
+Archeto-worker `GEMINI.md` in its isolated `$HOME` tells it it is a worker with
 a task. One of those commands was `arb prime`. The backlog it printed contained
 a task titled *"Auth pre-flight P2: free expiry signals for codex and agy —
 generalise the 401-shaped detection"*, and Archeto's line-scraping classifier

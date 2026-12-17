@@ -228,6 +228,7 @@ defmodule ArchetoCli.Main do
       archeto image prune     [--json]
 
       archeto install cli     [--json]
+      archeto install mcp     --migrate [--from <name>] [--to <name>] [--project-dir <dir>]... [--dry-run] [--json]
       archeto install service [--system] [--uninstall] [--json]
 
       archeto mcp token mint  --tier coordinator [--workspace <id>] [--ttl <seconds>] [--json]
