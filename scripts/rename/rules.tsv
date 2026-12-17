@@ -36,8 +36,10 @@ exclude	plan-doc	^docs/rename/
 exclude	legal	^(LICENSE|NOTICE|CLA\.md|PRIVACY\.md|\.mailmap)$
 exclude	lockfile	^mix\.lock$
 exclude	rename-tool	^scripts/rename/
-# bin/{from} in the release: execs bin/{to} for whatever still runs the old name.
+# bin/{from} in the release: execs bin/{to} for whatever still runs the old name,
+# rewriting old module names in an eval; it and its test name them on purpose.
 exclude	release-shim	^rel/overlays/bin/{from}$
+exclude	release-shim-test	^apps/{to}_cli/test/scripts/release_shim_test\.exs$
 # The one-shot Arbiter -> {From} install migration writes the install footprint
 # (units exec current/bin/{from}), which this phase keeps.
 exclude	legacy-migrator	^scripts/migrate-from-arbiter\.sh$
