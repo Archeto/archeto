@@ -69,10 +69,20 @@ Probes: `GET /healthz` (liveness) and `GET /readyz` (readiness); see
 `docs/kubernetes-probes-and-drain.md`.
 
 ```sh
+# Postgres reachable from the container (here a `postgres` host on the same network).
+export DATABASE_URL="postgres://user:pass@postgres:5432/archeto"
+SECRET_KEY_BASE="$(openssl rand -hex 32)"
+WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)"
+IMAGE=ghcr.io/<owner>/archeto-server:<version>
+
+# 1. Apply the schema once (an init container or Job on Kubernetes).
+docker run --rm -e DATABASE_URL -e SECRET_KEY_BASE -e WARDMAST_CLOAK_KEY \
+  "$IMAGE" /opt/archeto/bin/archeto eval 'Archeto.Release.migrate()'
+
+# 2. Start the server.
 docker run -d --name archeto -p 4848:4848 -v archeto-data:/data \
-  -e SECRET_KEY_BASE="$(openssl rand -hex 32)" \
-  -e WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)" \
-  ghcr.io/<owner>/archeto-server:<version>
+  -e DATABASE_URL -e SECRET_KEY_BASE -e WARDMAST_CLOAK_KEY \
+  "$IMAGE"
 curl -fsS localhost:4848/readyz
 ```
 

@@ -7,7 +7,7 @@ defmodule Archeto.ServerImageTest do
   No container engine runs here; these pin the shape that CI then proves by
   building and booting the image (`scripts/server-image-smoke.sh`).
   """
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Archeto.Config.Paths
 
@@ -122,8 +122,15 @@ defmodule Archeto.ServerImageTest do
     test "the env defaults resolve through Archeto.Config.Paths" do
       env = env_defaults()
 
+      prior = System.get_env("WARDMAST_OUTPUT_LOG_ROOT")
       System.put_env("WARDMAST_OUTPUT_LOG_ROOT", env["WARDMAST_OUTPUT_LOG_ROOT"])
-      on_exit(fn -> System.delete_env("WARDMAST_OUTPUT_LOG_ROOT") end)
+
+      on_exit(fn ->
+        if prior,
+          do: System.put_env("WARDMAST_OUTPUT_LOG_ROOT", prior),
+          else: System.delete_env("WARDMAST_OUTPUT_LOG_ROOT")
+      end)
+
       assert Paths.output_log_root() == env["WARDMAST_OUTPUT_LOG_ROOT"]
     end
 
