@@ -229,10 +229,10 @@ defmodule Archeto.Worker.Image.PublishLedger do
   end
 
   # A ledger another release wrote names its modules under that release's
-  # namespace (`Arbiter.*`, `Wardmast.*`): rewrite those atoms to this one's
-  # before decoding. Rewriting only when the decode failed was not enough: the
-  # trusted fallback decodes an unknown atom, so a stale module name reached
-  # the caller. `migrate_names/1` rewrites the file itself.
+  # namespace (`Arbiter.*`, or the one before the internals rename): rewrite
+  # those atoms to this one's before decoding. Rewriting only when the decode
+  # failed was not enough: the trusted fallback decodes an unknown atom, so a
+  # stale module name reached the caller. `migrate_names/1` rewrites the file.
   defp decode(bin) do
     case safe_decode(rewrite_legacy_atoms(bin)) do
       %{} = entries -> {:ok, clean(entries)}
