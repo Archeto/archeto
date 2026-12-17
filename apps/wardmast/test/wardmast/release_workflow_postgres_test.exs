@@ -51,6 +51,21 @@ defmodule Wardmast.ReleaseWorkflowPostgresTest do
     refute run_text(build) =~ "postgres"
   end
 
+  test "the capture check uses the stripped RELEASE_VERSION from GITHUB_ENV, not the v-prefixed tag",
+       %{jobs: jobs} do
+    # mix.exs strips the leading "v" from RELEASE_VERSION, so the release lives in
+    # lib/wardmast-0.6.65. A step-level `env: RELEASE_VERSION: <tag>` would hand the check
+    # script "v0.6.65" and it would look in the wrong directory (v0.6.65 release failure).
+    step =
+      Enum.find(
+        jobs["build-postgres"]["steps"],
+        &String.contains?(&1["run"] || "", "check-release-capture.sh")
+      )
+
+    assert step
+    refute Map.has_key?(step["env"] || %{}, "RELEASE_VERSION")
+  end
+
   test "docs/release-process.md says which artifacts use which flavour" do
     doc = File.read!(@doc_path)
     assert doc =~ "arbiter-<tag>-linux-postgres.tar.gz"

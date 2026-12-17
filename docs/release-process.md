@@ -161,7 +161,10 @@ unchanged), checks it for symlinks and the ubi8 glibc baseline, and smoke-boots
 it against a `postgres:17` service container: `Wardmast.Release.migrate`, then
 `bin/wardmast start` with `DATABASE_URL` and a poll of `GET /readyz` until it
 returns 200. It needs only `build`, so a failure turns the run red without
-holding back the SQLite assets. To dry-run it, dispatch `release.yml` with an
+holding back the SQLite assets. The non-publishing `postgres-release.yml` runs the
+same build, checks and smoke on every PR (and push to main) that touches the
+release scripts, `release.yml`, `mix.exs`, `config/runtime.exs`, `rel/**` or the
+repo migrations, and via `workflow_dispatch`; or dispatch `release.yml` with an
 existing tag. The Postgres tarball carries no `bin/ward` escript, is not signed
 by `sign-and-attest` yet, and is not an `install.sh` or `ward server deploy`
 target; point `DATABASE_URL` (or the `WARDMAST_DB_*` parts) at the database
