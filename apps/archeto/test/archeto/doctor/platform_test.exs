@@ -21,6 +21,54 @@ defmodule Archeto.Doctor.PlatformTest do
     assert_received {:find, "gtimeout", ^expected}
   end
 
+  test "headless server: a missing CLI is n/a, not missing (bd-c51abk)" do
+    clis = Archeto.Agents.CliDetection.detect_all(path: "/nonexistent")
+
+    report =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: true,
+        clis: clis
+      )
+
+    assert report.headless == true
+    assert Enum.all?(report.clis, &(&1.status == :na))
+    assert Enum.all?(report.clis, &is_binary(&1.detail))
+
+    local =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: false,
+        clis: clis
+      )
+
+    assert local.headless == false
+    assert Enum.any?(local.clis, &(&1.status == :missing))
+  end
+
+  test "agy service account: a missing antigravity CLI is n/a, others stay missing" do
+    clis = Archeto.Agents.CliDetection.detect_all(path: "/nonexistent")
+
+    report =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: false,
+        agy_service_account: true,
+        clis: clis
+      )
+
+    agy = Enum.find(report.clis, &(&1.provider == "antigravity"))
+    assert agy.status == :na
+    assert is_binary(agy.detail)
+    assert Enum.any?(report.clis, &(&1.provider != "antigravity" and &1.status == :missing))
+  end
+
   test "linux: the PATH is unchanged" do
     report = Platform.report(os: {:unix, :linux}, path: "/usr/bin", find: fn _, _ -> nil end)
 

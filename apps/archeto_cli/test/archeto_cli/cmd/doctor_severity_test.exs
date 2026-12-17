@@ -866,6 +866,16 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       assert (Checks.run() |> by_id("agy_models")).status == :na
     end
 
+    test "n/a, not a warning, when the server runs no agy (bd-c51abk)" do
+      stub_healthy([
+        {{"get", "/api/server/doctor_scope"}, {gemini_in_use(), 200}},
+        {{"get", "/api/server/agy_models"},
+         {%{"status" => "na", "models" => nil, "problems" => []}, 200}}
+      ])
+
+      assert (Checks.run() |> by_id("agy_models")).status == :na
+    end
+
     test "ok when every configured tier model is listed by agy models" do
       stub_healthy([{{"get", "/api/server/doctor_scope"}, {gemini_in_use(), 200}}])
       assert (Checks.run() |> by_id("agy_models")).status == :ok

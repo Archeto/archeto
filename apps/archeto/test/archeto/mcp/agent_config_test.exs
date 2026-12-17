@@ -409,6 +409,14 @@ defmodule Archeto.MCP.AgentConfigTest do
 
   describe "Codex.check_worker_config/2" do
     @tag :tmp_dir
+    test "skips (:ok) without running or requiring codex when headless (bd-c51abk)", %{
+      tmp_dir: tmp
+    } do
+      assert :ok =
+               Codex.check_worker_config(tmp, executable: "/nonexistent/codex", headless: true)
+    end
+
+    @tag :tmp_dir
     @tag :linux
     test "runs codex mcp list --json in the worktree and checks the env var", %{tmp_dir: tmp} do
       json =

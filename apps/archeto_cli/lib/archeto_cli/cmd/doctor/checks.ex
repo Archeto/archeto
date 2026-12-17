@@ -2219,6 +2219,14 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
           blocks_readiness: false
         }
 
+      {:ok, %{"status" => "na"}} ->
+        %Result{
+          name: "agy tier models",
+          status: :na,
+          detail: "the server runs no agy CLI (remote_only placement or an agy service account)",
+          blocks_readiness: false
+        }
+
       {:ok, %{"status" => "unknown"}} ->
         %Result{
           name: "agy tier models",
