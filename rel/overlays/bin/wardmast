@@ -1,0 +1,48 @@
+#!/bin/sh
+# bin/wardmast: the release's start script before the internals rename (R2,
+# docs/rename/archeto.md). The release is `archeto` now and its start script is
+# bin/archeto; this shim keeps everything that still runs bin/wardmast working:
+# the systemd units and launchd plists (current/bin/wardmast start), the node
+# agent's unit, the controller image's ENTRYPOINT, the desktop shell, an older
+# `ward` CLI and an operator's muscle memory. It execs bin/archeto with the same
+# arguments, except that the expression of an `eval` or `rpc` has the old module
+# namespace rewritten (Wardmast.X, WardmastWeb.X, Elixir.Wardmast.X become
+# Archeto.X, ...), so `bin/wardmast eval 'Wardmast.Release.migrate()'` still
+# works. Remove it in the install-footprint phase, once nothing runs the old
+# name.
+set -e
+
+SELF="$0"
+while [ -h "$SELF" ]; do
+  LINK=$(readlink "$SELF")
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *) SELF="$(dirname "$SELF")/$LINK" ;;
+  esac
+done
+BIN=$(cd "$(dirname "$SELF")" && pwd -P)
+
+if [ ! -x "$BIN/archeto" ]; then
+  echo "wardmast: $BIN/archeto is missing; this release is incomplete" >&2
+  exit 127
+fi
+
+case "${1:-}" in
+  eval | rpc)
+    if [ $# -ge 2 ]; then
+      case "$2" in
+        *Wardmast*)
+          cmd=$1
+          expr=$(printf '%s\n' "$2" | sed \
+            -e 's/^Wardmast\(Web\)\{0,1\}\./Archeto\1./' \
+            -e 's/\([^A-Za-z0-9_.]\)Wardmast\(Web\)\{0,1\}\./\1Archeto\2./g' \
+            -e 's/Elixir\.Wardmast\(Web\)\{0,1\}\./Elixir.Archeto\1./g')
+          shift 2
+          exec "$BIN/archeto" "$cmd" "$expr" "$@"
+          ;;
+      esac
+    fi
+    ;;
+esac
+
+exec "$BIN/archeto" "$@"
