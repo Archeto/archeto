@@ -258,6 +258,20 @@ defmodule Wardmast.NodeAgent.ImagePullTest do
       end
     end
 
+    test "an image labelled archeto.* instead of arbiter.* passes (rename bridge)", ctx do
+      labels =
+        Map.new(@labels, fn {"arbiter." <> rest, v} -> {"archeto." <> rest, v} end)
+
+      assert :ok = ImagePull.ensure(spec(), opts(ctx, %{present?: true, labels: labels}))
+    end
+
+    test "archeto.* wins over arbiter.* when an image carries both", ctx do
+      labels = Map.put(@labels, "archeto.cli-set", "ffffffff")
+
+      assert {:error, {:image_unavailable, {:contract_mismatch, _item, "ffffffff"}}} =
+               ImagePull.ensure(spec(), opts(ctx, %{present?: true, labels: labels}))
+    end
+
     test "a spec that names no CLI set or provider cannot be checked, so it is refused", ctx do
       for image <- [Map.delete(spec().image, :cli_set), Map.delete(spec().image, :provider)] do
         assert {:error, {:image_unavailable, {:contract_mismatch, _item, _}}} =

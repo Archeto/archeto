@@ -900,7 +900,7 @@ defmodule WardmastCli.Cmd.DoctorSeverityTest do
       agy_jail_escape agy_jail_reads agy_jail_network agy_jail_keyring egress_jail
       guardrails agy_ssh_transport tmux podman_sandbox sandbox_family_overrides sandbox_backend_key private_clone_records worker_tmp socket_paths worker_jail_unmask worker_memory worker_repo_trust forge_reach
       claude_worker_credentials grok_auth agy_models provider_accounts quota_policy
-      merge_routing nodes pr_patrol data_home
+      merge_routing nodes pr_patrol data_home legacy_names
     )
 
     # SI1a: one row per CLI plus the hold.

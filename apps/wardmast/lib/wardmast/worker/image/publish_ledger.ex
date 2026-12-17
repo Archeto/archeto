@@ -273,11 +273,11 @@ defmodule Wardmast.Worker.Image.PublishLedger do
 
   defp plain(other), do: other
 
-  # Rewrite each `Elixir.Arbiter[Web].…` atom in the external term format to its
-  # `Wardmast` name (`Wardmast.LegacyModuleName`), fixing the atom's length prefix.
+  # Rewrite each `Elixir.{Arbiter,Wardmast,Archeto}[Web].…` atom in the external term format to its
+  # current name (`Wardmast.LegacyModuleName`), fixing the atom's length prefix.
   # ATOM_UTF8_EXT is `118, len::16`; SMALL_ATOM_UTF8_EXT is `119, len::8`.
   defp rewrite_legacy_atoms(bin) do
-    ~r/(?:\x76([\x00-\xff]{2})|\x77([\x00-\xff]))Elixir\.Arbiter(?:Web)?\./s
+    ~r/(?:\x76([\x00-\xff]{2})|\x77([\x00-\xff]))Elixir\.(?:Arbiter|Wardmast|Archeto)(?:Web)?\./s
     |> Regex.scan(bin, return: :index)
     |> Enum.reverse()
     |> Enum.reduce(bin, fn [{start, _len} | _], acc -> rewrite_atom_at(acc, start) end)

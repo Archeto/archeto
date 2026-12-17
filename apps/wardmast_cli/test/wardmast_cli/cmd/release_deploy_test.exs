@@ -2346,6 +2346,49 @@ defmodule WardmastCli.Cmd.ReleaseDeployTest do
       assert Github.asset_name("v1") == "arbiter-v1-linux.tar.gz"
     end
 
+    test "asset_names/2 lists the arbiter-, wardmast- and archeto- spellings (rename bridge)" do
+      alias WardmastCli.Cmd.ReleaseDeploy.Github
+
+      assert Github.asset_names("v1", {:linux, "x86_64"}) ==
+               ["arbiter-v1-linux.tar.gz", "wardmast-v1-linux.tar.gz", "archeto-v1-linux.tar.gz"]
+
+      assert Github.asset_names("v1", {:darwin, "arm64"}) ==
+               [
+                 "arbiter-v1-darwin-arm64.tar.gz",
+                 "wardmast-v1-darwin-arm64.tar.gz",
+                 "archeto-v1-darwin-arm64.tar.gz"
+               ]
+    end
+
+    test "release_assets/2 finds the tarball and sha under any of the three names" do
+      alias WardmastCli.Cmd.ReleaseDeploy.Github
+
+      for prefix <- ["arbiter", "wardmast", "archeto"] do
+        name = "#{prefix}-v1-linux.tar.gz"
+
+        release = %{
+          "assets" => [
+            %{"name" => name, "browser_download_url" => "https://dl.test/#{name}"},
+            %{
+              "name" => name <> ".sha256",
+              "browser_download_url" => "https://dl.test/#{name}.sha256"
+            }
+          ]
+        }
+
+        assert {"https://dl.test/" <> ^name, "https://dl.test/" <> sha} =
+                 Github.release_assets(release, "v1")
+
+        assert sha == name <> ".sha256"
+        assert Github.resolved_asset_name(release, "v1") == name
+      end
+    end
+
+    test "resolved_asset_name/2 falls back to the primary name when nothing matches" do
+      alias WardmastCli.Cmd.ReleaseDeploy.Github
+      assert Github.resolved_asset_name(%{"assets" => []}, "v1") == "arbiter-v1-linux.tar.gz"
+    end
+
     test "refuses with no install when ARB_HOST is non-loopback", %{home: home} do
       System.put_env("ARB_HOST", "https://arbiter.example.com")
       on_exit(fn -> System.delete_env("ARB_HOST") end)
