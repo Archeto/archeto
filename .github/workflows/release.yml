@@ -733,9 +733,9 @@ jobs:
 
       - name: Verify the Postgres release vendors playwright-core
         run: |
+          # RELEASE_VERSION comes from GITHUB_ENV (tag minus the leading "v"), which is the
+          # version mix.exs names lib/wardmast-<ver> after. Do not override it with the tag.
           scripts/check-release-capture.sh _build_postgres/prod/rel/wardmast "${RELEASE_VERSION}"
-        env:
-          RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
       - name: Package and checksum Postgres-flavour release
         run: |
