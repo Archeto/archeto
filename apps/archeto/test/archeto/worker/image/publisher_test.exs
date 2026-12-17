@@ -142,6 +142,24 @@ defmodule Archeto.Worker.Image.PublisherTest do
     end
   end
 
+  # A compressed release tarball whose members are `names` (each a stub file).
+  defp release_tarball(tmp, names) do
+    path = Path.join(tmp, "rel-#{System.unique_integer([:positive])}.tar.gz")
+    {:ok, tar} = :erl_tar.open(String.to_charlist(path), [:write, :compressed])
+    for name <- names, do: :ok = :erl_tar.add(tar, "#!/bin/sh\n", String.to_charlist(name), [])
+    :ok = :erl_tar.close(tar)
+    path
+  end
+
+  # Whether the Containerfile's ENTRYPOINT is a member of `tarball` once its
+  # `ADD release.tar.gz <dest>` has unpacked it (#1397: it once was not).
+  defp entrypoint_unpacked?(containerfile, tarball) do
+    [_, dest] = Regex.run(~r/^ADD release\.tar\.gz (\S+)$/m, containerfile)
+    [_, entrypoint] = Regex.run(~r/^ENTRYPOINT \["([^"]+)"/m, containerfile)
+    {:ok, entries} = :erl_tar.table(String.to_charlist(tarball), [:compressed])
+    Enum.any?(entries, &(Path.expand(Path.join(dest, to_string(&1))) == entrypoint))
+  end
+
   describe "image.prefetch after a publish (SI7)" do
     test "announces a new ref once, and records it as the repo's last published digest",
          %{opts: opts, ctx: ctx, tmp: tmp} do
@@ -1090,11 +1108,13 @@ defmodule Archeto.Worker.Image.PublisherTest do
     end
   end
 
+  # The tarball root and start script a release had before the internals rename.
+  @old_name "wardmast"
+
   describe "publish_controller/1" do
     test "builds from the retained release tarball and pushes tag = version",
          %{opts: opts, tmp: tmp} do
-      tarball = Path.join(tmp, "0.9.1.tar.gz")
-      File.write!(tarball, "tarball-bytes")
+      tarball = release_tarball(tmp, ["archeto/bin/archeto", "archeto/releases/start_erl.data"])
       opts = Keyword.put(opts, :artifact, {:ok, %{version: "0.9.1", path: tarball}})
 
       assert {:ok, result} = Publisher.publish_controller(opts)
@@ -1112,6 +1132,42 @@ defmodule Archeto.Worker.Image.PublisherTest do
       # K14: the NetworkPolicy canary falls back to this image before any worker image is
       # published, and its probes (and the netpol gate) need `socat` and `sh`.
       assert cf =~ ~r/apt-get install [^\n]*\bsocat\b/
+    end
+
+    test "the published asset is flat: its ENTRYPOINT still exists once ADDed",
+         %{opts: opts, tmp: tmp} do
+      # What `arb server deploy` retains: `tar -czf … -C _build/prod/rel/<release> .`
+      tarball = release_tarball(tmp, ["./bin/archeto", "./releases/start_erl.data"])
+      opts = Keyword.put(opts, :artifact, {:ok, %{version: "0.9.2", path: tarball}})
+
+      assert {:ok, _} = Publisher.publish_controller(opts)
+
+      assert {:build, _, cf, _, _} = Enum.find(drain(), &match?({:build, _, _, _, _}, &1))
+      assert cf =~ "ADD release.tar.gz /opt/archeto/"
+      assert cf =~ ~s(ENTRYPOINT ["/opt/archeto/bin/archeto", "start"])
+      assert entrypoint_unpacked?(cf, tarball)
+    end
+
+    test "a release from before the rename starts through its own root and script",
+         %{opts: opts, tmp: tmp} do
+      old = @old_name
+      tarball = release_tarball(tmp, ["#{old}/bin/#{old}", "#{old}/releases/start_erl.data"])
+      opts = Keyword.put(opts, :artifact, {:ok, %{version: "0.8.0", path: tarball}})
+
+      assert {:ok, _} = Publisher.publish_controller(opts)
+
+      assert {:build, _, cf, _, _} = Enum.find(drain(), &match?({:build, _, _, _, _}, &1))
+      assert cf =~ ~s(ENTRYPOINT ["/opt/#{old}/bin/#{old}", "start"])
+      assert entrypoint_unpacked?(cf, tarball)
+    end
+
+    test "a tarball with no start script is refused before anything is built",
+         %{opts: opts, tmp: tmp} do
+      tarball = release_tarball(tmp, ["archeto/README"])
+      opts = Keyword.put(opts, :artifact, {:ok, %{version: "0.9.3", path: tarball}})
+
+      assert {:error, {:no_release, :no_start_script}} = Publisher.publish_controller(opts)
+      refute Enum.any?(drain(), &match?({:build, _, _, _, _}, &1))
     end
 
     @tag :tmp_dir

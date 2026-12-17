@@ -544,22 +544,37 @@ download_agent() {
   ok "checksum verified"
 }
 
+# A release start script in dir $1: the names Archeto.ReleaseBin knows, newest
+# first (a release from before the internals rename has only the second).
+has_start_script() {
+  local s
+  for s in archeto wardmast; do
+    [ -x "$1/bin/$s" ] && return 0
+  done
+  return 1
+}
+
 install_agent() {
-  local rel="$NODE_ROOT/releases/$AGENT_VERSION" stage="$NODE_ROOT/releases/.stage.$$" root
+  local rel="$NODE_ROOT/releases/$AGENT_VERSION" stage="$NODE_ROOT/releases/.stage.$$" root dir
   mkdir -p "$NODE_ROOT/releases" "$NODE_ROOT/bin"
-  if [ -x "$rel/bin/archeto" ] && [ -f "$rel/.agent-sha256" ] && [ "$(cat "$rel/.agent-sha256")" = "$AGENT_SHA" ]; then
+  if has_start_script "$rel" && [ -f "$rel/.agent-sha256" ] && [ "$(cat "$rel/.agent-sha256")" = "$AGENT_SHA" ]; then
     ok "agent $AGENT_VERSION is already unpacked"
   else
     rm -rf -- "$stage"
     mkdir -p "$stage"
     tar -xzf "$TMP_DIR/agent.tar.gz" -C "$stage"
-    # A published release has one top-level archeto/ directory; a hand-rolled
-    # --local tarball may be flat.
+    # The published asset is flat; a release packed from an unpacked tree has one
+    # top-level directory named after the release.
     root="$stage"
-    if [ -x "$stage/archeto/bin/archeto" ]; then
-      root="$stage/archeto"
+    if ! has_start_script "$root"; then
+      for dir in "$stage"/*/; do
+        if has_start_script "$dir"; then
+          root="${dir%/}"
+          break
+        fi
+      done
     fi
-    [ -x "$root/bin/archeto" ] || die "the agent archive has no bin/archeto"
+    has_start_script "$root" || die "the agent archive has no release start script (bin/archeto)"
     printf '%s\n' "$AGENT_SHA" >"$root/.agent-sha256"
     rm -rf -- "$rel"
     mv "$root" "$rel"
@@ -630,7 +645,7 @@ WRAPPER
 start_agent() {
   systemctl --user daemon-reload
   systemctl --user enable arbiter-node.service >/dev/null 2>&1
-  systemctl --user restart wardmast-node.service
+  systemctl --user restart arbiter-node.service
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if systemctl --user is-active --quiet arbiter-node.service; then
       ok "arbiter-node.service is running"

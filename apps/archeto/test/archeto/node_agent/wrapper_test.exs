@@ -240,6 +240,25 @@ defmodule Archeto.NodeAgent.WrapperTest do
       assert File.read!(Path.join(ctx.node_home, "rolled_back")) =~ "2.0.0"
     end
 
+    # The start script a release has on either side of the internals rename.
+    for script <- ["archeto", "wardmast"] do
+      @tag :linux
+      @tag script: script
+      test "an unconfirmed upgrade rolls back to a release whose start script is bin/#{script}",
+           ctx do
+        from = Path.join(ctx.node_home, "releases/1.0.0/bin")
+        File.rm!(Path.join(from, "arbiter"))
+        File.write!(Path.join(from, ctx.script), "#!/bin/sh\n")
+        File.chmod!(Path.join(from, ctx.script), 0o755)
+        pending(ctx, 400)
+
+        {out, 0} = run(ctx, ["pre-start"])
+
+        assert out =~ "rolling back"
+        assert File.read_link!(Path.join(ctx.node_home, "current")) == "releases/1.0.0"
+      end
+    end
+
     test "a fresh pending upgrade is left to start", ctx do
       pending(ctx, 5)
       {_out, 0} = run(ctx, ["pre-start"])

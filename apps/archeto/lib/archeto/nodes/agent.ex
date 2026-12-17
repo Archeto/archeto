@@ -33,7 +33,11 @@ defmodule Archeto.Nodes.Agent do
           size: non_neg_integer()
         }
 
-  @doc "The top-level directory every release tarball unpacks into."
+  @doc """
+  The top-level directory of a tarball packed here from an unpacked release (and
+  of the one release CI builds the controller image from). The published asset
+  is flat (`tar -C <release> .`), so a retained tarball may have no root at all.
+  """
   @spec archive_root() :: String.t()
   def archive_root, do: @archive_root
 
@@ -55,13 +59,15 @@ defmodule Archeto.Nodes.Agent do
 
   @doc """
   The artifact for the running release, or `{:error, :unavailable}` when there
-  is no `current` release, it is not an OTP release, or it cannot be read/packed.
+  is no `current` release, it is not an OTP release (no start script
+  `Archeto.ReleaseBin` knows, on either side of the internals rename), or it
+  cannot be read/packed.
   """
   @spec artifact(String.t()) :: {:ok, artifact()} | {:error, :unavailable}
   def artifact(home \\ data_home()) do
     with tag when is_binary(tag) <- release_tag(home),
          dir = Path.join([home, "releases", tag]),
-         true <- File.regular?(Path.join(dir, "bin/archeto")),
+         true <- Archeto.ReleaseBin.release?(dir),
          {:ok, path} <- source_path(home, tag, dir),
          {:ok, sha, size} <- digest(path) do
       {:ok, %{version: tag, path: path, sha256: sha, size: size}}

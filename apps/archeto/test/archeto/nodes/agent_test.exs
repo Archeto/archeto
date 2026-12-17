@@ -5,6 +5,9 @@ defmodule Archeto.Nodes.AgentTest do
 
   @moduletag :tmp_dir
 
+  # The start script a release had before the internals rename.
+  @old_script "wardmast"
+
   # A data home laid out the way `arb server deploy` leaves it:
   # releases/<tag>/ unpacked, `current` -> releases/<tag>.
   defp install(home, tag, files) do
@@ -100,6 +103,15 @@ defmodule Archeto.Nodes.AgentTest do
 
   test "no current release is unavailable", %{tmp_dir: home} do
     assert {:error, :unavailable} = Agent.artifact(home)
+  end
+
+  test "a current release from before the rename is served too", %{tmp_dir: home} do
+    install(home, "v0.9.0", %{Path.join("bin", @old_script) => "#!/bin/sh\n"})
+    File.write!(Path.join(home, "releases/v0.9.0.tar.gz"), "published bytes")
+
+    assert {:ok, art} = Agent.artifact(home)
+    assert art.version == "v0.9.0"
+    assert File.read!(art.path) == "published bytes"
   end
 
   test "a current release that is not an OTP release is unavailable", %{tmp_dir: home} do

@@ -56,6 +56,7 @@ defmodule Archeto.Worker.Image.Publisher.Pipeline do
 
   alias Archeto.Config.Paths
   alias Archeto.Nodes.Agent
+  alias Archeto.ReleaseBin
   alias Archeto.Worker.CliSet
   alias Archeto.Worker.DepsCache
   alias Archeto.Worker.Image
@@ -416,7 +417,11 @@ defmodule Archeto.Worker.Image.Publisher.Pipeline do
   @doc """
   Build the controller image from the retained release tarball and push it as
   `<registry>/controller:<version>` (§11): `FROM <pinned public glibc base>`,
-  unpack to `/opt/<archive root>` (`Agent.archive_root/0`, `wardmast`), run as uid 10001, `ENTRYPOINT [bin/archeto, start]`.
+  unpack under `/opt/`, run as uid 10001, `ENTRYPOINT [<start script>, start]`.
+  The start script is read from the tarball itself (`release_layout/1`), never
+  assumed: the published asset is flat while a packed one has a root, and a
+  release from before the internals rename has the old root and script (#1397
+  crash-looped on exactly this mismatch).
   """
   @spec publish_controller(Registry.t(), keyword()) :: {:ok, result()} | {:error, term()}
   def publish_controller(%Registry{} = cfg, opts) do
@@ -424,7 +429,8 @@ defmodule Archeto.Worker.Image.Publisher.Pipeline do
     resolver = Keyword.get_lazy(opts, :resolver, fn -> Pins.resolver(opts) end)
 
     with {:ok, %{version: version, path: tarball}} <- release(artifact),
-         {:ok, text, _pins} <- Image.pin(controller_containerfile(), resolver) do
+         {:ok, layout} <- release_layout(tarball),
+         {:ok, text, _pins} <- Image.pin(controller_containerfile(layout), resolver) do
       tag = Regex.replace(~r/[^A-Za-z0-9_.-]/, version, "_")
 
       workdir(opts, fn work ->
@@ -456,14 +462,59 @@ defmodule Archeto.Worker.Image.Publisher.Pipeline do
   defp release({:ok, %{version: _, path: _} = artifact}), do: {:ok, artifact}
   defp release({:error, reason}), do: {:error, {:no_release, reason}}
 
+  @typedoc "Where a release tarball keeps its start script: `{root, script}`, `root` nil when flat."
+  @type release_layout :: {String.t() | nil, String.t()}
+
+  @doc """
+  Find the start script in a release tarball: `{:ok, {root, script}}` for
+  `<root>/bin/<script>` (`root` is nil for a flat tarball, `./bin/<script>`),
+  trying the names `Archeto.ReleaseBin` knows in its order.
+  """
+  @spec release_layout(Path.t()) :: {:ok, release_layout()} | {:error, term()}
+  def release_layout(tarball) do
+    case :erl_tar.table(String.to_charlist(tarball), [:compressed]) do
+      {:ok, entries} ->
+        found =
+          Enum.flat_map(entries, &script_at(Path.split(String.trim_leading(to_string(&1), "./"))))
+
+        case Enum.find_value(ReleaseBin.names(), &List.keyfind(found, &1, 1)) do
+          nil -> {:error, {:no_release, :no_start_script}}
+          layout -> {:ok, layout}
+        end
+
+      {:error, reason} ->
+        {:error, {:no_release, {:unreadable, reason}}}
+    end
+  end
+
+  defp script_at(["bin", script]), do: [{nil, script}]
+  defp script_at([root, "bin", script]), do: [{root, script}]
+  defp script_at(_), do: []
+
   @doc """
   The (unpinned) controller Containerfile; `Image.pin/2` pins its `FROM`. `socat` is there
   for the NetworkPolicy canary (K14): before any worker image has been published, the
   canary pod runs this image (`ClusterInstall.controller_facts/1`), and its probes and the
   netpol gate are `sh` + `socat`.
+
+  `layout` (`release_layout/1`) is where the tarball keeps its start script. A
+  flat tarball is unpacked into `/opt/<Agent.archive_root/0>/`, a rooted one
+  into `/opt/`, so the ENTRYPOINT is always a file the `ADD` created. The
+  default is the rooted tarball release CI builds the published image from
+  (`tar -C _build/prod/rel <archive root>`, `mix archeto.containerfile`).
   """
-  @spec controller_containerfile() :: String.t()
-  def controller_containerfile do
+  @spec controller_containerfile(release_layout()) :: String.t()
+  def controller_containerfile(layout \\ {Agent.archive_root(), hd(ReleaseBin.names())}) do
+    {add_to, entrypoint} =
+      case layout do
+        {nil, script} ->
+          dir = "/opt/#{Agent.archive_root()}"
+          {dir <> "/", "#{dir}/bin/#{script}"}
+
+        {root, script} ->
+          {"/opt/", "/opt/#{root}/bin/#{script}"}
+      end
+
     """
     #{@controller_base}
     RUN apt-get update \\
@@ -471,9 +522,9 @@ defmodule Archeto.Worker.Image.Publisher.Pipeline do
      && rm -rf /var/lib/apt/lists/* \\
      && groupadd --gid #{@controller_uid} arbiter \\
      && useradd --uid #{@controller_uid} --gid #{@controller_uid} --create-home arbiter
-    ADD release.tar.gz /opt/
+    ADD release.tar.gz #{add_to}
     USER #{@controller_uid}
-    ENTRYPOINT ["/opt/#{Agent.archive_root()}/bin/archeto", "start"]
+    ENTRYPOINT ["#{entrypoint}", "start"]
     """
   end
 

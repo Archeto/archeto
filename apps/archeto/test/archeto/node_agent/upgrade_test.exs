@@ -10,6 +10,8 @@ defmodule Archeto.NodeAgent.UpgradeTest do
   alias Archeto.NodeAgent.Upgrade
 
   @credential "arbn_node123." <> String.duplicate("A", 52)
+  # The tarball root and start script a release had before the internals rename.
+  @old_name "wardmast"
 
   setup context do
     home = Path.join(System.tmp_dir!(), "arb-upgrade-#{System.unique_integer([:positive])}")
@@ -36,20 +38,22 @@ defmodule Archeto.NodeAgent.UpgradeTest do
     %{home: home, config: config, stub: stub, tags: context}
   end
 
-  # A release tarball shaped like the published one: a single top-level
-  # `arbiter/` dir holding bin/, lib/, …
+  # A release tarball shaped like the published one: a single top-level dir
+  # named after the release, holding bin/, lib/, … (`:root` and `:script` give
+  # one from before the internals rename).
   defp tarball(version, opts \\ []) do
     dir = Path.join(System.tmp_dir!(), "arb-tar-src-#{System.unique_integer([:positive])}")
-    root = Path.join(dir, Keyword.get(opts, :root, "arbiter"))
+    root = Path.join(dir, Keyword.get(opts, :root, "archeto"))
+    script = Path.join("bin", Keyword.get(opts, :script, "archeto"))
     File.mkdir_p!(Path.join(root, "bin"))
-    File.write!(Path.join(root, "bin/archeto"), "#!/bin/sh\necho #{version}\n")
-    File.chmod!(Path.join(root, "bin/archeto"), 0o755)
+    File.write!(Path.join(root, script), "#!/bin/sh\necho #{version}\n")
+    File.chmod!(Path.join(root, script), 0o755)
     File.mkdir_p!(Path.join(root, "releases"))
     File.write!(Path.join(root, "releases/START_ERL.data"), version)
     out = dir <> ".tar.gz"
 
     files =
-      for rel <- ["bin/archeto", "releases/START_ERL.data"],
+      for rel <- [script, "releases/START_ERL.data"],
           do:
             {String.to_charlist(Path.join(Path.basename(root), rel)),
              String.to_charlist(Path.join(root, rel))}
@@ -146,6 +150,24 @@ defmodule Archeto.NodeAgent.UpgradeTest do
                Upgrade.prepare(ctx.config, %{"version" => "3.0.0", "sha256" => sha(empty)})
 
       refute File.exists?(Path.join(ctx.home, "releases/3.0.0"))
+    end
+
+    test "a release from before the rename (its tarball root and start script) is a release",
+         ctx do
+      body = tarball("0.9.0", root: @old_name, script: @old_name)
+      serve(ctx.stub, body)
+
+      assert {:ok, dir} =
+               Upgrade.prepare(ctx.config, %{"version" => "0.9.0", "sha256" => sha(body)})
+
+      assert dir == Path.join(ctx.home, "releases/0.9.0")
+      assert File.read!(Path.join([dir, "bin", @old_name])) =~ "echo 0.9.0"
+
+      # An already-unpacked one is recognised too, and can be committed to.
+      {:ok, ^dir} = Upgrade.prepare(ctx.config, %{"version" => "0.9.0", "sha256" => sha(body)})
+      assert :ok = Upgrade.commit(ctx.config, "0.9.0")
+      assert File.read_link!(Path.join(ctx.home, "current")) == "releases/0.9.0"
+      assert_received :halted
     end
 
     test "a version that could escape the releases dir is refused before any request", ctx do

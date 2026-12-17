@@ -10,7 +10,9 @@ defmodule Archeto.NodeAgent.Upgrade do
     1. `prepare/2` — `GET /nodes/agent/<version>.tar.gz` with the node
        credential into `<node_home>/releases/<version>.tar.gz.part`, verify the
        sha256 (a mismatch deletes the file and refuses), unpack into a staging
-       dir, check it is a release (`bin/archeto`), and rename it to
+       dir, check it is a release (a start script `Archeto.ReleaseBin` knows:
+       either side of the internals rename, so a primary rolled back to an
+       older release still brings its nodes along), and rename it to
        `releases/<version>/`. An already-unpacked release is not fetched again.
     2. `commit/2` — wait until the node has no live runs, write
        `upgrade.pending`, atomically repoint `<node_home>/current` (a temp
@@ -187,7 +189,8 @@ defmodule Archeto.NodeAgent.Upgrade do
     if unsafe, do: {:error, {:unsafe_path, to_string(unsafe)}}, else: :ok
   end
 
-  # The published tarball has one top-level `arbiter/` dir; a flat one is fine too.
+  # The published tarball has one top-level dir named after the release; a flat
+  # one is fine too.
   defp release_root(staging) do
     root =
       case File.ls!(staging) do
@@ -196,8 +199,8 @@ defmodule Archeto.NodeAgent.Upgrade do
       end
 
     cond do
-      File.regular?(Path.join(staging, "bin/archeto")) -> {:ok, staging}
-      root && File.regular?(Path.join(root, "bin/archeto")) -> {:ok, root}
+      release?(staging) -> {:ok, staging}
+      root && release?(root) -> {:ok, root}
       true -> {:error, :not_a_release}
     end
   end
@@ -268,7 +271,7 @@ defmodule Archeto.NodeAgent.Upgrade do
   defp release_dir(config, version), do: Path.join([config.node_home, "releases", version])
   defp current_path(config), do: Path.join(config.node_home, "current")
   defp pending_path(config), do: Path.join(config.node_home, "upgrade.pending")
-  defp release?(dir), do: File.regular?(Path.join(dir, "bin/archeto"))
+  defp release?(dir), do: Archeto.ReleaseBin.release?(dir)
 
   defp check_version(version) when is_binary(version) do
     if Regex.match?(@version_re, version) and ".." not in String.split(version, "/"),

@@ -22,6 +22,8 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
 
   @moduletag :tmp_dir
   @operator Actor.operator("cli")
+  # The tarball root and start script a release had before the internals rename.
+  @old_name "wardmast"
 
   @stubs %{
     "uname" => ~S"""
@@ -514,7 +516,9 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
       assert unit =~ "Restart=always"
 
       assert log(ctx) =~ "systemctl --user enable arbiter-node.service"
-      assert log(ctx) =~ "systemctl --user restart wardmast-node.service"
+      # The unit it installed and enabled, not one nothing installs.
+      assert log(ctx) =~ "systemctl --user restart arbiter-node.service"
+      refute log(ctx) =~ "#{@old_name}-node.service"
 
       # server side: one node, the credential works, the token is spent, events written
       credential = cfg |> Path.join("credential") |> File.read!() |> String.trim()
@@ -554,7 +558,7 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
         )
 
       assert out =~ "Done."
-      assert File.exists?(Path.join(ctx.home, ".arbiter-node/current/bin/wardmast"))
+      assert File.exists?(Path.join(ctx.home, ".arbiter-node/current/bin/archeto"))
     end
 
     test "the printed one-liner selects token mode: it asks for the token, not a pairing", ctx do
@@ -649,6 +653,21 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
       assert File.exists?(Path.join(ctx.home, ".arbiter-node/releases/local-1/bin/archeto"))
       assert File.exists?(Path.join(ctx.home, ".arbiter-node/releases/local-1/.agent-sha256"))
       refute File.exists?(Path.join(ctx.home, ".arbiter-node/releases/.stage.1"))
+      assert Path.wildcard(Path.join(ctx.home, ".arbiter-node/releases/.stage.*")) == []
+    end
+
+    test "installs an agent release from before the rename: its own root and start script",
+         ctx do
+      File.rm_rf!(Path.join(ctx.release.home, "current"))
+      File.rm_rf!(Path.join(ctx.release.home, "releases"))
+      install_release!(ctx.release.home, "v0.9.0", root: @old_name, script: @old_name)
+
+      {out, 0} = run_script(ctx, [{"ARB_JOIN_TOKEN_FILE", token_file(ctx, mint())}])
+
+      assert out =~ "Done."
+      rel = Path.join(ctx.home, ".arbiter-node/releases/v0.9.0")
+      assert File.exists?(Path.join([rel, "bin", @old_name]))
+      assert File.exists?(Path.join(rel, ".agent-sha256"))
       assert Path.wildcard(Path.join(ctx.home, ".arbiter-node/releases/.stage.*")) == []
     end
 
