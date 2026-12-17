@@ -6,7 +6,7 @@ defmodule Archeto.Agents.CredentialStore do
   Arbiter's credential handling was written against Linux:
 
     * **Claude** keeps its interactive OAuth grant in
-      `<config dir>/.credentials.json`. Wardmast never copies that file into a
+      `<config dir>/.credentials.json`. Archeto never copies that file into a
       session (bd-6y4pj6): a copy of a rotating grant races the original on refresh.
     * **agy** keeps its Google grant in the freedesktop Secret Service, reached
       over D-Bus. The keyring is scoped to the OS user session, not `$HOME`, so

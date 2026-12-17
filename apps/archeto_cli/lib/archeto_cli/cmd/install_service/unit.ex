@@ -63,7 +63,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
 
   # Deliberately NOT `Start.umbrella_root?/1` — that helper also treats a
   # bare `compose.yml` (no mix.exs/apps/) as a root, which is right for
-  # locating *some* Wardmast home but wrong here: a release-install box whose
+  # locating *some* Archeto home but wrong here: a release-install box whose
   # ARB_HOME points at a data dir holding only the Postgres compose.yml would
   # get misclassified as dev mode and lose its release unit. This checks
   # mix.exs + apps/ directly, so a compose-only root is release mode.
@@ -80,7 +80,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
 
     """
     [Unit]
-    Description=Wardmast stack (Postgres + Phoenix)
+    Description=Archeto stack (Postgres + Phoenix)
     Documentation=https://github.com/wardmast/wardmast
     #{ordering}
     [Service]
@@ -115,7 +115,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
 
     """
     [Unit]
-    Description=Wardmast stack (Postgres + Phoenix) [dev-mode source checkout]
+    Description=Archeto stack (Postgres + Phoenix) [dev-mode source checkout]
     Documentation=https://github.com/wardmast/wardmast
     #{ordering}
     [Service]

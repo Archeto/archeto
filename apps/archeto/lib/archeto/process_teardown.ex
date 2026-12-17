@@ -3,7 +3,7 @@ defmodule Archeto.ProcessTeardown do
   Stop a supervised process without interrupting whatever it is doing.
 
   `DynamicSupervisor.terminate_child/2` sends a bare `Process.exit(child,
-  :shutdown)`. None of Wardmast's per-workspace patrols, machines or queues
+  :shutdown)`. None of Archeto's per-workspace patrols, machines or queues
   trap exits, so that signal kills them the instant it arrives — including
   while they are parked inside an `Ecto` query or transaction. (`Archeto.Worker`
   has trapped exits since bd-aje6fj, so a supervisor shutdown reaches its

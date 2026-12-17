@@ -62,11 +62,11 @@ Every outcome is written to `capture.json` in the capture's output directory
 The plan is gitignored and worker-local, so only a worker whose worktree *is* the host's
 (local placement) writes it where the commit gate reads it. A worker placed on a cluster node
 or in a pod writes it into the pod's own checkout, which the host cannot read: no checkpoint
-carries an ignored file back, and the pod has no `ward` binary. The plan therefore travels as
+carries an ignored file back, and the pod has no `archeto` binary. The plan therefore travels as
 text, through the same early check a local worker runs:
 
 - The worker calls the `screenshots_plan_check` MCP tool with the file's contents as `plan`
-  (`ward screenshots check` sends the file by itself when it can run). The tool validates the
+  (`archeto screenshots check` sends the file by itself when it can run). The tool validates the
   text against the repo's config, answers exactly as the commit gate would, and, when the plan
   is valid, **records it on the host** (`PlanCheck.submit/3`, under
   `$TMPDIR/arbiter-screenshot-plans/<task>/submitted.json`, outside every worktree). A plan
@@ -76,7 +76,7 @@ text, through the same early check a local worker runs:
   never passes on a plan you have replaced.
 - At `arb done` the `screenshots plan` step reads the host worktree's
   `.arbiter/screenshots.json` first; if there is none it reads the recorded copy. The step
-  runs on the host in-process (it is not a recipe command), so it needs no `ward` in the pod
+  runs on the host in-process (it is not a recipe command), so it needs no `archeto` in the pod
   image. The gate stores the checked copy exactly as before, so the capture shoots what was
   checked.
 - Later calls without `plan` check the recorded copy, so the plan written in one turn is still
@@ -220,7 +220,7 @@ sandbox: …"); it never runs it unsandboxed.
 ## Services (`screenshots.services`)
 
 A map of name -> service. For **every boot** (the merge-base boot, the head boot, and a boot
-for a named seed) Wardmast starts each service as a fresh, uniquely named podman container
+for a named seed) Archeto starts each service as a fresh, uniquely named podman container
 (`arb-cap-<role>-<token>-<name>`), waits until it is ready, runs the app's commands, and
 removes the containers again. The before and after boots never share one, so each starts from
 an empty database.
@@ -237,7 +237,7 @@ an empty database.
 **How the app reaches it, and nothing else.** Each container runs with `--network none` (only
 its own `lo`), no published port, nothing of the host mounted, `no-new-privileges` and a short
 capability list; an image's `VOLUME` is a tmpfs, so a database's data lives in RAM and goes with
-the container. Wardmast reaches it through its own namespace: a `socat` that `nsenter` puts in
+the container. Archeto reaches it through its own namespace: a `socat` that `nsenter` puts in
 the container's network namespace listens on a Unix socket on the host (a fresh `0700` directory
 under the socket root) and connects to `127.0.0.1:<port>` inside the container. That socket is
 shown read-only inside the app's sandbox, where a relay listens on `127.0.0.1:<port>`. The app

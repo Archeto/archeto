@@ -121,7 +121,7 @@ defmodule Archeto.Quota.CloudProbeQuotaGrantTest do
     assert_receive {:oauth_usage_call, ["Bearer grant-token-2"]}, 2_000
     refute_received {:oauth_usage_call, ["Bearer stale-snapshot-token"]}
 
-    # Nothing Wardmast persisted holds either token: the grant row is a path.
+    # Nothing Archeto persisted holds either token: the grant row is a path.
     secrets =
       ProviderCredential
       |> Ash.read!()

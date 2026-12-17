@@ -4,7 +4,7 @@ defmodule Archeto.BoundaryMode do
 
   When `enabled?/0` is true (via `WARDMAST_BOUNDARY_MODE=true|1`,
   `config :archeto, :boundary_mode, true`, or the `boundary_mode` installation
-  setting), Wardmast refuses or disables every egress source outside explicitly
+  setting), Archeto refuses or disables every egress source outside explicitly
   configured internal endpoints:
 
     * **Update check** — disabled unless an internal mirror URL
@@ -16,7 +16,7 @@ defmodule Archeto.BoundaryMode do
     * **Container registries** — public registries (`ghcr.io`, `docker.io`,
       `quay.io`, `gcr.io`, `registry.k8s.io`, `registry.gitlab.com`, ...)
       are refused unless an internal registry prefix (`boundary.registry_prefix` /
-      `WARDMAST_INTERNAL_REGISTRY`) is configured for Wardmast-managed images
+      `WARDMAST_INTERNAL_REGISTRY`) is configured for Archeto-managed images
       (controller, tailscale sidecar, chart, base layers).
     * **CLI downloads** — npm/GitHub/Google Cloud Storage fetches are refused
       unless an internal mirror (`WARDMAST_NPM_REGISTRY` / `WARDMAST_GITHUB_API`)
@@ -189,7 +189,7 @@ defmodule Archeto.BoundaryMode do
   end
 
   @doc """
-  Resolve a Wardmast-managed image or OCI chart reference under boundary mode.
+  Resolve an Archeto-managed image or OCI chart reference under boundary mode.
   When boundary mode is off, returns `{:ok, ref}`. When boundary mode is on:
   non-public refs are allowed as-is; public refs are rewritten onto
   `internal_registry_prefix/1` when a non-public prefix is configured, and
@@ -439,7 +439,7 @@ defmodule Archeto.BoundaryMode do
 
   @doc """
   Structured boundary-mode report for `GET /api/server/boundary_mode` and
-  `ward server doctor`: lists every egress source and whether it is disabled,
+  `archeto server doctor`: lists every egress source and whether it is disabled,
   refused, bundled locally, or pointed at a configured endpoint.
   """
   @spec doctor_report() :: map()

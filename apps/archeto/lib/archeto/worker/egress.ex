@@ -30,7 +30,7 @@ defmodule Archeto.Worker.Egress do
 
   `:bridges` adds a fixed-target socket per entry, `<run>.<name>.sock`, that
   splices to one `host:port` with no policy (`Archeto.Worker.Egress.Forward`):
-  the run's Wardmast endpoint and its fixed-destination tunnels. `:owner` is
+  the run's Archeto endpoint and its fixed-destination tunnels. `:owner` is
   the process the run lives and dies with (the worker): when it exits the
   proxy and every bridge stop and their socket files go.
 

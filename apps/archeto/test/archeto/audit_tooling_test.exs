@@ -2,7 +2,7 @@ defmodule Archeto.AuditToolingTest do
   @moduledoc """
   Guards the static-analysis / security-scanning toolchain (bd-4x2yhq).
 
-  Wardmast shipped for a long time with no `credo`, `dialyxir` or `sobelow` at
+  Archeto shipped for a long time with no `credo`, `dialyxir` or `sobelow` at
   all, while the sibling codebases this coordinator manages ran all three
   behind a `mix audit` alias. These assertions keep the toolchain from being
   quietly dropped again: they pin the deps, the umbrella-wide dialyzer PLT

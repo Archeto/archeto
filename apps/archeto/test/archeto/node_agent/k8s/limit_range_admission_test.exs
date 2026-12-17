@@ -154,7 +154,7 @@ defmodule Archeto.NodeAgent.K8s.LimitRangeAdmissionTest do
         assert_admitted(i.deployment["spec"]["template"], i.limit_range)
       end
 
-      test "EVERY pod Wardmast creates is admitted and the full set fits the quota", %{install: i} do
+      test "EVERY pod Archeto creates is admitted and the full set fits the quota", %{install: i} do
         opts = [image: "#{Fx.registry()}/beam@sha256:#{Fx.digest()}", targets: %{}]
         config = Fx.config(i.pod_config)
 

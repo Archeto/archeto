@@ -256,7 +256,7 @@ defmodule Archeto.Tasks.PullRequest do
     do: update_lane(task_id, %{"ci_skipped_head" => sha})
 
   @doc """
-  Record the head whose pipeline Wardmast triggered after a CI-skipped push
+  Record the head whose pipeline Archeto triggered after a CI-skipped push
   (bd-4y9dno), so a restarted Watchdog waits for that pipeline rather than
   triggering another.
   """

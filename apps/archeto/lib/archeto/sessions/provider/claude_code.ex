@@ -30,7 +30,7 @@ defmodule Archeto.Sessions.Provider.ClaudeCode do
   `CLAUDE_CONFIG_DIR` is the isolation mode B still provides (§8.2) and is what
   makes per-session metering work at all — the JSONL that
   `Archeto.Sessions.UsageIngest` reads lives under it. `ARB_SESSION_ID` is how
-  a session identifies *itself* to Wardmast's API, which is what the self-kill
+  a session identifies *itself* to Archeto's API, which is what the self-kill
   guard (§10.1) checks against.
 
   Neither is secret. Credentials are **not** here on purpose: mode A's

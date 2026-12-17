@@ -209,7 +209,7 @@ The release the app **ships** (inside the `.app` / AppImage) is never modified.
 The first update points `current` at it, so the rollback has a prior to return
 to; thereafter the shell runs `current` as long as it is at least as new as the
 bundle, and the bundle once the app itself is upgraded past it. The update
-replaces the **server release** (Elixir, assets, the bundled `ward` CLI); the
+replaces the **server release** (Elixir, assets, the bundled `archeto` CLI); the
 Tauri shell binary itself changes only with a new package.
 
 ### Installs the updater will not touch
@@ -309,7 +309,7 @@ the Elixir verifier, so the two cannot drift.
 
 The **private key is never in the repo.** The release workflow reads it from the
 repository secret `UPDATE_SIGNING_KEY`; the **public** key is pinned in the app,
-in `apps/archeto_cli/priv/update_public_keys.txt`, compiled into the `ward`
+in `apps/archeto_cli/priv/update_public_keys.txt`, compiled into the `archeto`
 escript (nothing at run time can add a key).
 
 **Creating it (one time, operator):**

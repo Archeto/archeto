@@ -385,19 +385,19 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
                Interactive.ensure(config,
                  cwd: Path.join(tmp, "workspace"),
                  source_dir: nil,
-                 mcp_servers: ["wardmast"]
+                 mcp_servers: ["archeto"]
                )
 
-      assert settings!(config)["enabledMcpjsonServers"] == ["wardmast"]
+      assert settings!(config)["enabledMcpjsonServers"] == ["archeto"]
     end
 
     test "pre-approves it in .claude.json's project entry too", %{config: config, tmp: tmp} do
       cwd = Path.join(tmp, "workspace")
 
       assert :ok =
-               Interactive.ensure(config, cwd: cwd, source_dir: nil, mcp_servers: ["wardmast"])
+               Interactive.ensure(config, cwd: cwd, source_dir: nil, mcp_servers: ["archeto"])
 
-      assert claude_json!(config)["projects"][cwd]["enabledMcpjsonServers"] == ["wardmast"]
+      assert claude_json!(config)["projects"][cwd]["enabledMcpjsonServers"] == ["archeto"]
     end
 
     test "omits the pre-approval entirely when the session has no MCP server", %{
@@ -480,7 +480,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
                Interactive.ensure(config,
                  cwd: Path.join(tmp, "workspace"),
                  source_dir: nil,
-                 mcp_servers: ["wardmast"]
+                 mcp_servers: ["archeto"]
                )
 
       settings = settings!(config)
@@ -510,7 +510,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
       assert context =~ "ticket_show"
 
       # By default (first_run unset) no first-run brief is injected.
-      refute context =~ "ward doctor"
+      refute context =~ "archeto doctor"
       refute context =~ "coordinator.first_run_completed"
     end
 
@@ -525,7 +525,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
                Interactive.ensure(config,
                  cwd: Path.join(tmp, "workspace"),
                  source_dir: nil,
-                 mcp_servers: ["wardmast"],
+                 mcp_servers: ["archeto"],
                  first_run_brief: brief
                )
 
@@ -534,7 +534,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.InteractiveTest do
       context = output["hookSpecificOutput"]["additionalContext"]
 
       assert context =~ "Monitor"
-      assert context =~ "ward doctor"
+      assert context =~ "archeto doctor"
       assert context =~ "workspace_list"
       assert context =~ "coordinator.first_run_completed"
     end

@@ -13,13 +13,13 @@ defmodule Archeto.Agents.Claude.ConfigDir do
   theatrical flourish and **no actual findings**, stalling the gate and burning
   a full review pass. It is non-deterministic and silent (bd-3y2mda).
 
-  The fix is to run workers against a *clean*, Wardmast-owned config dir that
+  The fix is to run workers against a *clean*, Archeto-owned config dir that
   does **not** contain the operator's persona memory — so the worker's context
   is task-focused regardless of what the host operator keeps in `~/.claude`.
 
   ## How
 
-  We point the spawn at a stable, Wardmast-managed directory via the
+  We point the spawn at a stable, Archeto-managed directory via the
   `CLAUDE_CONFIG_DIR` env var (`Archeto.Agents.Claude.spawn_env/1` and the
   ReviewGate's reviewer/implementer spawns both consult `env/1`). The directory is
   seeded **idempotently** on each spawn with the *minimum* a functioning worker
@@ -374,9 +374,9 @@ defmodule Archeto.Agents.Claude.ConfigDir do
   @spec worker_memory() :: String.t()
   def worker_memory do
     """
-    # Wardmast Worker — Operating Context
+    # Archeto Worker — Operating Context
 
-    You are an autonomous **Wardmast worker**: a non-interactive worker spawned
+    You are an autonomous **Archeto worker**: a non-interactive worker spawned
     via `claude --print` inside a git worktree. Your whole job is the task in the
     prompt you were handed — nothing else.
 
@@ -396,9 +396,9 @@ defmodule Archeto.Agents.Claude.ConfigDir do
       upload anything to a public or anonymous file or paste host, and never
       create a gist.
 
-    ## Wardmast MCP tools
+    ## Archeto MCP tools
 
-    If an `arbiter` MCP server is connected this session, prefer its typed tools
+    If an `archeto` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb` for these structured operations:
 
     - read your task → `ticket_show`

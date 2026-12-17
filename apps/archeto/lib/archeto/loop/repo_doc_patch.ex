@@ -3,11 +3,11 @@ defmodule Archeto.Loop.RepoDocPatch do
   Pure merge logic for the repo `CLAUDE.md` write path (bd-1cusio, Amendment D
   rung 2 of the destination ladder).
 
-  A repo's `CLAUDE.md` is edited by humans and, now, by Wardmast. Both sides
-  must survive the other's edits, so Wardmast never rewrites the whole file —
+  A repo's `CLAUDE.md` is edited by humans and, now, by Archeto. Both sides
+  must survive the other's edits, so Archeto never rewrites the whole file —
   it owns exactly one delimited **managed section**, bounded by
   `<!-- arbiter:begin -->` and `<!-- arbiter:end -->`. Everything outside
-  those markers is copied through untouched; everything inside is Wardmast's,
+  those markers is copied through untouched; everything inside is Archeto's,
   keyed by a stable fingerprint so a re-applied lesson updates its own line
   instead of duplicating it.
 

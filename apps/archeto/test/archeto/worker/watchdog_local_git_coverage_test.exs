@@ -7,7 +7,7 @@ defmodule Archeto.Worker.WatchdogLocalGitCoverageTest do
   GitLab's 403 `insufficient_granular_scope`. The coverage predicate answered
   `{:unknown, :diff_unavailable}` and the approved MR sat undecided until it
   parked, while `git merge-base --is-ancestor` / `git log` in the checkout
-  Wardmast already has answered the question in one step.
+  Archeto already has answered the question in one step.
 
   Here the stub forge fails every compare and every ancestry probe, and the
   workspace maps the watched repo to a real clone. The guard must decide from

@@ -1,7 +1,7 @@
 defmodule Archeto.Screenshots.PlanCheck do
   @moduledoc """
   Early check of the worker's screenshots plan (`.arbiter/screenshots.json`), shared by the
-  `arb done` commit gate, `ward screenshots check` and the `screenshots_plan_check` MCP tool.
+  `arb done` commit gate, `archeto screenshots check` and the `screenshots_plan_check` MCP tool.
 
   `check/4` answers, for a worktree and the branch it targets: does the diff touch `ui_paths`
   and, if so, is there a plan that validates (a `skip` counts)? A missing or invalid plan is
@@ -70,10 +70,10 @@ defmodule Archeto.Screenshots.PlanCheck do
         {:error,
          [
            "This change touches the UI (ui_paths) but #{@plan_file} is missing. Write it " <>
-             "(`version: 1` with `shots`, or a `skip` reason) and run `ward screenshots check`. " <>
+             "(`version: 1` with `shots`, or a `skip` reason) and run `archeto screenshots check`. " <>
              "A worker running in a pod or on a cluster node has its own copy of the file, " <>
              "which the host cannot see: pass its contents as the `plan` argument of the " <>
-             "`screenshots_plan_check` MCP tool (or run `ward screenshots check` from the " <>
+             "`screenshots_plan_check` MCP tool (or run `archeto screenshots check` from the " <>
              "worktree) so the host records it."
          ]}
 
@@ -231,7 +231,7 @@ defmodule Archeto.Screenshots.PlanCheck do
   defp step(status, exit_status, output, started) do
     %{
       name: "screenshots plan",
-      cmd: "ward screenshots check",
+      cmd: "archeto screenshots check",
       scope: :all,
       status: status,
       exit_status: exit_status,

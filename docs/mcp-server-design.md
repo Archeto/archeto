@@ -12,10 +12,10 @@ MCP work reuses both seams.
 ## TL;DR
 
 Stand up **`Archeto.MCP`**, a single in-process Model Context Protocol server
-that exposes Wardmast's domain operations (tasks, convoys, dependencies,
+that exposes Archeto's domain operations (tasks, convoys, dependencies,
 messages, workers, workspace) as schema-backed MCP tools, and connect agent
 sessions to it. Capability is a **scope token** presented at connection time,
-not a code fork. This replaces the model's current route back into Wardmast —
+not a code fork. This replaces the model's current route back into Archeto —
 constructing `arb …` CLI invocations and parsing `--json` — with validated tool
 calls and structured returns, and it is agent-agnostic because Claude Code,
 Gemini CLI, and Codex all speak MCP.
@@ -31,7 +31,7 @@ codebase actually is today:
 
 2. **Scope tiers: `worker` and `coordinator`.** The issue proposed themed
    names (*Mayor* for the broad tier, now retired in favor of `coordinator`).
-   There is **no Mayor agent** in Wardmast today — that is a future possibility,
+   There is **no Mayor agent** in Archeto today — that is a future possibility,
    now called "autonomous coordinator agent". The broad-capability client today
    is the **human operator** driving `arb` + the LiveView dashboard, plus
    internal GenServers (merge queue / watchdog, review gate). The spec keeps the
@@ -49,7 +49,7 @@ the Gemini and Codex config adapters.
 The issue's framing is GT-era. Two corrections matter for the design:
 
 - **The current structured route is the `arb` CLI, not `bd2`.** A worker's only
-  structured path back into Wardmast today is shelling out to the **`arb`
+  structured path back into Archeto today is shelling out to the **`arb`
   escript**, which talks to the Phoenix REST API at `http://127.0.0.1:4848`
   (`apps/archeto_cli/lib/archeto_cli/client.ex`, base URL + `ARB_HOST`). The
   work prompt literally instructs the agent to run `arb inbox <task>`,
@@ -129,9 +129,9 @@ already came back on its POST, so it blocks to its 30s ceiling and reports
 (Claude Code `"type": "sse"`, Antigravity / `agy` in its SSE mode) must be
 pointed at the streamable-HTTP entry instead; every such client supports one.
 
-Every MCP config Wardmast generates already uses **Streamable HTTP**:
+Every MCP config Archeto generates already uses **Streamable HTTP**:
 `Archeto.MCP.AgentConfig.Claude` writes `"type": "http"`, `.Gemini` writes
-`httpUrl`, `.Codex` writes `[mcp_servers.wardmast] url`, and the `arb init`
+`httpUrl`, `.Codex` writes `[mcp_servers.archeto] url`, and the `arb init`
 template (`apps/archeto_cli/priv/templates/mcp_json.eex`) writes `"type":
 "http"`. Operators should use `"type": "http"` too. The GET stream is
 coordinator-tier, so a worker token gets `401` on it and workspace isolation
@@ -141,7 +141,7 @@ Note that `/.well-known/oauth-protected-resource` (and `/.../mcp`) must stay
 **unrouted**: an unauthenticated `/mcp` is a bare `401`, which makes MCP clients
 probe that path for OAuth discovery. A `404` tells them there is no OAuth and
 they fall back to the configured token; anything else (e.g. the MCP plug's
-`405`) strands them in the OAuth branch. Wardmast uses a scope token, not OAuth.
+`405`) strands them in the OAuth branch. Archeto uses a scope token, not OAuth.
 
 ### 2.2 Build vs. buy the protocol layer
 
@@ -225,7 +225,7 @@ Notes:
   or touch another task through it.
 - **`arb done` stays a stdout sentinel, not a tool.** Completion detection is a
   regex on the agent's stdout (`Worker.ClaudeSession`, `~r/\barb done\b/` against
-  assistant text only). It is not a Wardmast API call and does not become an MCP
+  assistant text only). It is not an Archeto API call and does not become an MCP
   tool — the agent still prints the line.
 
 ### 3.1 Explicitly out of scope (and why)
@@ -388,7 +388,7 @@ The tools are written once; only the spawn-time config file differs. This rides
 the **existing** worker-spawn seam — no new spawn path.
 
 A small behaviour `Archeto.MCP.AgentConfig` with one callback per agent type
-emits the right config pointing at the same Wardmast MCP URL with the right scope
+emits the right config pointing at the same Archeto MCP URL with the right scope
 token:
 
 ```elixir
@@ -401,7 +401,7 @@ token:
 | **Claude Code** (Phase 1) | `.mcp.json` in the worktree (or `--mcp-config <file>`) | `{"mcpServers":{"arbiter":{"type":"http","url":"…/mcp","headers":{"Authorization":"Bearer <token>"}}}}` |
 | **Gemini CLI** — upstream `gemini` only (Phase 3; the `gemini_cli` provider was dropped in bd-ac53wz — this only applies to the Gemini adapter's fallback when `agy` is not on `PATH`) | `.gemini/settings.json` or `gemini mcp add` | bonus: Gemini's `includeTools`/`excludeTools` allowlist (most-restrictive-wins) is a clean secondary per-worker scoping hook |
 | **`agy`** (Antigravity fork of the Gemini CLI) | **nowhere in the worktree** — `$HOME/.gemini/config/mcp_config.json` or `$HOME/.gemini/config/plugins/<name>/mcp_config.json` only | **unsupported (bd-m8geh4):** agy does *not* read `.gemini/settings.json`, nor any worktree-local `.agents/plugins/**` path (probed live, agy v1.2.5 — see `Archeto.MCP.AgentConfig.Gemini`'s moduledoc). Since `Archeto.Agents.Gemini.resolve_executable/0` prefers `agy` over `gemini`, an Antigravity host gets `{:error, :unsupported}` and a loud dispatch-time log instead of a dead config file. Its schema differs too: `serverUrl` / `enabledTools`, not `httpUrl` / `includeTools` (`Gemini.agy_config_map/1`). Per-spawn injection needs a per-worker `$HOME` (agy exposes no config-dir env var) — tracked separately as the config-isolation spike |
-| **Codex** (Phase 3) | `.codex/config.toml` (`[mcp_servers.wardmast]`) | **caveat:** Codex MCP support is newer and has reports of silent connect failures — verify the session with a `/mcp`-equivalent check rather than trusting the spawn |
+| **Codex** (Phase 3) | `.codex/config.toml` (`[mcp_servers.archeto]`) | **caveat:** Codex MCP support is newer and has reports of silent connect failures — verify the session with a `/mcp`-equivalent check rather than trusting the spawn |
 
 ### 5.1 Where it cuts in the spawn path
 

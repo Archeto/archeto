@@ -40,7 +40,7 @@ defmodule ArchetoCli.Cmd.Session do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward session",
+          command: "archeto session",
           switches: [read_only: :boolean],
           aliases: [r: :read_only]
         )

@@ -44,7 +44,7 @@ defmodule ArchetoWeb.Api.McpController do
   the operator's Unix user, so it cannot tell the operator from a worker.
   An unauthenticated caller gets no tier at all. The operator mints
   over `Archeto.MCP.OperatorSocket` (`arb mcp token mint`, `arb init`), which
-  checks the peer's credentials and refuses any process Wardmast spawned. See
+  checks the peer's credentials and refuses any process Archeto spawned. See
   docs/worker-security.md, "Operator proof for token minting".
 
   ## Caller-inheritance guardrail (bd-5b5hq7)
@@ -80,7 +80,7 @@ defmodule ArchetoWeb.Api.McpController do
         ErrorResponse.send_error(
           conn,
           :forbidden,
-          "token minting is refused through a worker's Wardmast bridge"
+          "token minting is refused through a worker's Archeto bridge"
         )
 
       # bd-8381tk: loopback is not an identity. Every worker shares this host

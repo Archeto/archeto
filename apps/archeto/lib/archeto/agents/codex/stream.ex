@@ -126,7 +126,7 @@ defmodule Archeto.Agents.Codex.Stream do
   # ---- thread/turn/item protocol (0.142.5+) ------------------------------
 
   # The 0.142.5 schema dropped `turn_context`, so nothing on the wire names the
-  # model the CLI settled on. `fallback_model` (what Wardmast resolved at spawn
+  # model the CLI settled on. `fallback_model` (what Archeto resolved at spawn
   # time) is the only honest value available — when the workspace pins no codex
   # model it stays nil rather than being invented.
   def usage_fields(%{"type" => "thread.started"} = event, fallback) do
@@ -535,7 +535,7 @@ defmodule Archeto.Agents.Codex.Stream do
   # bd-80kdgy: the transcript line that turns a silent schema change into an
   # obvious one. Non-arming, so it can never trip `arb done`.
   defp drift_line(what) do
-    "⚠ codex: unrecognized stream event #{inspect(what)} — this Wardmast build does not " <>
+    "⚠ codex: unrecognized stream event #{inspect(what)} — this Archeto build does not " <>
       "understand your codex CLI's --json schema, so this event was not transcribed " <>
       "(see bd-80kdgy)"
   end

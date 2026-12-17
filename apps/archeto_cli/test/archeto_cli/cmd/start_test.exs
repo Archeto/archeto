@@ -71,7 +71,7 @@ defmodule ArchetoCli.Cmd.StartTest do
       {out, _err, code} = capture(fn -> Start.run([]) end)
 
       assert code == 0
-      assert out =~ "Wardmast stack is up"
+      assert out =~ "Archeto stack is up"
       assert out =~ "[ ok ] phoenix reachable"
 
       assert_received {:cmd, "sh", ["-c", script]}
@@ -238,7 +238,7 @@ defmodule ArchetoCli.Cmd.StartTest do
       {out, _err, code} = capture(fn -> Start.run([]) end)
 
       assert code == 0
-      assert out =~ "Wardmast stack is up"
+      assert out =~ "Archeto stack is up"
       assert out =~ "[fail] version"
     end
   end

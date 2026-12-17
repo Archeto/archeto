@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Archeto.ArchiveSessions do
 
   The session JSONL is the only full-fidelity record of a run — every tool
   input in full, every tool result untruncated, thinking blocks, per-message
-  token usage. Wardmast read it and never kept it, and **Claude Code prunes it
+  token usage. Archeto read it and never kept it, and **Claude Code prunes it
   at ~21 days**. So this is a race, not a chore: whatever is still on disk
   when you run this is saved, and whatever isn't is gone for good.
 

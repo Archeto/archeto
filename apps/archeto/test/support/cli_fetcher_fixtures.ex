@@ -232,9 +232,10 @@ defmodule Archeto.Worker.CliFetcher.Fixtures do
   def arb_routes(version, opts \\ []) do
     bytes = Keyword.get(opts, :bytes, arb_bytes(version))
     sha = Keyword.get(opts, :sha256, sha256(arb_bytes(version)))
-    # The release asset is `ward` since the CLI rename; `asset: "arb"` models a
+    # The release asset is `archeto` since the CLI rename; `asset: "ward"` and
+    # `asset: "arb"` model a
     # pre-rename tag.
-    name = Keyword.get(opts, :asset, "ward")
+    name = Keyword.get(opts, :asset, "archeto")
 
     release = %{
       "tag_name" => "v#{version}",

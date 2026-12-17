@@ -188,7 +188,7 @@ defmodule Archeto.Mergers.BranchSync do
   end
 
   # The merge commit needs a committer. A checkout that has none configured gets
-  # Wardmast's, via the environment so no config is written.
+  # Archeto's, via the environment so no config is written.
   defp identity_env(path) do
     case git(path, ["config", "user.email"], []) do
       {email, 0} when email != "" and email != "\n" ->

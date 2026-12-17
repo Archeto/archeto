@@ -18,7 +18,7 @@ same way at once, check this first.
 
 ## "Rate-limited" at low usage is probably a 529, not a 429
 
-Wardmast lumps HTTP 429 (you are rate-limited) and 529 (the provider is
+Archeto lumps HTTP 429 (you are rate-limited) and 529 (the provider is
 overloaded) into one `:rate_limited` category. If the gauge shows low
 utilization and `allowed`, the error is almost certainly a provider-side 529
 on the premium model, the most capacity-constrained one, where D3+ work routes
@@ -32,7 +32,7 @@ have read the gauge.
 ## Reading the gauge
 
 ```
-mcp__wardmast__quota_get()      # CLI fallback: arb quota
+mcp__archeto__quota_get()      # CLI fallback: arb quota
 ```
 
 It reports `utilization_5h` / `status_5h` and `utilization_7d` / `status_7d`

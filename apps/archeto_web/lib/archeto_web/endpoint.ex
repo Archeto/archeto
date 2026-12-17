@@ -69,7 +69,7 @@ defmodule ArchetoWeb.Endpoint do
     longpoll: false
 
   # bd-c1qq7l (G9): before anything serves a byte, pin a request that came
-  # through a jailed worker's Wardmast bridge to that worker.
+  # through a jailed worker's Archeto bridge to that worker.
   plug ArchetoWeb.Plugs.WorkerBridge
 
   # Serve at "/" the static files from "priv/static" directory.

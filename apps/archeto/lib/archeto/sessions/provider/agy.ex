@@ -102,7 +102,7 @@ defmodule Archeto.Sessions.Provider.Agy do
   """
   @spec initial_prompt(Session.t()) :: String.t()
   def initial_prompt(%Session{} = session) do
-    "This is an Wardmast-hosted interactive session. Your operating instructions " <>
+    "This is an Archeto-hosted interactive session. Your operating instructions " <>
       "are in #{instructions_path(session)} — read that file now if it is not " <>
       "already in your context, and follow it. Then reply with one short line " <>
       "saying you are ready, and wait for the operator."

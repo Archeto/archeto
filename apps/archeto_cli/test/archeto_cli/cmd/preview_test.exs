@@ -1,5 +1,5 @@
 defmodule ArchetoCli.Cmd.PreviewTest do
-  @moduledoc "`ward preview start|stop|list|show|logs`."
+  @moduledoc "`archeto preview start|stop|list|show|logs`."
   use ArchetoCli.CliCase, async: false
 
   alias ArchetoCli.Cmd.Preview
@@ -133,7 +133,7 @@ defmodule ArchetoCli.Cmd.PreviewTest do
   test "usage errors" do
     {_out, err, code} = capture(fn -> Preview.run(["start"]) end)
     assert code == 1
-    assert err =~ "ward preview start requires: <ticket>"
+    assert err =~ "archeto preview start requires: <ticket>"
 
     {_out, err, code} = capture(fn -> Preview.run(["bogus"]) end)
     assert code == 2

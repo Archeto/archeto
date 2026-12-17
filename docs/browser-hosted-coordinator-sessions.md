@@ -19,7 +19,7 @@ MCP scope tiers (`docs/mcp-server-design.md`, bd-b2eqn5).
 ## TL;DR
 
 Run each coordinator session as **`tmux` inside its own transient systemd user
-unit**, spawned by Wardmast via `systemd-run --user --scope`, and attach the
+unit**, spawned by Archeto via `systemd-run --user --scope`, and attach the
 browser to it through a Phoenix Channel carrying raw ANSI. Meter it by
 **ingesting the session's own Claude Code JSONL** — no proxy — into the existing
 `Usage.Event` ledger under `source: :coordinator_session`.
@@ -46,7 +46,7 @@ observations):
    than the reported refusal.** It does not error. It starts a completely normal
    interactive session, runs turns fine, and just never establishes the bridge —
    zero `bridge-session` records, no `bridge*` keys, no `oauthAccount`. An
-   operator would believe they had an AFK-reachable session and would not. Wardmast
+   operator would believe they had an AFK-reachable session and would not. Archeto
    must **verify the bridge**, not trust the flag (§8.3).
 
 The headline number for §1: that single measured session cost **$325.78** and
@@ -74,7 +74,7 @@ quarter of total consumption**. A cost report that omits a quarter of spend is n
 a rounding error; it is the wrong answer, and it is wrong in the direction that
 makes the fleet look cheaper than it is.
 
-Two further motivations, both from the ticket: hosting the session lets Wardmast
+Two further motivations, both from the ticket: hosting the session lets Archeto
 **inject the context a coordinator needs** (workspace state, task queues, memory
 layers) instead of relying on the operator to paste it, and it makes the session a
 **first-class object** — startable, nameable, reattachable, auditable — rather
@@ -145,7 +145,7 @@ see §6.5. The channel below it is unchanged.
 
 The load-bearing property is the **restart boundary**: everything below it lives
 in a cgroup that is a *sibling* of `wardmast.service`, so `systemctl --user restart
-wardmast` cannot reach it. Wardmast holds no handle to the PTY that matters — on
+wardmast` cannot reach it. Archeto holds no handle to the PTY that matters — on
 reboot it re-discovers sessions by listing scope units and tmux sockets.
 
 ## 4. The PTY harness (research task 1)
@@ -238,7 +238,7 @@ tmux -S $SOCK attach -t coord      # 0 -> 1, client renders live ticks 32,33,34
 Continuity across the whole cycle: `ticks 1..34, count 34` — no gaps introduced by
 attaching, detaching, restarting, or reattaching.
 
-**Observed — Wardmast never returning:**
+**Observed — Archeto never returning:**
 
 ```
 $ systemctl --user stop arbspike1581-host.service
@@ -246,7 +246,7 @@ host: inactive   scope: active
 tmux still serving: coord: 1 windows
 ```
 
-The session outlives Wardmast indefinitely. See §4.6.
+The session outlives Archeto indefinitely. See §4.6.
 
 Teardown was by exact unit and socket name (`systemctl --user stop <unit>`,
 `tmux -S <sock> kill-server`); `systemctl --user is-active wardmast.service`
@@ -276,13 +276,13 @@ Why this pair, rather than either alone:
 - **tmux gives the PTY, the scrollback and the second door.** It is a real PTY
   master with SIGWINCH handling, 30k lines of replay buffer, `pipe-pane` for a
   live byte stream, and — decisively for AC 6 — a **CLI attach path that does not
-  involve Wardmast at all** (§4.7).
+  involve Archeto at all** (§4.7).
 
 tmux 3.7c is already installed on this host; `dtach`, `abduco` and `screen` are
 not, and `script` is not either. Adding a dependency that is already present beats
 adding one that is not.
 
-Wardmast holds **no** long-lived handle to the PTY. It shells out for control
+Archeto holds **no** long-lived handle to the PTY. It shells out for control
 operations and keeps one reader per attached browser. This is the property that
 makes restart survival true by construction rather than by careful coding: there
 is no supervision link to sever.
@@ -291,7 +291,7 @@ is no supervision link to sever.
 
 | Alternative | Why it loses |
 |---|---|
-| **In-BEAM PTY (`:erlexec`, `expty`)** | Fatal on the hard requirement. The PTY master is a BEAM-owned fd; when the BEAM exits the master closes, the slave gets `SIGHUP`, and the session dies. A coordinator that restarts Wardmast would kill itself mid-restart — the exact scenario decision 1 forbids, and one that has occurred twice in one day in practice. `:erlexec`'s OS-level middleman does not help: it is spawned by the BEAM, lives in `wardmast.service`'s cgroup, and §4.2 shows that cgroup is cleared on restart. Also: neither is in `mix.lock`, both add a NIF/port-driver dependency, and `expty` would put a C NIF in the path of the operator's primary interface. |
+| **In-BEAM PTY (`:erlexec`, `expty`)** | Fatal on the hard requirement. The PTY master is a BEAM-owned fd; when the BEAM exits the master closes, the slave gets `SIGHUP`, and the session dies. A coordinator that restarts Archeto would kill itself mid-restart — the exact scenario decision 1 forbids, and one that has occurred twice in one day in practice. `:erlexec`'s OS-level middleman does not help: it is spawned by the BEAM, lives in `wardmast.service`'s cgroup, and §4.2 shows that cgroup is cleared on restart. Also: neither is in `mix.lock`, both add a NIF/port-driver dependency, and `expty` would put a C NIF in the path of the operator's primary interface. |
 | **Detachable multiplexer that is *not* in its own unit** (`tmux`/`dtach`/`abduco` spawned as a plain child) | This is variant A, and it was **measured dead** (§4.2). It is the intuitive answer and it is wrong. Worth stating loudly because "tmux detaches, so it survives" is exactly the reasoning a reviewer would accept without testing. `dtach`/`abduco` additionally are not installed. |
 | **A separate long-lived daemon** (one `arbiter-ptyd` unit hosting all sessions) | Survives restarts, but re-creates every problem tmux already solved — PTY allocation, scrollback ring, resize, multi-client attach, a wire protocol — as new code on the critical path of the operator's primary interface. It also makes the blast radius *worse*: one daemon crash takes down every session, whereas one scope per session is independently faulty. Its only real advantage (a stable supervision point) is obtainable by enumerating scope units. |
 | **A per-session `.service` file written to `~/.config/systemd/user/`** | Works, and is close to the recommendation, but persists state on disk that must be garbage-collected, requires `daemon-reload` per session, and survives reboot in a way that resurrects dead sessions. `--scope` is transient: it exists exactly as long as the processes in it. |
@@ -319,7 +319,7 @@ byte stream separately), but §12 flags raising it as a tuning question.
 
 The spike refined the prediction here in a way that matters. The transient scope
 **self-reaps when its payload exits** — no `RemainAfterExit` needed. But when
-Wardmast was *stopped entirely*, the scope stayed `active` and tmux kept serving
+Archeto was *stopped entirely*, the scope stayed `active` and tmux kept serving
 indefinitely. So systemd garbage-collects the *unit*, never the *session*.
 
 The orphan is therefore a live agent process with nobody watching it, which is
@@ -328,7 +328,7 @@ bills against quota with no HUD showing it.
 
 Proposed reaping, in order of preference:
 
-1. **Adoption sweep on boot.** Wardmast enumerates `arb-session-*` scopes at
+1. **Adoption sweep on boot.** Archeto enumerates `arb-session-*` scopes at
    startup, matches them against its `sessions` table, and re-adopts. Anything
    with no matching row is an orphan from a previous era → kill. This is also how
    reattach works after a restart, so it is not extra machinery.
@@ -336,11 +336,11 @@ Proposed reaping, in order of preference:
    A sweep terminates sessions idle beyond a configured TTL (suggest 24 h), with
    the operator able to pin a session as `keep_alive`.
 3. **A dead-man's switch inside the scope.** The scope's payload is a wrapper that
-   polls for Wardmast's liveness and exits after a grace window (suggest 1 h) with
-   no Wardmast *and* no attached client. This is the only mechanism that works if
-   Wardmast never comes back at all, which is the case §4.2 measured.
+   polls for Archeto's liveness and exits after a grace window (suggest 1 h) with
+   no Archeto *and* no attached client. This is the only mechanism that works if
+   Archeto never comes back at all, which is the case §4.2 measured.
 
-(3) is the honest answer to "what if Wardmast never returns" and should not be
+(3) is the honest answer to "what if Archeto never returns" and should not be
 skipped just because (1) covers the common case.
 
 ### 4.7 Fallback path when the web app is down (AC 6)
@@ -350,7 +350,7 @@ Because the browser is intended to **replace** the terminal, the failure mode
 avoided by the recommendation, and this is a large part of why tmux wins:
 
 ```sh
-# list live sessions without Wardmast running at all
+# list live sessions without Archeto running at all
 systemctl --user list-units 'arb-session-*' --no-legend
 
 # attach directly, full interactivity, no Phoenix in the path
@@ -530,16 +530,16 @@ which checks the preconditions, runs the test from `apps/archeto` (an umbrella
    needs.
 3. **In-scope dead-man's switch (`watchdog.sh`, generated by
    `Archeto.Sessions.Provisioning`).** The only mechanism that still works if
-   Wardmast never comes back at all (§4.2's measured case). `launch.sh`
+   Archeto never comes back at all (§4.2's measured case). `launch.sh`
    backgrounds it before `exec`ing the agent — cgroup membership is inherited
    by `fork()` and untouched by the parent shell being replaced, so it
    survives as a sibling of the agent inside the same scope, the same
    property that keeps the tmux server itself alive (§4.1). It polls (default
    60s) two independent liveness signals and only kills the pane (`tmux
    kill-session`) when **both** fail for the grace window (default 1h,
-   `config :archeto, :sessions_deadman`): Wardmast's own heartbeat file
+   `config :archeto, :sessions_deadman`): Archeto's own heartbeat file
    (`Archeto.Sessions.Heartbeat` touches it periodically; the watchdog reads
-   its mtime, so it needs no connection *to* Wardmast, only that one existed at
+   its mtime, so it needs no connection *to* Archeto, only that one existed at
    some point) and `tmux list-clients` reporting zero attached clients. Either
    signal alone being healthy is enough to hold off — a plain `wardmast`
    restart, or a client that briefly detached, must not reap an otherwise-fine
@@ -666,7 +666,7 @@ bounded ring (suggest 2 MB) of recent frames.
   `capture-pane` and resets the client's sequence. Cheap and always correct.
 
 This is why resume is keyed to **session id + seq**, not to a socket: a flaky
-connection, a laptop sleeping, and an Wardmast restart are all the same event to
+connection, a laptop sleeping, and an Archeto restart are all the same event to
 the client.
 
 **Backpressure.** A browser on a slow link cannot keep up with a build log. Phoenix
@@ -740,7 +740,7 @@ phase. Resume arithmetic becomes `pread(file, last_seq, head - last_seq)`; the
 in-memory ring becomes a fast path that preserves frame boundaries rather than
 the source of truth; and a reconnect after a `wardmast` restart is **gapless**
 rather than a repaint, because the `cat` tmux spawned lives in the *session's*
-scope, keeps appending while Wardmast is dead, and a new reader picks the
+scope, keeps appending while Archeto is dead, and a new reader picks the
 numbering back up from the file size. §12 item 7's ring size therefore matters
 less than it looked: outside the ring is not automatically a repaint.
 
@@ -871,7 +871,7 @@ must be vendored into `assets/css/` and imported from `app.css`.
 **`@xterm/addon-canvas`.** Justification specific to this app:
 
 - The WebGL addon is faster on large, fast-scrolling output, but it consumes a
-  WebGL context. Browsers cap live contexts (~8–16); the Wardmast dashboard is a
+  WebGL context. Browsers cap live contexts (~8–16); the Archeto dashboard is a
   multi-panel app the operator keeps open across tabs, and decision 2 asks for
   **multiple concurrent sessions**. Several terminals plus any future chart is
   exactly the shape that hits context loss, which manifests as a blank terminal —
@@ -1184,7 +1184,7 @@ is real and correctly handled.
 |---|---|
 | **JSONL ingestion** (recommended) | Works today, in both auth modes, with Remote Control, with **no launch-time configuration the session could omit**. Carries tokens *and* dollars *and* per-model breakdown. ~80% of the reader already exists. |
 | **Reintroduce a proxy for sessions** | **Rejected.** #1605 removed it deliberately; re-adding it for data already on disk is a regression. It would also need `ANTHROPIC_BASE_URL` in the session env — a single misconfiguration silently unmeters a session, the exact failure this feature exists to fix. It is *more* fragile than the file, not less. Worth noting it also fails on a technicality: it cannot see cache-read/cache-write split pricing decisions the CLI makes, and would force us to re-derive cost the CLI already computed. |
-| **Claude Code OpenTelemetry export** | **Rejected for now.** Claude Code can export OTel metrics, but it needs a collector endpoint configured at launch (same silent-misconfiguration risk as the proxy), adds an infrastructure dependency Wardmast does not otherwise have, and is aggregate-oriented. Reasonable *later* as a cross-provider unifier; not the first implementation. |
+| **Claude Code OpenTelemetry export** | **Rejected for now.** Claude Code can export OTel metrics, but it needs a collector endpoint configured at launch (same silent-misconfiguration risk as the proxy), adds an infrastructure dependency Archeto does not otherwise have, and is aggregate-oriented. Reasonable *later* as a cross-provider unifier; not the first implementation. |
 | **`CloudProbe` / `/api/oauth/usage`** | **Not viable.** Account-level utilisation percentages, not per-session tokens (#1602). It answers "how close to the cap", not "what did this session cost". Complementary, not a substitute. |
 | **Parse the rendered terminal output** | **Rejected.** Scraping `/cost` output is brittle and only available on demand. |
 
@@ -1193,7 +1193,7 @@ is real and correctly handled.
 The schema is already correct. Required changes are small:
 
 1. **Write rows.** New `Archeto.Sessions.UsageIngest` creates `Usage.Event` with
-   `source: :coordinator_session`, `session_id: <Wardmast session id>`,
+   `source: :coordinator_session`, `session_id: <Archeto session id>`,
    `task_id: nil`. No migration needed for the discriminator — `:66` already lists
    it.
 2. **Cost.** `cost_usd` from `cost-state.totalCostUSD` (delta since last row).
@@ -1478,7 +1478,7 @@ is **choosing per session** and being explicit about the trade.
 
 ### 8.2 Mode B is primary (Amendment 2), and what "isolation" then means
 
-Wardmast is LAN-only and stays that way; the host moves between tailnets; so when
+Archeto is LAN-only and stays that way; the host moves between tailnets; so when
 the operator is away, **Remote Control is the only way to reach a session** — and
 it needs no inbound ports and outsources remote auth to Anthropic. Since Remote
 Control requires mode B (§8.3), **mode B is the default**, not the exception.
@@ -1539,13 +1539,13 @@ token does not carry it.
 1. `--remote-control` must be **disabled in the UI when mode A is selected**, with
    the reason shown. Offering a toggle that silently does nothing is the worst
    outcome.
-2. When mode B + Remote Control is selected, Wardmast must **verify the bridge
+2. When mode B + Remote Control is selected, Archeto must **verify the bridge
    came up** — poll the session JSONL for a `bridge-session` record within a
    timeout and surface `bridge_unavailable` (§5.2 `error`) if absent. Never report
    "reachable remotely" on the strength of having passed a flag.
 3. `--remote-control [name]` and `--remote-control-session-name-prefix` let
-   Wardmast name sessions. The remote session title combines the operator-provided
-   name with the Wardmast session id for traceability: `<name> · <first-8-chars-of-id>`
+   Archeto name sessions. The remote session title combines the operator-provided
+   name with the Archeto session id for traceability: `<name> · <first-8-chars-of-id>`
    when named, or just the full id when unnamed. This keeps the claude.ai session
    traceable back to its row while remaining readable.
 
@@ -1620,7 +1620,7 @@ with `"type" => "http"` pointing at the loopback MCP endpoint
 **It goes in the session's cwd** (`workspace/`), not at the session root. Claude
 Code auto-loads `.mcp.json` from the working directory only, and `launch.sh`
 `cd`s into `workspace/` before `exec`ing the agent — a copy one level up is a
-copy the session never reads, and the session would start with no Wardmast MCP
+copy the session never reads, and the session would start with no Archeto MCP
 server registered at all. This corrects an earlier draft of the §9.1 tree above,
 which drew it at the session root.
 
@@ -1645,7 +1645,7 @@ Per the operator's decision ("a stale memory is worse"), a session mounts memory
 | `user` | always, all sessions | read | who the operator is — behavioural, doesn't rot |
 | `feedback` | always, all sessions | read | working doctrine — behavioural, doesn't rot |
 | `reference` | always, all sessions | read | pointers to external resources |
-| `project` | **only** the session's bound workspace | read | cites `file:line`/modules; rots fast; a my-app session must not load Wardmast internals |
+| `project` | **only** the session's bound workspace | read | cites `file:line`/modules; rots fast; a my-app session must not load Archeto internals |
 
 A `project` memory scopes to a workspace via its own `metadata.workspace_id`
 frontmatter key (the workspace's id, matching `session.workspace_id`). A
@@ -1687,7 +1687,7 @@ never a writer of the shared layer (Amendment 3.5).
 `Archeto.Sessions.TranscriptDistillation` makes one bounded model pass over an
 ended session's archived JSONL (§11). It does not read the raw PTY stream,
 because Claude Code's TUI paints with cursor positioning, so that stream strips
-down to run-together redraws. The model answers in JSON, and Wardmast renders
+down to run-together redraws. The model answers in JSON, and Archeto renders
 each candidate's frontmatter itself. It stamps `source_transcript` (the archive
 path) and a `turn_range` checked against the window of numbered turns the model
 was shown, and it drops anything it cannot anchor or that promotion would
@@ -1769,14 +1769,14 @@ sees a brief "reconnecting" state, not a dead terminal.
 
 Remaining guards:
 
-- **Restart recursion.** A session that restarts Wardmast on a crash-loop can wedge
+- **Restart recursion.** A session that restarts Archeto on a crash-loop can wedge
   the fleet. Rate-limit: refuse more than N restarts per window from session-origin
   callers, and surface it rather than failing silently.
 - **Dispatch recursion.** Already modelled: `can_dispatch` (`scope.ex:20`) is the
   documented coordinator-only guardrail. Default **off**; on is a deliberate
   pre-launch choice.
 - **Self-kill.** A session must not be able to terminate *its own* scope through
-  Wardmast's API (it would kill the caller mid-call). Reject with a clear error;
+  Archeto's API (it would kill the caller mid-call). Reject with a clear error;
   the operator kills it from the dashboard or the CLI.
 
 ### 10.2 Hazard 2 — reach into `/home/me/dev/wardmast`

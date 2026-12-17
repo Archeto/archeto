@@ -60,8 +60,8 @@ defmodule ArchetoCli.Cmd.Doctor.SandboxKey do
               Enum.join(findings, "; "),
           hint:
             "The backend runs use is `#{@canonical}`. Set the one you want with " <>
-              "`ward config set #{@canonical} <bwrap|auto|podman>`, then restart the server " <>
-              "(`ward server restart`): the boot config migrator folds the root key into " <>
+              "`archeto config set #{@canonical} <bwrap|auto|podman>`, then restart the server " <>
+              "(`archeto server restart`): the boot config migrator folds the root key into " <>
               "`agent.security.sandbox` (the canonical value wins). Without a restart: " <>
               "`bin/archeto eval Archeto.Release.migrate_config`.",
           blocks_readiness: false

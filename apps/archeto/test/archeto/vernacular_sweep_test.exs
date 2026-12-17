@@ -203,7 +203,7 @@ defmodule Archeto.VernacularSweepTest do
         # Exclude decommission_sweep which may contain historical artifact matching.
         unless String.contains?(file, ["decommission_sweep"]) do
           refute content =~ ~r/\bsling\b/,
-                 "File #{file}: Found 'sling' (Gas Town terminology) — should be removed or replaced with Wardmast terminology in comments"
+                 "File #{file}: Found 'sling' (Gas Town terminology) — should be removed or replaced with Archeto terminology in comments"
         end
       end
     end

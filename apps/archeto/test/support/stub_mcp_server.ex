@@ -1,8 +1,8 @@
 defmodule Archeto.Test.StubMcpServer do
   @moduledoc """
   A minimal MCP server (Streamable HTTP, JSON responses) on a loopback port, for
-  the live podman Codex test (bd-50d5j6): it stands in for Wardmast's `/mcp` so a
-  real `codex exec` in a container can be seen reaching it through the Wardmast
+  the live podman Codex test (bd-50d5j6): it stands in for Archeto's `/mcp` so a
+  real `codex exec` in a container can be seen reaching it through the Archeto
   bridge with its bearer token.
 
   Serves one tool, `ping`. Every JSON-RPC request is reported to `owner` as

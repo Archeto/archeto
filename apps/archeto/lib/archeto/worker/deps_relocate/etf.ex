@@ -20,7 +20,7 @@ defmodule Archeto.Worker.DepsRelocate.Etf do
   truncated term, an oversized inflate): the caller leaves the file alone, which costs
   a rebuild and never builds something wrong.
 
-  A single self-contained file with no dependency on the rest of Wardmast: the pod's
+  A single self-contained file with no dependency on the rest of Archeto: the pod's
   `seed-layer` script runs it as `elixir -r etf.ex -r deps_relocate.ex`.
   """
 

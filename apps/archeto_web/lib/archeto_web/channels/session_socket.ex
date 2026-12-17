@@ -56,7 +56,7 @@ defmodule ArchetoWeb.SessionSocket do
   @impl true
   def id(_socket), do: nil
 
-  # bd-c1qq7l (G9): a connection that came through a jailed worker's Wardmast
+  # bd-c1qq7l (G9): a connection that came through a jailed worker's Archeto
   # bridge is loopback by address only. It never gets a coordinator's terminal,
   # whatever token it presents.
   defp authorized?(params, connect_info) do

@@ -510,7 +510,7 @@ defmodule Archeto.Workflows.MergedPRFinalizer do
       at = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
       line =
-        "Review waiver: PR #{task.pr_ref} was merged outside Wardmast with no ReviewGate " <>
+        "Review waiver: PR #{task.pr_ref} was merged outside Archeto with no ReviewGate " <>
           "round recorded for this ticket — no automated review covered it " <>
           "(recorded #{at} by merged_pr_finalizer)."
 

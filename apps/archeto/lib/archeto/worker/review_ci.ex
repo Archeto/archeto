@@ -661,7 +661,7 @@ defmodule Archeto.Worker.ReviewCi do
       #{rerun_line}
       Reproduce each failing check locally, fix the root cause in this branch, commit and
       push. Do not weaken or delete a test to make it pass.
-      Do NOT poll CI (`gh run watch`, `gh run view`, `gh pr checks`): Wardmast re-runs and
+      Do NOT poll CI (`gh run watch`, `gh run view`, `gh pr checks`): Archeto re-runs and
       watches CI after your push, and the failing output is below.
 
     #{status_line(sha, checks)}

@@ -8,7 +8,7 @@ defmodule ArchetoCli.Cmd.SelfUpdateBoundaryTest do
   setup do
     tmp = Path.join(System.tmp_dir!(), "ward-su-bnd-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
-    install_path = Path.join(tmp, "ward")
+    install_path = Path.join(tmp, "archeto")
 
     System.put_env("WARDMAST_INSTALL_BIN", install_path)
     System.put_env("ARB_RELEASE_REPO", @repo)
@@ -58,22 +58,22 @@ defmodule ArchetoCli.Cmd.SelfUpdateBoundaryTest do
           "tag_name" => "v9.9.9",
           "assets" => [
             %{
-              "name" => "ward",
-              "browser_download_url" => "https://github.internal/dl/v9.9.9/ward"
+              "name" => "archeto",
+              "browser_download_url" => "https://github.internal/dl/v9.9.9/archeto"
             },
             %{
-              "name" => "ward.sha256",
-              "browser_download_url" => "https://github.internal/dl/v9.9.9/ward.sha256"
+              "name" => "archeto.sha256",
+              "browser_download_url" => "https://github.internal/dl/v9.9.9/archeto.sha256"
             }
           ]
         }, 200}},
-      {{"get", "/dl/v9.9.9/ward"},
+      {{"get", "/dl/v9.9.9/archeto"},
        fn conn ->
          conn
          |> Plug.Conn.put_resp_content_type("application/octet-stream")
          |> Plug.Conn.send_resp(200, bin)
        end},
-      {{"get", "/dl/v9.9.9/ward.sha256"},
+      {{"get", "/dl/v9.9.9/archeto.sha256"},
        fn conn ->
          conn
          |> Plug.Conn.put_resp_content_type("text/plain")

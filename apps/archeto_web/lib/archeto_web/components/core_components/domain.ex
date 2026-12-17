@@ -3,7 +3,7 @@ defmodule ArchetoWeb.CoreComponents.Domain do
   Domain primitives from the operator-console design handoff: TaskCard,
   RunRow, LogStream, StatCard, IndexHeader.
 
-  These are the components that know what Wardmast *is* — an issue on the
+  These are the components that know what Archeto *is* — an issue on the
   board, one run against it, that run's transcript. They compose the core
   (`ArchetoWeb.CoreComponents.Core`) and data
   (`ArchetoWeb.CoreComponents.Data`) primitives rather than restating them.
@@ -428,7 +428,7 @@ defmodule ArchetoWeb.CoreComponents.Domain do
       <.run_row role="review" worker="w-19" status="waiting" round={2} outcome="1 finding open" duration="41m" />
       <.run_row role="fix_pass" worker="w-16" status="failed" outcome="exit 1 · mix test" duration="6m" />
 
-  `role` is one of Wardmast's real run kinds from `Archeto.Workers.Run` —
+  `role` is one of Archeto's real run kinds from `Archeto.Workers.Run` —
   `implement`, `review`, `fix_pass`, `conflict` — except that an `implement`
   run the ReviewGate dispatched for a revise round (`role` `"impl"` on the
   row) shows as `impl`, apart from the authoring run. Don't invent others;

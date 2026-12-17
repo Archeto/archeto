@@ -69,7 +69,7 @@ defmodule ArchetoCli.Cmd.Tracker do
       IO.puts(@moduledoc)
     else
       {opts, rest, mode} =
-        ArgParser.parse(argv, command: "ward tracker migrate-epics", switches: @switches)
+        ArgParser.parse(argv, command: "archeto tracker migrate-epics", switches: @switches)
 
       validate!(opts, rest)
 
@@ -102,7 +102,7 @@ defmodule ArchetoCli.Cmd.Tracker do
     {status, doc} = post_any(body("apply", opts))
     write!(path, doc)
     emit(doc, mode)
-    IO.puts(:stderr, "ward: rollback manifest written to #{path}")
+    IO.puts(:stderr, "archeto: rollback manifest written to #{path}")
     if status == :partial, do: partial_exit()
   end
 
@@ -167,7 +167,7 @@ defmodule ArchetoCli.Cmd.Tracker do
 
   @spec partial_exit() :: no_return()
   defp partial_exit do
-    IO.puts(:stderr, "ward: some entries FAILED — the manifest records what was done.")
+    IO.puts(:stderr, "archeto: some entries FAILED — the manifest records what was done.")
     Output.halt(1)
   end
 

@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.Dashboard do
   Minting a dashboard login is an operator act (P-28,
   `docs/design/tier-proof-boundaries.md`): the CLI first mints a short-lived
   coordinator token over the operator socket (`ArchetoCli.OperatorSocket`,
-  peer-credential checked, refused for any process Wardmast spawned) and sends
+  peer-credential checked, refused for any process Archeto spawned) and sends
   that — never `ARB_TOKEN`, which a coordinator session also holds — to
   `POST /api/dashboard/login_tokens`. Run it from your own shell on the
   server host.
@@ -29,7 +29,7 @@ defmodule ArchetoCli.Cmd.Dashboard do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, rest, mode} = ArgParser.parse(argv, command: "ward dashboard", switches: [])
+      {_opts, rest, mode} = ArgParser.parse(argv, command: "archeto dashboard", switches: [])
 
       case rest do
         ["login" | _] -> login(mode)

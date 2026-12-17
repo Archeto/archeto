@@ -41,7 +41,7 @@ defmodule ArchetoCli.Cmd.Breaker do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward breaker",
+          command: "archeto breaker",
           switches: [
             workspace: :string,
             kind: :string,

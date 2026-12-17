@@ -5,7 +5,7 @@ defmodule Archeto.Sessions.Session do
 
   A row is the **durable identity** of a session whose actual process lives
   outside the BEAM entirely: a `systemd-run --user --scope` transient unit
-  holding a tmux server holding the agent's PTY (§4.3). Wardmast keeps no port,
+  holding a tmux server holding the agent's PTY (§4.3). Archeto keeps no port,
   pid or fd — see `Archeto.Sessions` — so this table plus the two derived
   names in `Archeto.Sessions.Naming` are the *whole* of what survives a
   `systemctl --user restart wardmast`, and the boot-time adoption sweep
@@ -15,7 +15,7 @@ defmodule Archeto.Sessions.Session do
   ## Fields
 
     * `name` — an operator-supplied display name (bd-o2vtsz), passed through to
-      `claude --name` at launch (`Archeto.Sessions.Provisioning`) so Wardmast and
+      `claude --name` at launch (`Archeto.Sessions.Provisioning`) so Archeto and
       the session agree. **Not** the cwd-derived name Claude Code keeps in its
       own `sessions/<pid>.json` — every session's cwd basename is the literal
       string `workspace`, so that name collides across the whole fleet and is
@@ -23,7 +23,7 @@ defmodule Archeto.Sessions.Session do
       `Archeto.Sessions.DisplayName.resolve/1` is the one place that decides
       what to show instead (the session's own `ai-title`, then a short id).
       Settable at create and updatable afterwards via `:rename`, but a rename
-      is **Wardmast-side only** — there is no way to safely rewrite a live
+      is **Archeto-side only** — there is no way to safely rewrite a live
       session's own `sessions/<pid>.json` from outside, so a later rename does
       not reach Claude Code's prompt box / `/resume` picker / terminal title
       for a session already running. Only `--name` at launch does.
@@ -357,7 +357,7 @@ defmodule Archeto.Sessions.Session do
 
     update :rename do
       description """
-      Change the operator-supplied display name (bd-o2vtsz). Wardmast-side
+      Change the operator-supplied display name (bd-o2vtsz). Archeto-side
       only — a session already running keeps whatever name `--name` gave it
       at launch; see the `name` attribute doc for why this does not reach a
       live session's own `sessions/<pid>.json`.

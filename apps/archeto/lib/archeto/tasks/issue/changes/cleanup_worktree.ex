@@ -29,7 +29,7 @@ defmodule Archeto.Tasks.Issue.Changes.CleanupWorktree do
 
   The branch worktree is judged by `Worktree.leftover_work/2`, not by a bare
   `git status`: untracked build junk (`__pycache__`, `_build`, `deps`,
-  `node_modules`, ...) and Wardmast's own injected config (`.mcp.json`, even
+  `node_modules`, ...) and Archeto's own injected config (`.mcp.json`, even
   when the repo tracks one) are not work, so a worktree holding only those is
   removed. Staged or modified files, untracked source files and commits on no
   remote ARE work: the worktree is left in place, a warning names its path,

@@ -1,6 +1,6 @@
 defmodule Archeto.Screenshots.TaskCheck do
   @moduledoc """
-  `ward screenshots check` / MCP `screenshots_plan_check` / `POST /api/issues/:id/screenshots/check`:
+  `archeto screenshots check` / MCP `screenshots_plan_check` / `POST /api/issues/:id/screenshots/check`:
   the same plan check the `arb done` commit gate runs (`Archeto.Screenshots.PlanCheck`), asked
   early by a worker about its own task, so a missing or invalid plan is fixed before `arb done`.
 

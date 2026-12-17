@@ -45,7 +45,7 @@ defmodule Archeto.Loop.Replay.CliRunner do
     * a private `TMPDIR`, removed with the run;
     * the replay's fences: `arb` points at a port nothing listens on and has no
       workspace or token (and the run gets no MCP config), so nothing reaches
-      Wardmast; `gh`/`glab` read empty config dirs, so there is no forge login;
+      Archeto; `gh`/`glab` read empty config dirs, so there is no forge login;
       git reads a config of the replay's own with no credential helper, never
       prompts, and has no ssh transport. With the sandbox's missing remote,
       nothing can be pushed.

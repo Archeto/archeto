@@ -1,6 +1,6 @@
 defmodule Archeto.NodeAgent.K8s.Boot do
   @moduledoc """
-  The node-agent boot of a cluster controller: the Wardmast release with
+  The node-agent boot of a cluster controller: the Archeto release with
   `ARB_ROLE=agent` and `ARB_AGENT_BACKEND=k8s`, as the rendered Deployment runs it
   (`docs/design/remote-workers.md` K§2.2, K§2.4; ticket K14).
 

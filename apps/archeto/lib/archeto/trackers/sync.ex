@@ -27,7 +27,7 @@ defmodule Archeto.Trackers.Sync do
 
   A `:validation_failed` from the tracker is normally loud, but it can be a
   benign race: e.g. GitHub auto-closes an issue via a `Closes #N` keyword
-  between Wardmast's pre-flight GET (which saw "open") and the subsequent PATCH.
+  between Archeto's pre-flight GET (which saw "open") and the subsequent PATCH.
   `do_transition/2` re-fetches the upstream item after a `validation_failed` and
   suppresses the escalation if the item is already at the desired state — the
   transition was a no-op, not a real failure.

@@ -26,7 +26,7 @@
   # Traversal.FileModule — ignored app-wide, 64 findings.
   #
   # The check flags every `File.*` call whose path is a variable rather than
-  # a literal. Wardmast's job is to manage git worktrees, agent config dirs
+  # a literal. Archeto's job is to manage git worktrees, agent config dirs
   # and log files on the operator's own machine, so that describes very
   # nearly every file operation it performs; the check has no signal left
   # here to give.
@@ -38,7 +38,7 @@
   # persisted run id rather than from request input, and not a function this
   # check flags — and takes no path parameter from any request; paths in this
   # app are built from workspace config the operator wrote and from worktree
-  # roots Wardmast itself allocated. Re-examine this entry the day a controller
+  # roots Archeto itself allocated. Re-examine this entry the day a controller
   # or LiveView starts accepting a filename.
   #
   # Same reasoning and same entry as the sibling codebases (app, my-app).

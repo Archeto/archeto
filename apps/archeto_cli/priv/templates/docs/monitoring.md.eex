@@ -5,7 +5,7 @@ streaming connection doesn't fit the discrete-call shape of an MCP tool, and
 minting the token that feeds it is a one-off bootstrapping step, not
 something worth its own MCP tool. No MCP-first guidance applies here.
 
-Wardmast pushes live events over a long-lived chunked HTTP connection instead
+Archeto pushes live events over a long-lived chunked HTTP connection instead
 of making you poll. Route: `GET /events?token=<coord_token>&subscribe=<topics>`.
 
 Default topics if you omit `subscribe`: `inbox,review_gate,worker_failed`.
@@ -20,10 +20,10 @@ subscribe=inbox,review_gate,worker_failed,worker_done
 A **success-only filter makes a crash look like "still running."** Always
 include `worker_failed` and `review_gate`.
 
-> **Inside an Wardmast session** (`$ARB_SESSION_ID` set), skip this whole
+> **Inside an Archeto session** (`$ARB_SESSION_ID` set), skip this whole
 > runbook and use the session's own event monitor (bd-aqafdr) instead. This
 > doc is for the operator's own shell or a Claude Code session opened
-> against a plain `arb init` checkout, with no Wardmast session of its own.
+> against a plain `arb init` checkout, with no Archeto session of its own.
 
 ## Minting a token
 
@@ -113,7 +113,7 @@ everything persisted after that point before rejoining the live tail — so a
 gap in coverage only happens if the client reconnects without tracking its
 last cursor, the way the self-healing loop above does (it re-mints a token
 and reconnects cold every cycle). Escalations persist in the mailbox
-regardless — `mcp__wardmast__coordinator_inbox` (CLI: `arb message inbox`) is
+regardless — `mcp__archeto__coordinator_inbox` (CLI: `arb message inbox`) is
 the source of truth; the stream is only for waking you up to check it. To
 tell a *broken* stream from a *quiet* one, cause a known event (e.g. send
 yourself a test message) and confirm it appears.

@@ -126,7 +126,7 @@ defmodule Archeto.Workflows.PRPatrol.AuthorScopeTest do
       assert :ok = AuthorScope.push_decision(follow_up!(ws, "7"), ws, "owner/repo")
     end
 
-    test "allows a PR linked to a Wardmast ticket" do
+    test "allows a PR linked to an Archeto ticket" do
       ws = workspace!(%{})
       stub_pr_author(7, "the-operator")
 

@@ -121,7 +121,8 @@ defmodule ArchetoCli.Cmd.Doctor.LegacyNamesTest do
       assert result.detail =~ "arbiter"
     end
 
-    test "a wardmast server in .mcp.json is current, not a leftover", ctx do
+    test "a wardmast server in .mcp.json is a leftover too, with the command that fixes it",
+         ctx do
       o = opts(ctx)
 
       File.write!(
@@ -129,7 +130,45 @@ defmodule ArchetoCli.Cmd.Doctor.LegacyNamesTest do
         Jason.encode!(%{"mcpServers" => %{"wardmast" => %{"url" => "http://x"}}})
       )
 
+      result = LegacyNames.check(o)
+      assert result.status == :warn
+      assert result.detail =~ "MCP server `wardmast`"
+      assert result.hint =~ "archeto install mcp --migrate"
+      assert result.hint =~ "--from arbiter"
+    end
+
+    test "an archeto server in .mcp.json is current, not a leftover", ctx do
+      o = opts(ctx)
+
+      File.write!(
+        Path.join(project(o), ".mcp.json"),
+        Jason.encode!(%{"mcpServers" => %{"archeto" => %{"url" => "http://x"}}})
+      )
+
       assert LegacyNames.check(o).status == :ok
+    end
+
+    test "a Codex [mcp_servers.wardmast] table and mcp__wardmast__* allowlist entries are listed",
+         ctx do
+      o = opts(ctx)
+      File.mkdir_p!(Path.join(o[:home], ".codex"))
+      File.mkdir_p!(Path.join(o[:home], ".claude"))
+
+      File.write!(
+        Path.join(o[:home], ".codex/config.toml"),
+        "[mcp_servers.wardmast]\nurl = \"x\"\n"
+      )
+
+      File.write!(
+        Path.join(o[:home], ".claude/settings.json"),
+        Jason.encode!(%{"permissions" => %{"allow" => ["mcp__wardmast__*"]}})
+      )
+
+      result = LegacyNames.check(o)
+      assert result.status == :warn
+      assert result.detail =~ "config.toml"
+      assert result.detail =~ "mcp__wardmast__"
+      assert result.hint =~ "archeto install mcp --migrate"
     end
 
     test "a Codex [mcp_servers.arbiter] table is listed", ctx do

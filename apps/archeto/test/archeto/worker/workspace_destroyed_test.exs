@@ -6,7 +6,7 @@ defmodule Archeto.Worker.WorkspaceDestroyedTest do
 
   The four escalations that produced this issue (`fp-7zn1p7`, `fp-6u0wu1`,
   `cr-ag13cz`, `fp-ry8klj`) each reached the coordinator as a differently
-  worded free-text "needs human review" note, because Wardmast itself had no
+  worded free-text "needs human review" note, because Archeto itself had no
   concept of the condition:
 
     * `commit_gate/1` gates on `File.dir?(worktree)` and **fails open** when

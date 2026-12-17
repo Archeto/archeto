@@ -47,7 +47,7 @@ Three findings from the code shaped these and are easy to miss:
 
 | Option | For | Against |
 |---|---|---|
-| **A. Inside the worker's container after the worker finishes** | Toolchain, deps cache and services already there | The container is the *agent's*: provider credentials, the Wardmast bridge, ticket egress grants, a writable worktree with the agent's uncommitted state. A capture there is not reproducible (the "before" needs a clean merge-base tree, which the agent's checkout is not) and mixes an untrusted-input app boot with a live agent. The pod is also torn down at exit, so on a cluster there is nothing left to run in; keeping it alive pins a slot while it waits for PR creation |
+| **A. Inside the worker's container after the worker finishes** | Toolchain, deps cache and services already there | The container is the *agent's*: provider credentials, the Archeto bridge, ticket egress grants, a writable worktree with the agent's uncommitted state. A capture there is not reproducible (the "before" needs a clean merge-base tree, which the agent's checkout is not) and mixes an untrusted-input app boot with a live agent. The pod is also torn down at exit, so on a cluster there is nothing left to run in; keeping it alive pins a slot while it waits for PR creation |
 | **B. A CI job whose artifacts Arbiter reads** (as visual-baselines does) | Real CI environment; no capture code in Arbiter | Needs a job *in every repo's pipeline*, and the GitHub App token this deployment uses cannot create or edit `.github/workflows/`, so Arbiter could not even add it. CI runs the head only: the before shot needs a second boot at the merge-base, i.e. a second job plus matrix wiring per repo. Latency is the CI queue; artifacts expire (visual-baselines already documents that); fork/merged-results pipelines run at a different SHA. The worker→Arbiter contract (§5) would have to be a CI input. Visual-baselines can lean on CI because the repo *already* has a Playwright suite; capture-of-arbitrary-routes does not |
 | **C. A separate Arbiter-run pass in a fresh pod (chosen)** | Clean, reproducible, credential-free sandbox; placeable on a node or the primary; same image as the repo's worker, so the app boots with the toolchain it was built for; idempotent, so loss is retried | New pass kind and a Chromium sidecar image |
 | D. On the primary host with the existing `preview` machinery | Already boots the app, allocates ports (`preview_leases`), reads the same `command`/`setup` | Runs on the host with the host's toolchain, not the repo's worker image, and **needs the toolchain installed on the primary** (remote nodes only ever run podman, so the primary may have none). No network isolation: a mis-pointed `DATABASE_URL` reaches whatever the host can reach. The cluster does not help |
@@ -103,7 +103,7 @@ runs no agent, and needs no provider account.
   makes rendering depend on each repo's `apt` state.
 * **Exits.** None except the egress proxy's **baseline** allow-list (hex/npm registries etc.),
   because `mix deps.get`/`npm ci` may be needed when the head changed the lockfile (the
-  `DepsCache` is keyed on the default branch's `mix.lock`). No ticket grants, no Wardmast
+  `DepsCache` is keyed on the default branch's `mix.lock`). No ticket grants, no Archeto
   bridge, no MCP, no `arb`. `:no_public_upload` hosts stay hard-denied.
 * **Resource limits.** The pod gets its own cgroup limits, independent of the worker's:
   `limits.memory` (default 4 GiB, max 16), `limits.cpus` (default 2), `--pids-limit 1024`,
@@ -350,7 +350,7 @@ come from the host side, **without opening the sandbox**. Operator guide: [scree
   cache is read-only). The bridge runs as the server's user; it only copies bytes between the
   app's relay and the service. The boot sweep judges a server by its OS pid alone (as
   `TestServices` does): a dead server whose pid was reused keeps its containers until a later
-  boot, and a second Wardmast in another pid namespace sharing the same podman storage could
+  boot, and a second Archeto in another pid namespace sharing the same podman storage could
   take a live one's for orphans. A checkout that commits `_build` as a link gets no asset-tool
   links (a setup failure): the host never writes through a path the worker chose.
 * **Tests.** `Services.PodmanTest` (fake podman and bridge: flags, unique names per boot,

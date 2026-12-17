@@ -7,17 +7,17 @@ and §9 (G16). Mechanism: `Archeto.Worker.GitCredential`.
 
 ## What you (the operator) have to create
 
-Wardmast cannot create these for you. For each repo workers push to, pick one:
+Archeto cannot create these for you. For each repo workers push to, pick one:
 
-| Kind | You create | You register in Wardmast |
+| Kind | You create | You register in Archeto |
 |---|---|---|
 | `deploy_key` | An SSH keypair (`ssh-keygen -t ed25519 -N '' -f key`), added as a **deploy key with write access** on that one repo (GitHub: Settings → Deploy keys → Allow write access; GitLab: Repository settings → Deploy keys → Grant write permissions). One key per repo: both forges refuse to reuse a key across repos. | The **private** key as a workspace secret |
 | `github_app` | A GitHub App with *Repository permissions*: Contents **read & write**, Pull requests **read & write**, Issues **read & write**, Actions **read & write** (CI re-runs), Workflows **read & write** (pushes that change `.github/workflows/*`), Metadata read (nothing under *Account* permissions, no *Administration*). Install it on the repos only (not "all repositories"). After you edit an App's permissions, the org/installation owner must accept them on the installation (GitHub: Settings → Installed GitHub Apps → Review request); until then minting returns `422 The permissions requested are not granted to this installation`. If only Workflows is missing, the mint retries without it and logs a warning, but pushes that change `.github/workflows/*` are refused. Note the App id, the installation id (the number in the installation's URL) and generate a private key (`.pem`). | The `.pem` as a workspace secret, plus the two ids |
-| `gitlab_project_token` | A **parent** GitLab personal access token (scope `api`) of a Maintainer or Owner of the one project, ideally a dedicated service-account user. Wardmast mints the token a worker holds from it, per run (see "GitLab" below). | The parent token as a workspace secret |
+| `gitlab_project_token` | A **parent** GitLab personal access token (scope `api`) of a Maintainer or Owner of the one project, ideally a dedicated service-account user. Archeto mints the token a worker holds from it, per run (see "GitLab" below). | The parent token as a workspace secret |
 | `gitlab_bot_token` | **GitLab Free tier** (project access tokens need Premium). A dedicated **bot user** (identity-verified on GitLab.com: pipelines run as the pushing user, see below), Developer on the target projects and nothing else, and a personal access token for it (`read_api` + `read_repository` + `write_repository`, with an expiry). Weaker than `gitlab_project_token`: see "GitLab Free tier" below. | The bot's PAT as a workspace secret |
 | `token` | A **fine-grained** GitHub personal access token limited to the one repo (Contents + Pull requests + Issues read/write), or a GitLab **project** access token (role Developer, scopes `api`/`write_repository`). A **classic** GitHub PAT is refused: it reaches every repo its owner does. | The token as a workspace secret |
 
-A GitHub App is the most useful kind on GitHub: Wardmast mints a fresh installation token
+A GitHub App is the most useful kind on GitHub: Archeto mints a fresh installation token
 per dispatch, restricted (`repositories`) to the ticket's repo with only the
 permissions a worker needs, and a second, narrower one for `tracker_write`. A
 deploy key has no API access, so the tracker token comes from the `tracker_write`
@@ -61,7 +61,7 @@ instance, `https://git.example.com/api/v4`, default `https://<host>/api/v4`),
 `expires_in_days` (`gitlab_project_token` only: 1 to 7, default 2). `gitlab_bot_token` takes `secret` (required), `projects` and `expires_at` (below).
 The config is validated on write; a typo is refused rather than read as "unset".
 
-## When Wardmast refuses to dispatch
+## When Archeto refuses to dispatch
 
 A spawn that can push (an implementer: first dispatch, revise round, CI fix pass,
 conflict pass that is not pushed by the host) is **refused** when its repo has no
@@ -113,7 +113,7 @@ and fails, whatever the token could have reached. Prompts are off
 
 ## GitLab: `gitlab_project_token` (bd-3llb3y)
 
-GitLab has no installation token to mint from a key, so Wardmast builds the same thing
+GitLab has no installation token to mint from a key, so Archeto builds the same thing
 from GitLab's **project access tokens**:
 
 * **Mint.** At each spawn the primary calls `POST /projects/:id/access_tokens` with the
@@ -129,7 +129,7 @@ from GitLab's **project access tokens**:
   (pipelines, jobs, job logs, artifacts, merge requests and their notes). It has no API
   write access, so it **cannot approve or merge** a merge request, open or edit one, or
   change settings (that needs `api`). It cannot reach another project: a project access
-  token is bound to its project. Wardmast checks the reply, and a token granted more scopes
+  token is bound to its project. Archeto checks the reply, and a token granted more scopes
   or a higher role than asked for is revoked at once and the spawn refused.
 * **Delivery.** As the `token` kind does locally: `ARB_GIT_TOKEN` and the path-pinned git
   credential helper, with `git@<host>:` and `ssh://git@<host>/` remotes rewritten to https
@@ -150,7 +150,7 @@ from GitLab's **project access tokens**:
   podman secret or run-spec value is built from it, `withheld_values/1` drops an env var that
   carries it from a remote run, the output scrubber masks it, and `inspect/1` of the
   credential hides it. Its reach is whatever its owner can do: use a **dedicated
-  service-account user** that is Maintainer on only the projects Wardmast works on.
+  service-account user** that is Maintainer on only the projects Archeto works on.
 * **Placement.** The kind is remote-carryable (`Placement.remote_git_credential_kinds/0`):
   `prefer_remote` places the run on a node and `remote_only` does not hold it.
 
@@ -159,7 +159,7 @@ Mechanisms considered:
 | Mechanism | Verdict |
 |---|---|
 | **Project access token**, minted and revoked through the API from a primary-only parent PAT | **Chosen.** Bound to one project, scopes and role set per token, revocable, serves both push and API. |
-| CI job token (`CI_JOB_TOKEN`) | Rejected: exists only inside a CI job, so Wardmast cannot mint one for a worker, and its rights are narrow and set by the instance. |
+| CI job token (`CI_JOB_TOKEN`) | Rejected: exists only inside a CI job, so Archeto cannot mint one for a worker, and its rights are narrow and set by the instance. |
 | OAuth application with scoped tokens | Rejected: a token belongs to a *user*, so it reaches every project that user can; it cannot be limited to one project, and it needs an app registration and an authorization flow per run. |
 
 GitLab tiers (docs.gitlab.com, read 2026-10-16): project access tokens need **Premium or
@@ -210,10 +210,10 @@ kinds. It is an explicit opt-in and it is **weaker**; read "Compared with
 
 ### Setting it up
 
-1. Create a **dedicated GitLab user** for Wardmast (a normal user account, not your own).
+1. Create a **dedicated GitLab user** for Archeto (a normal user account, not your own).
    Add it as **Developer**, and nothing else, on exactly the projects workers push to
    (for example `my-app`, `app`, `app_device`). It must be a member of **no other**
-   project or group: Wardmast refuses the spawn if it is.
+   project or group: Archeto refuses the spawn if it is.
 2. Sign in as the bot (or use an admin to impersonate it) and create a **personal access
    token** with scopes **`read_api`, `read_repository`, `write_repository`** and an
    **expiry**. Never `api`, never `sudo`. A fine-grained token limited to those projects works too (see below).
@@ -240,7 +240,7 @@ kinds. It is an explicit opt-in and it is **weaker**; read "Compared with
    allowed projects (their `remote` and `projects`), so you list a project once.
 5. `arb server doctor` shows the token's expiry and warns once it is 14 days away, and names each repo the token cannot reach (below).
 
-### What Wardmast checks at every dispatch
+### What Archeto checks at every dispatch
 
 The PAT is static, so the check runs before **every** delivery (a spawn, and the host's
 push), with the token itself, and fails closed (an unreachable or unreadable answer is a
@@ -263,7 +263,7 @@ operator's credential instead.
 ### The bot user must pass identity verification (bd-7eve8a)
 
 **On GitLab.com a pipeline runs as the user who pushed.** A `gitlab_bot_token` bot
-user is that user for every branch Wardmast pushes, so GitLab judges the *bot* when it
+user is that user for every branch Archeto pushes, so GitLab judges the *bot* when it
 decides whether to run CI. A GitLab.com account that has not passed
 [identity verification](https://docs.gitlab.com/security/identity_verification/) (email, and
 for riskier accounts a phone number or a credit card) is refused CI: every pipeline its
@@ -275,11 +275,11 @@ jobs list. So **verify the bot account on GitLab.com (sign in as it and complete
 prompts) before enabling `gitlab_bot_token`**, and check that a pipeline from one of its
 pushes actually runs jobs.
 
-**Wardmast cannot see this in advance.** The dispatch guard and `arb server doctor`
+**Archeto cannot see this in advance.** The dispatch guard and `arb server doctor`
 check scopes, expiry and membership, and no GitLab API call exposes a user's identity
 verification state to the token (`GET /user` returns `confirmed_at` and
 `two_factor_enabled`, not a verification status; the Users API documents no such field,
-and GitLab's identity-verification page documents no API for it), so Wardmast adds no
+and GitLab's identity-verification page documents no API for it), so Archeto adds no
 heuristic for it. It is found after the fact, from the first pipeline:
 
 * A failed pipeline with **no jobs** is not a code failure. The Watchdog and the
@@ -297,12 +297,12 @@ heuristic for it. It is found after the fact, from the first pipeline:
 A GitLab **fine-grained** personal access token (beta in 18.10, generally available in
 19.2, any tier) lists its own resources, so it is the better choice when the bot's
 group membership is wider than the projects workers push to (the real bot is Maintainer
-on a whole group but its token is limited to a few projects). Wardmast recognises one by
+on a whole group but its token is limited to a few projects). Archeto recognises one by
 the `granular_scopes` list that `GET /personal_access_tokens/self` returns instead of
 `scopes` (present from GitLab 19.5). For such a token **its resource list, not the bot's
 membership, is the boundary**; the classic-PAT checks above are unchanged.
 
-At every dispatch Wardmast then requires:
+At every dispatch Archeto then requires:
 
 * **Resources are a project list.** Every `granular_scopes` entry must be
   `access: "selected_memberships"` naming one `project_id`. A group entry (every project in
@@ -353,7 +353,7 @@ mint or revoke.
 | GitLab tier | Premium / Ultimate on GitLab.com (any tier self-managed) | Any, including Free |
 | Token a worker holds | Minted per run, revoked when the run ends | The one long-lived PAT |
 | Valid on a node | For the run (and until `expires_at`, default 2 days, if the revoke fails) | **Until the PAT's expiry** (up to a year) |
-| Limited to the project by | Construction: a project access token cannot reach another project | **Membership**, which Wardmast checks but GitLab does not enforce for Wardmast |
+| Limited to the project by | Construction: a project access token cannot reach another project | **Membership**, which Archeto checks but GitLab does not enforce for Archeto |
 | Parent credential | A Maintainer's `api` PAT, which never leaves the primary | None: the delivered PAT is the credential |
 | A leaked copy | Dead after the run | Usable until you revoke it or it expires |
 
@@ -361,7 +361,7 @@ Choose it only when the minted kind is unavailable. A copy of the PAT taken from
 transcript) can read the API and push to the Developer-pushable branches of the bot's projects
 until you revoke it in GitLab (bot user → Access tokens). Keep the bot's membership minimal,
 the expiry short (renew on a schedule: when it lapses, dispatches are refused), and your
-default branches protected as above. Wardmast's guard narrows the bot to the configured
+default branches protected as above. Archeto's guard narrows the bot to the configured
 projects; it cannot stop someone adding the bot to a project *after* a dispatch (the next
 dispatch refuses it).
 
@@ -450,7 +450,7 @@ on enrolled nodes like any other:
   pushes the branch the run brings back and opens the PR with the repo's credential
   (above), so a GitHub App repo's PR is authored by the App.
 * **ReviewGate fix round** on a `github_app` repo: placed on a node, carrying only the
-  installation token Wardmast minted on the primary for that round. The token is
+  installation token Archeto minted on the primary for that round. The token is
   restricted to the one repo (`repositories`) with a worker's push permissions, and
   lasts at most an hour. It travels in the run spec's `secrets`; the node writes it to
   a `0600` file on tmpfs (`$XDG_RUNTIME_DIR/arbiter-node/<run>/secrets.env`), the
@@ -478,13 +478,13 @@ on enrolled nodes like any other:
   primary logs its name, never its value).
 
 To check a node after a run: `ls "$XDG_RUNTIME_DIR/arbiter-node"` on the node holds a
-directory only while a run is live, and `podman secret ls` lists no Wardmast git secret
+directory only while a run is live, and `podman secret ls` lists no Archeto git secret
 (remote runs use the tmpfs file, not podman secrets).
 
 ## Limits, said plainly
 
 * **Unsandboxed Claude and Codex run as the operator's uid.** Scoping stops
-  Wardmast handing them the operator's credential; it cannot stop a same-uid
+  Archeto handing them the operator's credential; it cannot stop a same-uid
   process from reading `~/.ssh` itself (see `docs/worker-security.md`, "Residual
   risk: same UID"). The bwrap jail (agy) and podman remove that reach; the deploy
   key's file is `0600` in a `0700` directory but is readable by any same-uid
@@ -494,11 +494,11 @@ directory only while a run is live, and `podman secret ls` lists no Wardmast git
 * On a remote node only a GitHub App's, a GitLab project token (both minted per run; see
   "Remote nodes" above) or the opted-in GitLab bot PAT is ever carried; a fix round on a deploy-key or static-token repo
   stays on the primary.
-* A GitLab project token lives until its `expires_at` date (default two days) when Wardmast
+* A GitLab project token lives until its `expires_at` date (default two days) when Archeto
   cannot revoke it: the revoke is armed in the server process, so a server that dies mid-run
   leaves the token to expire, as does a parent PAT that has been revoked or has lapsed. Set
   `expires_in_days: 1` for the shortest life GitLab allows.
-* Wardmast's tests stub the GitLab API (`Req.Test`). They cover the mint request (project,
+* Archeto's tests stub the GitLab API (`Req.Test`). They cover the mint request (project,
   scopes, role, expiry), the refusal of an over-granted token, the revokes, delivery and
   placement, not GitLab itself. The first run on a real project shows that the parent's role
   may mint a Developer token and that the push and the API read work.
@@ -517,10 +517,10 @@ directory only while a run is live, and `podman secret ls` lists no Wardmast git
   on the node with the run's directory until the node's reaper takes it (24 h). By
   then it is dead: the token is revoked when the round's worker exits, and expires
   within the hour.
-* The scope of a `token` is as good as the token you created: Wardmast checks it is
+* The scope of a `token` is as good as the token you created: Archeto checks it is
   not a classic PAT, not that you restricted it to one repo.
 * Enforcement of "a push to a different repo fails" is two layers: the forge (a
   deploy key / App token / fine-grained token reaches one repo) and, for tokens,
-  the helper above. The forge-side layer is the one you configure; Wardmast's tests
+  the helper above. The forge-side layer is the one you configure; Archeto's tests
   cover the helper and the mint request (`repositories`, permissions) but cannot
   exercise GitHub itself.

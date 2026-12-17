@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
 
   @name "data home"
-  @fix "Re-run `ward install service` from the shell whose WARDMAST_DATA_HOME you want, then `ward restart`."
+  @fix "Re-run `archeto install service` from the shell whose WARDMAST_DATA_HOME you want, then `archeto restart`."
 
   @spec check(keyword()) :: Result.t()
   def check(opts \\ []) do
@@ -86,7 +86,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
 
   defp pin_warnings(:legacy),
     do: [
-      "the installed service pins no WARDMAST_DATA_HOME (legacy install); re-run `ward install service`"
+      "the installed service pins no WARDMAST_DATA_HOME (legacy install); re-run `archeto install service`"
     ]
 
   defp pin_warnings(_), do: []

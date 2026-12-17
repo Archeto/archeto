@@ -215,7 +215,7 @@ defmodule Archeto.Worker.WorktreeLeftoversTest do
       refute live in leaves
     end
 
-    # The live worktree root on a dev box also holds things Wardmast never made —
+    # The live worktree root on a dev box also holds things Archeto never made —
     # a Postgres socket dir, a database data dir, a plain clone. Without a .git
     # *file* there is nothing proving the directory was ever a worktree of ours.
     test "leaves directories with no .git file alone", %{wt_root: root, clone: clone} do

@@ -83,7 +83,7 @@ defmodule Archeto.Worker.PermissionsBlockTest do
     assert block =~ "research_read"
     assert block =~ "prod_read"
     assert block =~ "no binding for prod_read"
-    assert block =~ "Wardmast API"
+    assert block =~ "Archeto API"
   end
 
   test "a guarded spawn includes research_read live or withheld status and missing env secrets" do

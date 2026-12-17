@@ -252,7 +252,7 @@ defmodule Archeto.Accounts.Credentials do
 
   `Archeto.Quota.capture_oauth_usage/2` prefers this over every other
   `/api/oauth/usage` credential and reads the file's access token fresh on
-  each poll (`Archeto.Quota.GrantFile`), so nothing Wardmast stores ever
+  each poll (`Archeto.Quota.GrantFile`), so nothing Archeto stores ever
   holds a token that could go stale. The most recently created row wins
   mid-rotation, as in `account_oauth_usage_token/1`.
   """

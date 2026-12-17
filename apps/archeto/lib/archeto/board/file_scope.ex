@@ -8,7 +8,7 @@ defmodule Archeto.Board.FileScope do
   a merge conflict nobody asked for, and the cheapest place to prevent it is
   before dispatch.
 
-  Wardmast has no `files` column on `Archeto.Tasks.Issue`, so a Ready issue's
+  Archeto has no `files` column on `Archeto.Tasks.Issue`, so a Ready issue's
   scope is *declared*: the repo-relative paths its own text names. Tickets in
   this workspace are written that way already — "Replaces
   `lib/archeto_web/live/dashboard_live.ex` entirely" — so the text is the best

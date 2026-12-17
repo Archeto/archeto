@@ -774,7 +774,7 @@ defmodule ArchetoWeb.NodeAgent.RemoteWorkersE2ETest do
         AgentConfig.Claude.write_mcp_config(ctx.repo,
           mcp_url: "http://127.0.0.1:#{ctx.api_port}/mcp",
           scope_token: token,
-          server_name: "wardmast"
+          server_name: "archeto"
         )
 
       File.mkdir_p!(Path.join(ctx.repo, ".claude/skills/tdd"))

@@ -130,7 +130,7 @@ defmodule Archeto.Loop.RepoDocPatchApplyTest do
     end
 
     # bd-bbbxvp (agy-parity T8, round 2): once the first lesson plants an
-    # Wardmast-managed section in AGENTS.md, a second lesson must land in BOTH
+    # Archeto-managed section in AGENTS.md, a second lesson must land in BOTH
     # files, not just CLAUDE.md — otherwise agy workers keep reading a stale
     # AGENTS.md after the first patch.
     test "a second lesson in the same repo lands in both CLAUDE.md and AGENTS.md", %{

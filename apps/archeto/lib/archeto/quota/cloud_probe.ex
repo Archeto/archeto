@@ -6,7 +6,7 @@ defmodule Archeto.Quota.CloudProbe do
 
   ## Motivation
 
-  Each provider's quota figures come from endpoints outside Wardmast's control,
+  Each provider's quota figures come from endpoints outside Archeto's control,
   and each has its own rate limits. Rather than fetching on every `GET /api/quota`
   call (latency + rate-limit risk) or binding quota state to worker traffic
   (stale when idle or quota-held), this GenServer polls on a recurring timer.

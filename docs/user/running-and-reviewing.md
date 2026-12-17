@@ -22,9 +22,9 @@ columns, with the reason a Ready ticket is waiting.
 ## File and start a ticket
 
 ```sh
-ward ticket create "Fix the typo in the README" --repo my-project \
+archeto ticket create "Fix the typo in the README" --repo my-project \
   --acceptance "README says 'receive'"
-ward ticket promote <id>          # Backlog → Ready (or Blocked, if it has dependencies)
+archeto ticket promote <id>          # Backlog → Ready (or Blocked, if it has dependencies)
 ```
 
 Or use **Tickets** → new ticket in the dashboard. Promoting needs acceptance
@@ -33,15 +33,15 @@ Ready the autopilot starts it. To start one right now, or on a chosen repo
 or provider:
 
 ```sh
-ward dispatch <id> my-project --provider claude
+archeto dispatch <id> my-project --provider claude
 ```
 
 A run uses provider quota. To stop the autopilot starting anything new:
 
 ```sh
-ward scheduler pause
-ward scheduler status      # running / draining / quiescent
-ward scheduler resume
+archeto scheduler pause
+archeto scheduler status      # running / draining / quiescent
+archeto scheduler resume
 ```
 
 ## Watch a worker
@@ -52,16 +52,16 @@ ward scheduler resume
 - From a terminal:
 
   ```sh
-  ward worker list
-  ward worker show <ticket-id>      # current run and recent runs
-  ward worker log <ticket-id>       # the full transcript
-  ward worker stop <ticket-id>
-  ward worker resume <ticket-id>    # continue the previous session in the same worktree
+  archeto worker list
+  archeto worker show <ticket-id>      # current run and recent runs
+  archeto worker log <ticket-id>       # the full transcript
+  archeto worker stop <ticket-id>
+  archeto worker resume <ticket-id>    # continue the previous session in the same worktree
   ```
 
 If a worker needs you, the ticket is parked and a message appears in the
-coordinator mailbox. `ward attention` lists what needs a human;
-`ward message inbox` reads and clears the mailbox.
+coordinator mailbox. `archeto attention` lists what needs a human;
+`archeto message inbox` reads and clears the mailbox.
 
 ## Review
 
@@ -74,39 +74,39 @@ implementer. Rounds repeat until it passes or the gate escalates to you.
 - **Merge queue** shows what is waiting to land and why.
 
 ```sh
-ward review list
-ward review show <review-id>
-ward review rounds <ticket-id>
+archeto review list
+archeto review show <review-id>
+archeto review rounds <ticket-id>
 ```
 
 When the gate escalates, you rule on it:
 
 ```sh
-ward ticket resolve <id> --accept-as-is "<why>"     # land it as is
-ward ticket resolve <id> --send-back "<why>"        # another fix pass
-ward ticket resolve <id> --reject "<why>"
+archeto ticket resolve <id> --accept-as-is "<why>"     # land it as is
+archeto ticket resolve <id> --send-back "<why>"        # another fix pass
+archeto ticket resolve <id> --reject "<why>"
 ```
 
-(`--amend "<reasoning>"` is the fourth form; see `ward ticket --help`.)
+(`--amend "<reasoning>"` is the fourth form; see `archeto ticket --help`.)
 
-To review a pull request Wardmast did not open — a colleague's — use
-`ward review --pr <url|number|owner/repo#N>`. Add `--report-only` to post
-nothing, read the proposed comments with `ward review show`, and post the
-ones you approve with `ward review greenlight`.
+To review a pull request Archeto did not open — a colleague's — use
+`archeto review --pr <url|number|owner/repo#N>`. Add `--report-only` to post
+nothing, read the proposed comments with `archeto review show`, and post the
+ones you approve with `archeto review greenlight`.
 
 ## Merging
 
 The merge queue lands approved pull requests once CI is green and the branch
 is current. If CI fails or there is a conflict, a fix pass is dispatched
 automatically a bounded number of times, then the ticket parks for you.
-`ward queue rerun-ci <id>` retries CI; `ward queue retry-auto-resolve <id>`
+`archeto queue rerun-ci <id>` retries CI; `archeto queue retry-auto-resolve <id>`
 gives a parked ticket another automatic attempt.
 
 After a merge the ticket moves to **Verifying**; confirm with
-`ward ticket verify <id> --observed "<what you saw>"` (or `--failed "…"`).
+`archeto ticket verify <id> --observed "<what you saw>"` (or `--failed "…"`).
 
 ## Keeping an eye on cost
 
 **Usage** shows spend and quota by provider and account. **Providers** shows
-each account's pace. Pause a provider with `ward provider pause` if you are
+each account's pace. Pause a provider with `archeto provider pause` if you are
 running short ([Providers and accounts](providers-and-accounts.md)).

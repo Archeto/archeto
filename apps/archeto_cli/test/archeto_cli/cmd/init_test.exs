@@ -112,6 +112,29 @@ defmodule ArchetoCli.Cmd.InitTest do
       end
     end
 
+    test "scaffolds .mcp.json with the server name archeto and no legacy MCP names in the templates" do
+      stub_install()
+      dir = tmp_dir()
+
+      capture(fn -> Init.run([dir]) end)
+      mcp = Jason.decode!(File.read!(Path.join(dir, ".mcp.json")))
+      assert Map.keys(mcp["mcpServers"]) == ["archeto"]
+
+      for rel <- [
+            "AGENTS.md",
+            "OPERATOR_FIELD_GUIDE.md"
+            | Path.wildcard(Path.join(dir, "docs/*.md"))
+              |> Enum.map(&Path.basename/1)
+              |> Enum.map(&"docs/#{&1}")
+          ] do
+        path = Path.join(dir, rel)
+
+        if File.exists?(path) do
+          refute File.read!(path) =~ "mcp__wardmast__", rel
+        end
+      end
+    end
+
     test "docs/monitoring.md documents workspace-agnostic coordinator tokens and token recovery" do
       stub_install()
       dir = tmp_dir()
@@ -212,7 +235,7 @@ defmodule ArchetoCli.Cmd.InitTest do
       agents = File.read!(Path.join(dir, "AGENTS.md"))
 
       # Plain coordinator term, capitalised in the heading.
-      assert agents =~ "# Coordinator — Wardmast command session"
+      assert agents =~ "# Coordinator — Archeto command session"
       assert agents =~ "workers"
       assert agents =~ "issue"
 
@@ -447,7 +470,7 @@ defmodule ArchetoCli.Cmd.InitTest do
       {out, _err, exit_code} = capture(fn -> Init.run([dir, "--force"]) end)
       assert exit_code == 0
       assert out =~ "overwritten"
-      assert File.read!(Path.join(dir, "AGENTS.md")) =~ "Wardmast command session"
+      assert File.read!(Path.join(dir, "AGENTS.md")) =~ "Archeto command session"
     end
   end
 

@@ -128,7 +128,7 @@ defmodule Archeto.Screenshots.Capture.Sandbox do
   @doc """
   The `PATH` a sandboxed process gets: the VM's own with a release's `erts-*/bin` and `bin`
   removed (`ReleaseEnv` knows them), so `mix`/`elixir` in an app's command do not resolve `erl`
-  from Wardmast's ERTS.
+  from Archeto's ERTS.
   """
   @spec path() :: String.t()
   def path do

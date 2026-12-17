@@ -77,7 +77,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
   end
 
   describe "ensure/1" do
-    test "generates an Wardmast-owned agy settings.json, never the operator's", %{worktree: wt} do
+    test "generates an Archeto-owned agy settings.json, never the operator's", %{worktree: wt} do
       assert {:ok, home} = ConfigDir.ensure(worktree: wt, security: strict())
 
       settings =
@@ -95,7 +95,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
              ]["deny"]
     end
 
-    test "writes an Wardmast worker GEMINI.md and never the operator's persona", %{
+    test "writes an Archeto worker GEMINI.md and never the operator's persona", %{
       worktree: wt,
       source: source
     } do
@@ -103,7 +103,7 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
 
       memory = File.read!(Path.join(home, ".gemini/GEMINI.md"))
       refute memory =~ "Darth Persona"
-      assert memory =~ "Wardmast worker"
+      assert memory =~ "Archeto worker"
 
       # And the operator's real file is untouched.
       assert File.read!(Path.join(source, ".gemini/GEMINI.md")) =~ "Darth Persona"
@@ -290,14 +290,14 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
 
   describe "write_mcp_config/2" do
     test "lands at <home>/.gemini/config/mcp_config.json in agy's own schema", %{worktree: wt} do
-      config = %{"mcpServers" => %{"wardmast" => %{"serverUrl" => "http://x/mcp"}}}
+      config = %{"mcpServers" => %{"archeto" => %{"serverUrl" => "http://x/mcp"}}}
 
       assert {:ok, path} = ConfigDir.write_mcp_config(config, worktree: wt)
       assert path == Path.join(ConfigDir.path(worktree: wt), ".gemini/config/mcp_config.json")
       assert Jason.decode!(File.read!(path)) == config
     end
 
-    test "refuses when isolation is off — there is no Wardmast-owned HOME to write into", %{
+    test "refuses when isolation is off — there is no Archeto-owned HOME to write into", %{
       worktree: wt
     } do
       Application.put_env(:archeto, :worker_isolate_config, false)

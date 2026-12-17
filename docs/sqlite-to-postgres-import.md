@@ -1,11 +1,11 @@
 # Moving a SQLite install to Postgres
 
-`ward server db import-sqlite` copies a host install's SQLite database into a
+`archeto server db import-sqlite` copies a host install's SQLite database into a
 Postgres database, verifies the copy, and tells you whether to cut over
 (PG-8, bd-88j3e1; design bd-d13eer section 5). It is the only supported way to
 move an existing install into a cluster. The tool is
 `Archeto.Release.DbImport`; it runs inside the **Postgres** release
-(`bin/archeto eval`), because the `ward` escript carries neither database driver.
+(`bin/archeto eval`), because the `archeto` escript carries neither database driver.
 
 > **Cutover is one way.** Writes made on Postgres after the cutover are **not**
 > carried back to SQLite. Rolling back means pointing the server at the old
@@ -52,7 +52,7 @@ move an existing install into a cluster. The tool is
    live file it refuses, as a real run would.
 
    ```sh
-   ward server db import-sqlite --from ~/.arbiter/arbiter.sqlite3 --dry-run
+   archeto server db import-sqlite --from ~/.arbiter/arbiter.sqlite3 --dry-run
    ```
 
    A dry run prints every verification result and the time it took; use it to
@@ -62,13 +62,13 @@ move an existing install into a cluster. The tool is
 5. **Import.**
 
    ```sh
-   ward server db import-sqlite --from ~/.arbiter/arbiter.sqlite3
+   archeto server db import-sqlite --from ~/.arbiter/arbiter.sqlite3
    ```
 
    Progress goes to stderr, one line per table. Exit status 0 means every
    verification passed (see below).
 6. **Start the server on Postgres** (`systemctl --user start wardmast`) and check
-   `ward server doctor`. The `ticket_transitions` triggers are live again; the
+   `archeto server doctor`. The `ticket_transitions` triggers are live again; the
    first write after the cutover adds exactly one transition.
 7. **Keep the SQLite file and the snapshot** until you are sure. They are your
    rollback.

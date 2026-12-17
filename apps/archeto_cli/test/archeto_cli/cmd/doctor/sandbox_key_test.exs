@@ -22,8 +22,8 @@ defmodule ArchetoCli.Cmd.Doctor.SandboxKeyTest do
     assert result.detail =~ "`sandbox.backend: auto` is ignored"
     assert result.detail =~ "effective backend bwrap"
     assert result.detail =~ "from `agent.security.sandbox.backend`"
-    assert result.hint =~ "ward config set agent.security.sandbox.backend"
-    assert result.hint =~ "ward server restart"
+    assert result.hint =~ "archeto config set agent.security.sandbox.backend"
+    assert result.hint =~ "archeto server restart"
   end
 
   test "names the built-in default when the canonical key is unset" do

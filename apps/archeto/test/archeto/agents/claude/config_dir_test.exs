@@ -11,7 +11,7 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
 
   alias Archeto.Agents.Claude.ConfigDir
 
-  # bd-24qzhd regression guard: every Wardmast worker spawn injects
+  # bd-24qzhd regression guard: every Archeto worker spawn injects
   # CLAUDE_CODE_OAUTH_TOKEN, so it is routinely present in the ambient shell
   # `mix test` runs in (a reviewer hit this on `main` itself). Simulate that
   # ambient leak for the whole file — if the per-test `setup` below ever
@@ -54,7 +54,7 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
     Application.put_env(:archeto, :worker_config_dir, target)
     System.put_env("CLAUDE_CONFIG_DIR", source)
     # bd-24qzhd: most tests in this file assert on the no-token seeding path.
-    # Wardmast itself injects CLAUDE_CODE_OAUTH_TOKEN into every worker spawn
+    # Archeto itself injects CLAUDE_CODE_OAUTH_TOKEN into every worker spawn
     # env, so it is routinely present in the ambient shell these tests run
     # in; without clearing it here those tests fail on any host/branch. The
     # describe blocks below that specifically test the token's presence
@@ -117,7 +117,7 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
       # No operator credential should exist for the worker to refresh.
       refute File.exists?(Path.join(target, ".credentials.json"))
       # Everything else still seeds/generates normally.
-      assert File.read!(Path.join(target, "CLAUDE.md")) =~ "Wardmast Worker"
+      assert File.read!(Path.join(target, "CLAUDE.md")) =~ "Archeto Worker"
       assert File.exists?(Path.join(target, "settings.json"))
     end
 
@@ -229,7 +229,7 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
       # Accumulated session history survives the rename...
       assert File.exists?(Path.join([fresh, "projects", "session.jsonl"]))
       # ...and ensure/0 still refreshes the memory file on top of it.
-      assert File.read!(Path.join(fresh, "CLAUDE.md")) =~ "Wardmast Worker"
+      assert File.read!(Path.join(fresh, "CLAUDE.md")) =~ "Archeto Worker"
     end
 
     test "does nothing when there is no legacy dir", %{fresh: fresh} do

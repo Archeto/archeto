@@ -17,8 +17,8 @@ credentials hang off the account, so they survive when you re-authenticate.
 3. Check:
 
    ```sh
-   ward account list
-   ward server doctor --all      # the "auth & providers" group
+   archeto account list
+   archeto server doctor --all      # the "auth & providers" group
    ```
 
 The credential is stored encrypted at rest. It is never displayed again and
@@ -32,31 +32,31 @@ health and the last 30 days of usage and cost. From a card you can create an
 account, add or rotate a credential, and attach or detach a workspace.
 
 ```sh
-ward account list [--provider claude]
-ward account show claude:default
-ward account create claude work --label "Work" --max-concurrent 2
-ward account set claude:work --max-concurrent 3 --disable
+archeto account list [--provider claude]
+archeto account show claude:default
+archeto account create claude work --label "Work" --max-concurrent 2
+archeto account set claude:work --max-concurrent 3 --disable
 ```
 
-`--help` on `ward account` lists every limit (throttle thresholds, daily
+`--help` on `archeto account` lists every limit (throttle thresholds, daily
 burn cap, spend cap and window, and more).
 
 ## Limits and pausing
 
-- **Per machine:** how many workers a machine runs (`ward node set`).
+- **Per machine:** how many workers a machine runs (`archeto node set`).
 - **Per account:** `--max-concurrent`.
 - **Per repo:** `worker.repos.<repo>.max_concurrent` in config.
 - **Pause** a provider or one account — it drops out of all routing. Running
   workers keep going unless you add `--stop-running`:
 
   ```sh
-  ward provider pause claude --reason "weekly limit"
-  ward provider list
-  ward provider resume claude
+  archeto provider pause claude --reason "weekly limit"
+  archeto provider list
+  archeto provider resume claude
   ```
 
-- **Quota** use is on the dashboard's **Usage** page and `ward quota`,
-  `ward usage`.
+- **Quota** use is on the dashboard's **Usage** page and `archeto quota`,
+  `archeto usage`.
 
 ## Where credentials live
 

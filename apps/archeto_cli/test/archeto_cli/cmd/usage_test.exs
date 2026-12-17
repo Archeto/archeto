@@ -555,7 +555,7 @@ defmodule ArchetoCli.Cmd.UsageTest do
       {_out, err, code} = capture(fn -> ArchetoCli.Cmd.Usage.run(["--sinse", "7d"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --sinse for ward usage"
+      assert err =~ "unknown option --sinse for archeto usage"
     end
 
     test "--session honours --account/--step/--source instead of dropping them" do

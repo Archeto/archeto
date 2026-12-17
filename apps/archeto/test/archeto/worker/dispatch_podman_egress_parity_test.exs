@@ -243,7 +243,7 @@ defmodule Archeto.Worker.DispatchPodmanEgressParityTest do
     assert Enum.join(briefing.command, " ") =~ "NO PUSH ACCESS"
   end
 
-  test "a resumed podman run on a ticket with a PR is told Wardmast pushes, not to push",
+  test "a resumed podman run on a ticket with a PR is told Archeto pushes, not to push",
        %{ws: ws, opts: opts, log: log} do
     {:ok, task} =
       Ash.create(Issue, %{title: "podman pr resume", workspace_id: ws.id, acceptance: "- pr"})
@@ -256,7 +256,7 @@ defmodule Archeto.Worker.DispatchPodmanEgressParityTest do
     %{command: command} = opened(log, task.id)
     prompt = Enum.join(command, " ")
 
-    assert prompt =~ "Wardmast pushes it; do NOT push"
+    assert prompt =~ "Archeto pushes it; do NOT push"
     refute prompt =~ "push commits to the existing branch"
   end
 end

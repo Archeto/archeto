@@ -56,7 +56,7 @@ defmodule Archeto.Usage.ClaudeSessionFile do
 
   `Archeto.Worker.Dispatch.resume_session/2` re-spawns with `--resume <sid>`
   (no `--fork-session`), and the CLI **appends to the same `<sid>.jsonl`**. But
-  Wardmast opens a *new* `Workers.Run` row for the resumed attempt, so one file
+  Archeto opens a *new* `Workers.Run` row for the resumed attempt, so one file
   legitimately spans two (or more) runs — reading the whole file for the child
   run would bill it for every token the parent already spent (observed in the
   production ledger: resumed runs whose parent's file holds ~100x the child's

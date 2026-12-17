@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Wardmast installer for Linux and macOS (bd-dvonlz, PKG 30).
+# Archeto installer for Linux and macOS (bd-dvonlz, PKG 30).
 #
 #   curl -fsSLO https://github.com/wardmast/wardmast/releases/latest/download/install.sh
 #   less install.sh && bash install.sh
@@ -14,13 +14,13 @@
 #   desktop  the desktop app: macOS arm64/x86_64 .dmg; Linux x86_64 .deb (when dpkg
 #            exists) or .AppImage
 #   server   the self-contained server tarball (Linux x86_64, macOS arm64/x86_64)
-#   cli      only the `ward` CLI escript (needs Erlang/OTP on PATH)
+#   cli      only the `archeto` CLI escript (needs Erlang/OTP on PATH)
 # Default: desktop on every supported platform.
 #
 # Options:
 #   --version TAG      release tag (default: the latest release)
 #   --component NAME   desktop | server | cli
-#   --dest DIR         where downloads / the server release / ward go
+#   --dest DIR         where downloads / the server release go
 #   --print-asset      only print the selected asset names and exit
 #   --dry-run          alias of --print-asset
 #   -h, --help
@@ -75,7 +75,7 @@ esac
 PLATFORM="${OS}-${ARCH}"
 case "$PLATFORM" in
   linux-x86_64 | macos-arm64 | macos-x86_64) ;;
-  *) die "no Wardmast build for ${PLATFORM} (builds: linux-x86_64, macos-arm64, macos-x86_64)" ;;
+  *) die "no Archeto build for ${PLATFORM} (builds: linux-x86_64, macos-arm64, macos-x86_64)" ;;
 esac
 
 if [ -z "$COMPONENT" ]; then COMPONENT=desktop; fi
@@ -118,7 +118,8 @@ case "$COMPONENT" in
       CANDIDATES="arbiter-${TAG}-darwin-${ARCH}.tar.gz wardmast-${TAG}-darwin-${ARCH}.tar.gz archeto-${TAG}-darwin-${ARCH}.tar.gz"
     fi
     ;;
-  cli) CANDIDATES="ward" ;;
+  # `archeto` since the rename; `ward` is what an older release publishes.
+  cli) CANDIDATES="archeto ward" ;;
 esac
 
 if [ "$PRINT_ONLY" = 1 ]; then
@@ -151,7 +152,7 @@ done
 say "Downloading ${ASSET} (${TAG}, ${PLATFORM})"
 fetch "$ASSET" "${WORK}/${ASSET}" || die "download of ${ASSET} failed"
 
-# First field of the .sha256 line is the digest (the `ward` one names a build path).
+# First field of the .sha256 line is the digest (the CLI one names a build path).
 expected="$(awk 'NR==1 {print $1}' "${WORK}/${ASSET}.sha256")"
 actual="$(hash_of "${WORK}/${ASSET}")"
 if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
@@ -188,7 +189,7 @@ case "$COMPONENT" in
       say "  sudo apt install ${out}/${ASSET}"
     elif [ "$OS" = macos ]; then
       out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
-      say "Verified. Open ${out}/${ASSET} and drag Wardmast to Applications."
+      say "Verified. Open ${out}/${ASSET} and drag Archeto to Applications."
       case "$ASSET" in
         *-unsigned.dmg | *-unnotarised.dmg)
           say "This .dmg is not notarised: on first launch right-click the app and choose Open." ;;
@@ -205,13 +206,37 @@ case "$COMPONENT" in
     tar -xzf "${WORK}/${ASSET}" -C "$rel"
     ln -sfn "releases/${TAG}" "${DEST}/current"
     mkdir -p "$HOME/.local/bin"
-    ln -sf "${DEST}/current/bin/ward" "$HOME/.local/bin/ward"
-    say "Installed ${TAG} in ${rel}; ward linked in ~/.local/bin (make sure it is on PATH)."
-    say "Next: set WARDMAST_CLOAK_KEY in ${DEST}/wardmast.env, then run: ward install service"
+    # `archeto` and its short alias `ato` run the release's bundled CLI launcher
+    # (bin/archeto-cli; a release from before the rename has it as bin/ward).
+    # `ward` and `wm` stay as links to the deprecation shims for old scripts.
+    cli_launcher="archeto-cli"
+    [ -e "${DEST}/current/bin/archeto-cli" ] || cli_launcher="ward"
+    ln -sf "${DEST}/current/bin/${cli_launcher}" "$HOME/.local/bin/archeto"
+    ln -sf "${DEST}/current/bin/${cli_launcher}" "$HOME/.local/bin/ato"
+    for legacy in ward wm; do
+      if [ -e "${DEST}/current/bin/${legacy}" ]; then
+        ln -sf "${DEST}/current/bin/${legacy}" "$HOME/.local/bin/${legacy}"
+      fi
+    done
+    say "Installed ${TAG} in ${rel}; archeto (short alias: ato) linked in ~/.local/bin (make sure it is on PATH)."
+    say "Next: set WARDMAST_CLOAK_KEY in ${DEST}/wardmast.env, then run: archeto install service"
     ;;
   cli)
     mkdir -p "$HOME/.local/bin"
-    cp "${WORK}/${ASSET}" "$HOME/.local/bin/ward"; chmod +x "$HOME/.local/bin/ward"
-    say "Installed ~/.local/bin/ward (an escript: needs Erlang/OTP on PATH)."
+    cp "${WORK}/${ASSET}" "$HOME/.local/bin/archeto"; chmod +x "$HOME/.local/bin/archeto"
+    ln -sf archeto "$HOME/.local/bin/ato"
+    # `ward` and `wm` become deprecation shims: a notice, then the same CLI.
+    for legacy in ward wm; do
+      shim="$HOME/.local/bin/${legacy}.new"
+      {
+        printf '#!/bin/sh\n'
+        printf "echo '%s: note: \`%s\` is deprecated; use \`archeto\` (or \`ato\`) instead.' >&2\n" "$legacy" "$legacy"
+        printf 'dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)\n'
+        printf 'exec "$dir/archeto" "$@"\n'
+      } >"$shim"
+      chmod +x "$shim"
+      mv -f "$shim" "$HOME/.local/bin/${legacy}"
+    done
+    say "Installed ~/.local/bin/archeto, with ato as its short alias (an escript: needs Erlang/OTP on PATH)."
     ;;
 esac

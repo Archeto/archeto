@@ -20,11 +20,14 @@ defmodule ArchetoCli.Cmd.Support do
       IO.puts(@moduledoc)
     else
       {opts, rest, _mode} =
-        ArgParser.parse(argv, command: "ward support", switches: [out: :string, json: :boolean])
+        ArgParser.parse(argv,
+          command: "archeto support",
+          switches: [out: :string, json: :boolean]
+        )
 
       case rest do
         ["bundle"] -> bundle(opts)
-        _ -> Output.die("usage: ward support bundle [--out <file>]")
+        _ -> Output.die("usage: archeto support bundle [--out <file>]")
       end
     end
   end

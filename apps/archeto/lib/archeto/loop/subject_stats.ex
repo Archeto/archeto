@@ -11,7 +11,7 @@ defmodule Archeto.Loop.SubjectStats do
   (G18), so a second consumer reads these same figures rather than re-deriving
   them.
 
-  Everything comes from records Wardmast already writes — `worker_runs`,
+  Everything comes from records Archeto already writes — `worker_runs`,
   `review_gate_rounds`, `usage_events`, `ticket_transitions` and `issues` — and
   nothing is instrumented or migrated for it. Reads follow the
   `Archeto.Loop.Canary.Metrics` discipline: raw `Archeto.Repo.Dialect.rows!/2`, bound

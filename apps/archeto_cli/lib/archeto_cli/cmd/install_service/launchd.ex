@@ -233,7 +233,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   # a path: its home is where the data home lives, its uid must not be 0.
   defp resolve_account!("root") do
     Output.die(
-      "refusing to run the Wardmast server as root",
+      "refusing to run the Archeto server as root",
       "Pass a dedicated, unprivileged account with --service-user (default #{@default_service_user})."
     )
   end
@@ -244,7 +244,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
 
     if uid == 0 do
       Output.die(
-        "account #{user} has uid 0: refusing to run the Wardmast server as root",
+        "account #{user} has uid 0: refusing to run the Archeto server as root",
         "Pass a dedicated, unprivileged account with --service-user."
       )
     end
@@ -361,8 +361,8 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
 
       :error ->
         Output.die(
-          "could not locate the Wardmast project root",
-          "Set ARB_HOME to your Wardmast checkout, or run `arb install service` from inside it."
+          "could not locate the Archeto project root",
+          "Set ARB_HOME to your Archeto checkout, or run `arb install service` from inside it."
         )
     end
   end

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Wardmast node join script (protocol <%= @proto %>), rendered by the primary at
-# /nodes/join. It installs the Wardmast node agent for the CURRENT user under
+# Archeto node join script (protocol <%= @proto %>), rendered by the primary at
+# /nodes/join. It installs the Archeto node agent for the CURRENT user under
 # ~/.arbiter-node/ and a user systemd unit. It never uses sudo and refuses to
 # run as root.
 #
@@ -607,7 +607,7 @@ ENVFILE
   fi
   cat >"$UNIT_DIR/arbiter-node.service" <<'UNIT'
 [Unit]
-Description=Wardmast node agent
+Description=Archeto node agent
 After=network-online.target
 Wants=network-online.target
 
@@ -669,7 +669,7 @@ main() {
   CONFIG_DIR="$HOME/.config/arbiter-node"
   UNIT_DIR="$HOME/.config/systemd/user"
 
-  say "Wardmast node join: $ARB_PRIMARY_URL"
+  say "Archeto node join: $ARB_PRIMARY_URL"
   say "Plan: check this machine, get a node credential (an operator-approved pairing"
   say "      code, or a join token), install the agent under $NODE_ROOT and a user"
   say "      systemd unit."

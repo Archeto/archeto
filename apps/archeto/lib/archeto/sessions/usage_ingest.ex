@@ -11,7 +11,7 @@ defmodule Archeto.Sessions.UsageIngest do
   coordinator — the interactive Claude Code session that dispatches every
   worker — is roughly a quarter of total consumption and was entirely invisible:
   one measured session went from $9.78 to $325.78 inside a single window
-  without moving a single number in any Wardmast report. This module closes that
+  without moving a single number in any Archeto report. This module closes that
   hole for **today's CLI coordinator**, with no dependency on the browser
   session lifecycle, transport or UI phases of the RFC.
 

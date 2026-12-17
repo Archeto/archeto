@@ -101,7 +101,7 @@ defmodule ArchetoCli.Cmd.Prime do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, _rest, mode} = ArgParser.parse(argv, command: "ward prime", switches: [])
+      {_opts, _rest, mode} = ArgParser.parse(argv, command: "archeto prime", switches: [])
       sections = gather()
 
       case mode do

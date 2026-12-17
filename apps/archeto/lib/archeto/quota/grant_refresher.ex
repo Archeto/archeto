@@ -14,12 +14,12 @@ defmodule Archeto.Quota.GrantRefresher do
   when it is about to expire. `Archeto.Quota.CloudProbe` reads the file's
   token fresh on every poll.
 
-  ## Refresh by CLI, never by Wardmast
+  ## Refresh by CLI, never by Archeto
 
-  Wardmast never calls the OAuth token endpoint itself — that would mean
+  Archeto never calls the OAuth token endpoint itself — that would mean
   impersonating Claude Code's OAuth client. It runs a minimal `claude -p`
   with `CLAUDE_CONFIG_DIR` pointed at the grant's config dir and lets the CLI
-  refresh (and rotate) the file in place. Wardmast only ever reads the file.
+  refresh (and rotate) the file in place. Archeto only ever reads the file.
 
   The CLI refreshes **only when the access token is within 5 minutes of
   expiry** (or already expired) — measured, see
@@ -46,7 +46,7 @@ defmodule Archeto.Quota.GrantRefresher do
   before running the CLI, and re-reads the grant under it, so a consumer that
   lost the race sees the winner's fresh `expiresAt` and does nothing. A lock
   older than the CLI's hard timeout (plus slack) is a crashed holder's and is
-  taken over. Nothing else in Wardmast reads or writes this file for
+  taken over. Nothing else in Archeto reads or writes this file for
   authentication: sessions use the account's setup token
   (`Archeto.Sessions.AccountCredentials`), never a copy of it.
 

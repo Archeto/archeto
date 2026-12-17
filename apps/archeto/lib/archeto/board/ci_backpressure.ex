@@ -3,7 +3,7 @@ defmodule Archeto.Board.CiBackpressure do
   CI backpressure (#1126): hold new dispatches for a repo while its forge's CI
   queue is saturated.
 
-  Wardmast can open MRs much faster than a repo's CI can test them. A runner
+  Archeto can open MRs much faster than a repo's CI can test them. A runner
   pool that finishes two pipelines at once and is handed twenty leaves every
   in-flight ticket waiting hours on its pipeline — and every fix round and
   re-run joins the same queue. Starting more work makes all of it later.

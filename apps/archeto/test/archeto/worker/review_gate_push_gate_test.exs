@@ -702,7 +702,7 @@ defmodule Archeto.Worker.ReviewGatePushGateTest do
 
       # Before the gate starts, a third party lands a commit on top of the
       # local head: the round begins `:behind`, and the remote head is a SHA
-      # Wardmast neither pushed nor reviewed.
+      # Archeto neither pushed nor reviewed.
       other = Path.join(tmp, "other-behind")
       {_, 0} = System.cmd("git", ["clone", "-q", Path.join(tmp, "origin.git"), other])
       git!(["config", "user.email", "o@example.com"], other)
@@ -737,7 +737,7 @@ defmodule Archeto.Worker.ReviewGatePushGateTest do
 
   # bd-6ao60c (#1203): a ticket's own run rebased its branch (on another node, or
   # after an interrupted pass) before the gate ever ran, so the gate has no
-  # in-memory `pushed_remote_head`. The remote head Wardmast recorded on the ticket
+  # in-memory `pushed_remote_head`. The remote head Archeto recorded on the ticket
   # when it last pushed the branch is what clears the rewrite.
   describe "a branch rewritten before the gate started (bd-6ao60c)" do
     # Rewrites the branch's only commit so it no longer patch-matches the pushed

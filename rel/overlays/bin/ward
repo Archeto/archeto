@@ -1,12 +1,7 @@
 #!/bin/sh
-# Toolchain-free launcher for the `ward` escript (bd-d5mg29).
-#
-# Runs the escript on this release's bundled erts, so no system Erlang/Elixir
-# is needed (macOS release install, customer boxes). An escript boots
-# `no_dot_erlang` from <release>/bin, and that boot script refers to
-# $RELEASE_LIB; neither is present in a bare release, so supply both here.
-#
-# The escript is bin/ward.escript beside this file, or $WARD_ESCRIPT.
+# Deprecation shim (R3, docs/rename/archeto.md): the CLI is `archeto` (short
+# alias `ato`), launched by bin/archeto-cli. `ward` prints a one-line notice on
+# stderr and execs it with the same arguments and the same exit code.
 set -e
 
 SELF="$0"
@@ -18,40 +13,11 @@ while [ -h "$SELF" ]; do
   esac
 done
 BIN=$(cd "$(dirname "$SELF")" && pwd -P)
-ROOT=$(dirname "$BIN")
 
-ERTS=
-for d in "$ROOT"/erts-*; do
-  [ -d "$d/bin" ] && ERTS="$d"
-done
-[ -n "$ERTS" ] || { echo "ward: no erts-* directory under $ROOT" >&2; exit 1; }
-
-ESCRIPT="${WARD_ESCRIPT:-$BIN/ward.escript}"
-[ -f "$ESCRIPT" ] || {
-  echo "ward: escript not found at $ESCRIPT (set WARD_ESCRIPT to its path)" >&2
-  exit 1
-}
-
-if [ ! -f "$BIN/no_dot_erlang.boot" ]; then
-  VSN=$(awk '{print $2}' "$ROOT/releases/start_erl.data")
-  cp "$ROOT/releases/$VSN/start_clean.boot" "$BIN/no_dot_erlang.boot"
+if [ ! -x "$BIN/archeto-cli" ]; then
+  echo "ward: $BIN/archeto-cli is missing; this release is incomplete" >&2
+  exit 127
 fi
 
-PATH="$ERTS/bin:$PATH"
-export PATH
-case "${WARDMAST_FIPS:-}" in
-  1|true|TRUE|True)
-    if [ -f "$ROOT/openssl/openssl.cnf" ] && [ -f "$ROOT/openssl/ossl-modules/fips.so" ]; then
-      OPENSSL_CONF="$ROOT/openssl/openssl.cnf"
-      OPENSSL_MODULES="$ROOT/openssl/ossl-modules"
-      export OPENSSL_CONF OPENSSL_MODULES
-      ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }-crypto fips_mode true "
-    else
-      echo "error: WARDMAST_FIPS=${WARDMAST_FIPS} requested, but this release does not bundle the OpenSSL FIPS provider ($ROOT/openssl/openssl.cnf missing)." >&2
-      exit 1
-    fi
-    ;;
-esac
-ERL_FLAGS="${ERL_FLAGS:+$ERL_FLAGS }-boot_var RELEASE_LIB $ROOT/lib"
-export ERL_FLAGS
-exec "$ERTS/bin/escript" "$ESCRIPT" "$@"
+echo 'ward: note: `ward` is deprecated; use `archeto` (or `ato`) instead.' >&2
+exec "$BIN/archeto-cli" "$@"

@@ -18,7 +18,7 @@ defmodule Archeto.Agents.Codex.Security do
     * the rules are enforced under `--dangerously-bypass-approvals-and-sandbox`
       (the default `:bypass` mode) as well as under `sandbox_mode`
       `workspace-write`: a `git push --force origin main` came back
-      ``rejected: Wardmast deny: no_force_push`` and the push never happened;
+      ``rejected: Archeto deny: no_force_push`` and the push never happened;
     * a compound script (`cd /tmp && git push --force …`, `a; git push -f …`)
       is split into its simple commands and each is matched;
     * the match is on literal leading tokens, so a command wrapped in
@@ -75,7 +75,7 @@ defmodule Archeto.Agents.Codex.Security do
         rendered ->
           [
             "prefix_rule(pattern=#{rendered}, decision=\"forbidden\", " <>
-              "justification=#{quote_token!("Wardmast deny: #{label}")})\n"
+              "justification=#{quote_token!("Archeto deny: #{label}")})\n"
           ]
       end
     end)
@@ -199,5 +199,5 @@ defmodule Archeto.Agents.Codex.Security do
       do: ~s("#{token}")
   end
 
-  defp quote_token!(token), do: quote_token(token) || ~s("Wardmast deny")
+  defp quote_token!(token), do: quote_token(token) || ~s("Archeto deny")
 end

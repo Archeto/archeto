@@ -34,7 +34,7 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
   @moduletag :tmux
   @moduletag timeout: 60_000
 
-  @marker "[Wardmast] Soft budget reached"
+  @marker "[Archeto] Soft budget reached"
 
   setup do
     SessionEnv.sandbox("budget-watch-tmux")

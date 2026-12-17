@@ -2,7 +2,7 @@ defmodule Archeto.Worker.WatchdogSpeculativeTrainTest do
   @moduledoc """
   bd-6dyva0 — the speculative merge train on the auto-merge lane. With
   `merge.train.depth` K > 1 a target's approved, green, stale MRs are tested at
-  once on stacked cars (`main + A`, `main + A + B`, …) on Wardmast-owned refs and
+  once on stacked cars (`main + A`, `main + A + B`, …) on Archeto-owned refs and
   merged in order, each landing exactly the tree its car tested.
 
   Real Watchdog processes and real git: a bare origin the stub forge merges into
@@ -234,7 +234,7 @@ defmodule Archeto.Worker.WatchdogSpeculativeTrainTest do
       assert TrainForge.parents(forge, cb.sha) == [ca.sha, heads["b"]]
       assert TrainForge.parents(forge, cc.sha) == [cb.sha, heads["c"]]
 
-      # On Wardmast-owned refs, each with its own pipeline, all running at once.
+      # On Archeto-owned refs, each with its own pipeline, all running at once.
       for {id, c} <- [{"a", ca}, {"b", cb}, {"c", cc}],
           do: assert(TrainForge.head(forge, "arbiter/train/" <> id) == c.sha)
 
@@ -714,7 +714,7 @@ defmodule Archeto.Worker.WatchdogSpeculativeTrainTest do
       assert TrainForge.head(forge, "arbiter/train/a") == nil
     end
 
-    test "within up_to_date_tolerance it merges once the pipeline Wardmast triggers is green",
+    test "within up_to_date_tolerance it merges once the pipeline Archeto triggers is green",
          %{forge: forge} do
       heads = stale_mrs(forge, ~w(a), :neutral)
       ws = workspace(forge, %{"up_to_date_tolerance" => 1})

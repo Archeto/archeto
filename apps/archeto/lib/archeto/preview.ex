@@ -18,7 +18,7 @@ defmodule Archeto.Preview do
   closes or merges, when the checkout they run in is removed, and after the
   repo's `idle_ttl_seconds` without being touched (`sweep/0`, driven by
   `Archeto.Preview.Sweeper`). "Touched" means started, shown, or its log read
-  through Wardmast — starting again extends it.
+  through Archeto — starting again extends it.
   """
 
   alias Archeto.Config.Paths

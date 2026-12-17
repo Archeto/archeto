@@ -5,7 +5,7 @@ defmodule Archeto.Mergers.TrainCar do
   With `merge.train.depth` K > 1 the auto-merge lane tests up to K queued MRs at
   once on stacked bases: car 1 is `target + A`, car 2 is `car 1 + B`, and so on
   (`Archeto.Worker.MergeTrain`). A car is one merge commit on an
-  **Wardmast-owned ref** (`arbiter/train/<task id>`), never on an MR branch:
+  **Archeto-owned ref** (`arbiter/train/<task id>`), never on an MR branch:
 
     * built with plumbing in the repo's own `repo_paths` checkout — `git
       merge-tree --write-tree` for the tree, `git commit-tree` for the commit —
@@ -14,7 +14,7 @@ defmodule Archeto.Mergers.TrainCar do
       car or target commit it stands on, and the MR head), so it carries no
       content of its own: a car commit is *non-authored* (`verify/2` proves it);
     * deterministic: the same base and head build the same commit (author and
-      committer are Wardmast's, dated by the newer parent), so a rebuild that
+      committer are Archeto's, dated by the newer parent), so a rebuild that
       changes nothing re-pushes nothing new.
 
   ## Why a car's pipeline can authorise the MR's own merge
@@ -59,7 +59,7 @@ defmodule Archeto.Mergers.TrainCar do
         }
 
   @doc """
-  The Wardmast-owned branch a ticket's car lives on: `<prefix><task id>`,
+  The Archeto-owned branch a ticket's car lives on: `<prefix><task id>`,
   `arbiter/train/` by default (`merge.train.ref_prefix`). Characters git would
   read as structure are replaced.
   """
@@ -154,8 +154,8 @@ defmodule Archeto.Mergers.TrainCar do
   end
 
   @doc """
-  Point `ref` (an Wardmast-owned branch) on `origin` at `sha`. Forced: the ref is
-  Wardmast's and a rebuilt car replaces the old one. `push_options` are extra
+  Point `ref` (an Archeto-owned branch) on `origin` at `sha`. Forced: the ref is
+  Archeto's and a rebuilt car replaces the old one. `push_options` are extra
   `git push` arguments the forge wants (GitLab: `-o ci.skip`, so the push itself
   starts no pipeline beside the one the train asks for).
   """

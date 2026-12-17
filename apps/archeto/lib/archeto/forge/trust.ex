@@ -4,14 +4,14 @@ defmodule Archeto.Forge.Trust do
   trusted with (BND-11).
 
   Set `WARDMAST_FORGE_CA_BUNDLE` (runtime config -> `:archeto, :forge_ca_bundle`)
-  to the PEM file holding the internal CA. The setting is ADDITIVE: Wardmast
+  to the PEM file holding the internal CA. The setting is ADDITIVE: Archeto
   builds a combined bundle (the system trust store from
   `:public_key.cacerts_get/0` plus the configured PEM) at
   `<data home>/forge-ca-bundle.pem` and uses that file wherever a bundle
   *replaces* the default store, so supplying only the internal CA never breaks
   public hosts. It applies to:
 
-    * Wardmast's own forge/tracker HTTP clients (`connect_options/0`),
+    * Archeto's own forge/tracker HTTP clients (`connect_options/0`),
     * every worker placement's env (`worker_env/0`): `SSL_CERT_FILE`,
       `GIT_SSL_CAINFO`, `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` point at the
       combined bundle; `NODE_EXTRA_CA_CERTS` (which already adds to the default

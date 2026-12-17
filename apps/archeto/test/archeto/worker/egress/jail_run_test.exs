@@ -1,7 +1,7 @@
 defmodule Archeto.Worker.Egress.JailRunTest do
   @moduledoc """
   bd-cfktou (G6): what a jailed run's egress is built from: the git remote
-  hosts, the Wardmast endpoint bridge, the fixed tunnels, and the lifetime tie
+  hosts, the Archeto endpoint bridge, the fixed tunnels, and the lifetime tie
   to the run's owner.
   """
   use Archeto.DataCase, async: false
@@ -66,7 +66,7 @@ defmodule Archeto.Worker.Egress.JailRunTest do
       {:ok, dir: dir, owner: owner, repo: repo}
     end
 
-    test "starts the proxy, the Wardmast bridge and the tunnels, and returns the jail's :network",
+    test "starts the proxy, the Archeto bridge and the tunnels, and returns the jail's :network",
          %{dir: dir, owner: owner, repo: repo} do
       assert {:ok, network, run_id} =
                JailRun.start(
@@ -177,7 +177,7 @@ defmodule Archeto.Worker.Egress.JailRunTest do
                )
     end
 
-    test "an Wardmast endpoint that cannot be bridged is an error", %{
+    test "an Archeto endpoint that cannot be bridged is an error", %{
       dir: dir,
       owner: owner,
       repo: repo

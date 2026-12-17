@@ -365,13 +365,13 @@ defmodule ArchetoCli.Cmd.DoctorTest do
     # hint should tell operator to rebuild and reinstall the arb CLI, not restart the server.
     res = Checks.check_versions("0.1.67", "41474cae", "0.1.68", "41474cae")
     assert res.status == :fail
-    assert res.hint =~ "rebuild and reinstall the `ward` CLI"
+    assert res.hint =~ "rebuild and reinstall the `archeto` CLI"
     refute res.hint =~ "restart the server"
 
     # Also test with different SHAs where CLI sha is ancestor of server sha
     res_sha = Checks.check_versions("0.1.67", "f21bdd4d", "0.1.68", "41474cae")
     assert res_sha.status == :fail
-    assert res_sha.hint =~ "rebuild and reinstall the `ward` CLI"
+    assert res_sha.hint =~ "rebuild and reinstall the `archeto` CLI"
     refute res_sha.hint =~ "restart the server"
 
     # And verify via Doctor.run with a newer server version (same major)
@@ -393,7 +393,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
 
     {out, _err, _exit_code} = capture(fn -> Doctor.run(["--all"]) end)
     assert out =~ "[fail] version"
-    assert out =~ "rebuild and reinstall the `ward` CLI"
+    assert out =~ "rebuild and reinstall the `archeto` CLI"
     refute out =~ "restart the server"
   end
 
@@ -731,11 +731,11 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       ])
 
       {out, _err, _exit_code} = capture(fn -> Doctor.run(["--all"]) end)
-      assert out =~ "ward server restart"
+      assert out =~ "archeto server restart"
       assert out =~ "Archeto.Release.migrate_config"
 
       [hint] = Regex.run(~r/hint: .*/, out)
-      restart_at = :binary.match(hint, "ward server restart") |> elem(0)
+      restart_at = :binary.match(hint, "archeto server restart") |> elem(0)
       mix_at = :binary.match(hint, "mix archeto.migrate_rig_paths") |> elem(0)
       assert restart_at < mix_at
     end
@@ -1052,7 +1052,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert out =~ "[warn] safe to restart"
       assert out =~ "conflict_resolver"
       assert out =~ "vs-3fpek0"
-      assert out =~ "ward scheduler wait"
+      assert out =~ "archeto scheduler wait"
       assert Doctor.green?() == true
     end
 
@@ -1087,7 +1087,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert out =~ "[warn] safe to restart"
       assert out =~ "not a safe restart point"
       refute out =~ "[ ok ] safe to restart"
-      assert out =~ "ward scheduler pause && ward scheduler wait"
+      assert out =~ "archeto scheduler pause && archeto scheduler wait"
     end
 
     test "an unreadable scheduler status is a warn, never an all-clear" do
@@ -2265,7 +2265,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
                 "enabled" => true,
                 "workspaces" => ["w1"],
                 "state" => "not_logged_in",
-                "fix" => "Run `grok login --device-code` on the Wardmast host."
+                "fix" => "Run `grok login --device-code` on the Archeto host."
               }, 200}}
           ]
       )
@@ -2730,7 +2730,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert out =~ "default/mesaana: direct"
     end
 
-    test "warns with the last 429 time when GitLab rate-limited Wardmast" do
+    test "warns with the last 429 time when GitLab rate-limited Archeto" do
       budget = %{
         "severity" => "warn",
         "summary" => "GitLab rate limit hit",
@@ -3325,7 +3325,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert detail =~ "53 of 59"
       assert detail =~ "7 days"
       assert detail =~ "fails open"
-      assert hint =~ "ward worker show"
+      assert hint =~ "archeto worker show"
     end
 
     test "no pre-push line when every checked run was checked, or none ran (bd-1yxerr)" do
@@ -3895,7 +3895,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
 
       assert detail =~ "0"
       assert detail =~ "wait"
-      assert hint =~ "ward node set local"
+      assert hint =~ "archeto node set local"
     end
 
     test "the capacity is green and shows the breakdown, with no ceiling to compare it to" do
@@ -3924,7 +3924,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert %{status: :warn, detail: ^advisory, hint: hint} =
                named(nodes_results(), "conductor_system_max_concurrent removed")
 
-      assert hint =~ "ward node set local"
+      assert hint =~ "archeto node set local"
     end
 
     test "a placement still in flight past the placement timeout is a warn naming the run" do
@@ -3952,7 +3952,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert detail =~ "placing on mesaana for 2h0m"
       assert detail =~ "stage assign"
       assert detail =~ "timeout 30m"
-      assert hint =~ "ward worker stop bd-7jluyk"
+      assert hint =~ "archeto worker stop bd-7jluyk"
     end
 
     test "placements within their budget add no line" do

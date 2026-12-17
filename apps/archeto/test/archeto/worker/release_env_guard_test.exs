@@ -157,7 +157,7 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     "apps/archeto/lib/archeto/release/deploy_status.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/test_services.ex" => :pure_tool,
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/status.ex" => :pure_tool,
-    # bd-9dzw94: `cosign verify-blob` for `ward server deploy --verify-signature`;
+    # bd-9dzw94: `cosign verify-blob` for `archeto server deploy --verify-signature`;
     # a static Go binary that never reads ROOTDIR/BINDIR nor boots a BEAM.
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/signature.ex" => :pure_tool,
     # bd-4sx1tl: in-app updater liveness probe of the desktop shell (`kill -0`,
@@ -220,7 +220,7 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     "apps/archeto/lib/archeto/mergers/sync_proof.ex" => :pure_tool,
     "apps/archeto/lib/archeto/mergers/routing_check.ex" => :pure_tool,
     # bd-6dyva0: git only (fetch / rev-parse / merge-tree / commit-tree / log /
-    # merge-base, and push / push --delete of the Wardmast-owned
+    # merge-base, and push / push --delete of the Archeto-owned
     # `arbiter/train/*` car refs) to build, verify and retire a speculative
     # merge-train car, through one literal `System.cmd("git", …)`.
     "apps/archeto/lib/archeto/mergers/train_car.ex" => :pure_tool,

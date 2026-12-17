@@ -52,7 +52,7 @@ defmodule Archeto.Workflows.MergeHead do
 
   # bd-az0dcu. Ticks a head may report `:ready_to_merge` with no merge landing
   # before it hands its place on. A green head merges in the poll that reports
-  # it; one that sits there is parked by something Wardmast-internal (coverage
+  # it; one that sits there is parked by something Archeto-internal (coverage
   # undecided, a review round owed, a merge slot it never gets) and would hold
   # the target for as long as it kept polling.
   @head_ready_ticks 10

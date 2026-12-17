@@ -6,12 +6,12 @@ defmodule Archeto.Quota.GrantFile do
   account references by path through a `:cli_credentials_path`
   `Archeto.Accounts.ProviderCredential`.
 
-  Wardmast never stores this grant's tokens. `read/1` opens the file fresh on
+  Archeto never stores this grant's tokens. `read/1` opens the file fresh on
   every call — `Archeto.Quota` authenticates each `/api/oauth/usage` poll with
   whatever access token the file holds *now*, and
   `Archeto.Quota.GrantRefresher` reads the expiries to decide when to let the
   CLI refresh it. Both only ever read: the CLI is the file's only writer, so
-  its refresh-token rotation never races an Wardmast write (the bd-6umoh9
+  its refresh-token rotation never races an Archeto write (the bd-6umoh9
   hazard was a *copy* of a grant being refreshed behind the original's back).
 
   The struct hides both tokens from `inspect/1`, so a grant that ends up in

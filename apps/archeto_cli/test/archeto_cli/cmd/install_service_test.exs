@@ -747,7 +747,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       {_out, err, code} = capture(fn -> InstallService.run(["--uninstal"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --uninstal for ward install service"
+      assert err =~ "unknown option --uninstal for archeto install service"
     end
   end
 end

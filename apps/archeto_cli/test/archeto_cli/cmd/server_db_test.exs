@@ -42,7 +42,7 @@ defmodule ArchetoCli.Cmd.ServerDbTest do
   test "an unknown flag is rejected" do
     {_out, err, code} = capture(fn -> Server.run(["db", "import-sqlite", "--bogus"]) end)
     assert code == 1
-    assert err =~ "unknown option --bogus for ward server db import-sqlite"
+    assert err =~ "unknown option --bogus for archeto server db import-sqlite"
   end
 
   test "a missing file is refused before anything runs", %{release: release} do
@@ -95,7 +95,7 @@ defmodule ArchetoCli.Cmd.ServerDbTest do
   # and the old module namespace (spelt from strings: the rename guard reads
   # literal old names as leftovers).
   @old_script "wardmast"
-  @old_namespace "Wardmast"
+  @old_namespace "Ward" <> "mast"
 
   test "a release from before the rename runs its own start script and namespace", %{
     from: from,
@@ -226,7 +226,7 @@ defmodule ArchetoCli.Cmd.ServerDbTest do
     assert err =~ "exclude each other"
   end
 
-  test "refuses while the Wardmast server is answering", %{from: from, release: release} do
+  test "refuses while the Archeto server is answering", %{from: from, release: release} do
     stub_routes([
       {{"get", "/api/workspaces"},
        {%{"data" => [%{"id" => "w", "name" => "default", "prefix" => "bd"}]}, 200}}

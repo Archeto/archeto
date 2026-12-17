@@ -96,7 +96,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
 
   @doc """
   Manifest asset names for release `tag`, preferred first. Releases from the
-  Arbiter-to-Wardmast rename on publish both (the legacy name keeps builds that
+  Arbiter-to-Archeto rename on publish both (the legacy name keeps builds that
   only know `arbiter-` finding their next update); older releases have only the
   legacy one. The Archeto rename bridge (bd-nq9fkd) also recognises
   `archeto-<tag>-update.json`, so a release published under the new name is

@@ -2410,7 +2410,7 @@ defmodule ArchetoWeb.SessionDockLiveTest do
         |> get_in(["hooks", "SessionStart"])
 
       output = System.cmd("sh", ["-c", hook["command"]]) |> elem(0) |> Jason.decode!()
-      assert output["hookSpecificOutput"]["additionalContext"] =~ "ward doctor"
+      assert output["hookSpecificOutput"]["additionalContext"] =~ "archeto doctor"
     end
   end
 end

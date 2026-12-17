@@ -103,8 +103,8 @@ defmodule Archeto.Agents.Gemini.SecurityTest do
     test "strict allows the wardmast MCP server only (bd-cy4ls6)" do
       allow = Security.settings(mode("strict"))["permissions"]["allow"]
 
-      assert "mcp(wardmast/*)" in allow
-      assert Enum.filter(allow, &String.starts_with?(&1, "mcp(")) == ["mcp(wardmast/*)"]
+      assert "mcp(archeto/*)" in allow
+      assert Enum.filter(allow, &String.starts_with?(&1, "mcp(")) == ["mcp(archeto/*)"]
     end
 
     test "non-strict modes add no mcp allow rule (bd-cy4ls6)" do

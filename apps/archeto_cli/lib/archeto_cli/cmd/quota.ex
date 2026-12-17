@@ -64,7 +64,7 @@ defmodule ArchetoCli.Cmd.Quota do
     else
       {opts, _rest, mode} =
         ArgParser.parse(argv,
-          command: "ward quota",
+          command: "archeto quota",
           switches: [workspace: :string, account: :string],
           aliases: [w: :workspace, a: :account]
         )

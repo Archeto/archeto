@@ -40,11 +40,11 @@ defmodule Archeto.Workflows.CIFailureFollowUp do
              trying to fix it here.
            - REAL REGRESSION caused by this diff → make the minimal fix and
              commit + push it (a sandboxed run with no forge credential
-             cannot push; Wardmast pushes for it).
+             cannot push; Archeto pushes for it).
 
       2. Never fabricate a green: do not skip/disable the check, do not claim
          a fix worked without evidence (reproduce the failure locally and see it
-         pass; Wardmast re-runs and watches CI after the push, so do not poll), and do not
+         pass; Archeto re-runs and watches CI after the push, so do not poll), and do not
          report a check as resolved unless it is actually passing.
 
     If triage is inconclusive, escalate to the coordinator mailbox naming the
@@ -79,7 +79,7 @@ defmodule Archeto.Workflows.CIFailureFollowUp do
         header <> "\n```\n" <> summary <> "\n```"
       end)
 
-    "\nFailing job logs (fetched by Wardmast; a sandboxed run has no CI tools):\n\n" <>
+    "\nFailing job logs (fetched by Archeto; a sandboxed run has no CI tools):\n\n" <>
       body <> "\n"
   end
 

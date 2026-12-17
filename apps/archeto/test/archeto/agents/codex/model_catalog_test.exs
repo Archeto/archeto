@@ -84,7 +84,7 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
       assert ModelCatalog.backend(home, false) == :chatgpt
     end
 
-    test "an API key Wardmast exports makes it :openai_api", %{home: home} do
+    test "an API key Archeto exports makes it :openai_api", %{home: home} do
       write_auth!(home, "chatgpt")
       assert ModelCatalog.backend(home, true) == :openai_api
     end

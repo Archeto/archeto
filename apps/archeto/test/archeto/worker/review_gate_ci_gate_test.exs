@@ -1053,7 +1053,7 @@ defmodule Archeto.Worker.ReviewGateCiGateTest do
       assert inspect(:sys.get_state(gate).thread) =~
                ".arbiter/visual-actual/page-chromium-linux.png"
 
-      # Wardmast committed nothing: no image in any commit, the baseline untouched.
+      # Archeto committed nothing: no image in any commit, the baseline untouched.
       {files, 0} = System.cmd("git", ["log", "--name-only", "--format="], cd: rig.wt)
       refute files =~ "visual-actual"
       assert File.read!(Path.join(rig.wt, "e2e/page-chromium-linux.png")) == "page-0"
@@ -1109,7 +1109,7 @@ defmodule Archeto.Worker.ReviewGateCiGateTest do
     end
   end
 
-  describe "skipped CI on a head Wardmast deliberately CI-skipped (#1564)" do
+  describe "skipped CI on a head Archeto deliberately CI-skipped (#1564)" do
     test "the gate leaves it to the merge queue and starts no pipeline", ctx do
       rig = rig(ctx, "feature/ci-skipped-3")
       start_forge(ctx, rig, [:skipped])

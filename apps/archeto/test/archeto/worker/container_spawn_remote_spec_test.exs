@@ -349,7 +349,7 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
         AgentConfig.Claude.write_mcp_config(worktree,
           mcp_url: "http://127.0.0.1:4848/mcp",
           scope_token: "scope-token-xyz",
-          server_name: "wardmast"
+          server_name: "archeto"
         )
 
       worktree
@@ -365,7 +365,7 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
       assert secrets == %{"ARBITER_MCP_TOKEN" => "scope-token-xyz"}
       refute files[".mcp.json"] =~ "scope-token-xyz"
 
-      assert %{"mcpServers" => %{"wardmast" => %{"headers" => %{"Authorization" => auth}}}} =
+      assert %{"mcpServers" => %{"archeto" => %{"headers" => %{"Authorization" => auth}}}} =
                Jason.decode!(files[".mcp.json"])
 
       assert auth == "Bearer ${ARBITER_MCP_TOKEN}"

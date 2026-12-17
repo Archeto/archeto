@@ -4,7 +4,7 @@ defmodule ArchetoWeb.Loopback do
   `tailscale serve` proxies from 127.0.0.1; see `ArchetoWeb.DashboardAuth`), but
   it still gates the terminal and is half of the Tailscale-header trust check.
 
-  Wardmast binds directly to `127.0.0.1:4848` by default, with no reverse proxy
+  Archeto binds directly to `127.0.0.1:4848` by default, with no reverse proxy
   in front, so `conn.remote_ip` / `peer_data.address` is always the real peer
   and `X-Forwarded-For` is never to be trusted. An operator can override the
   bind address with `WARDMAST_BIND_ADDRESS` (`ArchetoWeb.Boot.BindAddressCheck`

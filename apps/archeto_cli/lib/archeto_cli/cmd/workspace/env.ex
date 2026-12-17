@@ -23,7 +23,7 @@ defmodule ArchetoCli.Cmd.Workspace.Env do
   def run(argv, opts) do
     {parsed, rest, mode} =
       ArgParser.parse(argv,
-        command: "ward workspace env",
+        command: "archeto workspace env",
         switches: Keyword.fetch!(opts, :switches) ++ [file: :string, secret: :boolean]
       )
 

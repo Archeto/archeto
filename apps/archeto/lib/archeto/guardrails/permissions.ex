@@ -5,7 +5,7 @@ defmodule Archeto.Guardrails.Permissions do
 
   A permission is an **action** (`network:<host>[:<port>]`, `tracker_write`,
   `secrets:<name>`, `prod_read`, `prod_ssh`, `research_read`) or a **data class**
-  (`phi_data`). `research_read` (bd-6ircwr) opens Wardmast's own read-only run, usage and
+  (`phi_data`). `research_read` (bd-6ircwr) opens Archeto's own read-only run, usage and
   review data to a `task`/`research` ticket's run (`Archeto.Worker.ResearchGrant`); the
   workspace must bind it (`guardrails.bindings.research_read`) or it projects nothing.
   A trailing `?` after the kind marks an action optional (§5.7), e.g.
@@ -171,7 +171,7 @@ defmodule Archeto.Guardrails.Permissions do
 
   @doc """
   `:ok`, or the refusal, for declaring `permissions` on a ticket of `issue_type`.
-  `research_read` reads Wardmast's own data, so it is only for the no-PR `task` and
+  `research_read` reads Archeto's own data, so it is only for the no-PR `task` and
   `research` types: a PR-producing ticket gets no such window (bd-6ircwr).
   """
   @spec check_issue_type([String.t()], atom() | nil) :: :ok | {:error, String.t()}
@@ -179,7 +179,7 @@ defmodule Archeto.Guardrails.Permissions do
     if "research_read" in permissions and issue_type not in @research_issue_types do
       {:error,
        "research_read is only for task and research tickets (this one is #{inspect(issue_type)}): " <>
-         "it opens Wardmast's own run, usage and review data to the run"}
+         "it opens Archeto's own run, usage and review data to the run"}
     else
       :ok
     end

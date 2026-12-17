@@ -1,13 +1,13 @@
-# Wardmast user guide
+# Archeto user guide
 
-Wardmast turns tickets into reviewed, merged code. You file a ticket, a
+Archeto turns tickets into reviewed, merged code. You file a ticket, a
 **worker** (an AI coding agent) does the work in its own git worktree, a
 **review gate** checks the result, and the **merge queue** lands it. You watch
-from a dashboard in your browser or the desktop app, or from the `ward`
+from a dashboard in your browser or the desktop app, or from the `archeto`
 command line.
 
-This guide is for the person using Wardmast. If you are setting up an AI
-**coordinator** session that drives Wardmast for you, run `ward init` — it
+This guide is for the person using Archeto. If you are setting up an AI
+**coordinator** session that drives Archeto for you, run `archeto init` — it
 writes the coordinator's own documents (`AGENTS.md` and `docs/*.md`) into the
 directory you give it. Those are not part of this guide.
 
@@ -15,7 +15,7 @@ directory you give it. Those are not part of this guide.
 
 | Page | Read it to |
 | --- | --- |
-| [Install](install.md) | Put Wardmast on a Mac, a Linux desktop, or a Linux server |
+| [Install](install.md) | Put Archeto on a Mac, a Linux desktop, or a Linux server |
 | [First run](first-run.md) | Walk the setup wizard from an empty install to your first ticket |
 | [Repos and trackers](repos-and-trackers.md) | Register git repos and connect GitHub, GitLab, Jira, Linear or Shortcut |
 | [Providers and accounts](providers-and-accounts.md) | Sign in to Claude, Codex and other agent CLIs, and manage accounts and limits |
@@ -29,7 +29,7 @@ directory you give it. Those are not part of this guide.
 | Term | Meaning |
 | --- | --- |
 | **Workspace** | A group of repos, tickets and settings. Most people have one. |
-| **Repo** | A git checkout on the machine that runs Wardmast. Workers get their own worktree of it; your checkout is not changed. |
+| **Repo** | A git checkout on the machine that runs Archeto. Workers get their own worktree of it; your checkout is not changed. |
 | **Ticket** | A unit of work. States: Backlog, Blocked, Ready, In progress, Merging, Verifying, Closed. Only Ready tickets are started. |
 | **Worker** | An agent run on a provider's CLI under your login. |
 | **Provider / account** | The agent service (Claude, Codex, …) and the identity its quota and limits belong to. |
@@ -38,7 +38,7 @@ directory you give it. Those are not part of this guide.
 
 ## Conventions
 
-- `ward` is the command line. `ward help` prints every command, and every
+- `archeto` is the command line. `archeto help` prints every command, and every
   command accepts `--help`. Most accept `--json`.
 - Dashboard page names (Board, Tickets, Workers, Providers, Settings, …) are
   the entries in the left-hand menu.

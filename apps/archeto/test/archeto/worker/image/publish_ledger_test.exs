@@ -158,7 +158,7 @@ defmodule Archeto.Worker.Image.PublishLedgerTest do
   describe "a ledger an earlier release wrote under its own namespace (R2)" do
     # The namespace before the internals rename. It has 8 letters, so an 8-letter
     # placeholder patched in the bytes keeps every atom's length prefix right.
-    @old "Wardmast"
+    @old "Ward" <> "mast"
 
     defp old_namespace_ledger(at) do
       ctx = %{

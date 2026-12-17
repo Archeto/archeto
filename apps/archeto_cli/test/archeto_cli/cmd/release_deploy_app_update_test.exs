@@ -488,7 +488,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       stub_cmds()
       {_out, err, code} = run_update()
       assert code == 1
-      assert err =~ "not started by the Wardmast desktop app"
+      assert err =~ "not started by the Archeto desktop app"
       nothing_changed?(home)
     end
   end

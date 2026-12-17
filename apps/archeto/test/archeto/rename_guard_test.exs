@@ -40,15 +40,20 @@ defmodule Archeto.RenameGuardTest do
 
   # The files that use the marker, and why.
   @marker_allowlist %{
+    "README.md" =>
+      "the history line (the Formerly-Arbiter history line) names the old products on purpose",
     "apps/archeto/test/archeto/legacy_module_name_test.exs" =>
-      "a legacy-looking name that is not a namespace must stay as written"
+      "a legacy-looking name that is not a namespace must stay as written",
+    "docs/release-process.md" =>
+      "the signed-asset list names the deprecated ward shim asset the release still ships"
   }
 
   # Where the marker is defined or documented rather than used.
   @marker_docs [
     "scripts/rename/",
     "docs/rename/",
-    "apps/archeto/test/archeto/rename_guard_test.exs"
+    "apps/archeto/test/archeto/rename_guard_test.exs",
+    "apps/archeto/test/archeto/surface_guard_test.exs"
   ]
 
   test "nothing is left to rename outside the documented exclusions" do

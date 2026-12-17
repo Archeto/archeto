@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.List do
   output, read in one batch — use it instead of an `arb ticket show` per ticket.
 
   `--assignee` is deprecated (bd-1ozks5): it filtered the local `assignee`
-  column, which no longer exists (Wardmast is a local single-user app). The
+  column, which no longer exists (Archeto is a local single-user app). The
   flag is still accepted for interface parity, but is ignored with a stderr
   warning rather than sent as a filter. Use `--tracker` to see who a tracker
   issue is assigned to upstream.
@@ -54,7 +54,7 @@ defmodule ArchetoCli.Cmd.List do
       IO.puts(@moduledoc)
     else
       {opts, _rest, _mode} =
-        ArgParser.parse(argv, command: "ward ticket list", switches: @switches)
+        ArgParser.parse(argv, command: "archeto ticket list", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
 
@@ -98,7 +98,7 @@ defmodule ArchetoCli.Cmd.List do
     if opts[:assignee] do
       IO.puts(
         :stderr,
-        "arb: warning: --assignee is deprecated and ignored — Wardmast is a local " <>
+        "arb: warning: --assignee is deprecated and ignored — Archeto is a local " <>
           "single-user app and no longer tracks an assignee locally (bd-1ozks5)."
       )
     end

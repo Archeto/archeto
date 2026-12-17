@@ -691,7 +691,7 @@ defmodule Archeto.Workflows.PRPatrol do
     # falls back to a DETACHED inspect checkout (no branch at all) for any
     # `:task` whose worktree was skipped, which is what makes `gh pr checkout
     # <source_pr>` (onto the ORIGINAL PR's branch — see the branch-policy note
-    # this description carries) safe to run there: nothing Wardmast provisioned
+    # this description carries) safe to run there: nothing Archeto provisioned
     # is a branch of its own to begin with.
     #
     # bd-asxw4e: the follow-up was filed a moment ago, so it is in Backlog, and
@@ -938,7 +938,7 @@ defmodule Archeto.Workflows.PRPatrol do
   end
 
   # Whose PRs patrol acts on (bd-cwigjh / #1550), per
-  # `Workspace.pr_patrol_author_scope/1`: unset → only PRs Wardmast opened (a linked
+  # `Workspace.pr_patrol_author_scope/1`: unset → only PRs Archeto opened (a linked
   # ticket or the fleet login); a login list → only those authors; `"*"` →
   # everyone, the explicit opt-in. Unset used to mean everyone, which on GitLab
   # (once its triggers went live) pushed to colleagues' MR branches. Fail-closed

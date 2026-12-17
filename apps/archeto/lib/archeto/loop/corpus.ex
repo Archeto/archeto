@@ -938,7 +938,7 @@ defmodule Archeto.Loop.Corpus do
 
   # ---- helpers ------------------------------------------------------------
 
-  # Column values out of Wardmast's own tables — run kinds, states and outcomes that
+  # Column values out of Archeto's own tables — run kinds, states and outcomes that
   # Ash dumped from atoms it defined. `String.to_existing_atom/1` rather than
   # `String.to_atom/1` (sobelow DOS.StringToAtom): a row carrying an
   # unrecognised string is corrupt data, and minting a permanent atom for it

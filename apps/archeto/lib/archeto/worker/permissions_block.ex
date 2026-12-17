@@ -238,12 +238,12 @@ defmodule Archeto.Worker.PermissionsBlock do
   end
 
   defp research_live_line(true) do
-    "Research access: research_read is live via the Wardmast API (ARB_TOKEN / MCP); " <>
+    "Research access: research_read is live via the Archeto API (ARB_TOKEN / MCP); " <>
       "no local transcript snapshot is mounted on a remote/cluster node."
   end
 
   defp research_live_line(false) do
-    "Research access: research_read is live via the Wardmast API (ARB_TOKEN / MCP) and " <>
+    "Research access: research_read is live via the Archeto API (ARB_TOKEN / MCP) and " <>
       "$ARBITER_TRANSCRIPTS_DIR when container-mounted."
   end
 

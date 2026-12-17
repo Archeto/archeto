@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.Signature do
   @moduledoc """
-  Opt-in verification (`ward server deploy --verify-signature`) of a release
+  Opt-in verification (`archeto server deploy --verify-signature`) of a release
   tarball's cosign keyless signature before anything is unpacked or swapped.
 
   The release workflow signs every asset with `cosign sign-blob --bundle
@@ -33,7 +33,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Signature do
   @doc "Verify `bytes` against `bundle`; dies (refusing the deploy) unless it verifies."
   @spec verify!(binary(), binary(), String.t()) :: :ok
   def verify!(bytes, bundle, repo) do
-    dir = Path.join(System.tmp_dir!(), "ward-sig-#{System.unique_integer([:positive])}")
+    dir = Path.join(System.tmp_dir!(), "archeto-sig-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
 
     try do

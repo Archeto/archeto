@@ -3,7 +3,7 @@ defmodule Archeto.Preview.Config do
   The per-repo app-preview config (`worker.preview`, `worker.repos.<repo>.preview`).
 
   A repo's preview block starts its app from a ticket's checkout on a port
-  Wardmast allocates (`Archeto.Preview`). It resolves like the other per-repo
+  Archeto allocates (`Archeto.Preview`). It resolves like the other per-repo
   `worker.*` keys: `worker.repos.<repo>.preview` is deep-merged over the
   workspace-level `worker.preview` (`Archeto.Worker.SeedPaths.effective/2`).
 

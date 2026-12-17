@@ -77,7 +77,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
 
       assert code == 0
       assert out =~ "Stopped the previous server"
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
       assert out =~ "[ ok ] phoenix reachable"
 
       # Found the listener, signalled it with TERM, then started Phoenix.
@@ -202,7 +202,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
 
       assert code == 0
       assert out =~ "No running server found"
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
     end
   end
 
@@ -481,7 +481,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
       {out, _err, code} = capture(fn -> Restart.run(["--force"]) end)
 
       assert code == 0
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
     end
 
     test "proceeds normally when no workers are active" do
@@ -510,7 +510,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
       {out, _err, code} = capture(fn -> Restart.run([]) end)
 
       assert code == 0
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
     end
 
     test "proceeds when the server is unreachable (can't check workers)" do
@@ -536,7 +536,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
       {out, _err, code} = capture(fn -> Restart.run([]) end)
 
       assert code == 0
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
     end
   end
 
@@ -655,7 +655,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
       {out, _err, code} = capture(fn -> Restart.run([]) end)
 
       assert code == 0
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
     end
   end
 

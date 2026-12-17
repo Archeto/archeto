@@ -1367,7 +1367,7 @@ defmodule Archeto.Worker.ContainerSpawnTest do
         Archeto.MCP.AgentConfig.Claude.write_mcp_config(ctx.clone,
           mcp_url: "http://127.0.0.1:4848/mcp",
           scope_token: "scope-token",
-          server_name: "wardmast"
+          server_name: "archeto"
         )
 
       mcp_config = Path.join(ctx.clone, Archeto.MCP.AgentConfig.Claude.filename())

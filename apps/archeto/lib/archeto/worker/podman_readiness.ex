@@ -14,7 +14,7 @@ defmodule Archeto.Worker.PodmanReadiness do
   `/etc/subuid`/`subgid`, `user.max_user_namespaces`, SELinux mode, cgroup
   version, a rootless network helper, and a socket-bridge self-test (a host unix
   listener reached from inside a container, which is how a `--network=none`
-  worker will reach Wardmast and the proxy — design §5.3).
+  worker will reach Archeto and the proxy — design §5.3).
 
   After the bridge, a `teardown` check starts a named `--init` container and
   removes it with `Container.stop/2` (the §6.4 kill semantics: killing the
@@ -162,7 +162,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           "rootless",
           "fail",
           "podman is running rootful for this user",
-          "Run Wardmast as a regular user (not root) so `podman` uses a user namespace; a root-run podman is not the sandbox this design assumes."
+          "Run Archeto as a regular user (not root) so `podman` uses a user namespace; a root-run podman is not the sandbox this design assumes."
         )
 
       _ ->
@@ -171,7 +171,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           "rootless",
           "fail",
           "`podman info` failed or returned no data",
-          "Run `podman info` as the Wardmast user and fix what it reports (often a missing XDG_RUNTIME_DIR or a broken storage dir)."
+          "Run `podman info` as the Archeto user and fix what it reports (often a missing XDG_RUNTIME_DIR or a broken storage dir)."
         )
     end
   end
@@ -210,7 +210,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           "storage driver",
           "fail",
           "storage driver unknown (`podman info` failed)",
-          "Run `podman info` as the Wardmast user and fix what it reports."
+          "Run `podman info` as the Archeto user and fix what it reports."
         )
     end
   end
@@ -339,7 +339,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           "cgroups",
           "warn",
           "cgroup version unknown (`podman info` failed)",
-          "Run `podman info` as the Wardmast user."
+          "Run `podman info` as the Archeto user."
         )
     end
   end
@@ -548,7 +548,7 @@ defmodule Archeto.Worker.PodmanReadiness do
   # A container's `arb` is the host's escript, which `ArbCli`'s launcher runs on
   # the Erlang/OTP the base image carries for the release it was built on. What
   # can still keep it from running is on the host (no arb; an arb from an older
-  # Wardmast that does not say what it was built on) or a configured image that
+  # Archeto that does not say what it was built on) or a configured image that
   # is not built on that base.
   defp arb_check(opts) do
     case ArbCli.host_escript(
@@ -557,7 +557,7 @@ defmodule Archeto.Worker.PodmanReadiness do
       nil ->
         arb_warn(
           "no `arb` on this host: worker containers get no arb CLI (the arbiter MCP tools still work)",
-          "Install arb on the Wardmast host (`arb self-update`), or point ARB_INSTALL_BIN at it."
+          "Install arb on the Archeto host (`arb self-update`), or point ARB_INSTALL_BIN at it."
         )
 
       path ->
@@ -568,7 +568,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           :error ->
             arb_warn(
               "#{path} does not say which Erlang/OTP release it was built on (an arb from an " <>
-                "older Wardmast): worker images give it OTP #{System.otp_release()}, the " <>
+                "older Archeto): worker images give it OTP #{System.otp_release()}, the " <>
                 "server's, which loads it only if it was built on that release or an older one",
               "Reinstall arb from this release (`arb self-update`, or `arb install-cli` in a checkout)."
             )
@@ -597,7 +597,7 @@ defmodule Archeto.Worker.PodmanReadiness do
     format = "{{ index .Config.Labels \"#{Image.arb_otp_label()}\" }}"
 
     rebuild =
-      "Build #{image} FROM ${ARBITER_BASE} (Wardmast's worker base), or unset :worker_container_image."
+      "Build #{image} FROM ${ARBITER_BASE} (Archeto's worker base), or unset :worker_container_image."
 
     case exec(opts, "podman", ["image", "inspect", "--format", format, image]) do
       {out, 0} ->
@@ -622,7 +622,7 @@ defmodule Archeto.Worker.PodmanReadiness do
           _ ->
             arb_warn(
               "the configured worker image #{image} carries no runtime for arb (it is not built " <>
-                "on Wardmast's base): arb runs there only if the image's own Erlang is " <>
+                "on Archeto's base): arb runs there only if the image's own Erlang is " <>
                 "OTP #{otp} or newer",
               rebuild
             )

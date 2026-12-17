@@ -129,7 +129,16 @@ defmodule ArchetoCli.FanOut do
     case Enum.drop_while(argv, &(&1 != "-extra")) do
       ["-extra", script | _] ->
         "escript" in argv and
-          Path.basename(script) in ["ward", "wm", "arb", "arb.escript", "ward.escript"]
+          Path.basename(script) in [
+            "archeto",
+            "ato",
+            "ward",
+            "wm",
+            "arb",
+            "arb.escript",
+            "ward.escript",
+            "archeto.escript"
+          ]
 
       _ ->
         false

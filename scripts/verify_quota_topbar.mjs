@@ -172,7 +172,7 @@ function stateScript() {
       shown: shown(document.getElementById(id)),
       rect: rect(document.getElementById(id))
     })),
-    wordmark: rect(header.querySelector("[aria-label=Wardmast]:not(.sm\\\\:hidden)")),
+    wordmark: rect(header.querySelector("[aria-label=Archeto]:not(.sm\\\\:hidden)")),
     errored: !!document.querySelector(".phx-error")
   })
 })()`

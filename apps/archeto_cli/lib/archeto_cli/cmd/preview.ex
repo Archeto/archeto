@@ -2,17 +2,17 @@ defmodule ArchetoCli.Cmd.Preview do
   @moduledoc """
   App previews: run a ticket's checkout as a live app on its own port.
 
-      ward preview start <ticket> [--repo R] [--no-wait] [--timeout SECS]
+      archeto preview start <ticket> [--repo R] [--no-wait] [--timeout SECS]
                                         — start the repo's configured preview
                                           command in the ticket's checkout and
                                           print the URL once it answers
-      ward preview stop  <ticket> [--repo R]
+      archeto preview stop  <ticket> [--repo R]
                                         — kill its whole process group, free the port
-      ward preview list  [--workspace W]
+      archeto preview list  [--workspace W]
                                         — every preview: state, port, URL, checkout
-      ward preview show  <ticket> [--repo R]
+      archeto preview show  <ticket> [--repo R]
                                         — one preview (a failed one prints its log tail)
-      ward preview logs  <ticket> [-f] [--lines N] [--repo R]
+      archeto preview logs  <ticket> [-f] [--lines N] [--repo R]
                                         — the preview's log; -f follows it
 
   The command comes from `worker.repos.<repo>.preview` in the workspace config
@@ -38,7 +38,7 @@ defmodule ArchetoCli.Cmd.Preview do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward preview",
+          command: "archeto preview",
           aliases: [f: :follow],
           switches: [
             workspace: :string,
@@ -64,13 +64,13 @@ defmodule ArchetoCli.Cmd.Preview do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "ward: unknown preview subcommand")
-    IO.puts(:stderr, "Run `ward preview --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown preview subcommand")
+    IO.puts(:stderr, "Run `archeto preview --help` for usage.")
     Output.halt(2)
   end
 
   @spec needs_ticket(String.t()) :: no_return()
-  defp needs_ticket(verb), do: Output.die("ward preview #{verb} requires: <ticket>")
+  defp needs_ticket(verb), do: Output.die("archeto preview #{verb} requires: <ticket>")
 
   # ---- start ---------------------------------------------------------------
 
@@ -105,8 +105,8 @@ defmodule ArchetoCli.Cmd.Preview do
         if System.monotonic_time(:second) >= deadline,
           do:
             Output.die(
-              "preview of #{ticket} is still starting after the timeout (see `ward preview logs #{ticket}`)",
-              "it keeps starting in the background; `ward preview stop #{ticket}` cancels it"
+              "preview of #{ticket} is still starting after the timeout (see `archeto preview logs #{ticket}`)",
+              "it keeps starting in the background; `archeto preview stop #{ticket}` cancels it"
             ),
           else: poll(ticket, opts, deadline)
 
@@ -143,12 +143,12 @@ defmodule ArchetoCli.Cmd.Preview do
 
     IO.puts(
       "starting: #{preview["task_id"]} on port #{preview["port"]} " <>
-        "(`ward preview show #{preview["task_id"]}`)"
+        "(`archeto preview show #{preview["task_id"]}`)"
     )
   end
 
   defp print_failure(preview) do
-    IO.puts(:stderr, "ward: preview of #{preview["task_id"]} failed: #{preview["error"]}")
+    IO.puts(:stderr, "archeto: preview of #{preview["task_id"]} failed: #{preview["error"]}")
 
     case preview["log_tail"] do
       tail when is_binary(tail) and tail != "" ->

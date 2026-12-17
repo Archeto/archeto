@@ -3,7 +3,7 @@ defmodule ArchetoWeb.Router do
 
   # Content-Security-Policy for the dashboard (sobelow Config.CSP).
   #
-  # The board renders content Wardmast did not author — worker transcripts,
+  # The board renders content Archeto did not author — worker transcripts,
   # PR and review bodies, tracker issue text. HEEx escapes it, but a CSP is
   # the layer that still holds if something ever renders raw: it stops an
   # injected tag from loading or phoning home to an origin that is not ours.
@@ -523,7 +523,7 @@ defmodule ArchetoWeb.Router do
     get("/breakers", BreakerController, :index)
     post("/breakers/reset", BreakerController, :reset)
 
-    # App previews: run a ticket's checkout as a live app (`ward preview ...`)
+    # App previews: run a ticket's checkout as a live app (`archeto preview ...`)
     get("/previews", PreviewController, :index)
     post("/previews", PreviewController, :create)
     get("/previews/:task_id", PreviewController, :show)

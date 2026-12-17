@@ -455,8 +455,8 @@ defmodule Archeto.Loop.FailureClassifierTest do
       refute FC.api_error_signal?(["apps/archeto/lib/archeto/quota/anthropic_quota.ex"])
     end
 
-    test "proxy_5xx?/1 detects Wardmast proxy infrastructure errors (not bare HTTP codes)" do
-      # Specific error classes are unambiguous: they only come from Wardmast's infrastructure
+    test "proxy_5xx?/1 detects Archeto proxy infrastructure errors (not bare HTTP codes)" do
+      # Specific error classes are unambiguous: they only come from Archeto's infrastructure
       assert FC.proxy_5xx?(["** (Phoenix.Ecto.PendingMigrationError) tables missing"])
       assert FC.proxy_5xx?(["** (DBConnection.ConnectionError) connection failed"])
       # Bare HTTP codes are too loose — would match unrelated transcripts discussing

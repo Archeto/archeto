@@ -131,29 +131,68 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         ])
 
       assert status != 0
-      assert out =~ "no Wardmast build for linux-arm64"
+      assert out =~ "no Archeto build for linux-arm64"
     end
   end
 
   describe "download and verification" do
     test "installs the cli when the checksum matches (digest is the first field)" do
-      root = release!([{"ward", "#!/bin/sh\necho ward\n", nil}])
+      root = release!([{"archeto", "#!/bin/sh\necho archeto $*\n", nil}])
       e = env(root, "Linux", "x86_64")
 
       {out, 0} = run(["--version", @tag_name, "--component", "cli"], e)
       assert out =~ "sha256 OK"
       assert out =~ "signature check skipped"
-      assert File.read!(Path.join(root, "home/.local/bin/ward")) =~ "echo ward"
+      bin = Path.join(root, "home/.local/bin")
+      assert File.read!(Path.join(bin, "archeto")) =~ "echo archeto"
+
+      # `ato` is the short alias: a link to `archeto`, running the same thing.
+      assert {:ok, "archeto"} = File.read_link(Path.join(bin, "ato"))
+      {ato_out, 0} = System.cmd(Path.join(bin, "ato"), ["version"], stderr_to_stdout: true)
+      assert ato_out == "archeto version\n"
+
+      # `ward` and `wm` are deprecation shims that forward to `archeto`.
+      for legacy <- ~w(ward wm) do
+        {legacy_out, 0} =
+          System.cmd(Path.join(bin, legacy), ["version"], stderr_to_stdout: true)
+
+        assert legacy_out =~ "`#{legacy}` is deprecated; use `archeto` (or `ato`)"
+        assert legacy_out =~ "archeto version"
+      end
+    end
+
+    test "installs a release that only publishes the legacy `ward` asset as `archeto`" do
+      root = release!([{"ward", "#!/bin/sh\necho legacy\n", nil}])
+
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "cli"], env(root, "Linux", "x86_64"))
+
+      assert out =~ "sha256 OK"
+      assert File.read!(Path.join(root, "home/.local/bin/archeto")) =~ "echo legacy"
+      assert {:ok, "archeto"} = File.read_link(Path.join(root, "home/.local/bin/ato"))
+    end
+
+    test "the cli component's candidates are archeto, then the legacy ward" do
+      {out, 0} =
+        run(["--version", @tag_name, "--component", "cli", "--print-asset"], [
+          {"WARDMAST_INSTALL_OS", "Linux"},
+          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+        ])
+
+      assert Regex.scan(~r/^asset=(.*)$/m, out, capture: :all_but_first) == [
+               ["archeto"],
+               ["ward"]
+             ]
     end
 
     test "refuses a checksum mismatch and installs nothing" do
-      root = release!([{"ward", "payload", String.duplicate("0", 64)}])
+      root = release!([{"archeto", "payload", String.duplicate("0", 64)}])
       e = env(root, "Linux", "x86_64")
 
       {out, status} = run(["--version", @tag_name, "--component", "cli"], e)
       assert status != 0
       assert out =~ "CHECKSUM MISMATCH"
-      refute File.exists?(Path.join(root, "home/.local/bin/ward"))
+      refute File.exists?(Path.join(root, "home/.local/bin/archeto"))
     end
 
     test "macos arm64 falls back to the -unsigned dmg and says how to open it" do
@@ -232,7 +271,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "cosign gets a case-insensitive, escaped repo identity regexp" do
-      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      root = release!([{"archeto", "payload", nil}, {"archeto.sigstore.json", "{}", nil}])
       {e, log} = with_cosign(root, 0)
 
       {out, 0} = run(["--version", @tag_name, "--component", "cli"], e)
@@ -243,7 +282,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "escapes regex metacharacters in WARDMAST_REPO" do
-      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      root = release!([{"archeto", "payload", nil}, {"archeto.sigstore.json", "{}", nil}])
       {e, log} = with_cosign(root, 0)
 
       {_out, 0} =
@@ -253,19 +292,22 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "refuses to install when cosign verification fails" do
-      root = release!([{"ward", "payload", nil}, {"ward.sigstore.json", "{}", nil}])
+      root = release!([{"archeto", "payload", nil}, {"archeto.sigstore.json", "{}", nil}])
       {e, _log} = with_cosign(root, 1)
 
       {out, status} = run(["--version", @tag_name, "--component", "cli"], e)
       assert status != 0
       assert out =~ "cosign signature verification FAILED"
-      refute File.exists?(Path.join(root, "home/.local/bin/ward"))
+      refute File.exists?(Path.join(root, "home/.local/bin/archeto"))
     end
 
-    test "a relative --dest yields a working absolute ward symlink for the server" do
+    test "a relative --dest yields working absolute archeto and ato symlinks for the server" do
       tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
       File.mkdir_p!(Path.join(tar_root, "bin"))
-      File.write!(Path.join(tar_root, "bin/ward"), "#!/bin/sh\n")
+
+      for name <- ~w(archeto-cli ward wm),
+          do: File.write!(Path.join(tar_root, "bin/#{name}"), "#!/bin/sh\n")
+
       on_exit(fn -> File.rm_rf(tar_root) end)
       tgz = Path.join(tar_root, "s.tar.gz")
       {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
@@ -279,16 +321,55 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         )
 
       assert out =~ "Installed"
-      link = Path.join(root, "home/.local/bin/ward")
-      assert File.exists?(link)
-      assert Path.type(File.read_link!(link)) == :absolute
+
+      for name <- ~w(archeto ato ward wm) do
+        link = Path.join(root, "home/.local/bin/#{name}")
+        assert File.exists?(link), name
+        assert Path.type(File.read_link!(link)) == :absolute
+      end
+
+      # `archeto` and `ato` run the CLI launcher; `ward` and `wm` the deprecation shims.
+      for name <- ~w(archeto ato) do
+        assert Path.basename(File.read_link!(Path.join(root, "home/.local/bin/#{name}"))) ==
+                 "archeto-cli"
+      end
+
+      for name <- ~w(ward wm) do
+        assert Path.basename(File.read_link!(Path.join(root, "home/.local/bin/#{name}"))) == name
+      end
+    end
+
+    test "a server release from before the rename links archeto and ato to its bin/ward" do
+      tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(tar_root, "bin"))
+      File.write!(Path.join(tar_root, "bin/ward"), "#!/bin/sh\n")
+      on_exit(fn -> File.rm_rf(tar_root) end)
+      tgz = Path.join(tar_root, "s.tar.gz")
+      {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
+
+      root = release!([{"arbiter-v1.2.3-linux.tar.gz", File.read!(tgz), nil}])
+
+      {_out, 0} =
+        run(
+          ["--version", @tag_name, "--component", "server", "--dest", "./wm"],
+          env(root, "Linux", "x86_64"),
+          cd: Path.join(root, "home")
+        )
+
+      for name <- ~w(archeto ato) do
+        assert Path.basename(File.read_link!(Path.join(root, "home/.local/bin/#{name}"))) ==
+                 "ward"
+      end
     end
 
     for prefix <- ["wardmast", "archeto"] do
       test "installs a server release that only carries #{prefix}- named assets" do
         tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
         File.mkdir_p!(Path.join(tar_root, "bin"))
-        File.write!(Path.join(tar_root, "bin/ward"), "#!/bin/sh\n")
+
+        for name <- ~w(archeto-cli ward wm),
+            do: File.write!(Path.join(tar_root, "bin/#{name}"), "#!/bin/sh\n")
+
         on_exit(fn -> File.rm_rf(tar_root) end)
         tgz = Path.join(tar_root, "s.tar.gz")
         {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])

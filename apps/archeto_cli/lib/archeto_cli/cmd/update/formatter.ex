@@ -83,7 +83,7 @@ defmodule ArchetoCli.Cmd.Update.Formatter do
     end
 
     IO.puts("")
-    IO.puts("Wardmast Phoenix restarted at #{Client.base_url()}")
+    IO.puts("Archeto Phoenix restarted at #{Client.base_url()}")
     IO.puts("")
     Doctor.report()
   end

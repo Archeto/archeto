@@ -1,9 +1,9 @@
-# Rasterises the Wardmast mark (apps/archeto_web/priv/static/brand/wardmast-mark.svg)
+# Rasterises the Archeto mark (apps/archeto_web/priv/static/brand/archeto-mark.svg)
 # into PNG sizes and favicon.ico, with no external tools (pure Elixir + :zlib).
 #
 #     elixir scripts/gen_brand_icons.exs
 #
-# The geometry below must match wardmast-mark.svg (64x64 viewBox).
+# The geometry below must match archeto-mark.svg (64x64 viewBox).
 defmodule BrandIcons do
   @bg {14, 17, 22}
   @accent {163, 230, 53}
@@ -25,12 +25,12 @@ defmodule BrandIcons do
 
   def run do
     for s <- [16, 32, 48, 64, 128, 256, 512, 1024] do
-      write("#{@out}/brand/png/wardmast-mark-#{s}.png", png(s, 8))
+      write("#{@out}/brand/png/archeto-mark-#{s}.png", png(s, 8))
     end
 
     # maskable / apple-touch: full-bleed square tile (radius 0), mark scaled to 80% so it stays inside the maskable safe zone
-    write("#{@out}/brand/png/wardmast-mark-maskable-512.png", png(512, 0))
-    write("#{@out}/brand/png/wardmast-apple-touch-180.png", png(180, 0))
+    write("#{@out}/brand/png/archeto-mark-maskable-512.png", png(512, 0))
+    write("#{@out}/brand/png/archeto-apple-touch-180.png", png(180, 0))
     write("#{@out}/images/apple-touch-icon.png", png(180, 0))
     write("#{@out}/images/icon-192.png", png(192, 8))
     write("#{@out}/images/icon-512.png", png(512, 8))

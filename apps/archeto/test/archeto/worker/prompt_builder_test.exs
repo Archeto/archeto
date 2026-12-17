@@ -40,7 +40,7 @@ defmodule Archeto.Worker.PromptBuilderTest do
         )
 
       assert prompt =~ "UI SCREENSHOTS"
-      assert prompt =~ "ward screenshots check"
+      assert prompt =~ "archeto screenshots check"
     end
 
     test "a repo without one does not" do
@@ -133,7 +133,7 @@ defmodule Archeto.Worker.PromptBuilderTest do
            Phoenix hot-reload and cascades to kill every other running worker.
            Always use relative paths or paths rooted at /tmp/wt-golden.
 
-           TEMP FILES — Wardmast gave this run its own scratch directory, exported as
+           TEMP FILES — Archeto gave this run its own scratch directory, exported as
            $TMPDIR (also $TMP and $TEMP) and removed when the run ends. Put every
            temporary file or directory there (`mktemp` already honors it). Do NOT
            invent `/tmp/<name>` directories: /tmp is RAM-backed and nothing cleans
@@ -313,7 +313,7 @@ defmodule Archeto.Worker.PromptBuilderTest do
 
     test "the PR-review and PRPatrol follow-up prompts do not send a host-pushes worker to push" do
       review = PromptBuilder.prompt_for_task(task(%{pr_ref: "7"}), host_pushes?: true)
-      assert review =~ "Wardmast pushes it; do NOT push"
+      assert review =~ "Archeto pushes it; do NOT push"
       refute review =~ "push commits to the existing branch"
 
       follow =
@@ -1143,10 +1143,10 @@ defmodule Archeto.Worker.PromptBuilderTest do
     end
   end
 
-  # A session with no Wardmast MCP tools (agy with no isolated $HOME, a failed
+  # A session with no Archeto MCP tools (agy with no isolated $HOME, a failed
   # config write) is handed the `arb` CLI fallback instead of a tool it lacks
   # plus a ban on the CLI — that combination deadlocked the notes gate.
-  describe "no Wardmast MCP tools (mcp_tools?: false)" do
+  describe "no Archeto MCP tools (mcp_tools?: false)" do
     test "work prompt persists the PR body and flag through the arb CLI" do
       prompt = PromptBuilder.prompt_for_task(task(%{}), mcp_tools?: false)
 

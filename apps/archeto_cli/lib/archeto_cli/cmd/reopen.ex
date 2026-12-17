@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.Reopen do
       IO.puts(@moduledoc)
     else
       {opts, rest, _mode} =
-        ArgParser.parse(argv, command: "ward ticket reopen", switches: @switches)
+        ArgParser.parse(argv, command: "archeto ticket reopen", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
 

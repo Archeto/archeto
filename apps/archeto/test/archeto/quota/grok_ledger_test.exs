@@ -139,7 +139,7 @@ defmodule Archeto.Quota.GrokLedgerTest do
   describe "a free-usage-exhausted 429 (the server's own count)" do
     test "holds even when the ledger says there is headroom, then lifts as the window drains" do
       # The ledger saw only 100K, but the server said 604183/500000: the rest
-      # is usage Wardmast did not see (an interactive session).
+      # is usage Archeto did not see (an interactive session).
       event!(3, %{tokens_in: 100_000})
       exhausted_run!(30, 604_183, 500_000)
 

@@ -120,7 +120,7 @@ defmodule Archeto.Screenshots.Capture.Sandbox.BwrapTest do
       refute "/run/user/1000" in argv
     end
 
-    test "Wardmast's own dirs under a listed path are hidden, and a checkout inside one still shows" do
+    test "Archeto's own dirs under a listed path are hidden, and a checkout inside one still shows" do
       worktrees = "/home/op/dev/arbiter-worktrees"
       host = %{@host | mask_dirs: [worktrees | @host.mask_dirs]}
 

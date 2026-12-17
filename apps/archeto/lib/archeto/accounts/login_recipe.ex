@@ -3,7 +3,7 @@ defmodule Archeto.Accounts.LoginRecipe do
   Data describing how to drive one provider CLI's **own** login flow and how
   to read its output (login relay, bd-dqvv90; recorded by spike bd-29ycw1).
 
-  Wardmast never speaks OAuth itself: it runs `command` + `args` with
+  Archeto never speaks OAuth itself: it runs `command` + `args` with
   `config_dir_env` pointed at an isolated dir, relays the CLI's I/O, and
   scrapes the auth URL / device code / outcome using the patterns below.
 
@@ -11,7 +11,7 @@ defmodule Archeto.Accounts.LoginRecipe do
   unwraps OSC-8 hyperlinks). `nil` means "this CLI has no such screen".
 
   `credential_path` is a reference only (relative to the config dir) — the
-  credential is never read or copied by Wardmast.
+  credential is never read or copied by Archeto.
   """
 
   @enforce_keys [:provider, :command, :args, :config_dir_env]

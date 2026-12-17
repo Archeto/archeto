@@ -1,0 +1,23 @@
+#!/bin/sh
+# Deprecation shim (R3, docs/rename/archeto.md): the CLI is `archeto` (short
+# alias `ato`), launched by bin/archeto-cli. `wm` prints a one-line notice on
+# stderr and execs it with the same arguments and the same exit code.
+set -e
+
+SELF="$0"
+while [ -h "$SELF" ]; do
+  LINK=$(readlink "$SELF")
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *) SELF="$(dirname "$SELF")/$LINK" ;;
+  esac
+done
+BIN=$(cd "$(dirname "$SELF")" && pwd -P)
+
+if [ ! -x "$BIN/archeto-cli" ]; then
+  echo "wm: $BIN/archeto-cli is missing; this release is incomplete" >&2
+  exit 127
+fi
+
+echo 'wm: note: `wm` is deprecated; use `archeto` (or `ato`) instead.' >&2
+exec "$BIN/archeto-cli" "$@"

@@ -69,7 +69,7 @@ defmodule Archeto.Sessions.InstructionsTest do
       doc = render(can_dispatch: false)
 
       # It must not hand the session a tool the very next paragraph disables.
-      delegation = String.split(doc, "## Talking to Wardmast") |> hd()
+      delegation = String.split(doc, "## Talking to Archeto") |> hd()
       refute delegation =~ "worker_dispatch"
 
       assert doc =~ ~r/promot\w+ .{0,80}operator|operator.{0,80}promot/is
@@ -240,7 +240,7 @@ defmodule Archeto.Sessions.InstructionsTest do
     test "says how Done finishes it" do
       doc = render_pair()
 
-      assert doc =~ "ward pair done"
+      assert doc =~ "archeto pair done"
       assert doc =~ "pair_done"
       assert doc =~ "`pair-authored`"
       assert doc =~ "ReviewGate"

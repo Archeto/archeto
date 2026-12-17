@@ -1237,7 +1237,7 @@ defmodule Archeto.Worker.WatchdogTest do
     test "resumes and merges once a stalled PR goes green after auto-resolve is exhausted (bd-krg7ci)" do
       task_id = new_task_id()
       # A CI failure that never clears on its own (e.g. an infra flake the fix-pass
-      # can't touch, later fixed by a manual pipeline retry outside Wardmast). Once
+      # can't touch, later fixed by a manual pipeline retry outside Archeto). Once
       # the bounded fix-pass retries are exhausted, the Watchdog escalates to the
       # coordinator and MUST keep polling indefinitely — same as the
       # needs_nonauthor_approval park — so a later out-of-band fix (a manual

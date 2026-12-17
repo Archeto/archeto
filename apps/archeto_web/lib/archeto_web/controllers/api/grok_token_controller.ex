@@ -30,7 +30,7 @@ defmodule ArchetoWeb.Api.GrokTokenController do
   action_fallback(ArchetoWeb.Api.FallbackController)
 
   @relogin "Log in to grok again from the dashboard (the grok provider account's login); " <>
-             "with no grok account, run `grok login --device-code` on the Wardmast host."
+             "with no grok account, run `grok login --device-code` on the Archeto host."
 
   def create(conn, params) do
     conn = put_resp_header(conn, "cache-control", "no-store")

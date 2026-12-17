@@ -41,25 +41,25 @@ defmodule ArchetoCli.UserDocsTest do
     end
   end
 
-  test "every ward command shown names a real verb" do
+  test "every archeto command shown names a real verb" do
     known = ["help" | Verbs.known_verbs()]
 
     for page <- @pages,
         [_, tail] <-
-          Regex.scan(~r/(?:^|[\s`$(])ward ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/m, read(page)),
+          Regex.scan(~r/(?:^|[\s`$(])archeto ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/m, read(page)),
         verb = tail,
         verb not in ["is", "in", "on", "to", "and", "or", "the", "a", "itself", "cannot", "will"] do
-      assert verb in known, "#{Path.basename(page)}: `ward #{verb}` is not a verb"
+      assert verb in known, "#{Path.basename(page)}: `archeto #{verb}` is not a verb"
     end
   end
 
-  test "every ward ticket subcommand shown exists" do
+  test "every archeto ticket subcommand shown exists" do
     subs = Issue.subcommands()
 
     for page <- @pages,
-        [_, sub] <- Regex.scan(~r/ward ticket ([a-z][a-z-]*)/, read(page)),
+        [_, sub] <- Regex.scan(~r/archeto ticket ([a-z][a-z-]*)/, read(page)),
         sub not in ["is", "in", "and", "or"] do
-      assert sub in subs, "#{Path.basename(page)}: `ward ticket #{sub}` does not exist"
+      assert sub in subs, "#{Path.basename(page)}: `archeto ticket #{sub}` does not exist"
     end
   end
 

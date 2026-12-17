@@ -63,7 +63,7 @@ defmodule ArchetoCli.Cmd.McpTest do
       FakeOperatorSocket.start!(%{
         "error" => %{
           "message" =>
-            "operator proof refused: the connecting process was started by the Wardmast server",
+            "operator proof refused: the connecting process was started by the Archeto server",
           "reason" => "spawned_by_arbiter"
         }
       })
@@ -178,14 +178,14 @@ defmodule ArchetoCli.Cmd.McpTest do
       {_out, err, code} = capture(fn -> Mcp.run(["token", "mint", "--tir", "coordinator"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --tir for ward mcp token mint"
+      assert err =~ "unknown option --tir for archeto mcp token mint"
     end
 
     test "verify rejects an unknown flag rather than skipping dash-words" do
       {_out, err, code} = capture(fn -> Mcp.run(["token", "verify", "--bogus", "tok"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --bogus for ward mcp token verify"
+      assert err =~ "unknown option --bogus for archeto mcp token verify"
     end
   end
 end

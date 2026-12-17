@@ -11,7 +11,7 @@
 A workspace's `repo_paths` config points at a repo's *primary*
 local checkout — a shared directory a human/coordinator may `cd` into
 directly, distinct from a worker's isolated per-task worktree. Before this
-change, nothing in Wardmast ever fast-forwarded that checkout's local branch
+change, nothing in Archeto ever fast-forwarded that checkout's local branch
 after a merge.
 
 `Archeto.Worker.Worktree.fetch_origin/2`, called from `Dispatch` before
@@ -102,7 +102,7 @@ PR with no diff.
   `has_commits_ahead?/2`, `commits_ahead_count/2` and `completion_state/2` use
   it, as do the worker's and the pair's injected-config checks. A repo with no
   `origin` remote (or no such remote ref) keeps gating on the local branch.
-- **`ward server doctor` warns** (`primary checkout` row) when a repo's local
+- **`archeto server doctor` warns** (`primary checkout` row) when a repo's local
   target branch is more than 10 commits behind `origin/<target>`. The row says
   why the post-merge sync could not catch it up: `merge.auto_sync_primary` is
   off (silent: no log line at all), or the checkout is dirty / on another

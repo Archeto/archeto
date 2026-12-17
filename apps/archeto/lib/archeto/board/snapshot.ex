@@ -3,7 +3,7 @@ defmodule Archeto.Board.Snapshot do
   The board, derived. One read of the world in, seven columns, a
   Needs-attention list and a dispatch decision out.
 
-  The operator console's board is not a stored object — Wardmast has no "board"
+  The operator console's board is not a stored object — Archeto has no "board"
   table and deliberately doesn't want one. Every column is a *view* of state
   that already exists (issues, live workers, merge requests), so the board can
   never drift from the system it describes: there is nothing to keep in sync.

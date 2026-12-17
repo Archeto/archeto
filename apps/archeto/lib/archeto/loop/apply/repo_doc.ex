@@ -7,7 +7,7 @@ defmodule Archeto.Loop.Apply.RepoDoc do
 
       Worktree.create/3       an isolated branch to commit into
       RepoDocPatch.upsert/4   owns the delimited managed section, so a human
-                              edit and an Wardmast edit never clobber each other
+                              edit and an Archeto edit never clobber each other
       Mergers.for_workspace/1 opens the PR the way any other change would be
 
   Split out of `Archeto.Loop` (bd-3b7svv): this was the largest single slice of
@@ -30,7 +30,7 @@ defmodule Archeto.Loop.Apply.RepoDoc do
   # repo's own CLAUDE.md is a symlink to AGENTS.md, already handled by
   # `resolve_git_add_path/2` — but that only helps repos that HAVE a
   # CLAUDE.md). A repo with no CLAUDE.md at all is patched under AGENTS.md
-  # too, and once that first write plants an Wardmast-managed section in
+  # too, and once that first write plants an Archeto-managed section in
   # AGENTS.md, every later lesson patches both files so they never drift —
   # see `resolve_doc_paths/2`.
   @agents_path "AGENTS.md"
@@ -215,13 +215,13 @@ defmodule Archeto.Loop.Apply.RepoDoc do
   #     yet to defer to.
   #   * CLAUDE.md exists as a SEPARATE file (not a symlink resolving to
   #     AGENTS.md): patch BOTH. Codex and agy read AGENTS.md; the upsert only
-  #     touches the delimited Wardmast section, so a human-maintained
+  #     touches the delimited Archeto section, so a human-maintained
   #     AGENTS.md keeps its content (bd-7qqvb7).
   #   * CLAUDE.md is a symlink that resolves to AGENTS.md (this repo's own
   #     layout): they are the same file, so patch CLAUDE.md only —
   #     `resolve_git_add_path/2` already writes/stages through the symlink,
   #     and treating them as "both" would just upsert the same content twice.
-  #   * No CLAUDE.md but an AGENTS.md (human or Wardmast-managed) exists:
+  #   * No CLAUDE.md but an AGENTS.md (human or Archeto-managed) exists:
   #     patch AGENTS.md only — agy never discovers CLAUDE.md, so writing one
   #     into a repo whose actual convention is AGENTS.md would be invisible
   #     to it.

@@ -24,7 +24,7 @@ defmodule ArchetoWeb.Plugs.ApiAuth do
   Errors use the one API error shape, `%{"error" => %{"type", "message", "details"}}`
   (`ArchetoWeb.ErrorResponse`).
 
-  A request that arrived through a jailed worker's Wardmast bridge
+  A request that arrived through a jailed worker's Archeto bridge
   (`ArchetoWeb.Plugs.WorkerBridge`, bd-c1qq7l) is authenticated as that
   worker's own `:worker` scope, derived from the connection and the run. Any
   `Authorization` header it carries is ignored, and a run with no usable scope
@@ -100,7 +100,7 @@ defmodule ArchetoWeb.Plugs.ApiAuth do
 
   defp audit_self_grant(_conn, _scope), do: :ok
 
-  # bd-6ircwr: a worker reading Wardmast's own data under a `research_read` grant
+  # bd-6ircwr: a worker reading Archeto's own data under a `research_read` grant
   # leaves a line per request, next to the `granted` permission event the
   # dispatch recorded (`Archeto.Worker.ResearchGrant.audit/3`). A coordinator
   # reading the same route is routine and not logged.

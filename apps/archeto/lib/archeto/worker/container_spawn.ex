@@ -16,7 +16,7 @@ defmodule Archeto.Worker.ContainerSpawn do
       `ClaudeSession.start/1`: it checks the host can run the backend, finds the
       private clone's mount set (`Archeto.Worker.PrivateClone.mounts/1`), the
       image (`Archeto.Worker.Image.ensure/3`), starts the run's egress proxy and
-      Wardmast bridge (`Archeto.Worker.Egress.JailRun`, the same one agy's jail
+      Archeto bridge (`Archeto.Worker.Egress.JailRun`, the same one agy's jail
       uses), creates the per-run home and config dir, and returns a **request**
       map that rides in the spawn's `port_args` under `:sandbox`. Any failure is
       an `{:error, reason}`: a podman spawn never degrades to an unsandboxed one.
@@ -38,10 +38,10 @@ defmodule Archeto.Worker.ContainerSpawn do
       file, nor with another run's session history;
     * the host's `claude` and `arb` binaries, read-only, at `/opt/arbiter/cli`
       (on the image's `PATH`), and an oversized prompt's temp file, read-only;
-    * the run's proxy socket and Wardmast bridge socket, read-only, with a
+    * the run's proxy socket and Archeto bridge socket, read-only, with a
       `socat` per socket inside the container (`Archeto.Worker.Jail`'s own
       script) listening on loopback: `HTTPS_PROXY` names the proxy, and
-      `127.0.0.1:<arbiter port>` is Wardmast, so the `.mcp.json` URL and `arb`
+      `127.0.0.1:<arbiter port>` is Archeto, so the `.mcp.json` URL and `arb`
       work unchanged. The container is `--network=none`; the sockets are its
       only exit, and the proxy runs in learn mode (`Egress`).
 
@@ -95,7 +95,7 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   MCP needs nothing new: the adapter passes it as `-c mcp_servers.…` overrides
   (bd-avq0wb) naming `Archeto.MCP.server_url/0` and the bearer in
-  `ARBITER_MCP_TOKEN`, which reach the container as `-e NAME` and the Wardmast
+  `ARBITER_MCP_TOKEN`, which reach the container as `-e NAME` and the Archeto
   bridge on the same loopback port.
 
   ## Environment
@@ -497,7 +497,7 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   @agy_credential_missing "agy in a container signs in with a Google Cloud service-account " <>
                             "key, and this workspace's antigravity account has none. Register " <>
-                            "one with `ward account rotate <antigravity account> --kind " <>
+                            "one with `archeto account rotate <antigravity account> --kind " <>
                             "service_account --secret-file key.json` " <>
                             "(docs/agy-service-account-runbook.md), or run agy on " <>
                             "sandbox.backend bwrap."
@@ -863,7 +863,7 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp prompt_paths(_), do: []
 
-  # The proxy and the Wardmast bridge come from the same `Egress` run agy's jail
+  # The proxy and the Archeto bridge come from the same `Egress` run agy's jail
   # uses (`JailRun`, learn mode): one per worker, reused by every later spawn.
   # The in-container `socat` is `Jail`'s own listener script.
   defp start_egress(provider, opts, policy, worktree) do
@@ -934,7 +934,7 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp ssh_base(_), do: nil
 
-  # `ward` reads `WARDMAST_HOST` (a base URL); the bridge listens on the same loopback
+  # `archeto` reads `WARDMAST_HOST` (a base URL); the bridge listens on the same loopback
   # port the server does, so the default `http://127.0.0.1:4848` is only right
   # when the server is on 4848.
   defp arb_host do

@@ -12,7 +12,7 @@ defmodule Archeto.Repos do
   Repo listing is workspace-aware and does not collapse same-named repos
   across workspaces (parity audit P-24, D-C-31).
 
-  Note on worker counts: active worker processes in Wardmast register with
+  Note on worker counts: active worker processes in Archeto register with
   their repo name. When the same repo name is configured in multiple workspaces,
   active workers running against that repo name are counted globally for that repo
   name across workspaces.

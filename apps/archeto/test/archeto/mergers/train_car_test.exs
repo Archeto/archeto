@@ -1,7 +1,7 @@
 defmodule Archeto.Mergers.TrainCarTest do
   @moduledoc """
   bd-6dyva0 — the git side of a speculative merge-train car: a merge commit on
-  an Wardmast-owned ref, built with plumbing in the repo's own checkout (never on
+  an Archeto-owned ref, built with plumbing in the repo's own checkout (never on
   an MR branch or a worktree), and the landing-tree prediction that lets a car's
   green pipeline authorise the MR's own forge merge. Real repositories: a bare
   `origin`, a seed clone that plays the developers and the forge, and the
@@ -157,7 +157,7 @@ defmodule Archeto.Mergers.TrainCarTest do
   end
 
   describe "push/4, delete/2 and landed/4" do
-    test "a car is pushed to its Wardmast-owned ref, replaced on rebuild, then deleted", ctx do
+    test "a car is pushed to its Archeto-owned ref, replaced on rebuild, then deleted", ctx do
       main = remote(ctx.origin, "main")
       ref = TrainCar.ref_name("bd-abc123")
       assert ref == "arbiter/train/bd-abc123"

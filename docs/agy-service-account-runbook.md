@@ -6,7 +6,7 @@ Cloud project (see [What was and was not verified](#what-was-and-was-not-verifie
 agy (the Antigravity CLI, provider `gemini`) normally keeps its Google login in the
 desktop keyring. A container or a cluster pod has no keyring, so there agy signs in with a
 **Google Cloud service-account key** instead: Application Default Credentials (ADC). This
-runbook creates that key and registers it with Wardmast. After that:
+runbook creates that key and registers it with Archeto. After that:
 
 * an agy worker under `sandbox.backend: podman` (or `auto` on a cluster node) runs in a
   container with the key mounted as a file;
@@ -35,8 +35,8 @@ at a local stand-in, and a logging proxy as `HTTPS_PROXY`.
 | What switches agy to the key? | `AGY_ADC_AUTH`, a boolean. `true`/`1` signs in with ADC; `false`/`0`/unset falls back to the consumer Google OAuth sign-in |
 | Where does it read the key? | Go's standard ADC chain: the file named by `GOOGLE_APPLICATION_CREDENTIALS`, then `$HOME/.config/gcloud/application_default_credentials.json`, then the metadata server |
 | How does it use it? | A JWT signed with the key is exchanged for an access token at the key's `token_uri` (`https://oauth2.googleapis.com/token`). Scopes requested: `cloud-platform`, `userinfo.email`, `userinfo.profile`, `cclog`, `experimentsandconfigs` |
-| Which Google Cloud project? | `GOOGLE_CLOUD_QUOTA_PROJECT` if set, else the key's own `project_id`. `GOOGLE_CLOUD_PROJECT` does **not** change it. Wardmast sets neither, so it is the key's project |
-| Which location? | `GOOGLE_CLOUD_LOCATION`, default `global` (`aiplatform.googleapis.com`). A region such as `us-central1` makes it call `us-central1-aiplatform.googleapis.com`. Wardmast sets none, so it is `global` |
+| Which Google Cloud project? | `GOOGLE_CLOUD_QUOTA_PROJECT` if set, else the key's own `project_id`. `GOOGLE_CLOUD_PROJECT` does **not** change it. Archeto sets neither, so it is the key's project |
+| Which location? | `GOOGLE_CLOUD_LOCATION`, default `global` (`aiplatform.googleapis.com`). A region such as `us-central1` makes it call `us-central1-aiplatform.googleapis.com`. Archeto sets none, so it is `global` |
 | What does it call? | Vertex AI: `POST https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/publishers/google/models/<model>:streamGenerateContent` (the default model on 1.5.9 is `gemini-4-carbon`) |
 | Which hosts? | `oauth2.googleapis.com`, `www.googleapis.com` (`/oauth2/v2/userinfo`; a failure there is not fatal), `aiplatform.googleapis.com`, `play.googleapis.com` (telemetry). These are the container's egress baseline |
 | Does it need a keyring? | No: it logs "Using file-based token storage because no D-Bus session bus detected" and signs in |
@@ -55,9 +55,9 @@ gcloud config set project "$PROJECT"
 # 1. The API agy calls (Vertex AI). The token exchange needs no extra API.
 gcloud services enable aiplatform.googleapis.com
 
-# 2. A service account used only by Wardmast workers.
+# 2. A service account used only by Archeto workers.
 gcloud iam service-accounts create wardmast-agy \
-  --display-name="Wardmast agy workers"
+  --display-name="Archeto agy workers"
 SA="wardmast-agy@${PROJECT}.iam.gserviceaccount.com"
 
 # 3. Roles. Vertex AI User lets it call the Gemini models. Service Usage Consumer lets it
@@ -80,27 +80,27 @@ Notes:
   [Threat model](#threat-model)), so its account should reach Vertex AI and nothing else.
 * To use Claude models through agy, enable them for the project in Vertex AI Model
   Garden. agy only lists the models the project can use.
-* Billing is Vertex AI's pay-as-you-go pricing on this project. Wardmast does not read a
+* Billing is Vertex AI's pay-as-you-go pricing on this project. Archeto does not read a
   quota for it yet (the Antigravity quota surface is tied to the consumer login).
 
-## 2. Register the key with Wardmast
+## 2. Register the key with Archeto
 
-(`ward` is the CLI; `arb` still works as a deprecated alias for one release.)
+(`archeto` is the CLI; `arb` still works as a deprecated alias for one release.)
 
 The key belongs to an `antigravity` provider account. Use the account your workspaces
 already route agy through, or create one:
 
 ```sh
-ward account list --provider antigravity
-ward account create antigravity workers --label "agy service account"   # if needed
-ward account attach <workspace> antigravity antigravity:workers         # if needed
+archeto account list --provider antigravity
+archeto account create antigravity workers --label "agy service account"   # if needed
+archeto account attach <workspace> antigravity antigravity:workers         # if needed
 ```
 
 Then store the key. Pass the file, or `-` to read it from stdin; the command refuses a
 key on the command line, where `ps` and the shell history would keep it:
 
 ```sh
-ward account rotate antigravity:workers --kind service_account --secret-file ./wardmast-agy-key.json
+archeto account rotate antigravity:workers --kind service_account --secret-file ./wardmast-agy-key.json
 # rotated service_account credential (fingerprint=...)
 rm ./wardmast-agy-key.json
 ```
@@ -116,7 +116,7 @@ What the server does with it:
   **file**: the key itself is never put in a worker's environment.
 
 Rotating is the same command with the new file. To take the key out of service, park the
-account (`ward account set antigravity:workers --disable`) or delete it, and delete the key
+account (`archeto account set antigravity:workers --disable`) or delete it, and delete the key
 in Google Cloud (`gcloud iam service-accounts keys delete <key-id> --iam-account="$SA"`).
 
 ## 3. What a worker gets
@@ -135,11 +135,11 @@ on the memory volume beside the key and is linked into the config dir.
 
 ## 4. Check it
 
-* `ward account show antigravity:workers` lists a `service_account` credential (kind and
+* `archeto account show antigravity:workers` lists a `service_account` credential (kind and
   fingerprint only).
 * A workspace on `sandbox.backend: podman` with an agy pool is no longer held with
   "gemini: not supported by sandbox.backend podman".
-* `GET /api/nodes` (what `ward node list` reads): each node has
+* `GET /api/nodes` (what `archeto node list` reads): each node has
   `"agy": {"ready": true, "missing": null}` once it advertises `caps.agy`. Otherwise
   `missing` says which half it lacks (`caps.agy_missing`):
   * `image`: no published worker image carries agy yet (`arbiter.cli-providers` lacks
@@ -169,7 +169,7 @@ on the memory volume beside the key and is linked into the config dir.
 ## What was and was not verified
 
 Verified in the test suite: the credential kind and its encryption, the
-`ward account rotate` command, the container's mounts, secret and env, the pod's
+`archeto account rotate` command, the container's mounts, secret and env, the pod's
 `/boot` delivery and memory-volume layout (the real `seed` script), the pod spec holding
 no key, the controller's `caps.agy`, and placement sending an agy run to an agy node.
 

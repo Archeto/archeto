@@ -78,7 +78,7 @@ sub expand { my ($s) = @_; $s =~ s/\{(From|from|FROM|To|to|TO)\}/$ph{$1}/g; retu
 
 # ---- the rule table --------------------------------------------------------------
 
-my (@excludes, @opaques, @keeplines, @path_rules, @content_rules);
+my (@excludes, @opaques, @keeplines, @path_rules, @content_rules, @triggers);
 open my $rfh, '<', $opt{rules} or die "rename.pl: cannot read $opt{rules}: $!\n";
 while (my $line = <$rfh>) {
   chomp $line;
@@ -92,6 +92,9 @@ while (my $line = <$rfh>) {
   } elsif ($kind eq 'opaque') {
     @f == 2 or die "rename.pl: $where: opaque takes ID PATH-RE\n";
     push @opaques, { id => $f[0], path => qr/${\ expand($f[1])}/ };
+  } elsif ($kind eq 'trigger') {
+    @f == 2 or die "rename.pl: $where: trigger takes ID LINE-RE\n";
+    push @triggers, expand($f[1]);
   } elsif ($kind eq 'keepline') {
     @f == 3 or die "rename.pl: $where: keepline takes ID PATH-RE LINE-RE\n";
     push @keeplines, { id => $f[0], path => qr/${\ expand($f[1])}/, line => qr/${\ expand($f[2])}/ };
@@ -161,6 +164,9 @@ my $From = $ph{From};
 my $from = $ph{from};
 my $FROM = $ph{FROM};
 my $name_re = qr/$From|$from|$FROM/;
+# A line is worth a look when it names the old name or matches a `trigger` row (a
+# table that renames something other than the name, like surface.tsv's `ward`).
+my $line_re = @triggers ? qr/$From|$from|$FROM|(?:@{[ join '|', @triggers ]})/ : $name_re;
 
 # ---- 1. paths --------------------------------------------------------------------
 
@@ -223,7 +229,7 @@ for my $file (@files) {
   close $fh;
   next if index(substr($content, 0, 8000), "\0") >= 0;    # binary
   $scanned++;
-  next unless $content =~ $name_re;
+  next unless $content =~ $line_re;
 
   my @keep = grep { $path =~ $_->{path} } @keeplines;
   my @rules = grep { in_scope($_, $path) } @content_rules;
@@ -235,7 +241,7 @@ for my $file (@files) {
     my $line = $lines[$i];
     my $after_marker = $marked;
     $marked = $line =~ /rename:keep/ ? 1 : 0;
-    next unless $line =~ $name_re;
+    next unless $line =~ $line_re;
     my ($body, $eol) = $line =~ /\A(.*?)(\r?\n?)\z/s;
     my $protected = $after_marker || $marked || grep { $body =~ $_->{line} } @keep;
 

@@ -249,7 +249,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   servers from (bd-m8geh4).
 
   Returns `{:ok, path}`, or `{:error, :disabled}` when there is no
-  Wardmast-owned `HOME` to write into (isolation off) — writing the operator's
+  Archeto-owned `HOME` to write into (isolation off) — writing the operator's
   own `~/.gemini/config/mcp_config.json` instead is never acceptable: it would
   put a per-task scope token into the file the operator's interactive agy
   sessions read.
@@ -333,9 +333,9 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   @spec worker_memory() :: String.t()
   def worker_memory do
     """
-    # Wardmast Worker — Operating Context
+    # Archeto Worker — Operating Context
 
-    You are an autonomous **Wardmast worker**: a non-interactive `agy --print`
+    You are an autonomous **Archeto worker**: a non-interactive `agy --print`
     session running inside a git worktree. Your whole job is the task in the
     prompt you were handed — nothing else.
 
@@ -371,9 +371,9 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
       (catbox.moe, 0x0.st, transfer.sh, file.io, pastebin and the like), never
       create a gist, and never post test comments on issues or PRs.
 
-    ## Wardmast MCP tools
+    ## Archeto MCP tools
 
-    If an `arbiter` MCP server is connected this session, prefer its typed tools
+    If an `archeto` MCP server is connected this session, prefer its typed tools
     over shelling out to `arb`: `ticket_show`, `inbox_check`,
     `ticket_update_progress`, `workspace_show`. Use `arb` and the shell for
     everything else — git, tests, and printing the `arb done` sentinel, which is

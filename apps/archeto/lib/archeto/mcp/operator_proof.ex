@@ -5,7 +5,7 @@ defmodule Archeto.MCP.OperatorProof do
   Workers, reviewers and sessions run on the same host **and as the same Unix
   user** as the operator, so neither "the request came from loopback" nor
   "the file is mode 0600" tells the operator apart from a worker. What does
-  differ is *where the process came from*: everything Wardmast runs is started
+  differ is *where the process came from*: everything Archeto runs is started
   by the server's own BEAM, while the operator's shell is not.
 
   `Archeto.MCP.OperatorSocket` accepts connections on a Unix domain socket,
@@ -29,7 +29,7 @@ defmodule Archeto.MCP.OperatorProof do
        below it, is refused. A dev server run from a terminal shares the
        terminal's scope with the operator's shell, so this check is skipped
        there and only check 2 applies.
-    4. **Not inside an Wardmast session's scope.** Interactive sessions
+    4. **Not inside an Archeto session's scope.** Interactive sessions
        (coordinator, refine, login) are launched by
        `systemd-run --user --scope --unit=wardmast-session-<id>` running a tmux
        server that daemonizes. Their processes therefore descend from
@@ -82,7 +82,7 @@ defmodule Archeto.MCP.OperatorProof do
   host access, so it could still escape deliberately with
   `systemd-run --user --scope` or by moving itself to another cgroup. For
   such a worker this is a guardrail, not a hard boundary. The same holds for
-  an Wardmast session's processes (check 4): they are unjailed, so one that
+  an Archeto session's processes (check 4): they are unjailed, so one that
   re-launches itself into another unit on purpose gets past the check. On
   macOS the guardrail is weaker still: a double fork is enough to get past
   check 2, and a session process that double-forks, or deletes its
@@ -158,17 +158,17 @@ defmodule Archeto.MCP.OperatorProof do
 
   def describe(:spawned_by_arbiter),
     do:
-      "the connecting process was started by the Wardmast server (a worker, reviewer or " <>
+      "the connecting process was started by the Archeto server (a worker, reviewer or " <>
         "session, or something one of them ran); those get their tokens at dispatch"
 
   def describe(:in_arbiter_cgroup),
     do:
-      "the connecting process is inside the Wardmast server's service cgroup, where every " <>
+      "the connecting process is inside the Archeto server's service cgroup, where every " <>
         "worker it spawns runs"
 
   def describe(:in_session_scope),
     do:
-      "the connecting process is inside a Wardmast session (its systemd scope, or below its " <>
+      "the connecting process is inside an Archeto session (its systemd scope, or below its " <>
         "tmux server on macOS); a session uses the token the server minted for it at provisioning"
 
   def describe(:peer_unreadable),

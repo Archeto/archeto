@@ -185,7 +185,7 @@ defmodule Archeto.Vault do
         raise """
         WARDMAST_CLOAK_KEY is not set.
 
-        Wardmast encrypts workspace secrets at rest and refuses to start without
+        Archeto encrypts workspace secrets at rest and refuses to start without
         an encryption key. Generate one and add it to your environment
         (.wardmast.env or ~/.wardmast/wardmast.env):
 

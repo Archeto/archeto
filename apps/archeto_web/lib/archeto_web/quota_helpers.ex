@@ -602,7 +602,7 @@ defmodule ArchetoWeb.QuotaHelpers do
 
   defp estimate_note(%{estimate: %{window: window, used_tokens: used, cap_tokens: cap}}),
     do:
-      "estimated from Wardmast's usage ledger, rolling #{window}: #{used} of #{cap} tokens; no fixed reset"
+      "estimated from Archeto's usage ledger, rolling #{window}: #{used} of #{cap} tokens; no fixed reset"
 
   defp estimate_note(_view), do: nil
 

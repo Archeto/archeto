@@ -1,7 +1,7 @@
 defmodule Archeto.Worker.MCPConfigSpawnTest do
   @moduledoc """
   bd-7e8ezw / #2045: every Claude spawn path that gets an isolated worktree
-  must hand the agent a working Wardmast MCP config — a `.mcp.json` carrying a
+  must hand the agent a working Archeto MCP config — a `.mcp.json` carrying a
   freshly minted worker token, passed **explicitly** via `--mcp-config`.
 
   Two separate failures made fix-pass workers report the `arbiter` server as
@@ -12,7 +12,7 @@ defmodule Archeto.Worker.MCPConfigSpawnTest do
       (its 4h worker lease long expired).
     * Claude Code applies the *main checkout's* `.claude/settings.local.json`
       to every git worktree of the repo. A `disabledMcpjsonServers:
-      ["wardmast"]` there drops the worktree's auto-loaded `.mcp.json` without
+      ["archeto"]` there drops the worktree's auto-loaded `.mcp.json` without
       a word, which hit every worker in that workspace. Servers passed with
       `--mcp-config` are not subject to that list.
 
@@ -82,7 +82,7 @@ defmodule Archeto.Worker.MCPConfigSpawnTest do
   end
 
   # The prompt only offers the `arb` CLI fallback to a session that positively
-  # has no Wardmast MCP tools, so a failed config write must say so.
+  # has no Archeto MCP tools, so a failed config write must say so.
   test "inject_config flags a failed write with mcp_tools?: false, a good write does not",
        %{sandbox: sandbox, ws: ws} do
     {:ok, task} = Ash.create(Issue, %{title: "no mcp", workspace_id: ws.id})
@@ -211,14 +211,14 @@ defmodule Archeto.Worker.MCPConfigSpawnTest do
   end
 
   defp assert_valid_worker_token!(config_path, task_id) do
-    %{"mcpServers" => %{"wardmast" => %{"headers" => %{"Authorization" => "Bearer " <> token}}}} =
+    %{"mcpServers" => %{"archeto" => %{"headers" => %{"Authorization" => "Bearer " <> token}}}} =
       config_path |> File.read!() |> Jason.decode!()
 
     assert {:ok, %Scope{tier: :worker, task_id: ^task_id}} = Scope.from_token(token)
   end
 
   defp assert_mcp_token!(config_path, token) do
-    %{"mcpServers" => %{"wardmast" => %{"headers" => %{"Authorization" => "Bearer " <> written}}}} =
+    %{"mcpServers" => %{"archeto" => %{"headers" => %{"Authorization" => "Bearer " <> written}}}} =
       config_path |> File.read!() |> Jason.decode!()
 
     assert written == token

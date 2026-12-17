@@ -2,7 +2,7 @@ defmodule Archeto.Workflows.DeployWatch do
   @moduledoc """
   Watches the post-merge deploy on deploy-on-merge repos (#967).
 
-  Wardmast's responsibility used to end at merge. On a repo whose main pipeline
+  Archeto's responsibility used to end at merge. On a repo whose main pipeline
   deploys (app, my-app) a broken CD was invisible: on 2026-10-18 three main
   pipelines reported SUCCESS while `build` and `deploy` were SKIPPED, and
   nothing noticed for 2.5h.

@@ -1,6 +1,6 @@
 defmodule Archeto.MCP do
   @moduledoc """
-  Wardmast's single in-process Model Context Protocol server — the agent-native
+  Archeto's single in-process Model Context Protocol server — the agent-native
   route back into the domain (read your task, check your mailbox, write your
   completion notes) as schema-backed tool calls instead of `arb …` argv guessing.
 
@@ -29,7 +29,7 @@ defmodule Archeto.MCP do
         max_age: 86_400,            # coordinator token TTL in seconds (default 24h)
         worker_max_age: 14_400,     # worker token TTL in seconds (default 4h)
         max_depth: 3,               # dispatch-recursion depth cap (Phase 2 guardrail)
-        server_name: "wardmast"      # the mcpServers key in .mcp.json
+        server_name: "archeto"      # the mcpServers key in .mcp.json
 
   All keys are optional; the defaults below stand in for a vanilla install.
 
@@ -68,7 +68,7 @@ defmodule Archeto.MCP do
   @default_max_age 86_400
   @default_worker_max_age 14_400
   @default_max_depth 3
-  @default_server_name "wardmast"
+  @default_server_name "archeto"
   @default_sse_keepalive_ms 15_000
   @default_sse_max_lifetime_ms :infinity
 
@@ -133,7 +133,7 @@ defmodule Archeto.MCP do
   @spec tool_timeout_sec() :: pos_integer()
   def tool_timeout_sec, do: Archeto.Worker.TestRun.max_timeout_s() + 60
 
-  @doc "The `mcpServers` key written into `.mcp.json` (default `\"arbiter\"`)."
+  @doc "The `mcpServers` key written into `.mcp.json` (default `\"archeto\"`)."
   @spec server_name() :: String.t()
   def server_name, do: config(:server_name, @default_server_name)
 

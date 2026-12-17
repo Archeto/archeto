@@ -139,7 +139,7 @@ defmodule Archeto.Worker.ContainerSpawnAgyTest do
     # config in the host's per-worktree agy HOME, bearer and all.
     mcp = %{
       "mcpServers" => %{
-        "wardmast" => %{
+        "archeto" => %{
           "serverUrl" => "http://127.0.0.1:41002/mcp",
           "headers" => %{"Authorization" => "Bearer mcp-scope-token"}
         }
@@ -297,7 +297,7 @@ defmodule Archeto.Worker.ContainerSpawnAgyTest do
     assert {:error, {:agy_credential_missing, message}} =
              ContainerSpawn.prepare([workspace: ws] ++ ctx.opts)
 
-    assert message =~ "ward account rotate"
+    assert message =~ "archeto account rotate"
     assert message =~ "--kind service_account"
     refute_received {:secret_created, _, _}
   end

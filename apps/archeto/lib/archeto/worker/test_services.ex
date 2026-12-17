@@ -5,14 +5,14 @@ defmodule Archeto.Worker.TestServices do
   databases and object stores a repo's test suite needs, so a worker in a
   container can run `mix test` against them with no network at all.
 
-  Optional. Wardmast itself needs no service (SQLite), and a repo with no
+  Optional. Archeto itself needs no service (SQLite), and a repo with no
   definition gets no pod: `Archeto.Worker.ContainerSpawn` runs it exactly as
   before.
 
   ## Why a pod
 
   The worker container is `--network=none`: its only exit is the egress and
-  Wardmast bridge sockets (§5.1). A service has to be reachable without adding
+  Archeto bridge sockets (§5.1). A service has to be reachable without adding
   an exit, so it joins the worker's network namespace instead of the worker
   joining the host's:
 
@@ -24,7 +24,7 @@ defmodule Archeto.Worker.TestServices do
   `lo`, so the worker reaches Postgres on `127.0.0.1:5432` and the host's
   loopback is not there at all. That is the point of choosing this over
   `pasta:--map-host-loopback` (§5.1, rejected): that option exposes **every**
-  host loopback service, Wardmast and epmd included. `podman_test.exs` proves it
+  host loopback service, Archeto and epmd included. `podman_test.exs` proves it
   by listening on the host's loopback and failing to connect to it from the
   worker.
 
@@ -65,7 +65,7 @@ defmodule Archeto.Worker.TestServices do
   Services are as hardened as the worker: read-only root, no capabilities,
   `no-new-privileges`, state on tmpfs (nothing survives the pod, and nothing is
   mounted from the host). They share the pod's `lo` with the worker's `socat`
-  bridges, so a service could reach Wardmast as that worker; it is a pinned
+  bridges, so a service could reach Archeto as that worker; it is a pinned
   public image the operator named, not the agent.
 
   Postgres runs as the host user (the pod's `keep-id`), which cannot `chmod`
@@ -641,7 +641,7 @@ defmodule Archeto.Worker.TestServices do
   @doc """
   `podman pod rm --force --ignore --time 0 <pod>`: removes the pod and every
   member whether running, stopped or already gone. Refuses a name that is not
-  an `arb-…-pod` one, so teardown can never touch a pod Wardmast did not start.
+  an `arb-…-pod` one, so teardown can never touch a pod Archeto did not start.
   Options: `:runner`, `:podman`.
   """
   @spec stop(String.t() | nil, keyword()) :: :ok | {:error, term()}
@@ -687,7 +687,7 @@ defmodule Archeto.Worker.TestServices do
   @doc """
   Remove the pods a dead server left behind: every pod carrying this module's
   label whose recorded OS pid is no longer alive (never one of a live server,
-  so a second Wardmast on the host keeps its own). Returns the names removed.
+  so a second Archeto on the host keeps its own). Returns the names removed.
   Options: `:runner`, `:podman`, `:alive?` (`(os_pid -> boolean)`, for tests).
 
   A pod on a **node** (RW12, §10.6) is not judged by its OS pid: that is the node

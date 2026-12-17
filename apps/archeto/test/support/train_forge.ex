@@ -2,7 +2,7 @@ defmodule Archeto.Test.TrainForge do
   @moduledoc """
   A git-backed forge for speculative merge-train tests (bd-6dyva0): a bare
   `origin`, a `seed` clone that plays the developers and the forge's own merge
-  button, and the `repo` checkout Wardmast builds cars in (a workspace's
+  button, and the `repo` checkout Archeto builds cars in (a workspace's
   `repo_paths` entry). Everything is real git, so a test can assert on the
   trees that land on `main`.
   """

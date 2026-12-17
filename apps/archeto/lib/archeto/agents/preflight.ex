@@ -98,7 +98,7 @@ defmodule Archeto.Agents.Preflight do
   probe authenticated. The lines around it are not re-scanned for failure
   signatures, because they are the agent's work product, not a diagnostic about
   our credentials — and treating them as one was dangerous. Measured live on
-  2026-09-18: agy, carrying the Wardmast-worker `GEMINI.md` from its isolated
+  2026-09-18: agy, carrying the Archeto-worker `GEMINI.md` from its isolated
   HOME, answered `ping` with a 14-step agentic turn that shelled out to
   `arb prime`. The backlog it printed contained a task titled "…generalise the
   401-shaped detection", and the classifier read that text as `:auth_expired` —
@@ -416,7 +416,7 @@ defmodule Archeto.Agents.Preflight do
   # object, that is the verdict — full stop. Scraping the lines around it for
   # failure signatures is reading the agent's work product as a diagnostic about
   # our credentials, and it is actively dangerous: a healthy agy probe (which,
-  # carrying the Wardmast-worker `GEMINI.md`, answers "ping" with a real agentic
+  # carrying the Archeto-worker `GEMINI.md`, answers "ping" with a real agentic
   # turn) shelled out to `arb prime`, and the backlog it printed contained a
   # task titled "…generalise the 401-shaped detection". The classifier called
   # that `:auth_expired`. Under `CredentialWatchdog` that verdict marks the

@@ -629,7 +629,7 @@ defmodule Archeto.Worker.Jail do
   # run's Unix socket. Each exits with the namespace (the agent is pid 1 after
   # the `exec`, and pid 1 leaving kills everything in a pid namespace). A
   # listener that dies or never binds aborts the spawn with 125: running
-  # without a bridge would mean running without Wardmast or without the proxy.
+  # without a bridge would mean running without Archeto or without the proxy.
   @network_script ~S"""
   socat=$1; shift
   pids=; ports=
@@ -1631,7 +1631,7 @@ defmodule Archeto.Worker.Jail do
     %{
       cause: :other,
       message: "could not write the ssh config mirror at #{path}: #{inspect(reason)}",
-      fix: "Check that #{Path.dirname(path)} is writable by the user running Wardmast."
+      fix: "Check that #{Path.dirname(path)} is writable by the user running Archeto."
     }
   end
 

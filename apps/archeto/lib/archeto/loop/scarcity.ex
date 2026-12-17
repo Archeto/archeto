@@ -84,11 +84,11 @@ defmodule Archeto.Loop.Scarcity do
 
   ## Coverage: capacity is a lower bound, shares are upper bounds
 
-  Calibration divides *Wardmast's observed weighted draw* by the *account's*
+  Calibration divides *Archeto's observed weighted draw* by the *account's*
   reported utilization. Those two have different coverage, and the asymmetry is
   one-directional:
 
-    * `usage_events` only records what Wardmast itself dispatched. An interactive
+    * `usage_events` only records what Archeto itself dispatched. An interactive
       Claude Code session on the same plan raises `utilization_5h` without
       writing a row — on this installation that is the common case, not an edge
       case.
@@ -98,7 +98,7 @@ defmodule Archeto.Loop.Scarcity do
       draw must not filter either, or numerator and denominator would describe
       different populations and inflate every share by the ratio between them.
 
-  What remains after scoping both sides identically is non-Wardmast traffic, which
+  What remains after scoping both sides identically is non-Archeto traffic, which
   under-counts `observed`, hence under-estimates `capacity = observed /
   utilization`, hence **over-estimates** every share. So `window_share` is an
   upper bound on a run's true draw, and a share above 100% of a window is a known

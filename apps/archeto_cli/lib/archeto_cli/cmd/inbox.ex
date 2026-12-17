@@ -79,7 +79,7 @@ defmodule ArchetoCli.Cmd.Inbox do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward message inbox",
+          command: "archeto message inbox",
           switches: [
             all: :boolean,
             outstanding: :boolean,

@@ -2,7 +2,7 @@
 #
 # One key per line:   <key-id> <base64 of the raw 32-byte Ed25519 public key>
 #
-# This file is compiled into the `ward` escript (a key is *pinned* in the app:
+# This file is compiled into the `archeto` escript (a key is *pinned* in the app:
 # nothing at run time can add one). It holds public keys only; the private key
 # lives in the release workflow's UPDATE_SIGNING_KEY secret and never in the
 # repo. An update signed by a key that is not listed here is refused.

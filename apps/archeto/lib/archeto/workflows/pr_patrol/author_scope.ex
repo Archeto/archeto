@@ -10,13 +10,13 @@ defmodule Archeto.Workflows.PRPatrol.AuthorScope do
   colleague's branch is an unrequested push. The scope is therefore resolved by
   `Archeto.Tasks.Workspace.pr_patrol_author_scope/1`:
 
-    * `:own` (the default, `author_logins` unset) — only PRs Wardmast opened;
+    * `:own` (the default, `author_logins` unset) — only PRs Archeto opened;
     * `{:logins, logins}` — only PRs authored by one of `logins`;
     * `:all` — `author_logins: "*"`, the explicit opt-in to everyone's PRs.
 
-  ## Wardmast's own PRs (`:own`)
+  ## Archeto's own PRs (`:own`)
 
-  A PR is Wardmast's when either
+  A PR is Archeto's when either
 
     * an `Issue` in the workspace carries its ref as `pr_ref` (the MergeQueue
       stamped it when it opened the PR), or
@@ -40,7 +40,7 @@ defmodule Archeto.Workflows.PRPatrol.AuthorScope do
   require Ash.Query
 
   @doc """
-  The `pr_ref`s of the workspace's tickets — the PRs/MRs Wardmast opened. A pure
+  The `pr_ref`s of the workspace's tickets — the PRs/MRs Archeto opened. A pure
   DB read of one column, run once per patrol tick.
   """
   @spec own_refs(String.t()) :: [String.t()]
@@ -118,7 +118,7 @@ defmodule Archeto.Workflows.PRPatrol.AuthorScope do
     scope =
       case Workspace.pr_patrol_author_scope(workspace) do
         {:logins, logins} -> "pr_patrol.author_logins (#{Enum.join(logins, ", ")})"
-        _ -> "Wardmast's own PRs (no linked ticket, not authored by pr_patrol.our_login)"
+        _ -> "Archeto's own PRs (no linked ticket, not authored by pr_patrol.our_login)"
       end
 
     "#{ref} is authored by #{author}, outside #{scope}; " <>

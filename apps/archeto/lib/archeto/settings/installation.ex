@@ -474,7 +474,7 @@ defmodule Archeto.Settings.Installation do
       public? true
       allow_nil? true
 
-      description "BND-2: disable every egress Wardmast initiates outside explicitly configured endpoints; nil/false = off, true = on."
+      description "BND-2: disable every egress Archeto initiates outside explicitly configured endpoints; nil/false = off, true = on."
     end
 
     attribute :boundary_registry_prefix, :string do

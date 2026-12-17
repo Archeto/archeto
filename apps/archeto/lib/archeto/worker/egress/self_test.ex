@@ -80,7 +80,7 @@ defmodule Archeto.Worker.Egress.SelfTest do
       cause: :egress_proxy,
       message: "the egress proxy listener did not start: #{inspect(reason)}",
       fix:
-        "Check that Wardmast's egress supervisor is running and that the scratch " <>
+        "Check that Archeto's egress supervisor is running and that the scratch " <>
           "directory for its Unix sockets is writable (`Archeto.Worker.Egress.socket_dir/0`)."
     }
   end

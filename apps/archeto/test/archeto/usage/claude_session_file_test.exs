@@ -153,7 +153,7 @@ defmodule Archeto.Usage.ClaudeSessionFileTest do
   end
 
   # `--resume <sid>` appends a second run's turns to the FIRST run's file, but
-  # Wardmast opens a new Workers.Run row for the resumed attempt. Without a
+  # Archeto opens a new Workers.Run row for the resumed attempt. Without a
   # cutoff the child run would be billed for everything its parent spent.
   describe "read_totals/2 with :since (resume-shared file)" do
     test "counts only turns at or after the cutoff" do

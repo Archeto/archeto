@@ -100,7 +100,7 @@ defmodule Archeto.Agents.Codex.ModelCatalog do
   end
 
   @doc """
-  Which backend the CLI under `home` talks to. `api_key?` is whether Wardmast
+  Which backend the CLI under `home` talks to. `api_key?` is whether Archeto
   exports an `OPENAI_API_KEY` to the spawn (the same test the adapter's
   `auth_probe/1` uses to skip the ChatGPT usage probe).
   """

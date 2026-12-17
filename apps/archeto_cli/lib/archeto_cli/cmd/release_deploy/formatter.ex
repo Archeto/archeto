@@ -51,7 +51,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
     end
 
     IO.puts("")
-    IO.puts("Wardmast restarted at #{Client.base_url()}")
+    IO.puts("Archeto restarted at #{Client.base_url()}")
     IO.puts("")
     Doctor.report()
   end
@@ -442,12 +442,12 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
 
     case extras[:cli_update] do
       %{updated: true, version: v, previous_version: prior} ->
-        IO.puts("Updated ward to #{v}" <> if(prior, do: " (was #{prior})", else: ""))
+        IO.puts("Updated archeto to #{v}" <> if(prior, do: " (was #{prior})", else: ""))
 
       %{error: err} ->
         IO.puts(
-          "warning: the server is deployed, but ward itself was not updated: #{err}\n" <>
-            "         run `ward self-update` to match it."
+          "warning: the server is deployed, but archeto itself was not updated: #{err}\n" <>
+            "         run `archeto self-update` to match it."
         )
 
       _ ->

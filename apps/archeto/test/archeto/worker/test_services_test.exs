@@ -285,7 +285,7 @@ defmodule Archeto.Worker.TestServicesTest do
       assert [["pod", "rm", "--force", "--ignore", "--time", "0", @pod]] = calls()
     end
 
-    test "refuses a name Wardmast did not make, and nil is a no-op" do
+    test "refuses a name Archeto did not make, and nil is a no-op" do
       for bad <- ["web-pod", "arb-x", "../arb-x-pod", "arb-x pod", nil] do
         if bad == nil,
           do: assert(:ok = TestServices.stop(bad, runner: runner())),

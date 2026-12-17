@@ -1137,14 +1137,14 @@ defmodule Archeto.Trackers.GitHubTest do
         assert conn.request_path == "/repos/#{@owner}/#{@repo}/issues/#{@ref}/comments"
 
         {:ok, body, conn} = Plug.Conn.read_body(conn)
-        assert %{"body" => "Hello from Wardmast"} = Jason.decode!(body)
+        assert %{"body" => "Hello from Archeto"} = Jason.decode!(body)
 
         conn
         |> Plug.Conn.put_status(201)
-        |> Req.Test.json(%{"id" => 1, "body" => "Hello from Wardmast"})
+        |> Req.Test.json(%{"id" => 1, "body" => "Hello from Archeto"})
       end)
 
-      assert :ok = GitHub.add_comment(@ref, "Hello from Wardmast")
+      assert :ok = GitHub.add_comment(@ref, "Hello from Archeto")
     end
 
     test "returns {:error, %Error{}} on HTTP error" do

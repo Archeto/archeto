@@ -4,7 +4,7 @@ defmodule Archeto.Mergers.Github do
 
   Wraps GitHub's REST API v3 for pull-request open / get / merge / close /
   comment / request-review flows. This is the hosted-forge merge path for
-  GitHub-hosted rigs (and for Wardmast's own repo).
+  GitHub-hosted rigs (and for Archeto's own repo).
 
   ## Active-workspace contract
 

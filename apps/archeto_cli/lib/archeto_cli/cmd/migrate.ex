@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Migrate do
   @moduledoc """
-  Run Wardmast's database migrations explicitly, outside the boot process.
+  Run Archeto's database migrations explicitly, outside the boot process.
 
   Used by `arb update` to ensure migrations are applied as a visible deploy step,
   not silently by the boot migrator.

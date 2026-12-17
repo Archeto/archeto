@@ -105,7 +105,7 @@ defmodule Archeto.Worker.ReleaseEnv do
   #
   # `command` is a variable only because this is a shared wrapper — every call
   # site passes a literal ("mix", "sh", "/bin/sh") or an executable path
-  # Wardmast resolved from its own agent config, never a request or task field.
+  # Archeto resolved from its own agent config, never a request or task field.
   # `System.cmd/3` spawns the executable directly, without a shell, so the
   # argument list cannot be reinterpreted as syntax.
   # sobelow_skip ["CI.System"]

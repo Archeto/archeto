@@ -3,7 +3,7 @@ defmodule Archeto.Sessions.Adoption do
   Boot-time adoption sweep for coordinator sessions (bd-bpt0ag; RFC §4.6
   item 1, §4.3).
 
-  Wardmast holds no handle to a session's PTY, which is the whole point — it is
+  Archeto holds no handle to a session's PTY, which is the whole point — it is
   also why, after `systemctl --user restart wardmast`, the BEAM comes back
   knowing nothing about the sessions that are still running. This sweep is the
   reconnection: it asks systemd and tmux what is alive, and reconciles that
@@ -319,7 +319,7 @@ defmodule Archeto.Sessions.Adoption do
     Logger.warning(
       "Archeto.Sessions found an orphan live session and is NOT touching it: " <>
         "session_id=#{inspect(id)} unit=#{inspect(unit)} socket=#{inspect(socket)}. " <>
-        "It has no adoptable row, so Wardmast cannot claim it — but killing an " <>
+        "It has no adoptable row, so Archeto cannot claim it — but killing an " <>
         "unrecognised live scope could destroy a session in use (§4.6). " <>
         "Attach with `tmux -S #{socket || "<socket>"} attach -t #{Naming.tmux_session()}` " <>
         "or stop it with `systemctl --user stop #{unit || "<unit>"}`."

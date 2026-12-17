@@ -1,6 +1,6 @@
 defmodule Archeto.Release.UpdateCheck do
   @moduledoc """
-  Periodically asks GitHub for the latest published Wardmast release and records
+  Periodically asks GitHub for the latest published Archeto release and records
   whether it is newer than the running version. **Check and notify only** — it
   never deploys or restarts anything.
 

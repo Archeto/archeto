@@ -137,7 +137,7 @@ cmd_pre_start() {
     '' | /* | *..*) exit 0 ;;
   esac
   # The target must still be a release: its start script on either side of the
-  # internals rename (Archeto.ReleaseBin), or bin/arbiter from before Wardmast.
+  # internals rename (Archeto.ReleaseBin), or bin/arbiter from before Archeto.
   runnable=
   for s in archeto wardmast arbiter; do
     [ -x "$NODE_HOME/$from/bin/$s" ] && runnable=1

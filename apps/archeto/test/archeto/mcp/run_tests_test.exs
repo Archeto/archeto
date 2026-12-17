@@ -1,7 +1,7 @@
 defmodule Archeto.MCP.RunTestsTest do
   @moduledoc """
   bd-57nhsi: the worker-tier `run_tests` tool. A worker runs `mix test` through
-  Wardmast, in its run's own environment, and gets counts plus each failure
+  Archeto, in its run's own environment, and gets counts plus each failure
   instead of the raw ExUnit output.
   """
   use Archeto.DataCase, async: false

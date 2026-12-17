@@ -53,7 +53,7 @@ defmodule Archeto.Agents.Gemini.Security do
       matching allow rule (`whoami`) was denied the same way `"strict"`
       denies everything. `:strict` therefore maps onto agy's
       `"proceed-in-sandbox"`, not its own `"strict"` — a confusing but
-      confirmed-live naming mismatch between Wardmast's normalized mode and
+      confirmed-live naming mismatch between Archeto's normalized mode and
       agy's own vocabulary.
     * **The `--sandbox` argv flag defeats the allowlist gate under
       `"proceed-in-sandbox"` (bd-25ivqe).** With `--sandbox` on argv, agy runs
@@ -142,7 +142,7 @@ defmodule Archeto.Agents.Gemini.Security do
 
   ## Worker-protocol bootstrap allowlist (bd-25ivqe)
 
-  `:strict` is allowlist-only (see the table above), but the Wardmast worker
+  `:strict` is allowlist-only (see the table above), but the Archeto worker
   protocol itself is not optional: every worker and review-agent spawn reads
   its mailbox and prints its status via `arb` (`arb inbox`, `arb show`, `arb
   done`), and `Worker.PromptBuilder` routes both worker and reviewer prompts
@@ -240,7 +240,7 @@ defmodule Archeto.Agents.Gemini.Security do
       carried on: the model ran its next, allowed command and finished
       (`agy_strict_denial_resumed.jsonl`).
 
-  Wardmast therefore relies on **resume-on-denial**. `Archeto.Worker.ClaudeSession`
+  Archeto therefore relies on **resume-on-denial**. `Archeto.Worker.ClaudeSession`
   marks a turn ended by a soft-deny from `result.denied_actions`, or from the
   stderr notice on a build that does not emit that field.
   `Archeto.Worker` classifies the clean exit as `StopReason` category
@@ -380,7 +380,7 @@ defmodule Archeto.Agents.Gemini.Security do
     |> finalize()
   end
 
-  # The Wardmast worker protocol's own required commands — see the moduledoc
+  # The Archeto worker protocol's own required commands — see the moduledoc
   # section "Worker-protocol bootstrap allowlist". Always present regardless
   # of domain (worker vs. review-agent) or mode.
   @worker_bootstrap_commands ["arb", "git status", "git diff", "git log"]
@@ -427,9 +427,9 @@ defmodule Archeto.Agents.Gemini.Security do
     "rm"
   ]
   # bd-cy4ls6: headless agy auto-denies `mcp(<server>/<tool>)` under :strict
-  # unless allowed. Only the `arbiter` server (the one ConfigDir writes) is
+  # unless allowed. Only the `archeto` server (the one ConfigDir writes) is
   # named, so any other MCP server stays denied.
-  @strict_work_allow Enum.map(@strict_work_commands, &"command(#{&1})") ++ ["mcp(wardmast/*)"]
+  @strict_work_allow Enum.map(@strict_work_commands, &"command(#{&1})") ++ ["mcp(archeto/*)"]
 
   @doc """
   Whether `command_line` is one of the worker-protocol bootstrap commands

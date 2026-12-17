@@ -1,6 +1,6 @@
 defmodule ArchetoWeb.ResearchTierTest do
   @moduledoc """
-  bd-6ircwr: a worker whose ticket was granted `research_read` reads Wardmast's
+  bd-6ircwr: a worker whose ticket was granted `research_read` reads Archeto's
   own run, usage and review-round data over `/api` — for its own workspace only,
   with no mutating route — and a worker without the grant still gets the
   coordinator-only refusal.

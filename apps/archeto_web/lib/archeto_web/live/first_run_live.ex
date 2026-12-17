@@ -572,7 +572,7 @@ defmodule ArchetoWeb.FirstRunLive do
   defp provider_error(:forbidden, _socket),
     do:
       "Signing in to a provider is for the operator at this machine. " <>
-        "Open the dashboard on the machine running Wardmast, or log in with `arb account login`."
+        "Open the dashboard on the machine running Archeto, or log in with `arb account login`."
 
   defp provider_error(:no_provider, _socket), do: "Pick a provider first."
 
@@ -648,7 +648,7 @@ defmodule ArchetoWeb.FirstRunLive do
       <div id="first-run" data-step={@step} class="p-4 sm:p-6 max-w-3xl mx-auto flex flex-col gap-4">
         <Domain.index_header
           icon="hero-rocket-launch"
-          title="Welcome to Wardmast"
+          title="Welcome to Archeto"
           subtitle="Five short steps to your first ticket. Each saves as you go — leave any time and pick it up again from Settings."
         />
 
@@ -802,7 +802,7 @@ defmodule ArchetoWeb.FirstRunLive do
     ~H"""
     <div class="flex flex-col gap-4">
       <p class="m-0 text-[13px] text-[var(--text-body)]">
-        Point Wardmast at a git checkout on this machine. Workers get their own worktree of it;
+        Point Archeto at a git checkout on this machine. Workers get their own worktree of it;
         your checkout is not changed.
       </p>
 
@@ -894,7 +894,7 @@ defmodule ArchetoWeb.FirstRunLive do
     ~H"""
     <div class="flex flex-col gap-4">
       <p class="m-0 text-[13px] text-[var(--text-body)]">
-        Mirror tickets to a tracker you already use, or keep them in Wardmast alone.
+        Mirror tickets to a tracker you already use, or keep them in Archeto alone.
         You can change this any time in the workspace settings.
       </p>
 
@@ -915,7 +915,7 @@ defmodule ArchetoWeb.FirstRunLive do
             )
           ]}
         >
-          {if type == "none", do: "None — Wardmast only", else: String.capitalize(type)}
+          {if type == "none", do: "None — Archeto only", else: String.capitalize(type)}
         </button>
       </div>
 
@@ -1224,7 +1224,7 @@ defmodule ArchetoWeb.FirstRunLive do
           class="flex flex-col gap-3 rounded-[var(--radius-field)] border border-solid border-[var(--arb-attention)] p-3"
         >
           <p id="run-confirm-title" class="m-0 text-[13px] text-[var(--text-title)]">
-            Moving this to Ready lets Wardmast start a worker on it.
+            Moving this to Ready lets Archeto start a worker on it.
             <strong>A run uses your provider quota.</strong>
           </p>
           <div class="flex flex-col sm:flex-row gap-2">

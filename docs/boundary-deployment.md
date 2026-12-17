@@ -1,21 +1,21 @@
 # Boundary deployment guide (for ISSOs)
 
 Audience: the Information System Security Officer who has to decide whether
-Wardmast can sit inside an authorization boundary and what to write about it in
-the System Security Plan (SSP). It describes what Wardmast **does today**,
+Archeto can sit inside an authorization boundary and what to write about it in
+the System Security Plan (SSP). It describes what Archeto **does today**,
 taken from the code and the per-feature docs, and marks plainly what it does
 **not** do.
 
 **Scope and non-claims**
 
-* This is engineering documentation, not an assessment. Wardmast has no
+* This is engineering documentation, not an assessment. Archeto has no
   authorization, certification or attestation of its own, and nothing here says
   otherwise.
 * This guide makes **no statement about the FedRAMP status of any third-party
   service** (model providers, forges, cloud secret stores, registries). The
   deployer must confirm each service they connect against their ISSO's
   guidance and the FedRAMP Marketplace (<https://marketplace.fedramp.gov>).
-* "Mapped to a control" below means Wardmast offers a mechanism that supports
+* "Mapped to a control" below means Archeto offers a mechanism that supports
   it, not that the control is satisfied. Satisfaction is the deployer's
   assessment.
 * **Not shipped, so not in this guide as a feature:** native OIDC/SAML single
@@ -24,7 +24,7 @@ taken from the code and the per-feature docs, and marks plainly what it does
 
 ## 1. Architecture and trust boundaries
 
-Wardmast is a single Elixir/Phoenix service (the *coordinator*) with one
+Archeto is a single Elixir/Phoenix service (the *coordinator*) with one
 SQLite database, plus the agent processes it launches (*workers*).
 
 | Component | What it is | Where it runs |
@@ -33,7 +33,7 @@ SQLite database, plus the agent processes it launches (*workers*).
 | Database | One SQLite file (`DATABASE_PATH`, under the data home) holding tickets, the audit trail, configuration, run and transcript *references* | Host disk |
 | Output logs / session archive | Plain files (`WARDMAST_OUTPUT_LOG_ROOT`, `docs/session-archive.md`) | Host disk |
 | Workers | Agent CLIs (Claude, Codex, ...) in a git worktree, optionally in a bwrap/podman sandbox with an egress proxy and allowlist (`docs/worker-security.md`) | Coordinator host, or registered remote nodes / Kubernetes (`docs/remote-workers-runbook.md`) |
-| `ward` / `arb` CLI | Operator and coordinator command line | Operator workstation or the host |
+| `archeto` / `arb` CLI | Operator and coordinator command line | Operator workstation or the host |
 
 Trust boundaries:
 
@@ -54,7 +54,7 @@ Trust boundaries:
 
 The prompts and code a worker sends to its model provider leave the boundary
 **from the worker**, to whatever endpoint that provider account is configured
-for (section 4.6). Boundary mode governs Wardmast's own egress; it does not
+for (section 4.6). Boundary mode governs Archeto's own egress; it does not
 inspect agent traffic. Use the worker egress allowlist
 (`docs/worker-security.md`) to constrain it.
 
@@ -65,7 +65,7 @@ flowchart LR
   subgraph Boundary["Authorization boundary (deployer's host / enclave)"]
     Op["Operator browser / arb CLI"]
     subgraph Host["Coordinator host"]
-      Coord["Wardmast coordinator<br/>dashboard, /api, /mcp"]
+      Coord["Archeto coordinator<br/>dashboard, /api, /mcp"]
       DB[("SQLite DB<br/>(SQLCipher optional)")]
       Logs[("Output logs,<br/>session archive")]
       Worker["Workers<br/>(sandbox + egress proxy)"]
@@ -159,7 +159,7 @@ no lockout, no banner).
   `WARDMAST_DASHBOARD_TAILSCALE_LOGINS` only if Tailscale is within your
   boundary. `arb server doctor` reports the active mode.
 
-**OIDC / SSO.** Wardmast does not ship an OIDC or SAML login for the
+**OIDC / SSO.** Archeto does not ship an OIDC or SAML login for the
 dashboard. The dashboard's identity seam is `ArchetoWeb.DashboardAuth`
 (`config :archeto_web, :dashboard_auth, MyModule`); an implementation can be
 supplied by the deployer (`docs/remote-access.md`, "Replacing it"), or an
@@ -214,7 +214,7 @@ Source: `docs/release-process.md`, `scripts/generate-sbom.exs`.
   provenance. Without the bundle the verification step below refuses.
 - [ ] Verify downloads with `cosign verify-blob` and `sha256sum -c` (commands
   in `docs/release-process.md`), or run
-  `ward server deploy --verify-signature`, which refuses the deploy on any
+  `archeto server deploy --verify-signature`, which refuses the deploy on any
   failure.
 - [ ] Import the SBOM into your own component inventory (SBOM review is the
   deployer's, covering CM-8 / SR-4).
@@ -265,17 +265,17 @@ Source: `apps/archeto/lib/archeto/accounts/endpoint.ex`.
 
 ### 3.9 Host and network (deployer only)
 
-- [ ] TLS in front of the dashboard (Wardmast listens on loopback by default).
+- [ ] TLS in front of the dashboard (Archeto listens on loopback by default).
 - [ ] Segment the host; permit egress only to the endpoints in section 2.
 - [ ] Back the keys up separately from the database.
 
 ## 4. Control-support matrix (NIST SP 800-53 Rev 5, High baseline families)
 
-Columns: **Wardmast provides** (a mechanism in the code), **Inherited from
-host / environment** (the control lives outside Wardmast), **Deployer must
+Columns: **Archeto provides** (a mechanism in the code), **Inherited from
+host / environment** (the control lives outside Archeto), **Deployer must
 configure or supply**. A blank cell means not applicable.
 
-| Family | Wardmast provides | Inherited | Deployer must configure / supply |
+| Family | Archeto provides | Inherited | Deployer must configure / supply |
 |---|---|---|---|
 | **AC** Access Control | Operator-proof tiering for operator vs. coordinator vs. worker tokens; no address-based dashboard bypass; worker permission modes and sandbox (`docs/worker-security.md`); login banner (AC-8, `WARDMAST_LOGIN_BANNER`) | OS accounts and file permissions on the data home | Network access policy to the dashboard; remote-access method; per-account permission policy; account management procedures (no built-in user directory or roles beyond the token tiers) |
 | **AT** Awareness and Training | | | All of it |
@@ -285,7 +285,7 @@ configure or supply**. A blank cell means not applicable.
 | **CP** Contingency Planning | Pre-deploy snapshot and restore (`docs/self-update.md`); encrypted snapshots under SQLCipher | Storage, backup media, alternate site | Backup of keys separately from data; recovery objectives; testing |
 | **IA** Identification and Authentication | One-time token login (operator proof); optional Tailscale identity allowlist; failed-login lockout; token TTLs; secrets resolved from references, not stored in config | | MFA and federated identity (no OIDC/SAML shipped: supply a `DashboardAuth` implementation or an identity-aware proxy); credential policy |
 | **IR** Incident Response | Lockout audit; crash reporting is opt-in and forced off in boundary mode | | Incident response plan, reporting, forensics |
-| **MA** Maintenance | `ward server deploy` with snapshot and optional signature verification | Physical and OS maintenance | Maintenance procedures |
+| **MA** Maintenance | `archeto server deploy` with snapshot and optional signature verification | Physical and OS maintenance | Maintenance procedures |
 | **MP** Media Protection | Database encryption (SQLCipher); sanitization guidance for the plaintext backup after migration | Volume encryption, media handling and disposal | Encrypt transcript logs and archives (not covered by SQLCipher); media sanitization |
 | **PE** Physical and Environmental | | All of it | |
 | **PL** Planning | This guide | | SSP, rules of behavior |
@@ -298,7 +298,7 @@ configure or supply**. A blank cell means not applicable.
 | **SI** System and Information Integrity | Redaction of resolved secrets from logs; signed release verification; fail-fast boot when FIPS or encryption is misconfigured | OS patching, malware protection | Flaw remediation, monitoring, alerting |
 | **SR** Supply Chain Risk Management | SBOM, signatures, provenance, boundary mode restricting public pulls and downloads | | Mirror content, vetting of upstream |
 
-Control families Wardmast has no mechanism for (AT, PE, PM, PS) are listed so
+Control families Archeto has no mechanism for (AT, PE, PM, PS) are listed so
 the SSP can say "inherited or fully deployer-owned", not left silent.
 
 ## 5. Gaps and compensating measures

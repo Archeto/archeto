@@ -11,7 +11,7 @@ defmodule Archeto.Mergers.LocalCompare do
   the captured one was GitLab's 403 `insufficient_granular_scope` on my-app
   !270 (vs-4v8cf0), but a 404, a 5xx or a timeout is the same shape — left an
   approved MR undecided (`diff_unavailable`) until it parked, while the answer
-  sat one `git merge-base --is-ancestor` away in a repo Wardmast already has
+  sat one `git merge-base --is-ancestor` away in a repo Archeto already has
   checked out.
 
   Everything here is plain git in a `repo_paths` checkout, after a fetch from

@@ -22,9 +22,9 @@ defmodule Archeto.Sessions.Instructions do
   For the same reason it carries the **role** doctrine (bd-5v8f8l): a
   coordinator files bugs rather than fixing them, and delegates the digging.
   `Archeto.Sessions.Guards` cannot help here even though it is the stronger
-  layer. Its two predicates are about API calls a session makes *to Wardmast*
+  layer. Its two predicates are about API calls a session makes *to Archeto*
   (self-kill, restart budget), and the write this rule is about never reaches
-  Wardmast at all — it is an editor touching a worktree under the session's own
+  Archeto at all — it is an editor touching a worktree under the session's own
   directory. That worktree is also exactly where a session legitimately works
   when the operator *has* asked it to make a change, so the offending write and
   the wanted write are the same write to the same path; the only thing
@@ -62,7 +62,7 @@ defmodule Archeto.Sessions.Instructions do
       `Archeto.Config.Paths.explicit_primary_checkout/0` — the warning renders
       only for an installation that actually configured one, never for a
       guessed `~/dev/arbiter`.
-    * `:mcp_server_name` — the `.mcp.json` server key, default `"arbiter"`.
+    * `:mcp_server_name` — the `.mcp.json` server key, default `Archeto.MCP.server_name/0`.
     * `:can_dispatch` — overrides the session row's value, for rendering a
       preview before the row exists.
     * `:refine` — presence switches this to the **refine variant** (bd-980x89):
@@ -115,9 +115,9 @@ defmodule Archeto.Sessions.Instructions do
       Keyword.get(opts, :primary_checkout, Paths.explicit_primary_checkout())
 
     """
-    # Wardmast pair session `#{session.id}`
+    # Archeto pair session `#{session.id}`
 
-    You are a **pair session**: a #{host(session)} session Wardmast launched
+    You are a **pair session**: a #{host(session)} session Archeto launched
     into this ticket's own git worktree so that you and the operator can work
     ticket #{issue_ref(issue)} **together**. You are not the coordinator and
     you are not a dispatched worker: the operator is here with you, and you
@@ -179,7 +179,7 @@ defmodule Archeto.Sessions.Instructions do
     cwd = session.cwd || Layout.workspace_dir(id)
     mcp_config = mcp_config_path(session, cwd)
     can_dispatch = Keyword.get(opts, :can_dispatch, session.can_dispatch)
-    server = Keyword.get(opts, :mcp_server_name, "arbiter")
+    server = Keyword.get_lazy(opts, :mcp_server_name, &Archeto.MCP.server_name/0)
 
     # Only an explicitly configured checkout earns the live-checkout warning;
     # `Paths.primary_checkout/0`'s `~/dev/arbiter` guess is for the path guard,
@@ -193,11 +193,11 @@ defmodule Archeto.Sessions.Instructions do
     }
 
     """
-    # Wardmast coordinator session `#{id}`
+    # Archeto coordinator session `#{id}`
 
     You are a **coordinator session**: an interactive #{host(session)} session that
-    Wardmast provisioned and launched into a tmux pane, reachable from the
-    Wardmast dashboard in a browser. You are not a dispatched worker and you have
+    Archeto provisioned and launched into a tmux pane, reachable from the
+    Archeto dashboard in a browser. You are not a dispatched worker and you have
     no single assigned task. You drive the fleet.
 
     This file is **generated on every launch** — edits to it are lost. Durable
@@ -211,15 +211,15 @@ defmodule Archeto.Sessions.Instructions do
 
     #{workspace_section(session)}
 
-    Your working directory is `#{cwd}`. It is a fresh directory that Wardmast
+    Your working directory is `#{cwd}`. It is a fresh directory that Archeto
     created for this session — deliberately **not** a checkout of anything. The
     only thing in it is #{cwd_contents(session)}.
 
     #{Doctrine.render(:checkout, doctrine)}
 
-    ## Talking to Wardmast
+    ## Talking to Archeto
 
-    `#{mcp_config}` registers the Wardmast MCP server (`#{server}`) with a
+    `#{mcp_config}` registers the Archeto MCP server (`#{server}`) with a
     bearer token minted for **this session only**. It is revoked the moment the
     session ends or is killed, so a copy of it is worth nothing afterwards —
     but it is a live credential while you run: never paste it into a file, a
@@ -227,7 +227,7 @@ defmodule Archeto.Sessions.Instructions do
 
     #{dispatch_section(can_dispatch)}
 
-    You cannot kill your own session through Wardmast's API — the call would
+    You cannot kill your own session through Archeto's API — the call would
     terminate you mid-call. Ask the operator to kill it from the dashboard or
     the CLI.
 
@@ -263,7 +263,7 @@ defmodule Archeto.Sessions.Instructions do
 
     Never use `pkill`, `killall`, `fuser -k`, or any other name- or
     pattern-matching kill. Process command lines are visible host-wide: a
-    pattern that matches your own process matches the live Wardmast server and
+    pattern that matches your own process matches the live Archeto server and
     every running worker just as easily. Capture an exact PID and kill that.
     """
   end
@@ -334,7 +334,7 @@ defmodule Archeto.Sessions.Instructions do
     workspace = Map.get(refine, :workspace)
 
     """
-    # Wardmast refine session `#{session.id}`
+    # Archeto refine session `#{session.id}`
 
     You are a **refine session**: a browser-hosted agent session bound to
     **one Backlog issue**, launched so you and the operator can shape it
@@ -473,7 +473,7 @@ defmodule Archeto.Sessions.Instructions do
     """
     ## What you may and may not do
 
-    Your Wardmast MCP token is bound to this one workspace and this one issue
+    Your Archeto MCP token is bound to this one workspace and this one issue
     and cannot reach anything else.
 
     **You may:**
@@ -515,7 +515,7 @@ defmodule Archeto.Sessions.Instructions do
 
   defp workspace_section(%Session{workspace_id: nil}) do
     """
-    This session is **cross-workspace**: its Wardmast token is not bound to one
+    This session is **cross-workspace**: its Archeto token is not bound to one
     workspace, so tools that take a workspace need you to name it explicitly.
     """
     |> String.trim()
@@ -523,7 +523,7 @@ defmodule Archeto.Sessions.Instructions do
 
   defp workspace_section(%Session{workspace_id: id}) do
     """
-    This session is **bound to workspace `#{id}`**. Its Wardmast token cannot
+    This session is **bound to workspace `#{id}`**. Its Archeto token cannot
     reach any other workspace; a cross-workspace request comes back as
     not-found, not as a permission error.
     """
@@ -532,7 +532,7 @@ defmodule Archeto.Sessions.Instructions do
 
   defp dispatch_section(true) do
     "Dispatching workers is **enabled** for this session, so a worker you " <>
-      "dispatch can itself reach Wardmast. Watch for recursion."
+      "dispatch can itself reach Archeto. Watch for recursion."
   end
 
   defp dispatch_section(false) do

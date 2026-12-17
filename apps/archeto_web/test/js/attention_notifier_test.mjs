@@ -17,7 +17,7 @@ function fakeEnv({hidden = true, permission = "default"} = {}) {
   const favicons = []
   const doc = {
     hidden,
-    title: "Wardmast",
+    title: "Archeto",
     listeners: {},
     addEventListener(n, f) {
       this.listeners[n] = f
@@ -76,7 +76,7 @@ test("hidden tab + new item: badge and, when granted, a notification", () => {
   const {hook, el} = mount(t.env, [])
   el.dataset.items = JSON.stringify([{id: "1", title: "Review gate ready"}])
   hook.updated()
-  assert.equal(t.doc.title, "(1) Wardmast")
+  assert.equal(t.doc.title, "(1) Archeto")
   assert.equal(t.notes.length, 1)
   assert.match(t.notes[0].title, /Review gate ready/)
   assert.deepEqual(t.favicons.at(-1), 1)
@@ -88,7 +88,7 @@ test("never notifies without permission, but still badges", () => {
   el.dataset.items = JSON.stringify([{id: "1", title: "x"}])
   hook.updated()
   assert.equal(t.notes.length, 0)
-  assert.equal(t.doc.title, "(1) Wardmast")
+  assert.equal(t.doc.title, "(1) Archeto")
   assert.equal(t.FakeNotification.requested, 0)
 })
 
@@ -98,7 +98,7 @@ test("visible tab: no badge, no notification", () => {
   el.dataset.items = JSON.stringify([{id: "1", title: "x"}])
   hook.updated()
   assert.equal(t.notes.length, 0)
-  assert.equal(t.doc.title, "Wardmast")
+  assert.equal(t.doc.title, "Archeto")
 })
 
 test("already-seen items do not re-notify; becoming visible clears badge", () => {
@@ -111,7 +111,7 @@ test("already-seen items do not re-notify; becoming visible clears badge", () =>
   assert.equal(t.notes.length, 1)
   t.doc.hidden = false
   t.doc.listeners.visibilitychange()
-  assert.equal(t.doc.title, "Wardmast")
+  assert.equal(t.doc.title, "Archeto")
   assert.deepEqual(t.favicons.at(-1), 0)
 })
 
@@ -136,7 +136,7 @@ test("first loaded snapshot is the baseline, not news", () => {
   el.dataset.items = JSON.stringify([{id: "a", title: "a"}, {id: "b", title: "b"}])
   hook.updated()
   assert.equal(t.notes.length, 0)
-  assert.equal(t.doc.title, "Wardmast")
+  assert.equal(t.doc.title, "Archeto")
   el.dataset.items = JSON.stringify([
     {id: "a", title: "a"},
     {id: "b", title: "b"},
@@ -144,7 +144,7 @@ test("first loaded snapshot is the baseline, not news", () => {
   ])
   hook.updated()
   assert.equal(t.notes.length, 1)
-  assert.equal(t.doc.title, "(1) Wardmast")
+  assert.equal(t.doc.title, "(1) Archeto")
 })
 
 test("enable click does nothing once permission is decided", () => {

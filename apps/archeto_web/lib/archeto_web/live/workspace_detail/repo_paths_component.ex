@@ -258,7 +258,7 @@ defmodule ArchetoWeb.WorkspaceDetail.RepoPathsComponent do
                   label="Repo"
                   value=""
                   size="sm"
-                  placeholder="wardmast"
+                  placeholder="archeto"
                   required
                 />
               </div>

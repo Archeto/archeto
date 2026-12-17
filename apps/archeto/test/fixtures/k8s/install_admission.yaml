@@ -1,4 +1,4 @@
-# Wardmast cluster node mesaana-k3s -- rendered by the primary. This file contains no
+# Archeto cluster node mesaana-k3s -- rendered by the primary. This file contains no
 # secret: no join token, no node credential, no CA key. Create the join Secret
 # separately (the token is read from your terminal):
 #   read -rs T && printf %s "$T" | kubectl -n ci-workers create secret generic wardmast-join --from-file=token=/dev/stdin
@@ -16,7 +16,7 @@ metadata:
 
 ---
 apiVersion: scheduling.k8s.io/v1
-description: 'Wardmast worker pods: every other workload wins a contention.'
+description: 'Archeto worker pods: every other workload wins a contention.'
 globalDefault: false
 kind: PriorityClass
 metadata:
@@ -26,7 +26,7 @@ value: -100
 
 ---
 apiVersion: scheduling.k8s.io/v1
-description: 'Wardmast node controller: losing it interrupts every run on the node, so it outranks batch work.'
+description: 'Archeto node controller: losing it interrupts every run on the node, so it outranks batch work.'
 globalDefault: false
 kind: PriorityClass
 metadata:

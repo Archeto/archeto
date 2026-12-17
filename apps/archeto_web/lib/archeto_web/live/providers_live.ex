@@ -1680,7 +1680,7 @@ defmodule ArchetoWeb.ProvidersLive do
         </li>
       </ul>
       <p class="m-0 mt-2 text-[11px] text-[var(--arb-text-muted)]">
-        Run the command in a terminal on the server's machine, then reload. Wardmast never runs an installer for you.
+        Run the command in a terminal on the server's machine, then reload. Archeto never runs an installer for you.
       </p>
     </ArchetoWeb.CoreComponents.Core.panel>
     """

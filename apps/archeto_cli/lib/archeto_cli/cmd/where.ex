@@ -10,7 +10,7 @@ defmodule ArchetoCli.Cmd.Where do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {_opts, _rest, mode} = ArgParser.parse(argv, command: "ward where", switches: [])
+      {_opts, _rest, mode} = ArgParser.parse(argv, command: "archeto where", switches: [])
       base = Client.base_url()
       bd2_ws_env = Archeto.Env.get("WARDMAST_WORKSPACE")
 

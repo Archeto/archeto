@@ -22,7 +22,7 @@ or logged.
 **Two ways to get a token into the vault:**
 
 1. **OAuth device flow (GitHub and GitLab).** On the Tracker pane choose
-   *Authorize*. Wardmast shows a one-time code and a URL; open the URL, enter the
+   *Authorize*. Archeto shows a one-time code and a URL; open the URL, enter the
    code and approve. The page polls (honouring the provider's `interval` and any
    `slow_down`) until you approve, deny, or the code expires, then stores the
    token as `github_oauth_token` / `gitlab_oauth_token` and — only if the
@@ -34,7 +34,7 @@ or logged.
    Jira, Linear), then pick `secret:<key>` in the tracker's *Credentials* select
    and save.
 
-Device flow needs an OAuth app's **client ID** (public, no client secret). Wardmast
+Device flow needs an OAuth app's **client ID** (public, no client secret). Archeto
 ships none: register one (GitHub: an OAuth app with *Enable Device Flow*, scope
 `repo`; GitLab 17.2+: a non-confidential application with the `api` scope, on the
 tracker's `host`), then either type the ID into the Authorize box or set

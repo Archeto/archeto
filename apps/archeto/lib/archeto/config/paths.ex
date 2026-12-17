@@ -178,7 +178,7 @@ defmodule Archeto.Config.Paths do
 
   Deliberately NOT `System.tmp_dir!()`. On the dogfood host `/tmp` is a
   `tmpfs` swept by `systemd-tmpfiles` (`q /tmp 1777 root root 10d`, daily
-  timer), so anything provisioned there is on a clock that nothing in Wardmast
+  timer), so anything provisioned there is on a clock that nothing in Archeto
   controls and is lost outright on reboot. A sandbox that holds the only copy
   of a branch — a worktree plus its bare origin — must not live somewhere an
   external janitor can reach it while the run that owns it is still alive.

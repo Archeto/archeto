@@ -18,7 +18,7 @@ defmodule Archeto.Worker.MergeTrain do
   (`release/3`), closed or its process dies, red or otherwise stalled for
   `MergeHead.head_stall_grace_ticks/0` ticks, reporting itself ready to merge for
   `MergeHead.head_ready_ticks/0` ticks without merging (parked on something
-  Wardmast-internal), or *running* CI on one head SHA past
+  Archeto-internal), or *running* CI on one head SHA past
   `MergeHead.head_ci_wait_ticks/0` ticks (a pipeline still queued does not
   count). The last two bounds are per workspace: `merge.train_ci_wait_ms` and
   `merge.train_ready_ticks`. At equal priority a green stale MR is elected ahead
@@ -69,7 +69,7 @@ defmodule Archeto.Worker.MergeTrain do
 
   With `merge.train.depth` K > 1 a target's approved MRs ride a speculative
   train instead of waiting for one serial head: up to K of them are *seated*
-  (`board/3`), and each tests a car — a merge commit on an Wardmast-owned ref
+  (`board/3`), and each tests a car — a merge commit on an Archeto-owned ref
   (`Archeto.Mergers.TrainCar`) of the car ahead of it (the target, for the front
   seat) and its own head. The train holds only the seats and what each car
   stands on; the Watchdogs build, test, merge, and leave (`leave/2`). A red car

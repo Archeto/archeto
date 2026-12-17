@@ -1,7 +1,7 @@
 defmodule ArchetoWeb.Api.SessionFirstRunController do
   @moduledoc """
   Server-computed first-run state and brief for coordinator sessions
-  (HC T7, bd-bn7brt). Backs `ward prime` for bring-your-own sessions so the
+  (HC T7, bd-bn7brt). Backs `archeto prime` for bring-your-own sessions so the
   CLI and the hosted `SessionStart` hook read from one server-side source.
   """
 

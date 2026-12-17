@@ -1,8 +1,8 @@
 defmodule Archeto.Env do
   @moduledoc """
-  The one place Wardmast reads operator-facing environment variables.
+  The one place Archeto reads operator-facing environment variables.
 
-  The project was renamed from Arbiter to Wardmast (bd-42q5vm). Operator
+  The project was renamed from Arbiter to Archeto (bd-42q5vm). Operator
   config used to live in `ARB_*` / `ARBITER_*` variables; it now lives in
   `WARDMAST_*`. For one release the old spellings keep working:
 
@@ -52,7 +52,7 @@ defmodule Archeto.Env do
   The `ARCHETO_*` spelling of a `WARDMAST_*` (or already `ARCHETO_*`) name.
 
   Rename bridge (bd-nq9fkd, `docs/rename/archeto.md`): the product is being
-  renamed Wardmast -> Archeto. `ARCHETO_<NAME>` is read first, then
+  renamed Archeto -> Archeto. `ARCHETO_<NAME>` is read first, then
   `WARDMAST_<NAME>`, `ARB_<NAME>`, `ARBITER_<NAME>`. Call sites keep passing
   their `WARDMAST_*` name; nothing changes for them until the internals rename.
   """
@@ -105,7 +105,7 @@ defmodule Archeto.Env do
   end
 
   @doc """
-  `System.get_env/1` for a name that may or may not be a Wardmast variable: a
+  `System.get_env/1` for a name that may or may not be an Archeto variable: a
   `WARDMAST_*` name gets the legacy fallback, any other name (a user-chosen
   `env:` credential such as `GITHUB_TOKEN`) is read as-is.
   """
@@ -117,7 +117,7 @@ defmodule Archeto.Env do
   @default_port 4848
 
   @doc """
-  The one place the Wardmast port is decided: `WARDMAST_PORT` (legacy
+  The one place the Archeto port is decided: `WARDMAST_PORT` (legacy
   `ARB_PORT`/`ARBITER_PORT`), default 4848. The `arb` client default, `arb
   doctor`, the MCP URL and the `.mcp.json` rendering derive from this.
 
@@ -155,7 +155,7 @@ defmodule Archeto.Env do
   @data_home_dirname ".wardmast"
 
   @doc """
-  The one place the Wardmast data home is decided (bd-88syir). Every default
+  The one place the Archeto data home is decided (bd-88syir). Every default
   that lives under it — the SQLite DB, `wardmast.pid`, `wardmast.env`, the
   accounts / previews / images / memory / log roots, `run/`, `releases/`,
   `current` — derives from this, on the server and in the `arb` escript alike.

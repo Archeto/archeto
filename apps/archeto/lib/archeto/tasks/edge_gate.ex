@@ -5,7 +5,7 @@ defmodule Archeto.Tasks.EdgeGate do
 
   `Archeto.Board.Snapshot` → `Archeto.Board.Scheduler` →
   `Archeto.Board.Autopilot` drives the board's Ready queue, and since
-  bd-a14qd1 it is the only dispatcher. Wardmast used to have a second one (a
+  bd-a14qd1 it is the only dispatcher. Archeto used to have a second one (a
   per-graph engine), which answered the edge question separately and had
   drifted: it honoured `:conflicts_with`, the board had never heard of it, and
   a coordinator that set the mutex on two Ready tasks got both dispatched 19

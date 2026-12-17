@@ -18,7 +18,7 @@ during quota polling integration.
 - **The credentials-file token lapses without an interactive session.** Its
   access token lasts about 8h and only refreshes while a `claude` process
   runs against it (see "Dedicated quota grant" below for what refreshes it
-  and how Wardmast now keeps its own grant alive). When it expires (401) or the file disappears,
+  and how Archeto now keeps its own grant alive). When it expires (401) or the file disappears,
   `Archeto.Quota.CloudProbe` escalates once, after 3 failed cycles, naming
   the lapsed interactive login and the fix (run `claude` on the host) — when
   workers run on their own token. With no worker token anywhere, workers are
@@ -42,10 +42,10 @@ operator's interactive login: the operator logs in once into a separate config
 dir, the account references that dir by **path** (a `cli_credentials_path`
 credential), `Archeto.Quota` re-reads the access token from the file on every
 poll, and `Archeto.Quota.GrantRefresher` has the `claude` CLI refresh it before
-it expires. Wardmast never calls the OAuth token endpoint and never stores the
+it expires. Archeto never calls the OAuth token endpoint and never stores the
 grant's tokens.
 
-Setup, on the Wardmast host:
+Setup, on the Archeto host:
 
 ```sh
 cd /tmp   # a neutral dir: never the coordinator dir or a repo
@@ -192,7 +192,7 @@ refresh was refused. Now:
   grant, nothing is copied (`ConfigDir.seed_credentials/2` is gone);
 * a session may not use the quota grant's dir as its config dir.
 
-**Health and warning.** `ward server doctor`, `ward account list`, the account
+**Health and warning.** `archeto server doctor`, `archeto account list`, the account
 API and the Providers dashboard show each credential's kind, health and expiry
 (`Archeto.Accounts.CredentialHealth`). The setup token's expiry is estimated
 (creation + 365 days; Anthropic does not expose it). The quota grant's is its

@@ -3,7 +3,7 @@ defmodule Archeto.Quota.Codex do
   Direct Codex (OpenAI) quota tracking (bd-cqfn5i), modeled on 9router's
   `open-sse/services/usage/codex.js` (`getCodexUsage`).
 
-  Wardmast has no passive quota signal for Codex the way it does for Claude (via
+  Archeto has no passive quota signal for Codex the way it does for Claude (via
   `Archeto.Quota.OAuthUsage` polling and header capture from worker traffic).
   This module makes **one direct GET** to OpenAI's usage endpoint using the
   OAuth token the real `codex` CLI already keeps fresh in `~/.codex/auth.json`,

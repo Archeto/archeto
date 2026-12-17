@@ -146,7 +146,7 @@ defmodule Archeto.Nodes.LostResume do
       subject: "#{id} stuck — its run was preempted / lost its node #{n} times in a row",
       body:
         "The last #{n} runs of #{id} were interrupted by a preempted pod or a lost node " <>
-          "(not a failure of the task). It has no worktree to resume, and Wardmast requeued it " <>
+          "(not a failure of the task). It has no worktree to resume, and Archeto requeued it " <>
           "#{@max_redispatches} times already, so it is left active. Check the cluster for " <>
           "what keeps preempting it, then `arb worker stop` + demote + promote to retry."
     })

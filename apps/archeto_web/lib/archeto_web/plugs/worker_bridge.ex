@@ -1,6 +1,6 @@
 defmodule ArchetoWeb.Plugs.WorkerBridge do
   @moduledoc """
-  Recognises a request that arrived through a jailed worker's Wardmast bridge
+  Recognises a request that arrived through a jailed worker's Archeto bridge
   and pins it to that worker (bd-c1qq7l, G9; design §2.5, §4.4).
 
   A bridge (`Archeto.Worker.Egress.Forward`) dials this endpoint on host
@@ -73,7 +73,7 @@ defmodule ArchetoWeb.Plugs.WorkerBridge do
     ErrorResponse.halt_with(
       conn,
       :forbidden,
-      "not available to a worker through the Wardmast bridge"
+      "not available to a worker through the Archeto bridge"
     )
   end
 end

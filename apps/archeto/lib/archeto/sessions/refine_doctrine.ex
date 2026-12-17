@@ -4,10 +4,10 @@ defmodule Archeto.Sessions.RefineDoctrine do
   versioned template.
 
   Until now this lived only in the operator's own coordinator seat — a
-  `CLAUDE.md` plus memory the operator hand-maintains outside Wardmast, which
+  `CLAUDE.md` plus memory the operator hand-maintains outside Archeto, which
   means it only ever reaches *that* operator's coordinator sessions, never a
   refine session, and never a second install. This module is the doctrine
-  moved into Wardmast proper: a versioned template (`template/0`, `@version`)
+  moved into Archeto proper: a versioned template (`template/0`, `@version`)
   any refine session's instructions render verbatim, with a per-workspace
   override for installs that want their own filing conventions.
 
@@ -81,7 +81,7 @@ defmodule Archeto.Sessions.RefineDoctrine do
     """
     ## Filing doctrine
 
-    This is how issues get filed and refined in Wardmast. It applies to the
+    This is how issues get filed and refined in Archeto. It applies to the
     bound issue and to any children you file under it.
 
     ### Priority and difficulty

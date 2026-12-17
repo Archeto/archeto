@@ -71,7 +71,7 @@ defmodule Archeto.Tasks.Claim do
 
   For adapters that implement the optional `check_prior_claim/1` callback
   (currently GitHub), also checks for an existing ownership comment and refuses
-  if another Wardmast installation has already claimed the issue.
+  if another Archeto installation has already claimed the issue.
 
   For adapters that implement the optional `signal_claim/3` callback (currently
   GitHub), posts an ownership comment and assigns the issue to the viewer after
@@ -106,7 +106,7 @@ defmodule Archeto.Tasks.Claim do
       support the claim operation (e.g. `none`).
     * `{:error, {:not_assigned, identity}}` — the issue isn't assigned to the
       workspace's authenticated user.
-    * `{:error, {:already_claimed, body}}` — another Wardmast installation has
+    * `{:error, {:already_claimed, body}}` — another Archeto installation has
       already claimed this issue (override with `force: true`).
     * `{:error, term}` — surfaced from the tracker adapter or Ash.
   """
@@ -373,7 +373,7 @@ defmodule Archeto.Tasks.Claim do
   end
 
   def refusal({:already_claimed, body}) do
-    {:already_claimed, "this issue has already been claimed by another Wardmast installation",
+    {:already_claimed, "this issue has already been claimed by another Archeto installation",
      %{comment: body}}
   end
 

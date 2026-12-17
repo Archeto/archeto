@@ -126,7 +126,7 @@ defmodule Archeto.Worker.PromptBuilder do
     """
 
     NO FETCH OR PUSH ACCESS — this container has no forge credential or GitHub
-    host key, by design. The Wardmast host has already fetched the current
+    host key, by design. The Archeto host has already fetched the current
     #{target_branch} into your clone (`origin/#{target_branch}` is up to date)
     and force-pushes your rebased branch after `arb done`. Do not run `git
     fetch` or `git push`: a failure ("Host key verification failed", no
@@ -299,10 +299,10 @@ defmodule Archeto.Worker.PromptBuilder do
           touches #{inspect(config.ui_paths)}, `.arbiter/screenshots.json` #{required}: either
           `{"version": 1, "shots": [{"id": "home", "path": "/"}]}` (what to shoot: paths,
           optional viewports/themes/steps; never a command, host or credential) or
-          `{"version": 1, "skip": "<why nothing visible changed>"}`. Run `ward screenshots check`
+          `{"version": 1, "skip": "<why nothing visible changed>"}`. Run `archeto screenshots check`
           (MCP: `screenshots_plan_check`) before `arb done`; the commit gate runs the same check
           and sends a missing or invalid plan back. In a pod or on a cluster node there is no
-          `ward` and the host cannot see your file: pass the file's text as the `plan` argument of
+          `arb` and the host cannot see your file: pass the file's text as the `plan` argument of
           `screenshots_plan_check`, and send it again after every edit. The plan file is
           git-excluded: do not commit it.
           The copy checked at `arb done` is the one that gets shot.
@@ -351,7 +351,7 @@ defmodule Archeto.Worker.PromptBuilder do
     Phoenix hot-reload and cascades to kill every other running worker.
     Always use relative paths or paths rooted at #{worktree_path}.
 
-    TEMP FILES — Wardmast gave this run its own scratch directory, exported as
+    TEMP FILES — Archeto gave this run its own scratch directory, exported as
     $TMPDIR (also $TMP and $TEMP) and removed when the run ends. Put every
     temporary file or directory there (`mktemp` already honors it). Do NOT
     invent `/tmp/<name>` directories: /tmp is RAM-backed and nothing cleans
@@ -367,7 +367,7 @@ defmodule Archeto.Worker.PromptBuilder do
   # (`pkill -f "phx.server"`, `killall node`, `fuser -k <port>`). Process
   # command lines are visible host-wide, not scoped to the worker's own
   # worktree or session — a pattern broad enough to match your own instance is
-  # also broad enough to match Wardmast's own server (dispatch is frequently
+  # also broad enough to match Archeto's own server (dispatch is frequently
   # dogfooded: the coordinator that dispatched you may be running the exact
   # same command on this same host) or another concurrent worker's instance.
   # This has taken down the coordinator and every in-flight worker with it in
@@ -509,7 +509,7 @@ defmodule Archeto.Worker.PromptBuilder do
   def no_push_access do
     """
     NO PUSH ACCESS — this container has no forge credential or GitHub host key,
-    by design. Commit on your branch, but do not push: the Wardmast host pushes
+    by design. Commit on your branch, but do not push: the Archeto host pushes
     the branch and opens the PR after `arb done`. A failed `git push` or `gh`
     call ("Host key verification failed", no credentials) is expected and is
     not a reason to withhold `arb done`.
@@ -656,7 +656,7 @@ defmodule Archeto.Worker.PromptBuilder do
     hint = if tests_hint in [nil, ""], do: "", else: tests_hint <> "\n"
 
     """
-    VERIFICATION — when you print `arb done` (before anything is pushed) Wardmast
+    VERIFICATION — when you print `arb done` (before anything is pushed) Archeto
     runs these checks and sends any failure back to this session:
     #{cmds}
     Do NOT run them yourself, and do NOT run the full `mix precommit` /
@@ -690,7 +690,7 @@ defmodule Archeto.Worker.PromptBuilder do
 
   defp file_reading_section(_adapter), do: "\n"
 
-  # A session whose provider could not be handed the Wardmast MCP server (agy with
+  # A session whose provider could not be handed the Archeto MCP server (agy with
   # no isolated `$HOME`, a failed config write — `Dispatch.inject_mcp_config/3`
   # sets `mcp_tools?: false`) has no `ticket_update_progress` tool. Telling it to
   # use the tool while forbidding the `arb` CLI deadlocks the notes gate, so
@@ -819,7 +819,7 @@ defmodule Archeto.Worker.PromptBuilder do
 
     A notes gate enforces this: if you print `arb done` while `notes` is still
     blank, you will be reprompted to write your findings before the directive
-    can close. This session has NO Wardmast MCP tools (no
+    can close. This session has NO Archeto MCP tools (no
     `ticket_update_progress`), so the `arb` CLI above is the way to record them.\
     """
   end
@@ -832,7 +832,7 @@ defmodule Archeto.Worker.PromptBuilder do
          This is not code work: do NOT edit, commit or push code.
       2. Check that the action took effect.
       3. Record a short outcome note — what you did and the result, a line or
-         two — #{if mcp?, do: "by calling the `ticket_update_progress` MCP tool with its `notes`\n     argument. Do NOT shell out to the `arb` CLI for it.", else: "by running `#{cli_update(id, "--append-notes \"<outcome>\"")}`\n     (this session has no Wardmast MCP tools)."}
+         two — #{if mcp?, do: "by calling the `ticket_update_progress` MCP tool with its `notes`\n     argument. Do NOT shell out to the `arb` CLI for it.", else: "by running `#{cli_update(id, "--append-notes \"<outcome>\"")}`\n     (this session has no Archeto MCP tools)."}
 
     No findings write-up is required and there is no notes gate: printing
     `arb done` once the action is done completes the directive. If the action
@@ -854,7 +854,7 @@ defmodule Archeto.Worker.PromptBuilder do
   # any `:task`, this directive gets no branch worktree — its current
   # directory (when one is provisioned) is a disposable, detached checkout
   # with no branch of its own, so `gh pr checkout` there is always safe: there
-  # is nothing Wardmast-owned to collide with or lose.
+  # is nothing Archeto-owned to collide with or lose.
   # bd-cwigjh / #1550: when the PR's author is outside the workspace's pr_patrol
   # scope (`PRPatrol.AuthorScope.push_decision/3`) the dispatcher passes
   # `push_refused: reason`. The worker may still read, reply, resolve and
@@ -884,7 +884,7 @@ defmodule Archeto.Worker.PromptBuilder do
     This directive is a PRPatrol follow-up against EXISTING pull request ##{source_pr}.
 
     PUSH REFUSED — #{reason}.
-    That pull request is not Wardmast's to change: do NOT push to its branch, do NOT
+    That pull request is not Archeto's to change: do NOT push to its branch, do NOT
     `git push` anywhere, and do NOT `#{ForgeCli.cli(forge)} create` a pull request or a branch of
     your own in its place. You hold no push credential for it, and a push that
     slips past would be an unrequested commit on another developer's branch.
@@ -912,7 +912,7 @@ defmodule Archeto.Worker.PromptBuilder do
     by convention, not a branch of its own) — good enough to inspect the code
     and run `#{forge_cli(forge)}`/`git`. If a fix genuinely is needed: check out the ORIGINAL
     PR's branch directly — `#{ForgeCli.checkout_cmd(forge, source_pr)}` — right there, and
-    commit#{if Keyword.get(opts, :host_pushes?, false), do: " (Wardmast pushes it for you; do NOT `git push`)", else: " + push (`git push`)"}, which updates PR ##{source_pr} in place. Do
+    commit#{if Keyword.get(opts, :host_pushes?, false), do: " (Archeto pushes it for you; do NOT `git push`)", else: " + push (`git push`)"}, which updates PR ##{source_pr} in place. Do
     NOT `git push -u origin <new-branch>` or `#{ForgeCli.cli(forge)} create` — that opens a
     duplicate PR against the original's entire diff.
 
@@ -947,12 +947,12 @@ defmodule Archeto.Worker.PromptBuilder do
         {:gitlab, true} ->
           "\n\n    For GitLab-tracked tasks, include a closing keyword `Closes ##{tracker_ref}`" <>
             " in the References section — GitLab will auto-close the issue on merge, " <>
-            "acting as a backstop independent of Wardmast's own close mechanism."
+            "acting as a backstop independent of Archeto's own close mechanism."
 
         {:github, true} ->
           "\n\n    For GitHub-tracked tasks, include a closing keyword `Closes ##{tracker_ref}`" <>
             " in the References section — GitHub will auto-close the issue on merge, " <>
-            "acting as a backstop independent of Wardmast's own close mechanism."
+            "acting as a backstop independent of Archeto's own close mechanism."
 
         _ ->
           ""
@@ -984,7 +984,7 @@ defmodule Archeto.Worker.PromptBuilder do
   end
 
   defp pr_body_persist(id, false) do
-    "This session has NO Wardmast MCP tools, so persist the finished body verbatim\nwith the `arb` CLI: write it to a scratch file OUTSIDE the worktree and run\n`#{cli_update(id, "--pr-body \"$(cat <file>)\"")}`."
+    "This session has NO Archeto MCP tools, so persist the finished body verbatim\nwith the `arb` CLI: write it to a scratch file OUTSIDE the worktree and run\n`#{cli_update(id, "--pr-body \"$(cat <file>)\"")}`."
   end
 
   # bd-9so315: the escaped-defect class this addresses is a change whose only
@@ -1011,7 +1011,7 @@ defmodule Archeto.Worker.PromptBuilder do
     long-lived server, flag it. That means anything a green test suite cannot
     prove is live: env/config plumbing that has to reach a spawned worker,
     a `doctor`/health probe, a capture or ingest path, code whose first real
-    run is inside the running Phoenix process. Set the flag by #{if mcp?, do: "calling the\n`ticket_update_progress` MCP tool with `verify_after_deploy: true`", else: "running\n`#{cli_update(id, "--verify-after-deploy")}` (no Wardmast MCP tools here)"}, and say
+    run is inside the running Phoenix process. Set the flag by #{if mcp?, do: "calling the\n`ticket_update_progress` MCP tool with `verify_after_deploy: true`", else: "running\n`#{cli_update(id, "--verify-after-deploy")}` (no Archeto MCP tools here)"}, and say
     in your `notes` what to look at after a restart and what a working result
     looks like.
 
@@ -1110,7 +1110,7 @@ defmodule Archeto.Worker.PromptBuilder do
         #{ForgeCli.reviews_cmd(forge, pr_ref)}
 
     Address every finding (fix the code or rebut with justification), then
-    #{if Keyword.get(opts, :host_pushes?, false), do: "commit to the existing branch (Wardmast pushes it; do NOT push)", else: "push commits to the existing branch"}. Do NOT open a new PR.
+    #{if Keyword.get(opts, :host_pushes?, false), do: "commit to the existing branch (Archeto pushes it; do NOT push)", else: "push commits to the existing branch"}. Do NOT open a new PR.
     """
   end
 
@@ -1156,7 +1156,7 @@ defmodule Archeto.Worker.PromptBuilder do
       This task is backed by an external tracker ticket. Before you finish, you
       MUST produce its completion notes and persist them on the task — the
       tracker gates the ticket's forward transition until both are filled. Call
-      #{if mcp?, do: "the `ticket_update_progress` MCP tool (available in this session) with these\narguments:", else: "`#{cli_update(issue.id, "--qa-notes \"...\" --deployment-notes \"...\"")}`\n(this session has no Wardmast MCP tools) with these values:"}
+      #{if mcp?, do: "the `ticket_update_progress` MCP tool (available in this session) with these\narguments:", else: "`#{cli_update(issue.id, "--qa-notes \"...\" --deployment-notes \"...\"")}`\n(this session has no Archeto MCP tools) with these values:"}
 
         * `qa_notes` — What QA should verify: the user-facing behaviour to
           exercise, edge cases, and how to confirm the fix.

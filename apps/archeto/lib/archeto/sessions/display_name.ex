@@ -9,7 +9,7 @@ defmodule Archeto.Sessions.DisplayName do
   1. the operator-supplied name (`Session.name`), if one was given at launch;
   2. else the latest `ai-title` Claude Code has recorded in the session's own
      transcript JSONL — the CLI's own "derive one from context", and better
-     than anything Wardmast would invent;
+     than anything Archeto would invent;
   3. else a short id.
 
   ## What this deliberately never reads
@@ -17,11 +17,11 @@ defmodule Archeto.Sessions.DisplayName do
   Claude Code keeps a live per-session registry, `sessions/<pid>.json`
   (`Archeto.Sessions.Naming`'s domain — process-liveness, not display), whose
   `name` field is **cwd-derived** whenever `nameSource` is `"derived"`. Every
-  Wardmast session's cwd basename is the literal string `workspace`, so that
+  Archeto session's cwd basename is the literal string `workspace`, so that
   name collides across the entire fleet (`workspace-a2`, `workspace-a3`, …)
   and would be worthless — worse than the short id it would replace. This
   module never reads that file at all; the operator name it does trust came
-  from Wardmast's own `Session.name`, set once at launch time and passed
+  from Archeto's own `Session.name`, set once at launch time and passed
   through to `claude --name` so the two agree.
 
   ## Best-effort, by design

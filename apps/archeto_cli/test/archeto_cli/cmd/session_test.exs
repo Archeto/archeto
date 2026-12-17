@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.SessionTest do
   @moduledoc """
   RFC §4.7 fallback path (bd-3qkbch, phase 10) — `arb session list` /
   `arb session attach`, both reading systemd/tmux directly. This is exactly
-  the surface that must work with the Wardmast server down, so these tests
+  the surface that must work with the Archeto server down, so these tests
   never touch `Client`/HTTP at all; they fake `systemctl` on `PATH` instead.
 
   `attach`'s real terminal handoff (`Port.open(..., [:nouse_stdio, ...])`) is

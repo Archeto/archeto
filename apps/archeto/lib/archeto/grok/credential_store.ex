@@ -15,7 +15,7 @@ defmodule Archeto.Grok.CredentialStore do
       the three token fields and leaves every other field and entry as it
       found them. A failed write leaves the previous file in place.
     * Nothing here deletes `auth.json`. grok deletes it on a permanent refresh
-      failure; Wardmast never does.
+      failure; Archeto never does.
 
   Token values never appear in a log line or an error tuple from this module.
   `fingerprint/1` is the only thing derived from a secret that may be logged

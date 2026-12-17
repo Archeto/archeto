@@ -119,7 +119,7 @@ defmodule Archeto.Accounts.Census do
   # a workspace that still carries one passes it through as plain env.
   #
   # `ANTIGRAVITY_API_KEY` is a placeholder: Antigravity currently stores no
-  # token Wardmast can read at all (bd-d7hmqn, `Archeto.Quota.CloudCode`), so on
+  # token Archeto can read at all (bd-d7hmqn, `Archeto.Quota.CloudCode`), so on
   # this install it never matches. It is listed so the allowlist is complete
   # against §7.3 rather than silently Anthropic-shaped.
   @credential_keys %{

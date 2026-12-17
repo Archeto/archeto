@@ -194,8 +194,8 @@ defmodule Archeto.Worker.ClaudeSession do
     }
   end
 
-  # bd-7e8ezw: a spawn handed an Wardmast MCP config (`--mcp-config`, see
-  # `Archeto.Agents.Claude.default_argv/2`) expects the Wardmast server to be
+  # bd-7e8ezw: a spawn handed an Archeto MCP config (`--mcp-config`, see
+  # `Archeto.Agents.Claude.default_argv/2`) expects the Archeto server to be
   # connected; `check_mcp_connection/2` holds the `init` event to that. A spawn
   # with no such flag (reviews, workspace-less probes) expects nothing.
   defp expected_mcp_server(argv) when is_list(argv) do
@@ -1117,7 +1117,7 @@ defmodule Archeto.Worker.ClaudeSession do
   # (id `72947341-…`, started_at 22:20:47Z) — no tie, no ambiguity — and
   # `reviewer_run_id/1`'s query resolves it cleanly today. A second row,
   # `bd-atyrrq#review#v2` (id `f752e0c6-…`, started 22:25:47Z, ~5 min later —
-  # the length of the first pass's own session), is Wardmast's own verdict
+  # the length of the first pass's own session), is Archeto's own verdict
   # re-prompt firing, which means the FIRST pass's parse genuinely returned
   # `:no_verdict` at the time in production, against a transcript that parses
   # cleanly today with none of this change's buffering involved. That
@@ -1204,9 +1204,9 @@ defmodule Archeto.Worker.ClaudeSession do
   end
 
   # bd-7e8ezw: Claude's `init` event lists every MCP server with its connect
-  # status. A worker whose Wardmast server failed, or was dropped before it was
+  # status. A worker whose Archeto server failed, or was dropped before it was
   # even tried (a repo-local `disabledMcpjsonServers`), used to find out on its
-  # own, mid-task, and Wardmast never heard about it. Log it and put it in the
+  # own, mid-task, and Archeto never heard about it. Log it and put it in the
   # worker's own stream, where the operator and the dashboard see it.
   defp check_mcp_connection(
          %{mcp_server: name} = session,
@@ -1222,7 +1222,7 @@ defmodule Archeto.Worker.ClaudeSession do
       Logger.warning(
         "Archeto.Worker.ClaudeSession: MCP server #{inspect(name)} did not connect " <>
           "for task=#{session.task_id} (status=#{status}) — the worker has no typed " <>
-          "Wardmast MCP tools and must fall back to the `arb` CLI"
+          "Archeto MCP tools and must fall back to the `arb` CLI"
       )
 
       emit_line(
@@ -2452,7 +2452,7 @@ defmodule Archeto.Worker.ClaudeSession do
   # bd-35ujxv: every body line, not just the "⏴ tool result"/"⏴ tool error"
   # header, is tagged with the same glyph prefix. A worker's own `mix test`
   # output (Bash tool results) routinely contains provider-error-shaped
-  # vocabulary verbatim — Wardmast's own fixtures log strings like "API Error:
+  # vocabulary verbatim — Archeto's own fixtures log strings like "API Error:
   # 401 Invalid authentication credentials" — and `Archeto.Worker.StopReason`
   # excludes glyph-tagged lines from its auth/quota/credit/rate-limit
   # signature scan for exactly this reason. Before this, only the header line

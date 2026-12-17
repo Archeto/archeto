@@ -53,7 +53,7 @@ defmodule Archeto.Tasks.Issue do
 
   The upstream tracker close is **not** deferred: it still happens at merge
   time, because the PR body's `Closes #N` keyword closes the upstream issue on
-  merge regardless of what Wardmast does, and leaving the local record claiming
+  merge regardless of what Archeto does, and leaving the local record claiming
   otherwise is exactly the drift `Tasks.Claim`'s check exists to catch. A
   `failed/2` verification reopens the upstream issue along with the task.
 
@@ -1668,7 +1668,7 @@ defmodule Archeto.Tasks.Issue do
       constraints max_length: 2048, trim?: true
 
       description """
-      The PR/MR URL `Archeto.Trackers.Sync` last posted the "Wardmast opened a
+      The PR/MR URL `Archeto.Trackers.Sync` last posted the "Archeto opened a
       pull request for this ticket" comment for (bd-bqlwjo). A `:pr_opened`
       lifecycle event whose `pr_url` matches this value is a repeat run on the
       same PR — a ReviewGate implementation round, a `worker_resume`, or a
@@ -1856,7 +1856,7 @@ defmodule Archeto.Tasks.Issue do
       public? false
 
       description """
-      bd-evxsrx: what the tracker story said the last time Wardmast reconciled
+      bd-evxsrx: what the tracker story said the last time Archeto reconciled
       this ticket with it (`title`, `description`, `priority`, whether a closed
       story was already flagged, and which tracker values the coordinator has
       already been told about). It is the common ancestor the re-sync compares

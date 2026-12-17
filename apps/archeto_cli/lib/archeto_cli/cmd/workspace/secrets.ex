@@ -19,7 +19,7 @@ defmodule ArchetoCli.Cmd.Workspace.Secrets do
   def run(argv, opts) do
     {parsed, rest, mode} =
       ArgParser.parse(argv,
-        command: "ward workspace secret",
+        command: "archeto workspace secret",
         switches: Keyword.fetch!(opts, :switches) ++ [file: :string]
       )
 

@@ -662,7 +662,7 @@ defmodule Archeto.Trackers.LinearTest do
     end
 
     for {ours, linear} <- [{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 4}] do
-      test "sends Linear priority #{linear} for Wardmast P#{ours} (inverse of extract_priority/1)" do
+      test "sends Linear priority #{linear} for Archeto P#{ours} (inverse of extract_priority/1)" do
         test_pid = self()
 
         Req.Test.stub(Archeto.Trackers.Linear.HTTP, fn conn ->

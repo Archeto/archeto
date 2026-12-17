@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Init do
   @moduledoc """
   `arb init [path] [--force] [--dev] [--diff]` — scaffold a coordinator home base.
 
-  A fresh Wardmast adopter has no coordinator working folder. This command
+  A fresh Archeto adopter has no coordinator working folder. This command
   pre-seeds one — pre-filled for *this* install — so a new session has role
   instructions, a memory index, and a notes drop the moment it starts.
 
@@ -68,7 +68,7 @@ defmodule ArchetoCli.Cmd.Init do
   By default the generated "Starting the server" section assumes a
   **production install**: a systemd user service running a prebuilt OTP
   release (`arb install-service` / `systemctl --user`). Pass `--dev` when
-  this install is a source checkout dogfooding Wardmast itself — that
+  this install is a source checkout dogfooding Archeto itself — that
   renders `mix phx.server` instructions instead.
 
   ## Templating
@@ -80,7 +80,7 @@ defmodule ArchetoCli.Cmd.Init do
 
     * dashboard / host URL (`ARB_HOST`, default `http://127.0.0.1:4848`)
     * active domain name + prefix (from `Workspace.resolve/0`)
-    * an Wardmast install-path hint (`ARB_HOME`, else best-effort) — used only
+    * an Archeto install-path hint (`ARB_HOME`, else best-effort) — used only
       in `--dev` mode
     * whether `--dev` was passed
 
@@ -213,7 +213,7 @@ defmodule ArchetoCli.Cmd.Init do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {opts, rest, _mode} = ArgParser.parse(argv, command: "ward init", switches: @switches)
+      {opts, rest, _mode} = ArgParser.parse(argv, command: "archeto init", switches: @switches)
       mode = if opts[:json], do: :json, else: :text
       force = opts[:force] || false
       dev_mode = opts[:dev] || false
@@ -423,12 +423,12 @@ defmodule ArchetoCli.Cmd.Init do
     end
   end
 
-  # Best-effort Wardmast checkout path for the "Starting the server" section.
+  # Best-effort Archeto checkout path for the "Starting the server" section.
   # `ARB_HOME` is the explicit override; otherwise we try to infer the
   # umbrella root from the running escript's path. Falls back to a clearly
   # marked placeholder the operator can edit.
   defp install_hint do
-    System.get_env("ARB_HOME") || escript_umbrella() || "<path to your Wardmast checkout>"
+    System.get_env("ARB_HOME") || escript_umbrella() || "<path to your Archeto checkout>"
   end
 
   defp escript_umbrella do
@@ -442,14 +442,15 @@ defmodule ArchetoCli.Cmd.Init do
     _, _ -> nil
   end
 
-  # The escript is built as `<umbrella>/apps/archeto_cli/ward`. When run from
+  # The escript is built as `<umbrella>/apps/archeto_cli/archeto`. When run from
   # the build tree we can recover the umbrella root; an installed-on-PATH copy
   # tells us nothing useful, so we decline rather than guess.
   # File.exists? guards against false positives when `arb` is a short PATH name
   # invoked from a directory whose path ends with `/apps/archeto_cli`.
   defp derive_umbrella(path) do
-    if (String.ends_with?(path, "/apps/archeto_cli/ward") or
-          String.ends_with?(path, "/apps/archeto_cli/arb")) and File.exists?(path) do
+    # `ward` and `arb` are what older builds were called.
+    if Enum.any?(~w(archeto ward arb), &String.ends_with?(path, "/apps/archeto_cli/#{&1}")) and
+         File.exists?(path) do
       path |> Path.dirname() |> Path.dirname() |> Path.dirname()
     end
   end

@@ -96,7 +96,7 @@ defmodule ArchetoWeb.CoreComponents.Core do
 
   @doc """
   A Heroicon rendered as a currentColor mask — the only icon primitive in
-  Wardmast; never hand-draw an SVG.
+  Archeto; never hand-draw an SVG.
 
   Backed by the `hero-*` Tailwind classes the app already vendors from
   `deps/heroicons` (see `assets/vendor/heroicons.js`). That plugin only

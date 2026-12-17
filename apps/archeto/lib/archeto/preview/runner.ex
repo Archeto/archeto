@@ -5,7 +5,7 @@ defmodule Archeto.Preview.Runner do
 
   Started under `Archeto.Preview.Supervisor`, registered in
   `Archeto.Preview.Registry` by `{repo, task_id}`. It is the Port owner, so a
-  Wardmast shutdown reaches `terminate/2`, which kills the preview's whole
+  Archeto shutdown reaches `terminate/2`, which kills the preview's whole
   process group.
 
   ## Process group

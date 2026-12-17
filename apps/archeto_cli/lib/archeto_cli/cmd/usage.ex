@@ -130,7 +130,7 @@ defmodule ArchetoCli.Cmd.Usage do
   defp summarize(argv, mode) do
     {opts, _rest, _mode} =
       ArgParser.parse(argv,
-        command: "ward usage show",
+        command: "archeto usage show",
         switches: [
           by: :string,
           since: :string,
@@ -164,7 +164,7 @@ defmodule ArchetoCli.Cmd.Usage do
   defp events(argv, mode) do
     {opts, _rest, _mode} =
       ArgParser.parse(argv,
-        command: "ward usage events",
+        command: "archeto usage events",
         switches: [
           task: :string,
           workspace: :string,
@@ -205,7 +205,7 @@ defmodule ArchetoCli.Cmd.Usage do
     {opts, _rest, _mode} =
       ArgParser.parse(argv,
         passthrough: true,
-        command: "ward usage",
+        command: "archeto usage",
         switches: [session: :string]
       )
 
@@ -215,7 +215,7 @@ defmodule ArchetoCli.Cmd.Usage do
   defp session_detail(session_id, argv, mode) do
     {opts, _rest, _mode} =
       ArgParser.parse(argv,
-        command: "ward usage events",
+        command: "archeto usage events",
         switches: [
           session: :string,
           workspace: :string,
@@ -252,7 +252,7 @@ defmodule ArchetoCli.Cmd.Usage do
   defp calibration(argv, mode) do
     {opts, _rest, _mode} =
       ArgParser.parse(argv,
-        command: "ward usage",
+        command: "archeto usage",
         switches: [calibration: :boolean, workspace: :string, window_days: :integer],
         aliases: [w: :workspace]
       )

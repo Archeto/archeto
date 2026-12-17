@@ -67,7 +67,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchemaTest do
     end
   end
 
-  # bd-6edc0u: the only kill switch for Wardmast's one autonomous-write path.
+  # bd-6edc0u: the only kill switch for Archeto's one autonomous-write path.
   # `arb config --help` is where an operator goes looking for it, so the
   # reference has to name it and say which way is off.
   test "render/0 documents the Stage 3 autonomy flag and its sample-size floor" do

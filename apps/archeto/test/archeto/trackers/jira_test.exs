@@ -1337,7 +1337,7 @@ defmodule Archeto.Trackers.JiraTest do
                })
     end
 
-    test "a Wardmast issue type (from CreateUpstream) is not sent as a Jira issuetype" do
+    test "an Archeto issue type (from CreateUpstream) is not sent as a Jira issuetype" do
       stub(fn conn ->
         {:ok, raw, conn} = Plug.Conn.read_body(conn)
         assert Jason.decode!(raw)["fields"]["issuetype"] == %{"name" => "Task"}

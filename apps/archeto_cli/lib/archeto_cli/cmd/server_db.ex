@@ -1,9 +1,9 @@
 defmodule ArchetoCli.Cmd.ServerDb do
   @moduledoc """
-  `ward server db import-sqlite` — move a SQLite install into Postgres (PG-8,
+  `archeto server db import-sqlite` — move a SQLite install into Postgres (PG-8,
   bd-88j3e1). Runbook: `docs/sqlite-to-postgres-import.md`.
 
-      ward server db import-sqlite --from PATH [--dry-run] [--resume | --reset]
+      archeto server db import-sqlite --from PATH [--dry-run] [--resume | --reset]
                                    [--no-backup] [--release DIR] [--json]
 
     * `--from PATH` — the SQLite database file to import (required).
@@ -63,11 +63,14 @@ defmodule ArchetoCli.Cmd.ServerDb do
 
   defp import_sqlite(argv) do
     {opts, _rest, mode} =
-      ArgParser.parse(argv, command: "ward server db import-sqlite", switches: @switches)
+      ArgParser.parse(argv, command: "archeto server db import-sqlite", switches: @switches)
 
     from =
       opts[:from] ||
-        Output.die("--from PATH is required", "usage: ward server db import-sqlite --from PATH")
+        Output.die(
+          "--from PATH is required",
+          "usage: archeto server db import-sqlite --from PATH"
+        )
 
     if opts[:resume] && opts[:reset], do: Output.die("--resume and --reset exclude each other")
 
@@ -76,7 +79,7 @@ defmodule ArchetoCli.Cmd.ServerDb do
 
     if Doctor.reachable?() do
       Output.die(
-        "the Wardmast server is running",
+        "the Archeto server is running",
         "Stop it first (systemctl --user stop wardmast); the import reads the SQLite file while nothing writes to it."
       )
     end

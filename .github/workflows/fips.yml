@@ -1,6 +1,6 @@
 # Non-publishing FIPS release verification (bd-8brdt5): runs the full
 # `build-fips` pipeline (OTP + OpenSSL 3.5.9 FIPS build, verify probe,
-# mix release, ward escript check, symlink/glibc/shared-libs checks,
+# mix release, archeto escript check, symlink/glibc/shared-libs checks,
 # WARDMAST_FIPS=1 smoke-boot + doctor check, and FIPS controller image build)
 # without publishing a GitHub Release or pushing to GHCR.
 #
@@ -18,7 +18,7 @@ on:
       - "scripts/check-release-shared-libs.sh"
       - "scripts/check-release-glibc.sh"
       - "scripts/check-release-no-symlinks.sh"
-      - "scripts/check-release-ward.sh"
+      - "scripts/check-release-cli.sh"
       - "scripts/check-release-capture.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/fips.yml"
@@ -27,7 +27,9 @@ on:
       - "apps/archeto_cli/lib/archeto_cli/fips_req_plugin.ex"
       - "apps/archeto/lib/mix/tasks/archeto.containerfile.ex"
       - "rel/env.sh.eex"
+      - "rel/overlays/bin/archeto-cli"
       - "rel/overlays/bin/ward"
+      - "rel/overlays/bin/wm"
       - "mix.exs"
       - "config/runtime.exs"
       - "docs/fips-release.md"
@@ -38,7 +40,7 @@ on:
       - "scripts/check-release-shared-libs.sh"
       - "scripts/check-release-glibc.sh"
       - "scripts/check-release-no-symlinks.sh"
-      - "scripts/check-release-ward.sh"
+      - "scripts/check-release-cli.sh"
       - "scripts/check-release-capture.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/fips.yml"
@@ -47,7 +49,9 @@ on:
       - "apps/archeto_cli/lib/archeto_cli/fips_req_plugin.ex"
       - "apps/archeto/lib/mix/tasks/archeto.containerfile.ex"
       - "rel/env.sh.eex"
+      - "rel/overlays/bin/archeto-cli"
       - "rel/overlays/bin/ward"
+      - "rel/overlays/bin/wm"
       - "mix.exs"
       - "config/runtime.exs"
       - "docs/fips-release.md"
@@ -196,11 +200,11 @@ jobs:
         run: |
           scripts/check-release-capture.sh _build/prod/rel/archeto "${RELEASE_VERSION}"
 
-      - name: Build ward escript and smoke-test on FIPS ERTS
+      - name: Build archeto escript and smoke-test on FIPS ERTS
         run: |
           (cd apps/archeto_cli && MIX_ENV=prod mix escript.build)
-          cp apps/archeto_cli/ward _build/prod/rel/archeto/bin/ward.escript
-          scripts/check-release-ward.sh _build/prod/rel/archeto apps/archeto_cli/ward
+          cp apps/archeto_cli/archeto _build/prod/rel/archeto/bin/archeto.escript
+          scripts/check-release-cli.sh _build/prod/rel/archeto apps/archeto_cli/archeto
         env:
           RELEASE_VERSION: ${{ steps.tag.outputs.name }}
 
@@ -286,7 +290,7 @@ jobs:
             IO.puts("eval check OK: crypto:info_fips() == enabled")
           '
 
-          # Boot server and check GET /api/server/fips via `bin/ward server doctor --json`.
+          # Boot server and check GET /api/server/fips via `bin/archeto-cli server doctor --json`.
           "$SMOKE_ROOT/bin/archeto" start >"$SMOKE_DATA/server.log" 2>&1 &
           SERVER_PID=$!
 
@@ -319,7 +323,7 @@ jobs:
             exit 1
           fi
 
-          "$SMOKE_ROOT/bin/ward" server doctor --json >"$SMOKE_DATA/doctor.json" || true
+          "$SMOKE_ROOT/bin/archeto-cli" server doctor --json >"$SMOKE_DATA/doctor.json" || true
           python3 - "$SMOKE_DATA/doctor.json" <<'PY'
           import json, sys
           doc = json.load(open(sys.argv[1]))

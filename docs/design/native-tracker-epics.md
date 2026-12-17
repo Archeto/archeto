@@ -2,7 +2,7 @@
 
 **Task:** `bd-8d85dd` (chore, GitHub #1696) · **Status:** Proposed (2026-12-02) · **Scope:** Design only (no code implementation)
 
-**Problem statement:** When a Wardmast ticket with `issue_type: :epic` is mirrored outbound—or when `:parent_of` children exist under it—Wardmast creates an ordinary issue/story (e.g., Shortcut `sc-1409` *"Epic: multiple clinics (locations) within one organization"*, mirrored by `emr-8dkbas`) and leaves children unlinked upstream. Meanwhile, Wardmast already reads Shortcut Epics and GitHub Milestones inbound (`epic_for/1`) and tracks local parent/child hierarchy via `:parent_of` edges (`auto_close`, rollups, epic priority floors).
+**Problem statement:** When an Archeto ticket with `issue_type: :epic` is mirrored outbound—or when `:parent_of` children exist under it—Archeto creates an ordinary issue/story (e.g., Shortcut `sc-1409` *"Epic: multiple clinics (locations) within one organization"*, mirrored by `emr-8dkbas`) and leaves children unlinked upstream. Meanwhile, Archeto already reads Shortcut Epics and GitHub Milestones inbound (`epic_for/1`) and tracks local parent/child hierarchy via `:parent_of` edges (`auto_close`, rollups, epic priority floors).
 
 This document provides:
 1. A per-tracker inventory across all six adapters in `apps/archeto/lib/archeto/trackers/` (`Shortcut`, `GitHub`, `Gitlab`, `Jira`, `Linear`, `None`), citing current implementation lines and upstream API / plan limits.
@@ -64,7 +64,7 @@ All six registered tracker adapters in `Archeto.Extensions.Core` (`apps/archeto/
 * **API limits & plan requirements:**
   * **Plan availability:** Sub-issues and Issue Types are available on **GitHub Free, Team, and Enterprise** (both organization and personal repositories).
   * **Hierarchy limits:** Max **100 direct sub-issues per parent**; max **8 levels of nesting**; **single parent per issue** (`"replace_parent": true` moves an issue from an old parent).
-  * **Rate limits & App permissions:** Primary limit **5,000 requests/hour** (PAT or GitHub App installation; **15,000 req/hr** for GHEC org Apps) plus secondary mutation rate limits (`403`/`429`, already tracked by `Provider` / `github/error.ex`). GitHub App installations (`docs/external-trackers.md:62-64`, `apps/archeto/lib/archeto/trackers/github/config.ex:64`) already hold `issues: write`, which covers sub-issue mutations and setting `"type"` on issues; creating new org-level issue types requires org admin permissions (so Wardmast should *read* available issue types and fall back to `"type: epic"` label rather than requiring org admin scopes).
+  * **Rate limits & App permissions:** Primary limit **5,000 requests/hour** (PAT or GitHub App installation; **15,000 req/hr** for GHEC org Apps) plus secondary mutation rate limits (`403`/`429`, already tracked by `Provider` / `github/error.ex`). GitHub App installations (`docs/external-trackers.md:62-64`, `apps/archeto/lib/archeto/trackers/github/config.ex:64`) already hold `issues: write`, which covers sub-issue mutations and setting `"type"` on issues; creating new org-level issue types requires org admin permissions (so Archeto should *read* available issue types and fall back to `"type: epic"` label rather than requiring org admin scopes).
 
 ### 1.3 GitLab (`apps/archeto/lib/archeto/trackers/gitlab.ex`)
 
@@ -120,7 +120,7 @@ All six registered tracker adapters in `Archeto.Extensions.Core` (`apps/archeto/
      * Child issues share the same `ENG-N` identifier space, comment threads, workflow states, and `Sync` transitions, and support `subIssueSortOrder`. If `projectId` is omitted on a sub-issue, Linear automatically inherits the parent's project (when the project includes the team).
   2. **Linear Projects (`projectCreate` / `projectUpdate` / `projectId`):**
      * Projects are cross-team initiative containers with their own `ProjectStatus` (`backlog | planned | started | paused | completed | canceled`), `targetDate`, `leadId`, and `milestones`—a different state machine from team workflow `stateId`.
-     * Best supported as an **opt-in workspace mode** (`"epic_mode": "project"`, using `"project-<uuid>"` refs) for operators who organize Wardmast epics as Linear Projects rather than parent issues.
+     * Best supported as an **opt-in workspace mode** (`"epic_mode": "project"`, using `"project-<uuid>"` refs) for operators who organize Archeto epics as Linear Projects rather than parent issues.
 * **API limits & plan requirements:**
   * **Plan availability:** Sub-issues (`parentId`) and Projects (`projectCreate`) are available on **all Linear plans** (Free, Basic, Business, Enterprise).
   * **Rate limits:** Dual leaky-bucket limits over a 1-hour window:
@@ -131,7 +131,7 @@ All six registered tracker adapters in `Archeto.Extensions.Core` (`apps/archeto/
 ### 1.6 None (`apps/archeto/lib/archeto/trackers/none.ex`)
 
 * **Current behaviour (`none.ex:20-60`):** All callbacks are no-ops or return `{:error, :not_supported}`.
-* **Native construct:** None. Wardmast's local `:parent_of` edges and `auto_close: true` remain the sole representation.
+* **Native construct:** None. Archeto's local `:parent_of` edges and `auto_close: true` remain the sole representation.
 
 ---
 
@@ -155,7 +155,7 @@ Add the following to `Archeto.Trackers.Tracker` (`apps/archeto/lib/archeto/track
 4. **Interaction with `tracker.child_policy` (`#1973`):**
    * Today, `InheritTrackerType` (`inherit_tracker_type.ex:7-22`) defaults `tracker.child_policy` to `:context_only`—a child filed under a tracked parent gets `tracker_type: :none` and `tracker_context_ref: parent.tracker_ref` (no upstream child ticket is minted).
    * **Contract:**
-     * Under `:context_only` (and `:inherit_parent`), no upstream child ticket exists, so no upstream parent-child link is written; the child stays local in Wardmast while reading the parent epic via `tracker_context_ref`.
+     * Under `:context_only` (and `:inherit_parent`), no upstream child ticket exists, so no upstream parent-child link is written; the child stays local in Archeto while reading the parent epic via `tracker_context_ref`.
      * Under `:mint` (or when the caller explicitly passes `tracker_type` on create, or claims an upstream story and attaches it under a tracked epic via `dep_add`), the child has its own `tracker_ref` and **is** linked to the parent's native epic upstream.
 
 ### 2.2 Per-Tracker Mapping Table
@@ -214,7 +214,7 @@ Running without `--apply` makes **read-only** API calls and prints + writes a JS
 5. **Dispose of the old story (`sc-1409`) — Archive + Cross-Link (Never Delete):**
    * **Policy:** Post a comment on the old story (`POST /stories/1409/comments`): *"Superseded by native Epic #<new_epic_id> (<app_url>); migrated by Wardmast (`emr-8dkbas`)."*
    * Move the old story to `done` (`workflow_state_id`) and set `"archived" => true` via `PUT /stories/1409` (default `--old-story=archive`; alternative `--old-story=close` leaves it unarchived in `Done` if the team prefers).
-   * **Why never delete:** External URLs, git commit messages (`[sc-1409]`), Slack threads, and Wardmast paper-trail history remain intact without 404s, while archiving removes `sc-1409` from active Shortcut boards and `list_open/1`.
+   * **Why never delete:** External URLs, git commit messages (`[sc-1409]`), Slack threads, and Archeto paper-trail history remain intact without 404s, while archiving removes `sc-1409` from active Shortcut boards and `list_open/1`.
 6. **Persist rollback manifest:** Write `migration-manifest-<timestamp>.json` containing exact before/after state for every mutated local row and upstream item.
 
 ### 3.4 Rollback Plan
@@ -243,9 +243,9 @@ If a migration run must be reverted (partial failure or operator decision), run 
 
 * **Open-task scan (`claim.ex:928-969`, `1125-1137`):** `build_plan/4` reads every open task with `tracker_type == ^type and not is_nil(tracker_ref)`. Once mirrored epics carry `tracker_type: :shortcut` and `tracker_ref: "epic-1409"`:
   * `fetch_open_issues/2` (`claim.ex:1009-1016`) calls `adapter.fetch("epic-1409")` → Shortcut routes `"epic-*"` to `GET /epics/1409`.
-  * **Reassignment close guard (`claim.ex:944-960`, `997-1005`):** Currently, any open task absent from `list_open` whose `assignees -- [current_user_id]` is non-empty proposes `{:close, task.id, "tracker issue ... reassigned"}`. **Required guard:** Skip the reassignment-close arm for `issue_type == :epic` (or when `assignees == []`, which is already safe, and for epics where multiple PMs may co-own an epic in `owner_ids` without intending to close the Wardmast epic).
+  * **Reassignment close guard (`claim.ex:944-960`, `997-1005`):** Currently, any open task absent from `list_open` whose `assignees -- [current_user_id]` is non-empty proposes `{:close, task.id, "tracker issue ... reassigned"}`. **Required guard:** Skip the reassignment-close arm for `issue_type == :epic` (or when `assignees == []`, which is already safe, and for epics where multiple PMs may co-own an epic in `owner_ids` without intending to close the Archeto epic).
   * **Resync (`TrackerResync.observe/2`, `tracker_resync.ex:88-96`):** Works seamlessly once `adapter.extract_title/1`, `extract_description/1`, `issue_status/1`, and `extract_priority/1` handle epic payloads (`%{"name" => ..., "completed" => ...}`). Note `extract_priority/1` returns `nil` for Shortcut Epics (epics have no custom `"Priority"` field unless configured), which `TrackerResync.decide_open/3` (`tracker_resync.ex:158-161`) already skips safely without overwriting local priority.
-* **Inbound bulk/auto-claim (`claim.ex:931-939`):** `list_open/1` continues to return claimable **stories/issues**, not epics, so `tracker_sync` does not unexpectedly auto-claim every epic owned by the user; epics enter Wardmast via `mirror_epic/4` (when a child is claimed), explicit `arb claim epic-<id>`, or outbound `Issue.create`.
+* **Inbound bulk/auto-claim (`claim.ex:931-939`):** `list_open/1` continues to return claimable **stories/issues**, not epics, so `tracker_sync` does not unexpectedly auto-claim every epic owned by the user; epics enter Archeto via `mirror_epic/4` (when a child is claimed), explicit `arb claim epic-<id>`, or outbound `Issue.create`.
 
 ### 4.2 Close Propagation (`SyncTracker`, `task_sync_upstream_close`, `build_drift`)
 

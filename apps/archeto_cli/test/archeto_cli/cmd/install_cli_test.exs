@@ -34,7 +34,7 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
     end
 
     test "ARB_HOME pointing to a valid checkout builds (stubbed)" do
-      # Point ARB_HOME at a dir that looks like an Wardmast checkout.
+      # Point ARB_HOME at a dir that looks like an Archeto checkout.
       fake_root = Path.join(System.tmp_dir!(), "arb-fake-checkout-#{:os.getpid()}")
       cli_dir = Path.join(fake_root, "apps/archeto_cli")
       File.mkdir_p!(cli_dir)
@@ -43,15 +43,15 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
       System.put_env("ARB_HOME", fake_root)
 
       # Redirect the install destination into the temp checkout so the test never
-      # touches the operator's real ~/.local/bin/ward. System.user_home!/0 is fixed
+      # touches the operator's real ~/.local/bin/archeto. System.user_home!/0 is fixed
       # at VM start and ignores a runtime HOME change, so override the install path
       # explicitly via WARDMAST_INSTALL_BIN (honored by InstallCli).
-      install_path = Path.join(fake_root, ".local/bin/ward")
+      install_path = Path.join(fake_root, ".local/bin/archeto")
       System.put_env("WARDMAST_INSTALL_BIN", install_path)
       on_exit(fn -> System.delete_env("WARDMAST_INSTALL_BIN") end)
 
       # Write a fake escript so the copy step has a source file.
-      escript_path = Path.join(cli_dir, "ward")
+      escript_path = Path.join(cli_dir, "archeto")
 
       Process.put(:bd2_cmd_runner, fn _cmd, _args, _opts ->
         File.write!(escript_path, "fake escript")
@@ -62,8 +62,8 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
 
       assert code == 0
       assert out =~ install_path
-      assert {:ok, "ward"} = File.read_link(Path.join(fake_root, ".local/bin/wm"))
-      assert File.exists?(Path.join(fake_root, ".local/bin/arb"))
+      assert {:ok, "archeto"} = File.read_link(Path.join(fake_root, ".local/bin/ato"))
+      assert File.exists?(Path.join(fake_root, ".local/bin/ward"))
     end
   end
 
@@ -107,7 +107,7 @@ defmodule ArchetoCli.Cmd.InstallCliTest do
   describe "project_root/0 stale recorded_home" do
     test "skips a recorded home that is a plain dir (no umbrella markers)" do
       # Simulate what CI leaves behind: a path that exists as a plain dir
-      # but is not an Wardmast checkout.
+      # but is not an Archeto checkout.
       stale = Path.join(System.tmp_dir!(), "arb-recorded-stale-#{:os.getpid()}")
       File.mkdir_p!(stale)
       on_exit(fn -> File.rm_rf(stale) end)

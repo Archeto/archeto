@@ -68,7 +68,7 @@ defmodule ArchetoCli.Cmd.Restart do
       IO.puts(@moduledoc)
     else
       {opts, _rest, _mode} =
-        ArgParser.parse(argv, command: "ward server restart", switches: @switches)
+        ArgParser.parse(argv, command: "archeto server restart", switches: @switches)
 
       mode = if opts[:json], do: :json, else: :text
       timeout_ms = max(1, opts[:timeout] || @default_timeout_s) * 1000
@@ -83,8 +83,8 @@ defmodule ArchetoCli.Cmd.Restart do
 
           :error ->
             Output.die(
-              "could not locate the Wardmast project root (no compose.yml found)",
-              "Set ARB_HOME to your Wardmast checkout, or run `arb restart` from inside it."
+              "could not locate the Archeto project root (no compose.yml found)",
+              "Set ARB_HOME to your Archeto checkout, or run `arb restart` from inside it."
             )
         end
 
@@ -423,7 +423,7 @@ defmodule ArchetoCli.Cmd.Restart do
 
   # What a release BEAM looks like in /proc/<pid>/cmdline: launched through a
   # release start script (either name `Archeto.ReleaseBin` knows, or the
-  # pre-Wardmast `bin/arbiter`), or a `beam.smp` booted from `releases/<vsn>/start` with
+  # pre-Archeto `bin/arbiter`), or a `beam.smp` booted from `releases/<vsn>/start` with
   # embedded mode / a release `sys` config (see the real argv in
   # `restart_test.exs`). A system Erlang's `erts-*/bin/beam.smp` alone is NOT
   # a release marker — a dev `mix phx.server` runs on one.
@@ -696,7 +696,7 @@ defmodule ArchetoCli.Cmd.Restart do
   defp emit_restarted(:text, actions, _was_running) do
     IO.puts("")
     IO.puts(stop_summary(actions))
-    IO.puts("Wardmast Phoenix restarted at #{Client.base_url()}")
+    IO.puts("Archeto Phoenix restarted at #{Client.base_url()}")
     IO.puts("")
     Doctor.report()
   end
@@ -722,7 +722,7 @@ defmodule ArchetoCli.Cmd.Restart do
   defp emit_timeout(:text, actions, timeout_ms) do
     IO.puts("")
     IO.puts(stop_summary(actions))
-    IO.puts("Wardmast Phoenix did not come back up within #{div(timeout_ms, 1000)}s.")
+    IO.puts("Archeto Phoenix did not come back up within #{div(timeout_ms, 1000)}s.")
     IO.puts("Last status:")
     IO.puts("")
     Doctor.report()

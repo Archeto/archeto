@@ -278,7 +278,7 @@ defmodule Archeto.Workflows.ReviewGateFixRoundDispatcher do
     findings: integrate the target branch into YOUR branch, resolve the
     conflicts keeping both sides' intent, run the tests, commit to the
     SAME branch and push it (a sandboxed run with no forge credential cannot
-    push; Wardmast pushes for it), do not open a new PR, then finish as usual so the gate can
+    push; Archeto pushes for it), do not open a new PR, then finish as usual so the gate can
     review.
 
     #{target_note(args)}

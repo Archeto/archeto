@@ -1,6 +1,6 @@
 defmodule Archeto do
   @moduledoc """
-  Wardmast keeps the contexts that define your domain
+  Archeto keeps the contexts that define your domain
   and business logic.
 
   Contexts are also responsible for managing your data, regardless

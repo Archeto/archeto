@@ -380,7 +380,7 @@ defmodule Archeto.Agents.Qwen.JailTest do
       {_jail, listeners, _command} =
         split_jail(argv!(worktree: wt, endpoint: %{base_url: "https://api.example.com/v1"}))
 
-      # only the proxy and the Wardmast endpoint
+      # only the proxy and the Archeto endpoint
       assert length(listeners) == 4
     end
   end

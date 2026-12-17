@@ -19,14 +19,14 @@ defmodule Archeto.MCP.OperatorProofTest do
   @tree %{
     1 => {0, "/init.scope"},
     400 => {1, "/user.slice/user-1000.slice/user@1000.service/init.scope"},
-    # the Wardmast server and what it spawned
+    # the Archeto server and what it spawned
     @server => {400, @service},
     501 => {@server, @service},
     502 => {501, @service},
     # a worker's double-forked orphan: reparented to systemd --user, but still
     # inside the service's cgroup
     503 => {400, @service},
-    # an Wardmast-provisioned session: `systemd-run --user --scope` + a tmux
+    # an Archeto-provisioned session: `systemd-run --user --scope` + a tmux
     # server that daemonized, so its parent is systemd --user and its cgroup
     # is a sibling of the service's
     700 => {400, @session},
@@ -83,7 +83,7 @@ defmodule Archeto.MCP.OperatorProofTest do
     assert :ok = OperatorProof.authorize(peer(601), opts)
   end
 
-  test "a process inside an Wardmast session's scope is refused", %{opts: opts} do
+  test "a process inside an Archeto session's scope is refused", %{opts: opts} do
     assert {:error, :in_session_scope} = OperatorProof.authorize(peer(700), opts)
     assert {:error, :in_session_scope} = OperatorProof.authorize(peer(701), opts)
   end
@@ -176,7 +176,7 @@ defmodule Archeto.MCP.OperatorProofTest do
     test "a process outside this VM's tree passes the ancestry check" do
       # This test process's own OS parent is outside the VM, so it stands in
       # for the operator's shell when the "server" is this VM.
-      # When the suite itself runs inside an Wardmast session, the session
+      # When the suite itself runs inside an Archeto session, the session
       # check (rightly) refuses it instead.
       outside = ppid_of(String.to_integer(System.pid()))
 

@@ -233,7 +233,7 @@ defmodule Archeto.Loop.AnalysisScarcityTest do
       assert md =~ "no_snapshot"
     end
 
-    # The capacity estimate divides Wardmast's own draw by the whole account's
+    # The capacity estimate divides Archeto's own draw by the whole account's
     # utilization, so it is a lower bound and every share is an upper bound. The
     # report must say so beside the number, not leave it to the design doc.
     test "the calibrated line discloses that shares are upper bounds" do

@@ -43,7 +43,7 @@ defmodule ArchetoCli.Cmd.Batch do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
-      {opts, rest, _mode} = ArgParser.parse(argv, command: "ward batch", switches: @switches)
+      {opts, rest, _mode} = ArgParser.parse(argv, command: "archeto batch", switches: @switches)
       if rest != [], do: Output.die("unexpected argument for arb batch: #{Enum.join(rest, " ")}")
 
       text = read_input(opts[:file])
@@ -231,8 +231,8 @@ defmodule ArchetoCli.Cmd.Batch do
   def split_line(line) do
     case tokenize(String.to_charlist(line), [], nil, []) do
       {:ok, []} -> :skip
-      {:ok, [prefix | []]} when prefix in ["ward", "wm", "arb"] -> :skip
-      {:ok, [prefix | argv]} when prefix in ["ward", "wm", "arb"] -> {:ok, argv}
+      {:ok, [prefix | []]} when prefix in ["archeto", "ato", "ward", "wm", "arb"] -> :skip
+      {:ok, [prefix | argv]} when prefix in ["archeto", "ato", "ward", "wm", "arb"] -> {:ok, argv}
       {:ok, argv} -> {:ok, argv}
       {:error, _} = err -> err
     end

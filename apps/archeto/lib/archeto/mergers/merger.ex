@@ -408,7 +408,7 @@ defmodule Archeto.Mergers.Merger do
   Re-run CI for `mr_ref`, choosing the *granularity* of the re-run
   (bd-5mzzww / #1448).
 
-  Wardmast had no CI-retry verb at all: every retry was a human clicking the
+  Archeto had no CI-retry verb at all: every retry was a human clicking the
   forge UI, and the affordance a human reaches for first — GitHub's "re-run
   failed jobs" — reuses every job that already succeeded. When the failing
   check consumes an artifact an earlier job in the same run produced (a review
@@ -500,7 +500,7 @@ defmodule Archeto.Mergers.Merger do
 
   @typedoc """
   A speculative merge-train car (bd-6dyva0) as the pipeline callbacks see it:
-  the Wardmast-owned `:ref` it was pushed to, its commit `:sha`, and the
+  the Archeto-owned `:ref` it was pushed to, its commit `:sha`, and the
   `:pipeline` id `run_ref_pipeline/3` returned, when it returned one.
   """
   @type car_ref :: %{
@@ -527,7 +527,7 @@ defmodule Archeto.Mergers.Merger do
         }
 
   @doc """
-  Start CI on a car the train has pushed to its Wardmast-owned ref
+  Start CI on a car the train has pushed to its Archeto-owned ref
   (`Archeto.Mergers.TrainCar`). GitLab creates a pipeline for the ref (the
   push itself carried `-o ci.skip`, see `ref_push_options/0`) and returns it;
   GitHub dispatches `opts.workflow` on the ref when one is configured

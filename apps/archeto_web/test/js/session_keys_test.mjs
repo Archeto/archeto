@@ -252,7 +252,7 @@ test("Shift+Escape alone is the agent's too — Chrome already owns that one", (
 
 // -- telling a terminal keystroke from a page one -----------------------------
 //
-// The other half of the rule: Wardmast's own window-level key handling has to
+// The other half of the rule: Archeto's own window-level key handling has to
 // ignore anything typed into a terminal, or `d` in a prompt fires the dev
 // build's jump-to-definition binding.
 

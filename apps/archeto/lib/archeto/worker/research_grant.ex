@@ -1,7 +1,7 @@
 defmodule Archeto.Worker.ResearchGrant do
   @moduledoc """
   The `research_read` ticket permission (bd-6ircwr): read-only access to
-  Wardmast's *own* data for a research run, so research about Wardmast's behaviour
+  Archeto's *own* data for a research run, so research about Archeto's behaviour
   (runs, logs, usage, review rounds, transcripts) does not come back partial
   because the worker tier is refused those routes.
 

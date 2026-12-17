@@ -115,7 +115,7 @@ defmodule ArchetoCli.Cmd.UpdateDeployTest do
       assert code == 0
       assert out =~ "Pulled 2 new commit(s) onto main"
       assert out =~ "merge feature two"
-      assert out =~ "Wardmast Phoenix restarted"
+      assert out =~ "Archeto Phoenix restarted"
       assert out =~ "[ ok ] phoenix reachable"
 
       # Preflight, then pull, then the restart bounce.

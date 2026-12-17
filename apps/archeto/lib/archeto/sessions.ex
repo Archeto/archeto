@@ -5,7 +5,7 @@ defmodule Archeto.Sessions do
 
   ## The one load-bearing property
 
-  **Wardmast holds no long-lived handle to the PTY.** Not a `Port`, not a pid,
+  **Archeto holds no long-lived handle to the PTY.** Not a `Port`, not a pid,
   not a file descriptor, not a linked process. A session is launched as
 
       systemd-run --user --scope --unit=wardmast-session-<id> --collect \\
@@ -746,7 +746,7 @@ defmodule Archeto.Sessions do
   @doc """
   Change a session's operator-supplied display name (bd-o2vtsz).
 
-  Wardmast-side only: a session already running keeps whatever `--name` gave it
+  Archeto-side only: a session already running keeps whatever `--name` gave it
   at launch (or none), because there is no safe way to rewrite a live
   session's own `sessions/<pid>.json` from outside — see the `name` attribute
   doc on `Archeto.Sessions.Session`. `nil` clears an operator name, dropping

@@ -5,10 +5,10 @@ that cannot clash with the live server, other worktrees or other repos, and
 open it in a browser.
 
 ```
-ward preview start bd-1a2b3c        # prints http://127.0.0.1:31004/ once the app answers
-ward preview list
-ward preview logs bd-1a2b3c -f
-ward preview stop bd-1a2b3c
+archeto preview start bd-1a2b3c        # prints http://127.0.0.1:31004/ once the app answers
+archeto preview list
+archeto preview logs bd-1a2b3c -f
+archeto preview stop bd-1a2b3c
 ```
 
 The dashboard has the same thing: a **Preview** panel on the ticket page (and
@@ -22,7 +22,7 @@ the Workers page. MCP: `preview_start`, `preview_stop`, `preview_list`,
 Per repo, under `worker.repos.<repo>.preview`; a workspace-wide
 `worker.preview` supplies defaults the repo block merges over (a map merges key
 by key, `env` included). Validated when the config is written: unknown keys and
-bad values are refused (`ward config set` / `workspace_config_set`).
+bad values are refused (`archeto config set` / `workspace_config_set`).
 
 | key | default | |
 |---|---|---|
@@ -146,7 +146,7 @@ port probe.
 
 The log (setup, startup, the app's output) is
 `<preview_root>/<repo>/<task_id>/preview.log` (`~/.wardmast/previews`, or
-`WARDMAST_PREVIEW_ROOT`). `ward preview logs <ticket> [-f]`, `preview_logs` and
+`WARDMAST_PREVIEW_ROOT`). `archeto preview logs <ticket> [-f]`, `preview_logs` and
 the dashboard read it, also after a stop or a failure.
 
 ## Lifecycle
@@ -157,7 +157,7 @@ A preview stops on request, and automatically when
   removed),
 - the worktree it runs in is removed (a 30-second sweep),
 - it has not been touched for `idle_ttl_seconds`. Starting, showing, or reading
-  the log of a preview touches it; `ward preview start <ticket>` on a running
+  the log of a preview touches it; `archeto preview start <ticket>` on a running
   preview just extends it.
 
 ## Not in v1

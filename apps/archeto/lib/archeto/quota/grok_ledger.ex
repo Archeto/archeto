@@ -27,7 +27,7 @@ defmodule Archeto.Quota.GrokLedger do
   A run that stopped on `subscription:free-usage-exhausted`
   (`Archeto.Worker.StopReason`, category `:quota_exhausted`) carries the
   server's own count, `tokens (actual/limit): N/M`, in its `failure_reason`.
-  That count includes usage Wardmast never saw (an interactive `grok` session on
+  That count includes usage Archeto never saw (an interactive `grok` session on
   the same account), so the ledger alone can sit under the cap while the
   server says no. `exhaustion/1` reads the newest such run inside the window
   and `snapshot/1` adds the part of `N` the ledger cannot explain (`N` minus

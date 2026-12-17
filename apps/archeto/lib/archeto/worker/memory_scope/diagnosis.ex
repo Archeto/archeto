@@ -11,7 +11,7 @@ defmodule Archeto.Worker.MemoryScope.Diagnosis do
   whatever still lives in it.
 
   The server answers for itself (rather than the CLI guessing which unit is
-  "Wardmast"): it reads its own cgroup to find the service it runs in, then asks
+  "Archeto"): it reads its own cgroup to find the service it runs in, then asks
   that unit's manager for `OOMPolicy`.
   """
 
@@ -99,7 +99,7 @@ defmodule Archeto.Worker.MemoryScope.Diagnosis do
   # The innermost *.service component: `…/app.slice/wardmast.service` (and, if a
   # unit ever nests a sub-cgroup, `…/wardmast.service/worker`). The user manager
   # (`user@1000.service`) is a service too, but never the answer: a process that
-  # sits directly in it is not Wardmast's unit.
+  # sits directly in it is not Archeto's unit.
   defp service_name(path) do
     path
     |> String.split("/", trim: true)

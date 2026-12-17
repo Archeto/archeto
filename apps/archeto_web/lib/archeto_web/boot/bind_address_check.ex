@@ -21,7 +21,7 @@ defmodule ArchetoWeb.Boot.BindAddressCheck do
   def warn_if_off_loopback(ip) do
     unless Loopback.loopback?(ip) do
       Logger.warning(
-        "WARNING: Wardmast is bound to #{format(ip)}, not loopback. " <>
+        "WARNING: Archeto is bound to #{format(ip)}, not loopback. " <>
           "The dashboard has no login — every unauthenticated LiveView page " <>
           "is reachable by anyone who can reach this address. The " <>
           "worker-session terminal is the exception: it stays loopback-only, " <>

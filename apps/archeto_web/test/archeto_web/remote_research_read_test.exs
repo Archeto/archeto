@@ -314,7 +314,7 @@ defmodule ArchetoWeb.RemoteResearchReadTest do
     end
   end
 
-  test "a research_read ticket under prefer_remote is placed on the node and reads Wardmast's data there",
+  test "a research_read ticket under prefer_remote is placed on the node and reads Archeto's data there",
        ctx do
     task = research_ticket!(ctx.ws, ["research_read"])
     {earlier, earlier_run} = past_run!(ctx.ws)

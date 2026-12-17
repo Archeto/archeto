@@ -428,7 +428,7 @@ defmodule Archeto.Worker.PushBeforePRTest do
   # bd-6ao60c (#1203): the same rebase, but the commits no longer patch-match the
   # pushed ones (main's `mix format` changed their context), so neither the
   # patch-equivalence check nor a reconcile rebase can deliver it. What clears it
-  # is the remote head Wardmast recorded when it last pushed the branch, which a
+  # is the remote head Archeto recorded when it last pushed the branch, which a
   # resumed run on any backend reads back from the ticket.
   describe "a rebased own branch whose commits no longer patch-match (bd-6ao60c)" do
     defp reformatted_rebase(repo) do
@@ -466,7 +466,7 @@ defmodule Archeto.Worker.PushBeforePRTest do
       {pid, task}
     end
 
-    test "is delivered with a lease pinned to the head Wardmast recorded", %{repo: repo} do
+    test "is delivered with a lease pinned to the head Archeto recorded", %{repo: repo} do
       {pushed, local, _other} = reformatted_rebase(repo)
       {pid, _task} = ticket_worker(repo, pushed)
 

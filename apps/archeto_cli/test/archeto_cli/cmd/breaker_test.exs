@@ -317,14 +317,14 @@ defmodule ArchetoCli.Cmd.BreakerTest do
         capture(fn -> ArchetoCli.Cmd.Breaker.run(["reset", "--bogus", "value"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --bogus for ward breaker"
+      assert err =~ "unknown option --bogus for archeto breaker"
     end
 
     test "list rejects an unknown flag" do
       {_out, err, code} = capture(fn -> ArchetoCli.Cmd.Breaker.run(["list", "--opne"]) end)
 
       assert code == 1
-      assert err =~ "unknown option --opne for ward breaker"
+      assert err =~ "unknown option --opne for archeto breaker"
     end
   end
 

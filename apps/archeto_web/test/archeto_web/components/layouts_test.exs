@@ -126,7 +126,7 @@ defmodule ArchetoWeb.LayoutsTest do
     test "renders the accent wordmark brandmark, not the retired <img> logo" do
       html = render_app()
 
-      assert html =~ "wardmast"
+      assert html =~ "archeto"
       refute html =~ "<img"
     end
   end
@@ -163,7 +163,7 @@ defmodule ArchetoWeb.LayoutsTest do
       bar = status_bar(render_app(%{quotas: [quota, Archeto.Quota.blank_view("codex")]}))
 
       assert bar |> LazyHTML.query("svg, [aria-label]") |> Enum.count() > 0
-      assert bar |> LazyHTML.text() =~ "wardmast"
+      assert bar |> LazyHTML.text() =~ "archeto"
       assert bar |> LazyHTML.query("#appshell-live") |> Enum.count() == 1
       assert bar |> LazyHTML.query("#coordinator-inbox-trigger") |> Enum.count() == 1
       assert bar |> LazyHTML.query("[data-phx-theme], #theme-toggle") |> Enum.count() == 0
@@ -385,10 +385,10 @@ defmodule ArchetoWeb.LayoutsTest do
 
       version = Archeto.Version.app_version()
       sha = Archeto.Version.git_sha()
-      expected_title = "Wardmast v#{version} (#{sha})"
+      expected_title = "Archeto v#{version} (#{sha})"
 
       # Get all brandmark spans within the status bar
-      brandmark_spans = doc |> LazyHTML.query(~s(#app-status-bar span[aria-label="Wardmast"]))
+      brandmark_spans = doc |> LazyHTML.query(~s(#app-status-bar span[aria-label="Archeto"]))
 
       assert Enum.count(brandmark_spans) == 2,
              "Expected exactly 2 brandmark spans, got #{Enum.count(brandmark_spans)}"

@@ -494,7 +494,7 @@ defmodule Archeto.Worker.ClaudeSessionTest do
   end
 
   # bd-7e8ezw: a worker whose arbiter MCP server failed to connect used to
-  # discover that on its own, mid-task, with nothing on the Wardmast side. The
+  # discover that on its own, mid-task, with nothing on the Archeto side. The
   # stream-json `init` event reports each server's status; a spawn that was
   # handed an MCP config (`--mcp-config`) must surface anything but
   # "connected".
@@ -2146,7 +2146,7 @@ defmodule Archeto.Worker.ClaudeSessionTest do
     end
 
     # The ticket's `model: null` symptom: no codex `--json` schema names the
-    # model the CLI chose, so the ledger can only carry the id Wardmast resolved
+    # model the CLI chose, so the ledger can only carry the id Archeto resolved
     # at spawn time. Assert it survives the whole session pipeline, not just
     # `Stream.usage_fields/2`.
     test "the usage summary carries real tokens and the pre-resolved model" do

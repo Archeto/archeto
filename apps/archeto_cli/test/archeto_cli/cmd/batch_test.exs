@@ -24,6 +24,12 @@ defmodule ArchetoCli.Cmd.BatchTest do
 
       assert Batch.split_line("  # a comment") == :skip
       assert Batch.split_line("") == :skip
+
+      for prefix <- ~w(archeto ato ward wm arb) do
+        assert Batch.split_line("#{prefix} ticket list") == {:ok, ["ticket", "list"]}
+        assert Batch.split_line(prefix) == :skip
+      end
+
       assert Batch.split_line("ticket show bd-1 # trailing") == {:ok, ["ticket", "show", "bd-1"]}
       assert Batch.split_line(~s(ticket show "#notcomment)) == {:error, "unterminated quote"}
     end
@@ -136,7 +142,7 @@ defmodule ArchetoCli.Cmd.BatchTest do
     test "unknown flag is rejected" do
       {_out, err, code} = capture(fn -> Batch.run(["--bogus-flag"]) end, input: "")
       assert code == 1
-      assert err =~ "unknown option --bogus-flag for ward batch"
+      assert err =~ "unknown option --bogus-flag for archeto batch"
     end
   end
 end

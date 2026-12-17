@@ -1428,7 +1428,7 @@ defmodule Archeto.Worker.DispatchTest do
 
       # bd-48ycdn: ... but it DOES land in the isolated inspect checkout. A
       # no-PR run (task / research) used to get no `.mcp.json` at all, so the
-      # agent had no Wardmast MCP tools (`ticket_update_progress` to write its
+      # agent had no Archeto MCP tools (`ticket_update_progress` to write its
       # findings), locally and on a node alike: a node run is seeded from the
       # cwd's `.mcp.json` (`ContainerSpawn.worktree_files/1`).
       assert File.exists?(Path.join(inspect_path, ".mcp.json"))

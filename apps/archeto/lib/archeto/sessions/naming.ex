@@ -11,7 +11,7 @@ defmodule Archeto.Sessions.Naming do
       tmux session = "coord"
 
   That is deliberate, and it is what makes restart survival cheap (§4.3):
-  Wardmast holds no handle to the PTY, so after a restart it re-derives the
+  Archeto holds no handle to the PTY, so after a restart it re-derives the
   unit name and socket path from the row rather than remembering a pid, a
   port, or a file descriptor. It is also what lets the adoption sweep run the
   mapping *backwards* — `session_id_from_unit/1` turns a unit name that
@@ -338,7 +338,7 @@ defmodule Archeto.Sessions.Naming do
 
   One tmux session per socket, always called `coord`, so `§4.7`'s documented
   fallback (`tmux -S … attach -t coord`) is a fixed string an operator can
-  type from memory when Wardmast is down.
+  type from memory when Archeto is down.
   """
   @spec tmux_session() :: String.t()
   def tmux_session, do: @tmux_session

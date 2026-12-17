@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.ProviderClis do
   @moduledoc """
-  The provider-CLI checks of `ward server doctor` (bd-5wfsj7): whether the server
+  The provider-CLI checks of `archeto server doctor` (bd-5wfsj7): whether the server
   found `claude`, `codex` and agy/gemini, where, and at which version against the
   provider's minimum supported one.
 

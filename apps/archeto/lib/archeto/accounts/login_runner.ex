@@ -3,7 +3,7 @@ defmodule Archeto.Accounts.LoginRunner do
   Drives one provider CLI's **own** login inside a hidden `:login` tmux
   `Archeto.Sessions.Session` (login relay 3/6, bd-c99hys, epic bd-dqvv90).
 
-  Wardmast never speaks OAuth. A `LoginRunner` is a supervised process, one per
+  Archeto never speaks OAuth. A `LoginRunner` is a supervised process, one per
   in-flight login, that:
 
     1. creates the account's dedicated config dir

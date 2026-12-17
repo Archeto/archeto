@@ -90,7 +90,7 @@ defmodule Archeto.Agents.Gemini do
       inherits, so it answers `false`; and
     * worker config isolation is on (`Archeto.Agents.Gemini.ConfigDir.enabled?/0`)
       — agy reads its posture only from `$HOME/.gemini/antigravity-cli/settings.json`,
-      so without an Wardmast-owned `$HOME` there is nowhere to put the generated
+      so without an Archeto-owned `$HOME` there is nowhere to put the generated
       document and the spawn silently inherits the operator's
       `always-proceed`-with-no-deny-list file. That is precisely the state
       bd-7s29yq found, and the REST posture surface must keep showing it as
@@ -341,7 +341,7 @@ defmodule Archeto.Agents.Gemini do
     # the same root cause bd-2fzwlc found on the main spawn path.
     #
     # bd-svczq4: the word "ping" is not a ping to an agentic CLI. This probe
-    # runs with tools enabled and an Wardmast-worker `GEMINI.md` in its isolated
+    # runs with tools enabled and an Archeto-worker `GEMINI.md` in its isolated
     # HOME, and a measured run answered it with 21 model calls over 102s — well
     # past the harness watchdog, which then reported a hang that had not
     # happened. Without a `--print-timeout` agy runs on its own 5-minute
@@ -387,7 +387,7 @@ defmodule Archeto.Agents.Gemini do
 
   Besides the API key and thinking level, this injects the isolated `HOME`
   (`Archeto.Agents.Gemini.ConfigDir`) that carries the generated agy permission
-  posture and the Wardmast-owned `GEMINI.md` — without it agy reads the
+  posture and the Archeto-owned `GEMINI.md` — without it agy reads the
   operator's own `~/.gemini` (bd-7s29yq). Pass the spawn's `:worktree` (or
   `:worktree_path`) and `:security` policy so the right directory and posture
   are prepared; a caller with neither still gets an isolated (default-policy)

@@ -1,5 +1,5 @@
 defmodule Archeto.MCP.PreviewToolsTest do
-  @moduledoc "The MCP twins of `ward preview start|stop|list|logs`."
+  @moduledoc "The MCP twins of `archeto preview start|stop|list|logs`."
   use Archeto.DataCase, async: false
 
   alias Archeto.MCP.Catalog

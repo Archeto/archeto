@@ -566,7 +566,7 @@ defmodule Archeto.Grok.CredentialBroker do
   # Where the login has to land: the file the broker reads, not whatever
   # `grok login` on the host happens to write.
   defp relogin_hint(%{path_source: :fallback, auth_path: path}),
-    do: "re-login: `grok login --device-code` on the Wardmast host, which writes #{path}"
+    do: "re-login: `grok login --device-code` on the Archeto host, which writes #{path}"
 
   defp relogin_hint(%{auth_path: path}),
     do: "re-login from the dashboard (the grok provider account's login), which writes #{path}"
@@ -576,7 +576,7 @@ defmodule Archeto.Grok.CredentialBroker do
       category: :auth_expired,
       summary: "grok login is dead: #{why}",
       remediation:
-        "#{relogin_hint(state)}. Wardmast's " <>
+        "#{relogin_hint(state)}. Archeto's " <>
           "credential broker is the only refresher and has not touched the credential file. " <>
           "The broker checks the credential file every #{max(div(state.hold_check_ms, 1000), 1)}s " <>
           "and lifts the hold itself once the new login is there, or clear it with `arb breaker reset --auth-hold grok`.",

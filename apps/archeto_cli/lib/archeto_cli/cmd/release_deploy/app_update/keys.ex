@@ -3,7 +3,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Keys do
   The Ed25519 public keys the in-app updater trusts, pinned at build time.
 
   The list is read from `priv/update_public_keys.txt` when this module compiles,
-  so it is part of the `ward` escript and nothing at run time (environment,
+  so it is part of the `archeto` escript and nothing at run time (environment,
   feed, release asset) can add a key: a feed that is compromised or replaced by
   configuration still cannot get an update accepted without a signature from one
   of these.

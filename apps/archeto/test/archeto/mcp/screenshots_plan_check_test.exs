@@ -1,6 +1,6 @@
 defmodule Archeto.MCP.ScreenshotsPlanCheckTest do
   @moduledoc """
-  bd-adrym0: the worker-tier `screenshots_plan_check` tool (twin of `ward screenshots check`)
+  bd-adrym0: the worker-tier `screenshots_plan_check` tool (twin of `archeto screenshots check`)
   answers what the `arb done` commit gate will answer for the plan.
   """
   use Archeto.DataCase, async: false

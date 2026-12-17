@@ -25,7 +25,7 @@ defmodule ArchetoCli.Cmd.Attention do
     else
       {opts, rest, mode} =
         ArgParser.parse(argv,
-          command: "ward attention",
+          command: "archeto attention",
           switches: [owner: :string, workspace: :string]
         )
 

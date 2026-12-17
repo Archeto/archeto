@@ -66,7 +66,7 @@ defmodule ArchetoCli.MixProject do
   defp extra_applications(:test), do: [:plug]
   defp extra_applications(_), do: []
 
-  # Escript build config: produces `ward` binary that runs `ArchetoCli.Main.main/1`.
+  # Escript build config: produces the `archeto` binary that runs `ArchetoCli.Main.main/1`.
   #
   # bd-59m96o: the comment line (`%% arb-otp=29`) records the Erlang/OTP release
   # the escript is compiled on. A BEAM file loads only on that release or a
@@ -77,7 +77,7 @@ defmodule ArchetoCli.MixProject do
   defp escript do
     [
       main_module: ArchetoCli.Main,
-      name: "ward",
+      name: "archeto",
       app: nil,
       comment: "arb-otp=#{System.otp_release()}"
     ]

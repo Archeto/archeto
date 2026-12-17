@@ -338,12 +338,12 @@ defmodule Archeto.Reviews.PushStateTest do
   # A podman fix round rebases its branch onto current main and commits; the
   # host (which holds the forge credential) must deliver that rewrite. The
   # rewrite is a lease-pinned push, allowed only when the remote branch holds
-  # nothing Wardmast has not got: its head is the one Wardmast last pushed
+  # nothing Archeto has not got: its head is the one Archeto last pushed
   # (`:expected_remote`), or every remote-only commit is patch-equivalent to a
   # commit the rewritten history still carries.
 
   describe "ensure_pushed/3 delivering a rebase of the ticket's own branch" do
-    test "pushes the rebase when the remote head is the one Wardmast last pushed", %{tmp: tmp} do
+    test "pushes the rebase when the remote head is the one Archeto last pushed", %{tmp: tmp} do
       {repo, b, pushed} = rebased_branch(tmp, amend: true)
       local = sha(repo, "HEAD")
       assert local != pushed
@@ -363,7 +363,7 @@ defmodule Archeto.Reviews.PushStateTest do
       assert remote_sha(tmp, b) == local
     end
 
-    test "refuses when a third party pushed a commit Wardmast did not, even with a recorded head",
+    test "refuses when a third party pushed a commit Archeto did not, even with a recorded head",
          %{tmp: tmp} do
       {repo, b, pushed} = rebased_branch(tmp)
       theirs = third_party_push(tmp, b)
@@ -394,7 +394,7 @@ defmodule Archeto.Reviews.PushStateTest do
 
       assert state.lease_refusal == {:remote_moved, pushed}
       text = PushState.describe(state)
-      assert text =~ "moved since Wardmast last recorded"
+      assert text =~ "moved since Archeto last recorded"
       assert text =~ String.slice(pushed, 0, 12)
       assert remote_sha(tmp, b) == theirs
     end

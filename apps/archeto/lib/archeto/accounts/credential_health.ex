@@ -2,7 +2,7 @@ defmodule Archeto.Accounts.CredentialHealth do
   @moduledoc """
   Credential health per provider account (bd-6y4pj6): what kind of credential
   each active row is, whether it is healthy, and when it expires where that is
-  known. `ward server doctor`, `ward account list` and the dashboard all render
+  known. `archeto server doctor`, `archeto account list` and the dashboard all render
   this, so a lapsing login is seen *before* the quota poll goes blind.
 
   Entry kinds, and what "expiry" means for each:
@@ -80,7 +80,7 @@ defmodule Archeto.Accounts.CredentialHealth do
   @doc """
   Every enabled, undeleted account of `provider` with its credential health,
   JSON-safe: `[%{account: "claude:default", health: "ok", credentials: [...]}]`.
-  What `GET /api/server/claude_credentials` (`ward server doctor`) renders.
+  What `GET /api/server/claude_credentials` (`archeto server doctor`) renders.
   """
   @spec report(atom(), keyword()) :: [map()]
   def report(provider, opts \\ []) when is_atom(provider) do
