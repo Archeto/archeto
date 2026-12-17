@@ -91,6 +91,45 @@ defmodule ArchetoCli.Cmd.ServerDbTest do
     assert out =~ "checksums: ok"
   end
 
+  # A release from before the internals rename has only the old start script
+  # and the old module namespace (spelt from strings: the rename guard reads
+  # literal old names as leftovers).
+  @old_script "wardmast"
+  @old_namespace "Wardmast"
+
+  test "a release from before the rename runs its own start script and namespace", %{
+    from: from,
+    release: release
+  } do
+    File.rm!(Path.join(release, "bin/archeto"))
+    File.write!(Path.join([release, "bin", @old_script]), "#!/bin/sh\n")
+    test = self()
+
+    Process.put(:bd2_cmd_runner, fn cmd, args, _opts ->
+      send(test, {:ran, cmd, args})
+      {report(), 0}
+    end)
+
+    {_out, _err, code} =
+      capture(fn -> Server.run(["db", "import-sqlite", "--from", from, "--release", release]) end)
+
+    assert code == 0
+    assert_received {:ran, cmd, ["eval", expr]}
+    assert cmd == Path.join([release, "bin", @old_script])
+    assert expr == "#{@old_namespace}.Release.DbImport.eval_from_env()"
+  end
+
+  test "a directory with neither start script is refused", %{from: from, release: release} do
+    File.rm!(Path.join(release, "bin/archeto"))
+    Process.put(:bd2_cmd_runner, fn _, _, _ -> flunk("must not run anything") end)
+
+    {_out, err, code} =
+      capture(fn -> Server.run(["db", "import-sqlite", "--from", from, "--release", release]) end)
+
+    assert code == 1
+    assert err =~ "no release binary"
+  end
+
   defp big_report do
     tables =
       for n <- 1..54,

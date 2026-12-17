@@ -15,6 +15,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
   @m_old "20260101000000_create_things"
   @m_new "20260202000000_add_flag_to_things"
   @magic "SQLite format 3\0"
+  # The start script a release had before the internals rename.
+  @old_script "wardmast"
 
   setup do
     home = Path.join(System.tmp_dir!(), "arb-appupd-#{System.unique_integer([:positive])}")
@@ -410,6 +412,20 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
     end
 
     test "an older version than the installed one", %{home: home, priv: priv} do
+      bytes = tarball("1.9.0", [@m_old])
+      stub_feed(manifest(priv, bytes, %{}, "v1.9.0"), bytes)
+      stub_cmds()
+
+      {_out, err, code} = run_update()
+
+      assert code == 1
+      assert err =~ "older than the installed 2.0.0"
+      nothing_changed?(home)
+    end
+
+    test "a bundle from before the rename still counts as the installed version",
+         %{home: home, priv: priv, bundle: bundle} do
+      File.rename!(Path.join(bundle, "bin/archeto"), Path.join([bundle, "bin", @old_script]))
       bytes = tarball("1.9.0", [@m_old])
       stub_feed(manifest(priv, bytes, %{}, "v1.9.0"), bytes)
       stub_cmds()

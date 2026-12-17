@@ -447,7 +447,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
         )
       end
 
-      unless File.exists?(Path.join(target_dir, "bin/archeto")) do
+      unless Archeto.ReleaseBin.release?(target_dir) do
         # Nothing has swapped or pruned yet, but unpack!/install_dir! already
         # wrote this tree — leaving it behind would waste one of the limited
         # @retain_prior slots a real rollback candidate would otherwise use.

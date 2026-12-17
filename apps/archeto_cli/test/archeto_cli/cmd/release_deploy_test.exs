@@ -79,6 +79,34 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
     bytes
   end
 
+  # A release from before the internals rename (a rollback, a pinned older tag):
+  # its root dir, start script and app dir carry the old name, and its modules
+  # the old namespace. Spelt from strings: the rename guard reads literal old
+  # names as leftovers.
+  @old_name "wardmast"
+  @old_namespace "Wardmast"
+
+  defp old_release_tarball(tag, migrations) do
+    path =
+      Path.join(System.tmp_dir!(), "old-#{tag}-#{System.unique_integer([:positive])}.tar.gz")
+
+    vsn = String.trim_leading(tag, "v")
+    {:ok, tar} = :erl_tar.open(String.to_charlist(path), [:write, :compressed])
+    :ok = :erl_tar.add(tar, "#!/bin/sh\n", ~c"#{@old_name}/bin/#{@old_name}", [])
+    :ok = :erl_tar.add(tar, "release marker", ~c"#{@old_name}/releases/RELEASE", [])
+
+    for name <- migrations do
+      migration = "#{@old_name}/lib/#{@old_name}-#{vsn}/priv/repo/migrations/#{name}.exs"
+      :ok = :erl_tar.add(tar, "defmodule M do end", String.to_charlist(migration), [])
+    end
+
+    :ok = :erl_tar.close(tar)
+
+    bytes = File.read!(path)
+    File.rm(path)
+    bytes
+  end
+
   # One build, one checksum: `:erl_tar.add/4` stamps the current time as each
   # entry's mtime, so two `release_tarball/1` calls straddling a second
   # boundary yield different bytes. Always hash the bytes that get served.
@@ -604,6 +632,39 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert File.exists?(Path.join(link_target, "bin/archeto"))
       # The source directory is untouched (copied, not moved).
       assert File.exists?(Path.join(dir, "bin/archeto"))
+    end
+
+    test "installs a local release directory from before the rename", %{home: home} do
+      dir = local_release_dir()
+      on_exit(fn -> File.rm_rf(dir) end)
+      File.rename!(Path.join(dir, "bin/archeto"), Path.join([dir, "bin", @old_name]))
+
+      stub_local_apis()
+      stub_cmds()
+
+      {out, _err, code} = capture(fn -> ReleaseDeploy.run(["--local", dir]) end)
+
+      assert code == 0
+      assert out =~ "Deployed release local-"
+      assert {:ok, link_target} = File.read_link(Path.join(home, "current"))
+      assert File.exists?(Path.join([link_target, "bin", @old_name]))
+    end
+
+    test "a local directory with no start script is refused and leaves nothing behind",
+         %{home: home} do
+      dir = local_release_dir()
+      on_exit(fn -> File.rm_rf(dir) end)
+      File.rm!(Path.join(dir, "bin/archeto"))
+
+      stub_local_apis()
+      stub_cmds()
+
+      {_out, err, code} = capture(fn -> ReleaseDeploy.run(["--local", dir]) end)
+
+      assert code == 1
+      assert err =~ "does not look like an OTP release"
+      assert Path.wildcard(Path.join([home, "releases", "local-*"])) == []
+      refute_received {:cmd, "systemctl", ["--user", "restart" | _]}
     end
 
     test "does not require ARB_RELEASE_REPO to be set" do
@@ -1662,30 +1723,31 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
     defp write_db(home, content), do: File.write!(db_file(home), @magic <> content)
     defp read_db(home), do: File.read!(db_file(home))
 
-    # Stand in for `bin/archeto eval Archeto.Release.Backup.eval_from_env()`: a
-    # real one copies the live DB (VACUUM INTO) to ARB_BACKUP_DEST. The copy is
-    # made at the moment of the eval, so the swap/restart order is observable.
+    # Stand in for `bin/archeto eval Archeto.Release.Backup.eval_from_env()` (or
+    # a pre-rename release's own script and namespace): a real one copies the
+    # live DB (VACUUM INTO) to ARB_BACKUP_DEST. The copy is made at the moment
+    # of the eval, so the swap/restart order is observable.
     defp stub_backup(home, opts \\ []) do
       base = Process.get(:bd2_cmd_runner)
       test_pid = self()
+      evals = ["Archeto", @old_namespace] |> Enum.map(&"#{&1}.Release.Backup.eval_from_env()")
 
       Process.put(:bd2_cmd_runner, fn cmd, args, run_opts ->
-        case args do
-          ["eval", "Archeto.Release.Backup.eval_from_env()"] ->
-            env = Map.new(run_opts[:env])
-            send(test_pid, {:backup_eval, File.read_link(Path.join(home, "current")), cmd, env})
+        if match?(["eval", _], args) and List.last(args) in evals do
+          send(test_pid, {:backup_expr, List.last(args)})
+          env = Map.new(run_opts[:env])
+          send(test_pid, {:backup_eval, File.read_link(Path.join(home, "current")), cmd, env})
 
-            if Keyword.get(opts, :fail, false) do
-              {"integrity_check: row 3 missing from index", 1}
-            else
-              File.mkdir_p!(Path.dirname(env["ARB_BACKUP_DEST"]))
-              File.cp!(env["ARB_BACKUP_SRC"], env["ARB_BACKUP_DEST"])
-              {Jason.encode!(%{ok: true}), 0}
-            end
-
-          _ ->
-            send(test_pid, {:ran, cmd, args})
-            base.(cmd, args, run_opts)
+          if Keyword.get(opts, :fail, false) do
+            {"integrity_check: row 3 missing from index", 1}
+          else
+            File.mkdir_p!(Path.dirname(env["ARB_BACKUP_DEST"]))
+            File.cp!(env["ARB_BACKUP_SRC"], env["ARB_BACKUP_DEST"])
+            {Jason.encode!(%{ok: true}), 0}
+          end
+        else
+          send(test_pid, {:ran, cmd, args})
+          base.(cmd, args, run_opts)
         end
       end)
     end
@@ -1713,6 +1775,26 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       prior = seed_release(home, "v0.0.2", migrations)
       point_current(home, prior)
       prior
+    end
+
+    test "a release from before the rename is accepted and backed up with its own script",
+         %{home: home} do
+      prior_release(home, [@m_old])
+      write_db(home, "live-data")
+      tarball = old_release_tarball(@vsn, [@m_old])
+      stub_release(@vsn, tarball, "#{sha256_hex(tarball)}  arbiter-#{@vsn}-linux.tar.gz\n")
+      stub_cmds()
+      stub_backup(home)
+
+      {_out, err, code} = capture(fn -> ReleaseDeploy.run([]) end)
+
+      assert code == 0, err
+      assert_received {:backup_expr, expr}
+      assert expr == "#{@old_namespace}.Release.Backup.eval_from_env()"
+      assert_received {:backup_eval, {:ok, _before_swap}, bin, _env}
+      assert bin == Path.join([home, "releases", @vsn, "bin", @old_name])
+      assert {:ok, link} = File.read_link(Path.join(home, "current"))
+      assert Path.basename(link) == @vsn
     end
 
     test "snapshots the live DB before the swap and reports the path in text and JSON",

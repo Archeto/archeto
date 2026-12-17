@@ -43,7 +43,9 @@ defmodule ArchetoCli.Cmd.ServerDb do
     json: :boolean
   ]
 
-  @eval "Archeto.Release.DbImport.eval_from_env()"
+  # The import entrypoint, under the release's own namespace (a Postgres release
+  # from before the internals rename has the old one; Archeto.ReleaseBin says).
+  @eval "Release.DbImport.eval_from_env()"
 
   @spec run([String.t()]) :: :ok
   def run(argv) do
@@ -79,13 +81,13 @@ defmodule ArchetoCli.Cmd.ServerDb do
       )
     end
 
-    bin = release_bin(opts[:release])
+    %{bin: bin, namespace: namespace} = release_bin(opts[:release])
     service_env = Enum.to_list(Backup.service_env())
     env = service_env ++ import_env(source, opts)
 
     {out, code} =
       try do
-        Start.run_cmd(bin, ["eval", @eval], env: env, stderr_to_stdout: false)
+        Start.run_cmd(bin, ["eval", "#{namespace}.#{@eval}"], env: env, stderr_to_stdout: false)
       rescue
         e in ErlangError ->
           {~s({"ok":false,"error":"could not run #{bin}: #{inspect(e.original)}"}), 127}
@@ -111,15 +113,18 @@ defmodule ArchetoCli.Cmd.ServerDb do
   defp release_bin(nil), do: release_bin(ReleaseFiles.current_link())
 
   defp release_bin(dir) do
-    bin = Path.join(Path.expand(dir), "bin/archeto")
+    dir = Path.expand(dir)
 
-    if File.regular?(bin),
-      do: bin,
-      else:
+    case Archeto.ReleaseBin.find(dir) do
+      {:ok, found} ->
+        found
+
+      :error ->
         Output.die(
-          "no release binary at #{bin}",
+          "no release binary at #{Path.join(dir, "bin/archeto")}",
           "Pass --release DIR, the Postgres release's directory."
         )
+    end
   end
 
   # The eval prints one JSON line (progress goes to stderr, which the operator sees).

@@ -26,10 +26,10 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles do
   @spec restart_root(String.t()) :: String.t()
   def restart_root(current_link), do: current_link
 
-  # Unpack the OTP-release tarball into `target_dir`. The tarball has a single
-  # top-level `arbiter/` directory (it's built with `tar -C _build/prod/rel
-  # arbiter`); we strip that leading component so `bin/archeto` lands directly
-  # under `target_dir`.
+  # Unpack the OTP-release tarball into `target_dir`. A published tarball has a
+  # single top-level directory named after the release (`tar -C _build/prod/rel
+  # <release>`); we strip that leading component, whatever its name, so `bin/`
+  # lands directly under `target_dir`.
   @spec unpack!(binary(), String.t()) :: :ok
   def unpack!(tarball, target_dir) do
     # Start from a clean directory so a retried deploy of the same tag can't

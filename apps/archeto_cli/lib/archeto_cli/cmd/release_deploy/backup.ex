@@ -46,7 +46,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Backup do
 
   @sqlite_magic "SQLite format 3\0"
   @default_retain 5
-  @eval "Archeto.Release.Backup.eval_from_env()"
+  # The backup entrypoint, under the release's own namespace (a release from
+  # before the internals rename has the old one; Archeto.ReleaseBin says).
+  @eval "Release.Backup.eval_from_env()"
 
   # ---- locations --------------------------------------------------------------
 
@@ -157,11 +159,15 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Backup do
       unset ++
         Enum.to_list(file) ++ [{"ARB_BACKUP_SRC", db}, {"ARB_BACKUP_DEST", dest}]
 
-    bin = Path.join(release_dir, "bin/archeto")
+    {bin, expr} =
+      case Archeto.ReleaseBin.find(release_dir) do
+        {:ok, %{bin: bin, namespace: namespace}} -> {bin, "#{namespace}.#{@eval}"}
+        :error -> {Path.join(release_dir, "bin/archeto"), "Archeto.#{@eval}"}
+      end
 
     {out, code} =
       try do
-        Start.run_cmd(bin, ["eval", @eval], env: env, stderr_to_stdout: true)
+        Start.run_cmd(bin, ["eval", expr], env: env, stderr_to_stdout: true)
       rescue
         e in ErlangError -> {"could not run #{bin}: #{inspect(e.original)}", 127}
       end

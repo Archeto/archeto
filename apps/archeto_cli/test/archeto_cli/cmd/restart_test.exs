@@ -825,7 +825,7 @@ defmodule ArchetoCli.Cmd.RestartTest do
       refute_received {:cmd, "sh", _}
     end
 
-    test "bin/archeto launched with phx.server in its args is still refused" do
+    test "the shim launched with phx.server in its args is still refused" do
       Process.put(:bd2_proc_cmdline, fn _ ->
         {:ok, ["/home/u/.wardmast/current/bin/wardmast", "eval", "phx.server"]}
       end)
@@ -834,6 +834,18 @@ defmodule ArchetoCli.Cmd.RestartTest do
 
       assert code == 1
       assert err =~ "release"
+      refute_received {:cmd, "kill", _}
+    end
+
+    test "a release launched through its own start script is refused" do
+      Process.put(:bd2_proc_cmdline, fn _ ->
+        {:ok, ["/bin/sh", "/home/u/.wardmast/releases/v1.0.0/bin/archeto", "start"]}
+      end)
+
+      {_out, err, code} = capture(fn -> Restart.run([]) end)
+
+      assert code == 1
+      assert err =~ "a release BEAM"
       refute_received {:cmd, "kill", _}
     end
 

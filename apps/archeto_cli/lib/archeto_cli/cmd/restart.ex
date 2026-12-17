@@ -421,14 +421,16 @@ defmodule ArchetoCli.Cmd.Restart do
     end
   end
 
-  # What a release BEAM looks like in /proc/<pid>/cmdline: launched through
-  # `bin/archeto`, or a `beam.smp` booted from `releases/<vsn>/start` with
+  # What a release BEAM looks like in /proc/<pid>/cmdline: launched through a
+  # release start script (either name `Archeto.ReleaseBin` knows, or the
+  # pre-Wardmast `bin/arbiter`), or a `beam.smp` booted from `releases/<vsn>/start` with
   # embedded mode / a release `sys` config (see the real argv in
   # `restart_test.exs`). A system Erlang's `erts-*/bin/beam.smp` alone is NOT
   # a release marker — a dev `mix phx.server` runs on one.
   defp release_argv?(argv) do
     Enum.any?(argv, fn arg ->
-      Path.basename(arg) in ["wardmast", "arbiter"] and Path.basename(Path.dirname(arg)) == "bin"
+      Path.basename(arg) in ["arbiter" | Archeto.ReleaseBin.names()] and
+        Path.basename(Path.dirname(arg)) == "bin"
     end) or
       Enum.any?(argv, &Regex.match?(~r{/releases/[^/]+/(start|start_clean|sys|vm\.args)$}, &1)) or
       embedded_mode?(argv)

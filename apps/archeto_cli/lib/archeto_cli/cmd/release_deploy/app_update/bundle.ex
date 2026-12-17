@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Bundle do
     end
   end
 
-  @doc "The bundled release directory, if the shell recorded one that still has a `bin/archeto`."
+  @doc "The bundled release directory, if the shell recorded one that still has a start script."
   @spec release_dir() :: String.t() | nil
   def release_dir do
     case record()["release_dir"] do
@@ -101,5 +101,6 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Bundle do
     end
   end
 
-  defp runnable?(dir), do: File.exists?(Path.join(dir, "bin/archeto"))
+  # Either side of the internals rename (`Archeto.ReleaseBin`).
+  defp runnable?(dir), do: Archeto.ReleaseBin.release?(dir)
 end
