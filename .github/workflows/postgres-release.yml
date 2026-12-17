@@ -22,6 +22,8 @@ on:
       - "apps/archeto/lib/archeto/release.ex"
       - "apps/archeto/priv/repo/**"
       - "docs/release-process.md"
+      - "scripts/server-image-smoke.sh"
+      - "docs/server-image.md"
   push:
     branches: [main]
     paths:
@@ -38,6 +40,8 @@ on:
       - "apps/archeto/lib/archeto/release.ex"
       - "apps/archeto/priv/repo/**"
       - "docs/release-process.md"
+      - "scripts/server-image-smoke.sh"
+      - "docs/server-image.md"
   workflow_dispatch:
     inputs:
       tag:
@@ -252,3 +256,58 @@ jobs:
             echo "error: Postgres-flavour release created a SQLite database" >&2
             exit 1
           fi
+
+      - name: Lay out the server image build input (top-level archeto/)
+        # Keep in sync with build-postgres in release.yml (bd-a8ha4n).
+        run: |
+          mkdir -p dist-server
+          tar -czf dist-server/release.tar.gz -C _build_postgres/prod/rel archeto
+
+      - name: Upload the server image build input
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-image-inputs
+          path: dist-server/
+          if-no-files-found: error
+          retention-days: 1
+
+  # bd-a8ha4n (K8S-5): the server image, built from the Postgres release above and
+  # smoked (contents, then boot against a throwaway postgres:17 + GET /readyz), so a
+  # broken Containerfile.server or smoke script is caught on the PR, not at the tag.
+  # Nothing is published. Keep the steps in sync with publish-server-image in
+  # release.yml.
+  server-image:
+    name: Build and smoke-test the server image (dry run)
+    needs: build-postgres
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the server image build input
+        uses: actions/download-artifact@v4
+        with:
+          name: server-image-inputs
+          path: dist/
+
+      - name: Assemble the build context
+        run: |
+          mkdir -p server-context
+          cp dist/release.tar.gz rel/container/Containerfile.server rel/container/fetch-claude.sh server-context/
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the server image (asserts claude --version, codex/agy absent)
+        uses: docker/build-push-action@v6
+        with:
+          context: server-context
+          file: server-context/Containerfile.server
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          sbom: false
+          tags: archeto-server-smoke:ci
+
+      - name: Smoke the image (contents, then boot + /readyz against a temp Postgres)
+        run: scripts/server-image-smoke.sh archeto-server-smoke:ci docker 120
