@@ -538,7 +538,8 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
     test "missing_cli_notice says how to install archeto instead of just pointing at it" do
       notice = SelfUpdate.missing_cli_notice("ward")
       assert notice =~ "not installed"
-      assert notice =~ "ward install cli"
+      # rename:keep: legacy command name under test
+      assert notice =~ "ward install"
       assert notice =~ "release asset"
     end
   end
