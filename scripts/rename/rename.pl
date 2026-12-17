@@ -8,34 +8,63 @@
 # Apply mode (the default) moves paths and rewrites lines in place; it never
 # touches the git index. --check changes nothing, prints what it would change
 # and exits 1 when that is anything at all, 0 when the tree is already renamed
-# (the guard test runs exactly this). Both print the fallout report: what moved,
+# (the guard test runs this). Both print the fallout report: what moved,
 # what each rule rewrote, the a/an fixes, and every old-name occurrence left, by
 # shape, so a reviewer sees the legacy surface that stays on purpose.
+#
+# It runs on a bare perl: it loads strict and warnings and no other module.
+# Fedora's perl-interpreter brings those two (from perl-libs) but not FindBin,
+# Getopt::Long, File::Path or File::Basename, which are packages of their own
+# there (perl-FindBin, perl-Getopt-Long, ...) that a host may not have. So the
+# options, dirname and mkdir -p are done by hand below, and the guard test runs
+# this script with every other module refused.
 use strict;
 use warnings;
-use Getopt::Long qw(GetOptions);
-use File::Basename qw(dirname);
-use File::Path qw(make_path);
-use FindBin qw($Bin);
 
+# The directory part of a path, as File::Basename's dirname: "a/b/c" -> "a/b",
+# "c" -> ".", "/c" -> "/".
+sub dirname {
+  my ($path) = @_;
+  return '/' if $path =~ m{\A/+\z};
+  $path =~ s{/+\z}{};
+  return '.' unless $path =~ m{/};
+  $path =~ s{/+[^/]*\z}{};
+  return length($path) ? $path : '/';
+}
+
+# mkdir -p, as File::Path's make_path.
+sub mkdir_p {
+  my ($dir) = @_;
+  return if $dir eq '.' || $dir eq '/' || -d $dir;
+  mkdir_p(dirname($dir));
+  mkdir($dir) or -d $dir or die "rename.pl: mkdir $dir: $!\n";
+}
+
+my $usage = "usage: rename.pl [--from NAME] [--to NAME] [--root DIR] [--rules FILE] [--check] [--report FILE] [--remaining] [--limit N]\n";
 my %opt = (
   from  => 'Wardmast',
   to    => 'Archeto',
   root  => '.',
-  rules => "$Bin/rules.tsv",
+  rules => dirname($0) . '/rules.tsv',    # read before the chdir to --root
   mode  => 'apply',
   limit => 60,
 );
-GetOptions(
-  'from=s'    => \$opt{from},
-  'to=s'      => \$opt{to},
-  'root=s'    => \$opt{root},
-  'rules=s'   => \$opt{rules},
-  'check'     => sub { $opt{mode} = 'check' },
-  'report=s'  => \$opt{report},
-  'remaining' => \$opt{remaining},
-  'limit=i'   => \$opt{limit},
-) or die "usage: rename.pl [--from NAME] [--to NAME] [--root DIR] [--rules FILE] [--check] [--report FILE] [--remaining] [--limit N]\n";
+my %takes_value = map { $_ => 1 } qw(from to root rules report limit);
+while (@ARGV) {
+  my $arg = shift @ARGV;
+  my ($name, $value) = $arg =~ /\A--([a-z]+)(?:=(.*))?\z/s or die "rename.pl: unexpected argument '$arg'\n$usage";
+  if ($takes_value{$name}) {
+    $value = shift @ARGV unless defined $value;
+    defined $value or die "rename.pl: --$name needs a value\n$usage";
+    $opt{$name} = $value;
+  } elsif ($name eq 'check' || $name eq 'remaining') {
+    defined $value and die "rename.pl: --$name takes no value\n$usage";
+    if ($name eq 'check') { $opt{mode} = 'check' } else { $opt{remaining} = 1 }
+  } else {
+    die "rename.pl: unknown option --$name\n$usage";
+  }
+}
+$opt{limit} =~ /\A\d+\z/ or die "rename.pl: --limit takes a number, got '$opt{limit}'\n$usage";
 
 for my $name (@opt{qw(from to)}) {
   $name =~ /\A[A-Z][a-z]+\z/ or die "rename.pl: a name must be one capitalised word (Wardmast, Archeto), got '$name'\n";
@@ -163,7 +192,7 @@ if ($opt{mode} eq 'apply') {
   my %dirs;
   for my $m (@moves) {
     my ($old, $new) = @$m;
-    make_path(dirname($new));
+    mkdir_p(dirname($new));
     rename($old, $new) or die "rename.pl: mv $old $new: $!\n";
     $dirs{dirname($old)} = 1;
   }

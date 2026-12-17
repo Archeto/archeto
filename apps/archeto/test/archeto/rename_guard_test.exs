@@ -9,10 +9,34 @@ defmodule Archeto.RenameGuardTest do
   match (operator-visible names, prose, UI copy). A line that has to keep an old
   identifier on purpose carries a `rename:keep` marker, and only the files on
   the allowlist below may use one, so a new one is a reviewed decision.
+
+  The check runs the script as a bare perl would: any module other than
+  `strict` and `warnings` fails to load. Fedora's `perl-interpreter` brings
+  those two (from `perl-libs`) but not `FindBin`, `Getopt::Long`, `File::Path`
+  or `File::Basename`, which are separate packages there, so a script that
+  needs one breaks on such a host while it passes on one that happens to have
+  it (CI's Ubuntu).
   """
   use ExUnit.Case, async: true
 
   @root Path.expand("../../../..", __DIR__)
+
+  # perl -e: refuse every module but strict and warnings, then run the script
+  # named by the first argument with the rest. rename.pl ends in exit(0 | 1);
+  # reaching the end of this means it did not run.
+  @bare_perl ~S"""
+  BEGIN {
+    unshift @INC, sub {
+      my (undef, $file) = @_;
+      return if $file eq 'strict.pm' || $file eq 'warnings.pm';
+      die "$file is not in a bare perl (Fedora's perl-interpreter)\n";
+    };
+  }
+  $0 = shift @ARGV;
+  do $0;
+  print STDERR $@ || "cannot read $0: $!\n";
+  exit 3;
+  """
 
   # The files that use the marker, and why.
   @marker_allowlist %{
@@ -29,15 +53,23 @@ defmodule Archeto.RenameGuardTest do
 
   test "nothing is left to rename outside the documented exclusions" do
     {out, status} =
-      System.cmd("perl", ["scripts/rename/rename.pl", "--check"],
+      System.cmd("perl", ["-e", @bare_perl, "./scripts/rename/rename.pl", "--check"],
         cd: @root,
+        env: [{"PERL5LIB", nil}, {"PERL5OPT", nil}],
         stderr_to_stdout: true
       )
 
-    assert status == 0, """
+    assert status != 1, """
     scripts/rename/rename.pl --check found old identifiers to rename. Run
     scripts/rename/rehearse.sh, or, for a line that must keep the old name, add a
     `rename:keep` marker and put its file on this test's allowlist:
+
+    #{out}
+    """
+
+    assert status == 0, """
+    scripts/rename/rename.pl --check did not run on a bare perl (exit #{status}).
+    It may load strict and warnings and nothing else:
 
     #{out}
     """

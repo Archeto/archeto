@@ -162,7 +162,10 @@ Ships first, so a node, CLI or server on this release can talk to any neighbour.
   a/an fixer and a fallout report (`--report FILE`). The commit "rename the
   internals Wardmast -> Archeto (output of scripts/rename/rehearse.sh)" is its
   output and nothing else; `rehearse.sh --check` on the result finds nothing,
-  and `Archeto.RenameGuardTest` fails the suite if that changes.
+  and `Archeto.RenameGuardTest` fails the suite if that changes. `rename.pl`
+  loads no module but `strict` and `warnings`, so it runs on a bare perl
+  (Fedora's `perl-interpreter`, without `perl-FindBin` or `perl-Getopt-Long`);
+  the guard test runs it with every other module refused.
 - **What the rules leave alone, on purpose:** the excluded files (this plan,
   the legal files, `mix.lock`, the rename tool, the release shim and its test,
   `scripts/migrate-from-arbiter.sh`); the `defmodule` lines of existing
