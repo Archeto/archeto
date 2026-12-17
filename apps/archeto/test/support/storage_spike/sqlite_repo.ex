@@ -1,0 +1,11 @@
+defmodule Archeto.Test.StorageSpike.SqliteRepo do
+  @moduledoc """
+  The repo of `Archeto.Test.StorageSpike.SqliteWidget`: an `AshSqlite.Repo`
+  in every build, which `Archeto.Repo` is not in a Postgres one (AshSqlite
+  asks the repo about transactions while the resource compiles). Never started.
+  """
+  use AshSqlite.Repo, otp_app: :archeto
+
+  @impl true
+  def min_sqlite_version, do: %Version{major: 3, minor: 55, patch: 0}
+end

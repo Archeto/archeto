@@ -1,4 +1,4 @@
-defmodule Wardmast.TestDbPartition do
+defmodule Archeto.TestDbPartition do
   @moduledoc false
 
   # bd-2xvwew: concurrent `mix test` invocations (e.g. one per Wardmast worker's

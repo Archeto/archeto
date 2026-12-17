@@ -4,7 +4,7 @@
 //! `<data home>/releases/<tag>` and points `<data home>/current` at it. The shell
 //! runs `current` when it holds a runnable release at least as new as the
 //! bundled one, and the bundled one otherwise (a new app package brings a newer
-//! bundle than an old update). `WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Bundle`
+//! bundle than an old update). `ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Bundle`
 //! applies the same rule when it chooses the rollback target, so both agree.
 //!
 //! The choice is made again at every spawn ([`resolve_program`]), so an update's

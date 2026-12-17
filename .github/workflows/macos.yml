@@ -37,7 +37,7 @@ env:
   OTP_VERSION: "29.1.1"
   ELIXIR_VERSION: "1.20.4"
   MIX_ENV: test
-  # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+  # Non-secret test key for Archeto.Vault (matches config/test.exs).
   WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
 jobs:
@@ -101,12 +101,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: wardmast, partition: 1, partitions: 3 }
-          - { app: wardmast, partition: 2, partitions: 3 }
-          - { app: wardmast, partition: 3, partitions: 3 }
-          - { app: wardmast_web, partition: 1, partitions: 2 }
-          - { app: wardmast_web, partition: 2, partitions: 2 }
-          - { app: wardmast_cli, partition: 1, partitions: 1 }
+          - { app: archeto, partition: 1, partitions: 3 }
+          - { app: archeto, partition: 2, partitions: 3 }
+          - { app: archeto, partition: 3, partitions: 3 }
+          - { app: archeto_web, partition: 1, partitions: 2 }
+          - { app: archeto_web, partition: 2, partitions: 2 }
+          - { app: archeto_cli, partition: 1, partitions: 1 }
 
     steps:
       - uses: actions/checkout@v4
@@ -163,10 +163,10 @@ jobs:
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
 
-      - name: Run wardmast_release_env tests
+      - name: Run archeto_release_env tests
         timeout-minutes: 10
-        if: ${{ matrix.app == 'wardmast_cli' }}
-        working-directory: apps/wardmast_release_env
+        if: ${{ matrix.app == 'archeto_cli' }}
+        working-directory: apps/archeto_release_env
         run: mix test --slowest 25
 
   # Single aggregate check: one name to look at for the whole macOS run.

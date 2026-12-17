@@ -1,7 +1,7 @@
 //! What Quit must know before it stops the release: is any agent work live?
 //!
 //! The answer comes from the release itself, `GET /api/scheduler/status`
-//! (`Wardmast.Board.Drain`, the same body `arb scheduler status` prints), whose
+//! (`Archeto.Board.Drain`, the same body `arb scheduler status` prints), whose
 //! `in_flight` list is every agent still running. That route needs a bearer
 //! token, so when the shell has none (PKG 9 owns shell-managed credentials) or
 //! the call fails, the answer is `Unknown`, never `Idle`: an unreadable drain

@@ -6,7 +6,7 @@
 # The bundle config (src-tauri/tauri.release.conf.json) ships
 # `src-tauri/release-bundle/` as the app's `release/` resource, which is where
 # the shell looks for `bin/wardmast` (unless ARBITER_RELEASE_DIR overrides it).
-# Accepts either an unpacked release (e.g. _build/prod/rel/wardmast) or the
+# Accepts either an unpacked release (e.g. _build/prod/rel/archeto) or the
 # release tarball CI publishes (its root is the release directory itself).
 set -euo pipefail
 

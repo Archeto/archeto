@@ -4,7 +4,7 @@
 //! Keychain, Linux Secret Service) and hands the release **references**
 //! (`WARDMAST_CLOAK_KEY_REF=keychain:<service>#<account>`, likewise
 //! `SECRET_KEY_BASE_REF`), never values. The release resolves them itself
-//! (`Wardmast.SecretRefs.Keychain`).
+//! (`Archeto.SecretRefs.Keychain`).
 //!
 //! Invariants, because losing the Cloak key makes every stored secret
 //! unreadable:
@@ -137,7 +137,7 @@ pub fn ensure(
     data_dir: &Path,
     random: &dyn Fn(usize) -> std::io::Result<Vec<u8>>,
 ) -> Result<(), CredentialError> {
-    // The Cloak key: 32 bytes, Base64 (what `Wardmast.Vault` decodes).
+    // The Cloak key: 32 bytes, Base64 (what `Archeto.Vault` decodes).
     ensure_item(store, data_dir, CLOAK_ACCOUNT, || {
         random(32).map(|b| base64(&b))
     })?;

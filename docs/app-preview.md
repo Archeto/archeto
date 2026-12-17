@@ -42,7 +42,7 @@ a flag (`--port {{port}}`), or a per-preview database
 refused.
 
 The preview runs with the same scrubbed environment worker children get
-(`Wardmast.Worker.SpawnEnv`): the server's own `PORT`, `DATABASE_PATH` and
+(`Archeto.Worker.SpawnEnv`): the server's own `PORT`, `DATABASE_PATH` and
 secrets are never inherited — only what `env` and `port_env` set, plus
 `WARDMAST_PREVIEW=1`.
 
@@ -111,7 +111,7 @@ Ports come from a persisted lease table (`preview_leases`), keyed by
 hold one, across repos, tickets and workspaces. A candidate must also
 
 - lie in `port_range`, which is refused when it overlaps the worker dev-server
-  range 20000–29999 (`Wardmast.Worker.DevServerEnv`);
+  range 20000–29999 (`Archeto.Worker.DevServerEnv`);
 - not be the server's own port, or one already leased;
 - pass a bind probe on `127.0.0.1`.
 
@@ -137,7 +137,7 @@ again for it.
 ## Process supervision and logs
 
 The command runs as `sh -c <command>` leading its own process group, owned by a
-supervised `Wardmast.Preview.Runner`. **Stop kills the whole group** (TERM, then
+supervised `Archeto.Preview.Runner`. **Stop kills the whole group** (TERM, then
 KILL after a grace period) — a `mix phx.server` BEAM, a dev watcher and
 whatever they spawned. A server shutdown stops running previews the same way.
 If the server dies without shutting down, the next sweep marks the orphaned

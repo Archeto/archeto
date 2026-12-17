@@ -5,7 +5,7 @@
 set -euo pipefail
 rel="${1:?release dir}"
 ver="${2:?release version}"
-dir="${rel}/lib/wardmast-${ver}/priv/capture"
+dir="${rel}/lib/archeto-${ver}/priv/capture"
 pkg="${dir}/node_modules/playwright-core/package.json"
 [ -f "$pkg" ] || { echo "missing ${pkg}: playwright-core was not vendored" >&2; exit 1; }
 node -e '

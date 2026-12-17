@@ -1,4 +1,4 @@
-# Shared by the wardmast, wardmast_web and wardmast_cli test helpers (bd-cblu5p),
+# Shared by the archeto, archeto_web and archeto_cli test helpers (bd-cblu5p),
 # via
 #
 #     Code.eval_file(Path.expand("../../../scripts/test_exclude_linux.exs", __DIR__))

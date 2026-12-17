@@ -9,11 +9,11 @@ Code.require_file("support/test_db_partition.ex", __DIR__)
 # `mix test` invocations running concurrently from different worktrees on the
 # same host, so fall back to a cwd-derived suffix — every worktree gets an
 # isolated database file with no coordination required from the caller. See
-# Wardmast.TestDbPartition for why this matters (it's not just about avoiding
+# Archeto.TestDbPartition for why this matters (it's not just about avoiding
 # slow queueing — concurrent invocations sharing a file corrupt each other's
 # schema).
 test_db_partition =
-  System.get_env("MIX_TEST_PARTITION") || Wardmast.TestDbPartition.suffix()
+  System.get_env("MIX_TEST_PARTITION") || Archeto.TestDbPartition.suffix()
 
 # BND-8: with a database key set (scripts/test-sqlcipher.sh) the suite runs against a
 # SQLCipher-encrypted database. It gets its own file so an encrypted run and a
@@ -24,7 +24,7 @@ db_file_suffix =
      do: "_sqlcipher",
      else: ""
 
-if Wardmast.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER")) == :postgres do
+if Archeto.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER")) == :postgres do
   # bd-6qgvtd: the Postgres flavour's test database. WARDMAST_TEST_DATABASE_URL
   # names a server (the CI job's service container, a local podman one); each
   # partition/worktree gets its own database on it, like the SQLite file above.
@@ -38,18 +38,18 @@ if Wardmast.DbAdapterConfig.flavour!(System.get_env("WARDMAST_DB_ADAPTER")) == :
   [pg_user, pg_password] = String.split(pg_uri.userinfo || "postgres:postgres", ":", parts: 2)
 
   # The URL's own path is ignored: the database name is per partition.
-  config :wardmast, Wardmast.Repo,
+  config :archeto, Archeto.Repo,
     hostname: pg_uri.host,
     port: pg_uri.port || 5432,
     username: pg_user,
     password: pg_password,
-    database: "wardmast_test_#{test_db_partition}",
+    database: "archeto_test_#{test_db_partition}",
     pool: Ecto.Adapters.SQL.Sandbox,
     pool_size: 10,
     queue_target: 5_000,
     queue_interval: 15_000
 else
-  config :wardmast, Wardmast.Repo,
+  config :archeto, Archeto.Repo,
     database:
       Path.join(
         System.tmp_dir!(),
@@ -96,61 +96,61 @@ else
     queue_interval: 15_000
 end
 
-config :wardmast_web, WardmastWeb.Endpoint,
+config :archeto_web, ArchetoWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
   secret_key_base: "tP+Fx7+LODDAMtW348NLPMEFQgFBNOCXEW1X3LdQHm5YMSdusJH7vaCC+c18IJgi",
   server: false
 
 # BoardLive refreshes immediately on worker lifecycle broadcasts in tests; the
 # production trailing debounce (500ms) has its own test that widens the window.
-config :wardmast_web, :board_worker_debounce_ms, 0
+config :archeto_web, :board_worker_debounce_ms, 0
 
 # The dashboard leads an empty installation to the first-run wizard; the
 # suite runs on an empty database, so only the wizard tests switch it on.
-config :wardmast, :first_run_redirect, false
+config :archeto, :first_run_redirect, false
 
-# Cloak vault key for the test suite. Wardmast.Vault reads WARDMAST_CLOAK_KEY at
+# Cloak vault key for the test suite. Archeto.Vault reads WARDMAST_CLOAK_KEY at
 # runtime and refuses to boot without it; this config fallback injects a fixed
 # (non-secret) 32-byte AES key so the suite encrypts/decrypts workspace secrets
 # without depending on a real environment variable. Never used outside :test.
-config :wardmast, Wardmast.Vault, key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+config :archeto, Archeto.Vault, key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 # bd-1754qj: no forming period for the auto-merge lane's merge train.
-config :wardmast, :merge_train_settle_ms, 0
+config :archeto, :merge_train_settle_ms, 0
 
-config :wardmast, :github_http_stub, true
+config :archeto, :github_http_stub, true
 # The GitHub limiter's owning-account resolution and periodic /rate_limit poll
 # both make real HTTP calls; disable that probing in the suite so the app-wide
 # singleton never reaches out. Its priority/headroom/secondary logic is still
 # fully exercised (LimiterTest starts isolated instances; the integration tests
 # drive it via Req.Test stubs).
-config :wardmast, :github_limiter_probe, false
+config :archeto, :github_limiter_probe, false
 
 # DC1: the primary's default worker cap is its hardware suggestion
-# (`Wardmast.Nodes.LocalCapacity.suggestion/0`), enforced. Pin the hardware so the
+# (`Archeto.Nodes.LocalCapacity.suggestion/0`), enforced. Pin the hardware so the
 # suite's cap does not depend on the CI machine: 32 CPUs and 80 GiB suggest 16.
-config :wardmast, :local_hardware, %{cpus: 32, mem_total: 80 * 1024 * 1024 * 1024}
+config :archeto, :local_hardware, %{cpus: 32, mem_total: 80 * 1024 * 1024 * 1024}
 
 # bd-6w7usy: the primary's own thermal/memory monitor reads the host; the suite must not
 # depend on (or be derated by) the machine running it. Its tests start a scripted one.
-config :wardmast, :machine_monitor, false
+config :archeto, :machine_monitor, false
 
 # bd-a9zb7w: a ReviewGate REQUEST_CHANGES verdict now auto-dispatches an
-# implementer fix round (`Wardmast.Worker.maybe_dispatch_fix_round/3`). The real
+# implementer fix round (`Archeto.Worker.maybe_dispatch_fix_round/3`). The real
 # dispatcher calls `Dispatch.resume/2` — a worktree, a fresh worker, a live
 # agent — which no test that merely drives a rejection verdict wants. Point the
 # suite at the recording stub instead: tests that care assert against
-# `Wardmast.Test.StubFixRoundDispatcher`, and every other one gets a no-op.
-config :wardmast,
+# `Archeto.Test.StubFixRoundDispatcher`, and every other one gets a no-op.
+config :archeto,
        :review_gate_fix_round_dispatcher,
-       Wardmast.Test.StubFixRoundDispatcher
+       Archeto.Test.StubFixRoundDispatcher
 
 # bd-92mx1m: an automatic resume of a task that released its slot, arriving at
-# a full cap, is deferred to `Wardmast.Board.Autopilot` — which would replay it
+# a full cap, is deferred to `Archeto.Board.Autopilot` — which would replay it
 # as a real `Dispatch.resume/2` whenever some later test frees a slot. Record
 # the deferral instead; tests that care assert against
-# `Wardmast.Test.StubResumeDeferrer`.
-config :wardmast, :resume_deferrer, Wardmast.Test.StubResumeDeferrer
+# `Archeto.Test.StubResumeDeferrer`.
+config :archeto, :resume_deferrer, Archeto.Test.StubResumeDeferrer
 
 # bd-8y1i58: the app-wide limiter singleton outlives every individual test, and
 # a secondary-limit trip parks background traffic for a *wall-clock* cooldown.
@@ -161,20 +161,20 @@ config :wardmast, :resume_deferrer, Wardmast.Test.StubResumeDeferrer
 # `secondary_trips` counter still increments) without leaking a pause across
 # test boundaries; the tests that actually exercise the cooldown start their own
 # limiter with an explicit `secondary_cooldown_ms`.
-config :wardmast, :github_limiter_secondary_cooldown_ms, 0
-config :wardmast, :jira_http_stub, true
-config :wardmast, :shortcut_http_stub, true
-config :wardmast, :gitlab_http_stub, true
-config :wardmast, :oauth_usage_http_stub, true
-config :wardmast, :auto_start_refineries, false
+config :archeto, :github_limiter_secondary_cooldown_ms, 0
+config :archeto, :jira_http_stub, true
+config :archeto, :shortcut_http_stub, true
+config :archeto, :gitlab_http_stub, true
+config :archeto, :oauth_usage_http_stub, true
+config :archeto, :auto_start_refineries, false
 
 # Worker CLAUDE_CONFIG_DIR isolation (bd-3y2mda) is off by default in the suite
 # so unit tests never touch the real cache dir or symlink the operator's config.
 # Tests that exercise isolation enable it and point :worker_config_dir at a tmp
 # dir of their own.
-config :wardmast, :worker_isolate_config, false
+config :archeto, :worker_isolate_config, false
 
-# Wardmast.MCP (bd-dem49g): the server stays enabled (Plug tests exercise it), but
+# Archeto.MCP (bd-dem49g): the server stays enabled (Plug tests exercise it), but
 # per-spawn `.mcp.json` injection into worktrees is off by default so existing
 # Sling tests don't write config files or mint tokens. Tests that exercise
 # injection flip `inject_config: true` themselves.
@@ -182,23 +182,23 @@ config :wardmast, :worker_isolate_config, false
 # `sse_max_lifetime_ms: 0` closes a GET /mcp SSE stream right after the initial
 # keepalive flush, so the synchronous test request returns instead of blocking
 # on the held-open stream (bd-3m4yop).
-config :wardmast, Wardmast.MCP, inject_config: false, sse_max_lifetime_ms: 0
+config :archeto, Archeto.MCP, inject_config: false, sse_max_lifetime_ms: 0
 
 # Durable per-run transcript root, isolated under tmp so the suite never
 # writes into a real data dir. Tests that assert on transcripts override this
 # per-test with a unique tmp dir.
-config :wardmast, :output_log_root, Path.join(System.tmp_dir!(), "arbiter-worker-logs-test")
+config :archeto, :output_log_root, Path.join(System.tmp_dir!(), "arbiter-worker-logs-test")
 
 # The node agent (RW5) keeps its status file and credential under its node
-# home. A test that starts `Wardmast.NodeAgent.Supervisor` with no explicit paths
+# home. A test that starts `Archeto.NodeAgent.Supervisor` with no explicit paths
 # must land in tmp, never in the operator's real `~/.arbiter-node`; tests that
 # assert on the files pass their own.
-config :wardmast, Wardmast.NodeAgent,
+config :archeto, Archeto.NodeAgent,
   node_home: Path.join(System.tmp_dir!(), "arbiter-node-agent-test"),
   credential_file: Path.join(System.tmp_dir!(), "arbiter-node-agent-test/credential")
 
-# `Wardmast.Worker.Worktree` and `Wardmast.Reviews.Checkout` both resolve their
-# root via `Wardmast.Config.Paths.worktree_root/0`, whose ultimate fallback is
+# `Archeto.Worker.Worktree` and `Archeto.Reviews.Checkout` both resolve their
+# root via `Archeto.Config.Paths.worktree_root/0`, whose ultimate fallback is
 # a `$HOME`-relative default that isn't writable/isolated for the test suite.
 # Historically (before that resolver existed) this config key being unset
 # meant a hardcoded fallback path from the original author's machine, and any
@@ -213,218 +213,218 @@ config :wardmast, Wardmast.NodeAgent,
 # data for the lifetime of the run using it, and on the dogfood host `/tmp` is
 # a tmpfs swept daily by `systemd-tmpfiles` — a root nothing in Wardmast
 # controls. `scratch_root/0` is disk-backed and under `$HOME/.cache`.
-# Mirrors `Wardmast.Config.Paths.scratch_root/0`, which cannot be called from a
+# Mirrors `Archeto.Config.Paths.scratch_root/0`, which cannot be called from a
 # config script (the app isn't loaded yet) — hence the inline resolution. The
 # key is also configured so the resolver and this file agree even where the
 # two defaults could diverge (HOME unset).
-# This is the one env read outside `Wardmast.Env` (uncallable here, see above), so it
+# This is the one env read outside `Archeto.Env` (uncallable here, see above), so it
 # spells the one-release `ARBITER_SCRATCH_ROOT` fallback itself. Drop it with the shim.
 scratch_root =
   System.get_env("WARDMAST_SCRATCH_ROOT") || System.get_env("ARBITER_SCRATCH_ROOT") ||
     Path.join(System.get_env("HOME") || System.tmp_dir!(), ".cache/arbiter/scratch")
 
-config :wardmast, :scratch_root, scratch_root
-config :wardmast, :worktree_root, Path.join(scratch_root, "worktrees-test")
-config :wardmast, :worker_tmp_root, Path.join(scratch_root, "worker-tmp-test")
+config :archeto, :scratch_root, scratch_root
+config :archeto, :worktree_root, Path.join(scratch_root, "worktrees-test")
+config :archeto, :worker_tmp_root, Path.join(scratch_root, "worker-tmp-test")
 # bd-59m96o: worker-image state (base-image pins, the container's `arb`
 # launcher that `ContainerSpawn.cli_mounts/2` writes) never lands in the
 # developer's own `~/.wardmast/images`.
-config :wardmast, :image_root, Path.join(scratch_root, "images-test")
-config :wardmast, :preview_root, Path.join(scratch_root, "previews-test")
-config :wardmast, :run_tmp_sweeper, enabled: false
-config :wardmast, :test_services_reaper, enabled: false
+config :archeto, :image_root, Path.join(scratch_root, "images-test")
+config :archeto, :preview_root, Path.join(scratch_root, "previews-test")
+config :archeto, :run_tmp_sweeper, enabled: false
+config :archeto, :test_services_reaper, enabled: false
 # bd-3glf2a: no boot sweep of screenshot-capture service containers under test.
-config :wardmast, :capture_services_reaper, enabled: false
+config :archeto, :capture_services_reaper, enabled: false
 
 # RW12: nodes are told to reap only when a test asks (a reap query from a Session in
 # every node test would be noise, and the sandbox owns the connection).
-config :wardmast, :node_reaper, enabled: false
+config :archeto, :node_reaper, enabled: false
 
 # RW12: a Worker that loses its node asks for an automatic resume; tests that care say so.
-config :wardmast, :node_lost_resume, enabled: false
+config :archeto, :node_lost_resume, enabled: false
 
 # bd-6zuoo6: never wrap test spawns in a systemd scope — whether the host has a
 # user manager must not decide a test's outcome. The tests that exercise the cap
 # set `:worker_memory_max` themselves (fake binaries, or `:live_systemd`).
-config :wardmast, :worker_memory_max, "off"
+config :archeto, :worker_memory_max, "off"
 
 # bd-5gvqgc: never let the bwrap write-jail probe decide dispatch outcomes
 # under test — whether the host can jail must not flip the :strict gate's
 # answer for agy. Tests that exercise the jail call `Jail.probe/0` directly
 # (it ignores this override) or put_env `true` themselves. The probe's scratch
 # dir must be disk-backed and off /tmp, which is a tmpfs inside the jail.
-config :wardmast, :worker_jail_available, false
+config :archeto, :worker_jail_available, false
 # bd-8btihu: spawning agy refuses without a keyring; pin it on so tests that
 # build an agy argv don't depend on the host's session bus.
-config :wardmast, :worker_gemini_keyring_available, true
+config :archeto, :worker_gemini_keyring_available, true
 # bd-9cygoo (G16): a pushing worker is refused without a scoped git credential
 # or an explicit legacy opt-in. Tests that are not about that keep the pre-G16
 # behaviour; the G16 tests put_env this to false (or build a guarded install).
-config :wardmast, :git_credential_unenforced, true
-config :wardmast, :worker_jail_probe_root, Path.join(scratch_root, "jail-probe-test")
+config :archeto, :git_credential_unenforced, true
+config :archeto, :worker_jail_probe_root, Path.join(scratch_root, "jail-probe-test")
 
 # bd-bhrsdv: the same for the screenshot-capture sandbox. Whether this host has bwrap must not
 # decide what a capture test sees: off by default, so a capture with the default sandbox skips
-# ("capture needs a sandbox"). Tests about the boot pass `Wardmast.Test.CaptureHostSandbox`;
+# ("capture needs a sandbox"). Tests about the boot pass `Archeto.Test.CaptureHostSandbox`;
 # `capture_sandbox_test.exs` is gated on `Capture.Sandbox.Bwrap.probe/0` (it ignores this) and
 # turns it on. The probe's scratch dir is disk-backed and off /tmp.
-config :wardmast, :capture_sandbox_available, false
+config :archeto, :capture_sandbox_available, false
 
-config :wardmast,
+config :archeto,
        :capture_sandbox_probe_root,
        Path.join(scratch_root, "capture-sandbox-probe-test")
 
 # Stalled-worker detection (bd-awi4nw): shorten the post-exit grace so the
 # deferred classify+escalate check fires fast under test. Still > 0 so a normal
 # completion's in-flight `arb done` wins the race before the check runs.
-config :wardmast, :worker_exit_grace_ms, 50
+config :archeto, :worker_exit_grace_ms, 50
 config :logger, level: :warning
 config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view, enable_expensive_runtime_checks: true
 config :phoenix, sort_verified_routes_query_params: true
 
 # Disable the pr_state background poller in test — it would otherwise hit the
-# forge on a timer. Tests drive `Wardmast.Reviews.PrStatePoller.poll/1`
+# forge on a timer. Tests drive `Archeto.Reviews.PrStatePoller.poll/1`
 # synchronously with a Req.Test stub and start their own disabled instance.
-config :wardmast, :pr_state_poller, enabled: false
+config :archeto, :pr_state_poller, enabled: false
 
 # Disable the stale-review reaper in test — it would otherwise sweep every
 # :running ExternalReview record a test creates on a timer, off the sandbox
-# connection. Tests drive `Wardmast.Reviews.StaleReviewReaper.reap/1`
+# connection. Tests drive `Archeto.Reviews.StaleReviewReaper.reap/1`
 # synchronously with an explicit :timeout_ms.
-config :wardmast, :stale_review_reaper, enabled: false
+config :archeto, :stale_review_reaper, enabled: false
 
 # bd-a370ak: tests drive PendingMergeSweeper.sweep/1 synchronously.
-config :wardmast, :pending_merge_sweeper, enabled: false
+config :archeto, :pending_merge_sweeper, enabled: false
 
 # Disable the coordinator-session reaping GenServers in test — they would
 # otherwise sweep/touch on a timer, off the sandbox connection. Tests drive
-# `Wardmast.Sessions.IdleReaper.reap/1`, `Wardmast.Sessions.OrphanReaper.sweep_once/2`
-# and `Wardmast.Sessions.Heartbeat.touch/0` synchronously (bd-3qkbch, phase 10).
-config :wardmast, :sessions_idle_reaper, enabled: false
-config :wardmast, :sessions_orphan_reaper, enabled: false
-config :wardmast, :sessions_heartbeat, enabled: false
+# `Archeto.Sessions.IdleReaper.reap/1`, `Archeto.Sessions.OrphanReaper.sweep_once/2`
+# and `Archeto.Sessions.Heartbeat.touch/0` synchronously (bd-3qkbch, phase 10).
+config :archeto, :sessions_idle_reaper, enabled: false
+config :archeto, :sessions_orphan_reaper, enabled: false
+config :archeto, :sessions_heartbeat, enabled: false
 # bd-cq6kua (HC T10): the application's soft-budget watch does not subscribe to
 # the spend topic in test — a global instance would act on rows outside the
-# sandbox connection a test allowed. `Wardmast.Sessions.BudgetWatchTest` starts
+# sandbox connection a test allowed. `Archeto.Sessions.BudgetWatchTest` starts
 # its own instance and drives `BudgetWatch.observe/4` synchronously.
-config :wardmast, :sessions_soft_budget, enabled: false
+config :archeto, :sessions_soft_budget, enabled: false
 
-# bd-9iv4qd: tests drive `Wardmast.Worker.WorktreeSweeper.sweep_once/1` directly.
-config :wardmast, :worktree_sweeper, enabled: false
+# bd-9iv4qd: tests drive `Archeto.Worker.WorktreeSweeper.sweep_once/1` directly.
+config :archeto, :worktree_sweeper, enabled: false
 
 # bd-9r5jdt: the weekly image refresh is driven by `Refresher.run_now/2` in tests.
-config :wardmast, :worker_image_refresher, enabled: false
+config :archeto, :worker_image_refresher, enabled: false
 
 # bd-1wm14e: `ContainerSpawn.prepare/1` would seed the image-keyed deps cache,
 # which runs a real container; tests drive `DepsCache` with a stand-in runner.
-config :wardmast, :worker_deps_cache, false
+config :archeto, :worker_deps_cache, false
 
 # Same reasoning, one more sweeper: tests drive
-# `Wardmast.Sessions.TranscriptRetention.sweep/1` synchronously (§11, phase 9).
-config :wardmast, :sessions_transcript_retention, enabled: false
+# `Archeto.Sessions.TranscriptRetention.sweep/1` synchronously (§11, phase 9).
+config :archeto, :sessions_transcript_retention, enabled: false
 
 # And the shared-memory staleness checker (bd-19qve3): tests call
-# `Wardmast.Sessions.Memory.Checker.run/1` directly, and a mount's nudge to the
+# `Archeto.Sessions.Memory.Checker.run/1` directly, and a mount's nudge to the
 # app-supervised checker is a no-op.
-config :wardmast, :memory_checker, enabled: false
+config :archeto, :memory_checker, enabled: false
 
 # A small cap here keeps `TranscriptTest`'s size-cap test from materialising
 # a 100 MB default three times over (bd-5pelo2 round 4 finding 4).
-config :wardmast, :sessions_transcript, max_bytes: 1024
+config :archeto, :sessions_transcript, max_bytes: 1024
 
-# §8.3's bridge-verification poll (`Wardmast.Sessions.verify_bridge/2`, phase
+# §8.3's bridge-verification poll (`Archeto.Sessions.verify_bridge/2`, phase
 # 8) defaults to a 15s timeout, backgrounded on every `launch/1` call with
 # `remote_control: true` — a real 15s poll under the default settings would
 # otherwise run, unwatched, behind every such test that does not override it
 # itself. Small enough here that a test asserting the "bridge never came up"
 # path (the common case: nothing in a test's throwaway config dir ever writes
 # a `bridge-session` record) settles in milliseconds instead.
-config :wardmast, :sessions_bridge_verify_timeout_ms, 50
-config :wardmast, :sessions_bridge_verify_poll_interval_ms, 10
+config :archeto, :sessions_bridge_verify_timeout_ms, 50
+config :archeto, :sessions_bridge_verify_poll_interval_ms, 10
 
 # Disable the Stage 3 canary ticker in test — it would otherwise walk every
 # workspace a test creates on a timer, off the sandbox connection. Tests drive
-# `Wardmast.Loop.CanaryTicker.poll/1` synchronously on their own instance.
-config :wardmast, :loop_canary_ticker, enabled: false
+# `Archeto.Loop.CanaryTicker.poll/1` synchronously on their own instance.
+config :archeto, :loop_canary_ticker, enabled: false
 
 # bd-8j9i9p: no background over-budget sweep in test — it would otherwise walk
 # every issue a test creates on a timer, off the sandbox connection. Tests
-# drive `Wardmast.Usage.BudgetPatrol.sweep/1` synchronously.
-config :wardmast, :budget_patrol, enabled: false
-config :wardmast, :spend_watch, enabled: false
-config :wardmast, :spend_patrol, enabled: false
-config :wardmast, :stuck_start_reaper, enabled: false
+# drive `Archeto.Usage.BudgetPatrol.sweep/1` synchronously.
+config :archeto, :budget_patrol, enabled: false
+config :archeto, :spend_watch, enabled: false
+config :archeto, :spend_patrol, enabled: false
+config :archeto, :stuck_start_reaper, enabled: false
 
 # G18: a spawn never asks the host's real agent CLI for its `--version`; a test
-# that needs a harness version hands `Wardmast.Agents.HarnessVersion` a fake one.
-config :wardmast, :harness_version, probe: false
+# that needs a harness version hands `Archeto.Agents.HarnessVersion` a fake one.
+config :archeto, :harness_version, probe: false
 
 # The dispatch CLI-version gate (bd-5wfsj7) is off in the suite; its own tests pass `enforce: true`.
-config :wardmast, Wardmast.Agents.CliDetection, enforce: false, probe: false
+config :archeto, Archeto.Agents.CliDetection, enforce: false, probe: false
 # No login-shell PATH resolution at boot under test; its own tests inject a shell.
-config :wardmast, Wardmast.Boot.LoginShellPath, enabled: false
+config :archeto, Archeto.Boot.LoginShellPath, enabled: false
 
-# bd-b1b3mp: tests call `Wardmast.Tasks.BacklogTailDigest.sweep/1` directly.
-config :wardmast, :backlog_tail_digest, enabled: false
+# bd-b1b3mp: tests call `Archeto.Tasks.BacklogTailDigest.sweep/1` directly.
+config :archeto, :backlog_tail_digest, enabled: false
 
-# bd-8nlez1: tests drive `Wardmast.Tasks.AttentionSweep.run/1` with their own clock.
-config :wardmast, :attention_sweep, enabled: false
+# bd-8nlez1: tests drive `Archeto.Tasks.AttentionSweep.run/1` with their own clock.
+config :archeto, :attention_sweep, enabled: false
 
 # Disable the durable events retention sweeper in test — it would otherwise
 # delete rows on a timer off the sandbox connection. Tests drive
-# `Wardmast.Events.Retention.sweep/1` synchronously.
-config :wardmast, :events_retention, enabled: false
+# `Archeto.Events.Retention.sweep/1` synchronously.
+config :archeto, :events_retention, enabled: false
 
 # bd-5hlegn: no background attachment retention sweep in the suite; tests drive
-# `Wardmast.Attachments.Retention.sweep/1` synchronously.
-config :wardmast, :attachments_retention, enabled: false
+# `Archeto.Attachments.Retention.sweep/1` synchronously.
+config :archeto, :attachments_retention, enabled: false
 
 # bd-6jcebm: no background output-offload sweep in the suite — tests drive
-# `Wardmast.Workers.OutputOffload.sweep/1` synchronously.
-config :wardmast, :output_offload, enabled: false
+# `Archeto.Workers.OutputOffload.sweep/1` synchronously.
+config :archeto, :output_offload, enabled: false
 
 # bd-be804c: no background sweep of anyone's ~/.claude in the suite — the tests
-# drive `Wardmast.Sessions.UsageIngest.ingest/1` synchronously against fixtures.
-config :wardmast, :coordinator_session_ingest, enabled: false
-config :wardmast, :coordinator_session_dirs, []
+# drive `Archeto.Sessions.UsageIngest.ingest/1` synchronously against fixtures.
+config :archeto, :coordinator_session_ingest, enabled: false
+config :archeto, :coordinator_session_dirs, []
 
 # Disable the Codex / Gemini CLI / Antigravity refresh probe in test — there are
 # no real CLIs or endpoints to hit. Tests that exercise the prober inject a
 # :refresh_fun stub and enable explicitly.
-config :wardmast, :cloud_quota_probe, enabled: false
+config :archeto, :cloud_quota_probe, enabled: false
 
 # Never run the real `claude` CLI against a grant from the test suite; the
 # refresher's tests start their own instance with a fake CLI.
-config :wardmast, :quota_grant_refresher, enabled: false
+config :archeto, :quota_grant_refresher, enabled: false
 
 # The staleness watch's tests start their own instance; the application's must
 # never raise alerts from whatever snapshots a test happens to seed.
-config :wardmast, :quota_staleness_watch, enabled: false
+config :archeto, :quota_staleness_watch, enabled: false
 
 # The CI backpressure timer would poll (and log) against the shared sandbox from
 # a process no test owns; its own test starts an instance with `interval_ms: :never`.
-config :wardmast, :ci_backpressure_refresher, enabled: false
+config :archeto, :ci_backpressure_refresher, enabled: false
 
 # The budget server's tests start their own instance with injected inputs.
-config :wardmast, :quota_budget_server, enabled: false
+config :archeto, :quota_budget_server, enabled: false
 
 # bd-4f6opo: `arb loop analyze --discover` makes a real model call. Refuse it
 # suite-wide; tests that exercise the pass inject their own `:invoker`.
-config :wardmast, :loop_discovery_invoker, :disabled
+config :archeto, :loop_discovery_invoker, :disabled
 
 # bd-avt4lt: transcript distillation is the same kind of model call. Same fence.
-config :wardmast, :transcript_distillation_invoker, :disabled
+config :archeto, :transcript_distillation_invoker, :disabled
 
 # bd-c7lx65 (R15): an offline replay spawns real agent CLIs. Same fence; tests
 # that run a replay pass their own `:runner`.
-config :wardmast, :loop_replay_runner, :disabled
+config :archeto, :loop_replay_runner, :disabled
 
 # Disable direct Gemini CLI / Antigravity quota fetching in test — there are no
 # real Google credentials or endpoints to hit, so the quota surface stays a pure
 # DB read. Tests that exercise the fetch path pass `enabled: true` explicitly and
 # stub HTTP with a Req.Test plug.
-config :wardmast, :cloud_code_quota, enabled: false
+config :archeto, :cloud_code_quota, enabled: false
 
 # Direct Codex quota (bd-cqfn5i): point the auth-file read at a path that never
 # exists so surface tests (quota_get / GET /api/quota) get the graceful no-op
@@ -432,45 +432,45 @@ config :wardmast, :cloud_code_quota, enabled: false
 # `credentials:`/`auth_path:` and enable the Req.Test stub explicitly.
 # Also default HTTP stubbing to true in test so any unstubbed usage probe fails
 # closed against the Req.Test stub instead of hitting the live network.
-config :wardmast, :codex_quota, auth_path: "/nonexistent/codex/auth.json"
-config :wardmast, :codex_quota_http_stub, true
+config :archeto, :codex_quota, auth_path: "/nonexistent/codex/auth.json"
+config :archeto, :codex_quota_http_stub, true
 
 # Codex model pre-flight reads models_cache.json / auth.json / config.toml from
 # the codex home; never let a test read the operator's real ~/.codex.
-config :wardmast, :codex_model_catalog, codex_home: "/nonexistent/codex-home"
+config :archeto, :codex_model_catalog, codex_home: "/nonexistent/codex-home"
 
 # The Codex argv auth probe is a real model turn on the operator's quota. Fail
 # closed in test: tests that need the argv shape opt in via Application.put_env.
-config :wardmast, :codex_argv_probe, false
+config :archeto, :codex_argv_probe, false
 
-# `Wardmast.Quota.CloudCode.antigravity/1` shells out to the `agy` CLI by
+# `Archeto.Quota.CloudCode.antigravity/1` shells out to the `agy` CLI by
 # name/path via `:agy_cmd` (default `"agy"`, resolved with
 # `System.find_executable/1`). Point the default at a name that can never
 # resolve so the suite's quota surface stays a pure no-op instead of shelling
 # out to a real ~199 MB `agy` binary on whatever machine happens to have it
 # installed. Tests exercising the live path pass `agy_cmd:` (or
 # `agy_usage_probe:`) explicitly.
-config :wardmast, :agy_cmd, "arbiter-test-nonexistent-agy"
+config :archeto, :agy_cmd, "arbiter-test-nonexistent-agy"
 
-# `Wardmast.Sessions.LaunchProviders` offers a session provider only when its
+# `Archeto.Sessions.LaunchProviders` offers a session provider only when its
 # CLI resolves on PATH (bd-8qoxst). The suite never runs those CLIs (launches
 # go through a stub runner), so every CLI resolves here; tests of the
 # "not installed" case pass `find_executable:` explicitly.
-config :wardmast, :sessions_find_executable, &Function.identity/1
+config :archeto, :sessions_find_executable, &Function.identity/1
 
 # Disable the fleet credential Watchdog in test — its probe is a real agent-CLI
 # round-trip per adapter (`codex exec` in particular bills against the ChatGPT
 # session quota), and the suite has no CLIs to hit. Both
-# `Wardmast.Agents.CredentialWatchdog`'s moduledoc and its test file already
+# `Archeto.Agents.CredentialWatchdog`'s moduledoc and its test file already
 # assumed this was set; it wasn't, so every `mix test` run was firing live
 # probes from the app-started singleton (bd-ajgve2). Tests that need a polling
 # Watchdog start their own unnamed instance with `enabled: true`.
-config :wardmast, :credential_watchdog, enabled: false
+config :archeto, :credential_watchdog, enabled: false
 
 # bd-9p4lx9: the grok credential broker must never touch the operator's real
 # ~/.grok/auth.json from a test: refreshing it would rotate their live token.
 # Broker tests point `:auth_path` at a private tmp file.
-config :wardmast, :grok_broker, auth_path: "/nonexistent/arbiter-test/grok/auth.json"
+config :archeto, :grok_broker, auth_path: "/nonexistent/arbiter-test/grok/auth.json"
 
 # The board's auto-dispatcher (bd-bqyeqa). Off and never ticking under test:
 # a test that resumes the scheduler is exercising the switch, not asking for a
@@ -485,7 +485,7 @@ config :wardmast, :grok_broker, auth_path: "/nonexistent/arbiter-test/grok/auth.
 # test checks out a sandbox connection, so its boot read of the persisted pause
 # state can only fail and then retry ("still unreadable (attempt N)") every few
 # seconds for the whole run. Tests that exercise the read pass `:read_status`.
-config :wardmast, :board_autopilot,
+config :archeto, :board_autopilot,
   enabled: false,
   interval_ms: :never,
   topics: [],
@@ -497,8 +497,8 @@ config :wardmast, :board_autopilot,
 # the "empty ledger" calibration and issue-estimate tests failed whenever a
 # fixture-heavy test ran just before them (bd-jw7cb0). The cache's own test
 # turns it back on.
-config :wardmast, Wardmast.Usage.EstimateCache, enabled: false
-config :wardmast, Wardmast.Reports.Cache, enabled: false
+config :archeto, Archeto.Usage.EstimateCache, enabled: false
+config :archeto, Archeto.Reports.Cache, enabled: false
 
 # Coordinator sessions (bd-bpt0ag). The session socket directory is derived
 # from `XDG_RUNTIME_DIR`, which is a real tmpfs on the dogfood host — point it
@@ -515,29 +515,29 @@ sessions_runtime_tmp =
     _ -> Path.join(System.tmp_dir!(), "arbiter-test-sessions-runtime")
   end
 
-config :wardmast, :sessions_runtime_dir, sessions_runtime_tmp
+config :archeto, :sessions_runtime_dir, sessions_runtime_tmp
 
 # Per-session provisioning scaffolds (bd-aprlbb, RFC §9.1). Under tmp so the
 # suite never scaffolds into a real `~/dev/arbiter-sessions`, and — with
 # `:primary_checkout` pinned to a path that exists nowhere — so the §10.2
 # live-checkout guard is exercised deterministically rather than against
 # whatever checkout the developer happens to be running from.
-config :wardmast,
+config :archeto,
        :sessions_root,
        Path.join(System.tmp_dir!(), "arbiter-test-sessions-root")
 
 # Per-account login config dirs (bd-c99hys): under tmp, never the operator's
 # real `~/.wardmast/accounts`.
-config :wardmast,
+config :archeto,
        :accounts_root,
        Path.join(System.tmp_dir!(), "arbiter-test-accounts-root")
 
-config :wardmast, :primary_checkout, "/nonexistent/arbiter-primary-checkout"
+config :archeto, :primary_checkout, "/nonexistent/arbiter-primary-checkout"
 
 # Shared memory root (bd-6dkpf1, RFC §9.4). Same reasoning as :sessions_root
 # above — under tmp so the suite never mounts the operator's real memory
 # files into throwaway session scaffolds.
-config :wardmast,
+config :archeto,
        :memory_root,
        Path.join(System.tmp_dir!(), "arbiter-test-memory-root")
 
@@ -546,14 +546,14 @@ config :wardmast,
 # suite that provisions dozens of throwaway sessions under tmp. Point the
 # source at a directory that does not exist; the tests that exercise seeding
 # pass their own source explicitly.
-config :wardmast,
+config :archeto,
        :sessions_credentials_source,
        Path.join(System.tmp_dir!(), "arbiter-test-absent-operator-config")
 
 # Same hazard for an agy session (bd-7xuvfl): its `$HOME` passes the operator's
 # HOME through, and without a Secret Service copies agy's credential files out
 # of it. Point it at nothing; the tests that exercise passthrough pass their own.
-config :wardmast,
+config :archeto,
        :sessions_agy_source_home,
        Path.join(System.tmp_dir!(), "arbiter-test-absent-operator-home")
 
@@ -561,67 +561,67 @@ config :wardmast,
 # that resolved the real `systemctl` ran `--user stop` on every live `arb-run-*`
 # scope on the host, SIGTERMing running workers. Tests that need a working binary
 # override these keys explicitly (see memory_cap_worker_test).
-config :wardmast,
+config :archeto,
        :systemctl,
-       Path.expand("../apps/wardmast/test/support/stub_bin/systemctl", __DIR__)
+       Path.expand("../apps/archeto/test/support/stub_bin/systemctl", __DIR__)
 
-config :wardmast,
+config :archeto,
        :systemd_run,
-       Path.expand("../apps/wardmast/test/support/stub_bin/systemd-run", __DIR__)
+       Path.expand("../apps/archeto/test/support/stub_bin/systemd-run", __DIR__)
 
 # K8: the controller-image boot publish is driven by `Publisher.publish_controller/1` in tests.
-config :wardmast, :image_publisher, boot: false, ledger: nil, prefetch: false
+config :archeto, :image_publisher, boot: false, ledger: nil, prefetch: false
 
 # SI-L: local runs take the published image from the local podman store. Off in the suite:
 # a test that exercises it passes `local_image: [published_image: true, …]`.
-config :wardmast, :local_published_image, false
-config :wardmast, :cli_set_watcher, enabled: false
+config :archeto, :local_published_image, false
+config :archeto, :cli_set_watcher, enabled: false
 
 # A merge-permitting ReviewGate ruling resumes the ticket's merge path
-# (`Wardmast.ReviewGate.RulingResume`). Production does it off the recording
+# (`Archeto.ReviewGate.RulingResume`). Production does it off the recording
 # caller's process; the suite runs it inline so a test can assert the outcome.
-config :wardmast, :ruling_resume, :sync
+config :archeto, :ruling_resume, :sync
 
 # bd-a2zrh0: the Claude control channel spawns the real `claude` CLI. Off under
 # test so no suite run drives a host's installed CLI (or its login); the tests
 # of the channel itself turn it on and point it at a stub CLI.
-config :wardmast, Wardmast.Agents.Claude.ControlChannel, enabled: false
+config :archeto, Archeto.Agents.Claude.ControlChannel, enabled: false
 
 # #1305: no real waiting between bot-token verification retries, and no cross-test
 # reuse of a passing verification (the retry tests opt in with their own values).
-config :wardmast, :gitlab_bot_verify, backoff_ms: [0, 0], cache_ttl_ms: 0
+config :archeto, :gitlab_bot_verify, backoff_ms: [0, 0], cache_ttl_ms: 0
 
 # #1299: a pinned host run gets its own Mix home, seeded with `mix local.hex`
 # (network) on first use. No suite run installs Hex into a real home; the
 # toolchain tests that cover seeding pass their own `:seed`.
-config :wardmast, :worker_toolchain_mix_seed, false
+config :archeto, :worker_toolchain_mix_seed, false
 
 # In-server log rotation is off in the suite; tests drive `LogRotator.rotate/2` directly.
-config :wardmast, :log_rotation, enabled: false
+config :archeto, :log_rotation, enabled: false
 
 # bd-7ppo1r (HC T9): production allows one running coordinator per workspace.
 # The session suites launch several workspace-less coordinators side by side
 # to exercise listing, kill and streaming, so the cap is lifted here; the
 # tests that assert it (`CoordinatorDefaultsTest`) set it explicitly.
-config :wardmast, :sessions_coordinator_defaults, max_per_workspace: nil
+config :archeto, :sessions_coordinator_defaults, max_per_workspace: nil
 
 # The in-app updater's install-kind check treats an installed wardmast.service /
 # launchd job as "a service manager owns this server". Never look at the real
 # host's unit files in tests (the coordinator's own host has one); tests that
 # exercise it set `service_files` themselves.
-config :wardmast, Wardmast.Release.InstallKind, service_files: []
+config :archeto, Archeto.Release.InstallKind, service_files: []
 
 # Crash reporting (PKG 17): never touch the host's ~/.wardmast under test, and
 # keep the global reporter from auto-attaching/querying DB on boot in :test.
-config :wardmast,
+config :archeto,
        :crash_reports_dir,
        Path.join(System.tmp_dir!(), "arbiter-test-crash-reports-#{test_db_partition}")
 
-config :wardmast,
+config :archeto,
        :crash_reporting_state_path,
        Path.join(System.tmp_dir!(), "arbiter-test-crash-reporting-#{test_db_partition}.json")
 
-config :wardmast, :crash_reporting,
+config :archeto, :crash_reporting,
   endpoint: "https://appsignal-endpoint.net/errors",
   api_key: nil,
   auto_attach: false,

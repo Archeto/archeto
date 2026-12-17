@@ -33,7 +33,7 @@ The short version: **the project receives nothing from your install unless you o
 
 AppSignal, as the receiving service, also sees the network address the request comes from. We do not use it and do not add it to the report.
 
-**What is never sent:** transcripts or terminal output; prompts; source code or argument values; repository, workspace, file-system or home paths; ticket text; usernames, hostnames, machine identifiers; environment variables or configuration; secrets, tokens or credentials; request params, environment, breadcrumbs or session data. Messages are allowlisted, not blocklisted, and if one looks unsafe it is dropped rather than sent (`Wardmast.CrashReporting.Sanitizer`, which also runs `Wardmast.Redaction`).
+**What is never sent:** transcripts or terminal output; prompts; source code or argument values; repository, workspace, file-system or home paths; ticket text; usernames, hostnames, machine identifiers; environment variables or configuration; secrets, tokens or credentials; request params, environment, breadcrumbs or session data. Messages are allowlisted, not blocklisted, and if one looks unsafe it is dropped rather than sent (`Archeto.CrashReporting.Sanitizer`, which also runs `Archeto.Redaction`).
 
 Reports are rate-limited, retried a bounded number of times, and dropped if delivery fails.
 

@@ -65,11 +65,11 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   release answers the drain check 401 until the shell has a token, so Quit
   asks; `SHELL_QUIT_ANSWER=yes|no` pre-answers that dialog, drain check still
   runs first).
-* **Against a real release** (`mix release wardmast`, prod): `headless` started
-  `bin/wardmast start` with `WARDMAST_PORT`, saw `/api/version` answer, and Quit
+* **Against a real release** (`mix release archeto`, prod): `headless` started
+  `bin/archeto start` with `WARDMAST_PORT`, saw `/api/version` answer, and Quit
   stopped it gracefully (SIGTERM reached the BEAM: the start script `exec`s, so
   the pid the shell holds is the VM's, and the port was closed afterwards).
-  `bin/wardmast stop` is therefore not needed.
+  `bin/archeto stop` is therefore not needed.
 * **Not exercised here:** macOS has no local run: the `.app`/`.dmg` is built
   and smoke-tested only by the release workflow (see [macOS app](#macos-app)),
   signing and notarisation only run there with real Apple credentials, and the
@@ -80,12 +80,12 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
 
 ### Supervising the release
 
-* The shell launches `<release>/bin/wardmast start` (foreground, so the pid it
+* The shell launches `<release>/bin/archeto start` (foreground, so the pid it
   holds is the server's) and passes the port in `WARDMAST_PORT`. That variable
-  wins over `PORT` in `Wardmast.Env.server_port/0` and is what `arb` reads
+  wins over `PORT` in `Archeto.Env.server_port/0` and is what `arb` reads
   (PKG 10), so shell and CLI agree.
 * **Ready** means `GET /api/version` answers 200 (anonymous on loopback, see
-  `WardmastWeb.Plugs.ApiAuth`). Polled every 250 ms, 60 s timeout.
+  `ArchetoWeb.Plugs.ApiAuth`). Polled every 250 ms, 60 s timeout.
 * **Crash after being ready:** restart forever with exponential backoff
   (1 s, 2 s, 4 s … capped at 30 s); the curve resets after 60 s of stable
   uptime so a once-a-day crash does not creep toward the cap.
@@ -123,7 +123,7 @@ would find the port taken, pick another and start a **second server on the same
 data home**. `release_lock.rs` plus the supervisor's `claim` step prevent that
 (PKG 26, bd-d6jdq8). Active when `Config::data_home` is set (the Tauri shell sets
 it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain as
-`Wardmast.Env.data_home/0`, and passes it on to the release).
+`Archeto.Env.data_home/0`, and passes it on to the release).
 
 * **Pidfile** `<data home>/desktop-release.json` = `{"pid","port","version","start_time"}`,
   written atomically right after the shell spawns the release (before readiness)
@@ -180,7 +180,7 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
 | Quit, workers live | Ask ("Quit" / "Keep running"). Declining changes nothing. |
 | Quit, drain state unreadable | Ask too. Unknown is never treated as idle. |
 
-* "Live" comes from `GET /api/scheduler/status` (`Wardmast.Board.Drain`, the
+* "Live" comes from `GET /api/scheduler/status` (`Archeto.Board.Drain`, the
   same body as `arb scheduler status`): a non-empty `in_flight` list. That
   route needs a bearer token; **the prototype has none by default** (PKG 9 owns
   shell-managed credentials), so today a real release answers 401 and Quit
@@ -188,8 +188,8 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   exists.
 * "Stops the release" is **SIGTERM**, then SIGKILL after 45 s. SIGTERM runs the
   server's orderly shutdown: each worker traps exits and stamps its run
-  `interrupted` / "server shutdown" within `Wardmast.Worker.shutdown_grace_ms/0`
-  (15 s), which is exactly what `Wardmast.Workers.Reconciler` and the resume
+  `interrupted` / "server shutdown" within `Archeto.Worker.shutdown_grace_ms/0`
+  (15 s), which is exactly what `Archeto.Workers.Reconciler` and the resume
   sweeps need to pick the runs up on the next start. The 45 s grace is
   deliberately well above that. A kill that lands mid-shutdown is still
   recoverable (the reconciler is the backstop, see its moduledoc), just noisier.
@@ -223,7 +223,7 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   `SHELL_SOCKET` if set, else `$XDG_RUNTIME_DIR/arbiter/shell.sock`, else
   `/run/user/<uid>/arbiter/shell.sock` if that dir exists, else
   `<data-home>/run/shell.sock` (`WARDMAST_DATA_HOME`, default `~/.wardmast`),
-  the same place `Wardmast.MCP.OperatorProof.run_dir/0` uses on macOS.
+  the same place `Archeto.MCP.OperatorProof.run_dir/0` uses on macOS.
 * Besides `focus` the socket accepts `quit`, which runs the normal Quit path
   (prompt included). The smoke test and a service manager use it instead of
   driving the tray.
@@ -257,7 +257,7 @@ matching its host.
   `~/.wardmast` on other platforms), and always hands the result to the release
   as `WARDMAST_DATA_HOME`, so the database, the cookie and the shell's pidfile
   and keychain-backup files all live there. The server's own default is still
-  `~/.wardmast` (`Wardmast.Env.data_home/0`): the `arb` CLI in a terminal needs
+  `~/.wardmast` (`Archeto.Env.data_home/0`): the `arb` CLI in a terminal needs
   `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"` to talk to
   the app's data, and `arb doctor` reports a mismatch (data-home split-brain).
 * **Menu bar.** The tray icon is a template image drawn at startup
@@ -323,7 +323,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
 
 * **Data home and writable `RELEASE_TMP`.** With no `WARDMAST_DATA_HOME` /
   `ARB_DATA_HOME`, the shell resolves `~/.wardmast` (`shell-core/src/data_home.rs`),
-  matching `Wardmast.Env.data_home/0` and the `arb` CLI — no split-brain between
+  matching `Archeto.Env.data_home/0` and the `arb` CLI — no split-brain between
   desktop and CLI. Because an installed `.deb` (`/usr/lib/Wardmast/release`) is
   root-owned and an AppImage FUSE mount is read-only, the supervisor (and
   `rel/env.sh.eex` when `$RELEASE_ROOT` is unwritable) points `RELEASE_TMP` at
@@ -376,7 +376,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
   the ephemeral `/tmp/.mount_*` path.
 * **Secrets (PKG 9):**
   Uses `secret-tool` (`Secret Service`) via `shell-core/src/credentials.rs` and
-  `Wardmast.SecretRefs.Keychain`. When `secret-tool` or D-Bus Secret Service is
+  `Archeto.SecretRefs.Keychain`. When `secret-tool` or D-Bus Secret Service is
   unreachable (or locked) and operator `*_REF` vars are not set, the supervisor
   surfaces `State::BootFailed` immediately with the remediation message instead
   of spawning or boot-looping the release; clicking *Try again* re-runs the
@@ -480,7 +480,7 @@ this is how the shell takes part.
    rotating log file (the ring buffer is lost on shell exit), and a "show logs"
    menu item.
 5. **Windows:** single-instance needs a named pipe or mutex; signals need
-   `CTRL_BREAK`/`bin/wardmast stop`. Not attempted.
+   `CTRL_BREAK`/`bin/archeto stop`. Not attempted.
 6. **Shell crash/upgrade story:** done for the orphaned release (pidfile + launch
    lock, adopt-or-refuse, see [Orphaned release](#orphaned-release-shell-crash)).
    The in-app updater uses the same stop-and-relaunch path (PKG 14, see

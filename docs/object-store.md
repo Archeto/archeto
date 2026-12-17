@@ -1,4 +1,4 @@
-# Object store (`Wardmast.ObjectStore`)
+# Object store (`Archeto.ObjectStore`)
 
 A small blob store behind one behaviour, so attachments, run logs and
 home-clone bundles can outlive a node (K8S-8; the consumers are separate
@@ -10,7 +10,7 @@ default changes no existing behaviour.
 | `Local` (default) | single host, dev, test | files under `<data home>/objects` |
 | `S3` | k8s, anything multi-node | any S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2, MinIO |
 
-The API is `put/get/head/delete/list/stream`; see the `Wardmast.ObjectStore`
+The API is `put/get/head/delete/list/stream`; see the `Archeto.ObjectStore`
 moduledoc for the error terms. Keys are relative, `/`-separated, with no empty,
 `.` or `..` segments.
 
@@ -31,7 +31,7 @@ All settings are `WARDMAST_OBJECT_STORE_*` environment variables, read when used
 | `WARDMAST_OBJECT_STORE_ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY`, `..._SESSION_TOKEN` | ambient AWS chain | credentials |
 
 Each credential also accepts a `_REF` pointer (`WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY_REF=file:/var/run/secrets/s3/secret`;
-forms: `file:`, `aws-sm:`, `aws-ssm:`, `keychain:`, see `Wardmast.SecretRefs.External`).
+forms: `file:`, `aws-sm:`, `aws-ssm:`, `keychain:`, see `Archeto.SecretRefs.External`).
 A `_REF` wins over the inline value and a broken one is an error, never a silent
 fall-back. Leave the key pair unset to use the ambient AWS chain (environment,
 container role, shared credentials file, instance role); setting only one half is an error.
@@ -87,8 +87,8 @@ credential.
 
 ## Tests
 
-`Wardmast.ObjectStore.S3` is tested against `Wardmast.Test.FakeS3`
-(`apps/wardmast/test/support/fake_s3.ex`), an in-process S3 fixture served
+`Archeto.ObjectStore.S3` is tested against `Archeto.Test.FakeS3`
+(`apps/archeto/test/support/fake_s3.ex`), an in-process S3 fixture served
 through Req's `plug:`; it **independently recomputes each request's SigV4
 signature** and answers `403 SignatureDoesNotMatch` on a mismatch. It is a
 signed-request fixture, not a real MinIO container; wire-level quirks of a

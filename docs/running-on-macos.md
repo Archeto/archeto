@@ -272,7 +272,7 @@ find "$HOME/.wardmast/releases/$TAG/" -type f \( -perm +111 -o -name '*.so' \) |
 done
 ```
 
-`bin/wardmast` and `bin/ward` are shell scripts, which macOS does not codesign,
+`bin/archeto` and `bin/ward` are shell scripts, which macOS does not codesign,
 so they are unsigned by design and `codesign` on them reports "code object is
 not signed at all". That is expected. The check above verifies the Mach-O files
 instead (`beam.smp`, `erl_child_setup`, the `*.so` NIFs and the rest of erts).
@@ -317,7 +317,7 @@ aside rather than deleting it.
 
 | Area | macOS dev mode | Linux |
 | --- | --- | --- |
-| Terminal sessions (`arb-session-*`) | **Supported, without a scope.** Each session is a detached tmux server (`Wardmast.Sessions.Runner.Darwin`) in `/tmp/arb-<hash>/sessions` (short, `0700`: macOS's 104-byte socket limit rules out `$TMPDIR`), tracked by a pidfile plus `tmux has-session`. They survive a server restart (`AbandonProcessGroup = true`) and are re-adopted at boot. A stop is `tmux kill-server` + `SIGTERM`, not a cgroup kill, so a deliberately `nohup`-ed grandchild can outlive it. `arb session list` / `attach` work with the server down. | Supported (systemd scope) |
+| Terminal sessions (`arb-session-*`) | **Supported, without a scope.** Each session is a detached tmux server (`Archeto.Sessions.Runner.Darwin`) in `/tmp/arb-<hash>/sessions` (short, `0700`: macOS's 104-byte socket limit rules out `$TMPDIR`), tracked by a pidfile plus `tmux has-session`. They survive a server restart (`AbandonProcessGroup = true`) and are re-adopted at boot. A stop is `tmux kill-server` + `SIGTERM`, not a cgroup kill, so a deliberately `nohup`-ed grandchild can outlive it. `arb session list` / `attach` work with the server down. | Supported (systemd scope) |
 | Worker sandbox | **None.** Workers run unconfined as your user. | bwrap sandbox |
 | Per-worker memory cap | **Optional, best-effort.** There is no cgroup equivalent, so nothing is enforced by the kernel. Set `WARDMAST_WORKER_MEMORY_MAX` (e.g. `12G`, `40%`) and a watchdog polls the RSS of each worker's process group every 5 s and kills the group over the cap, recording `memory_cap_exceeded`. Off unless set; see [worker-memory-cap.md](worker-memory-cap.md#on-macos-an-optional-rss-watchdog). A runaway can outgrow the cap between polls. | systemd cgroup limits (default 40% of RAM) |
 | Operator proof (`ward mcp token mint`, dashboard login) | **Supported, without the cgroup check.** The peer comes from `LOCAL_PEERCRED`/`LOCAL_PEERPID`, its ancestry from `ps`, and sessions from their pidfiles. A worker's double-forked orphan is reparented to launchd and is not refused. See [worker-security.md](worker-security.md#on-macos-bd-5tg348). | Ancestry, service cgroup and session scope |
@@ -338,8 +338,8 @@ See [worker-security.md](worker-security.md) and
 The server detects `claude`, `codex` and `agy`/`gemini` (installed? where? which
 version?) and shows the result on the Providers page and in
 `ward server doctor`. Each provider has a minimum supported version
-(`Wardmast.Agents.CliDetection`; override with
-`config :wardmast, Wardmast.Agents.CliDetection, min_versions: %{"codex" => "..."}`):
+(`Archeto.Agents.CliDetection`; override with
+`config :archeto, Archeto.Agents.CliDetection, min_versions: %{"codex" => "..."}`):
 dispatch to a provider whose CLI is below it is refused with the installed and
 the required version. A missing or outdated CLI shows the vendor's documented
 install/upgrade command on the Providers page, to copy and run yourself;

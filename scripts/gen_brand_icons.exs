@@ -1,4 +1,4 @@
-# Rasterises the Wardmast mark (apps/wardmast_web/priv/static/brand/wardmast-mark.svg)
+# Rasterises the Wardmast mark (apps/archeto_web/priv/static/brand/wardmast-mark.svg)
 # into PNG sizes and favicon.ico, with no external tools (pure Elixir + :zlib).
 #
 #     elixir scripts/gen_brand_icons.exs
@@ -10,7 +10,7 @@ defmodule BrandIcons do
   @ink {241, 243, 245}
   @ss 4
 
-  @out "apps/wardmast_web/priv/static"
+  @out "apps/archeto_web/priv/static"
 
   # Oriented rects {x1, y1, x2, y2, half_width, cap_extension}
   @brackets [

@@ -1,0 +1,34 @@
+defmodule Archeto.Accounts.SlotLimitTest do
+  use ExUnit.Case, async: true
+
+  alias Archeto.Accounts.SlotLimit
+
+  @account %{name: "claude:default", limit: 2, live: 2, runs: ["bd-2qy0gu", "bd-c27m5o#review1"]}
+
+  describe "classify/3" do
+    test "names the account when its ceiling is what clamps the workspace" do
+      # install 3, account 2/2 live, workspace holds 1: min(3, 1 + 0) = 1
+      assert %{limit: :account, name: "claude:default", max: 2, live: 2} =
+               SlotLimit.classify(3, @account, 1)
+    end
+
+    test "names the install cap when it is the lowest" do
+      assert %{limit: :install, max: 3} = SlotLimit.classify(3, %{@account | limit: 9}, 3)
+      assert %{limit: :install, max: 3} = SlotLimit.classify(3, nil, 3)
+    end
+  end
+
+  describe "describe/2" do
+    test "account: N/M live with every counted run and its role" do
+      limit = SlotLimit.classify(3, @account, 1)
+
+      assert SlotLimit.describe(limit, ["bd-2qy0gu"]) ==
+               "account claude:default at 2/2 live (bd-2qy0gu implement, bd-c27m5o review)"
+    end
+
+    test "the install cap names itself" do
+      assert SlotLimit.describe(%{limit: :install, max: 3}, ["bd-a"]) ==
+               "the install cap is 3 and 1 held by bd-a"
+    end
+  end
+end

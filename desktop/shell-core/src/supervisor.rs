@@ -90,7 +90,7 @@ pub struct Config {
     /// Consecutive launches that never became ready before giving up.
     pub max_boot_failures: u32,
     /// How long SIGTERM gets before SIGKILL. The server gives each worker 15s
-    /// (`Wardmast.Worker.shutdown_grace_ms/0`) to reap its agent, so this must
+    /// (`Archeto.Worker.shutdown_grace_ms/0`) to reap its agent, so this must
     /// be comfortably above that.
     pub stop_grace: Duration,
     /// Lines of release output kept for the boot-failure page.

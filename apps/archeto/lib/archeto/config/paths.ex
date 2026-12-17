@@ -1,0 +1,396 @@
+defmodule Archeto.Config.Paths do
+  @moduledoc """
+  Single resolver for the on-disk roots that must never bake in a
+  developer's home directory: `worktree_root/0`
+  (`Archeto.Worker.Worktree`, `Archeto.Reviews.Checkout`),
+  `output_log_root/0` (`Archeto.Worker.OutputLog`) and `sessions_root/0`
+  (`Archeto.Sessions.Layout`) — plus `primary_checkout/0`, the live source
+  tree those roots must stay outside of (RFC §10.2).
+
+  A release doesn't load `config/dev.exs`, so a plain
+  `Application.get_env(:archeto, :worktree_root, "/some/other/box/arbiter-worktrees")`
+  fallback bakes one developer's home directory into every release.
+  Resolution order, checked fresh on every call (no caching, so
+  `WARDMAST_*` env vars take effect immediately — note this also means an
+  `WARDMAST_*` var exported in a shell outranks any test's own
+  `Application.put_env/3`):
+
+    1. environment variable (`WARDMAST_WORKTREE_ROOT` / `WARDMAST_OUTPUT_LOG_ROOT`)
+    2. application config (`config :archeto, :worktree_root, ...`) — set by
+       `config/dev.exs`, `config/test.exs`, or a test's own
+       `Application.put_env/3`
+    3. `$HOME`-relative default, expanded at call time
+  """
+
+  @spec worktree_root() :: String.t()
+  def worktree_root do
+    # An explicit worktree root always wins; otherwise a configured cache root
+    # holds the worktrees next to the repos they borrow objects from.
+    Archeto.Env.get("WARDMAST_WORKTREE_ROOT") ||
+      Application.get_env(:archeto, :worktree_root) ||
+      cache_child("worktrees") ||
+      default_path("~/dev/arbiter-worktrees", "WARDMAST_WORKTREE_ROOT")
+  end
+
+  @doc """
+  The one root that holds both the provisioned repos (`repos_root/0`) and the
+  worktrees cut from them (`worktree_root/0`'s default), or `nil` when none is
+  configured (`WARDMAST_CACHE_ROOT`, then `config :archeto, :cache_root`).
+
+  A private clone (`Archeto.Worker.PrivateClone`) borrows its repo's objects
+  through a path-based `objects/info/alternates` entry, so a repo and every
+  worktree cut from it must live on one filesystem. Configuring this root puts
+  both under it (K8S-11, bd-2oszus); the server image mounts one volume here.
+  """
+  @spec cache_root() :: String.t() | nil
+  def cache_root do
+    case Archeto.Env.get("WARDMAST_CACHE_ROOT") || Application.get_env(:archeto, :cache_root) do
+      root when is_binary(root) and root != "" -> Path.expand(root)
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Where `Archeto.Repos.Provisioner` clones repos by default: `<cache_root>/repos`,
+  or `$HOME/dev/wardmast-repos` when no cache root is configured (a `repo_paths`
+  entry's own `path` still decides where *that* repo lives).
+  """
+  @spec repos_root() :: String.t()
+  def repos_root do
+    cache_child("repos") || default_path("~/dev/wardmast-repos", "WARDMAST_CACHE_ROOT")
+  end
+
+  defp cache_child(leaf) do
+    case cache_root() do
+      nil -> nil
+      root -> Path.join(root, leaf)
+    end
+  end
+
+  @spec output_log_root() :: String.t()
+  def output_log_root do
+    resolve("WARDMAST_OUTPUT_LOG_ROOT", :output_log_root, "~/dev/arbiter-worker-logs")
+  end
+
+  @doc """
+  Root holding the per-session provisioning scaffolds (RFC §9.1,
+  `<sessions_root>/<session-id>/…`).
+
+  Deliberately a sibling of the worktree root and **never** inside the primary
+  checkout: §10.2 layer 1 is "scaffold, never point at a checkout", and a
+  default that nested session working directories under the live source tree
+  would hand Phoenix hot-reload a directory full of agent scratch files.
+  `Archeto.Sessions.Layout.outside_primary_checkout?/1` asserts the property
+  rather than trusting this default.
+  """
+  @spec sessions_root() :: String.t()
+  def sessions_root do
+    resolve("WARDMAST_SESSIONS_ROOT", :sessions_root, "~/dev/wardmast-sessions")
+  end
+
+  @doc """
+  The pre-rename default sessions root (`~/dev/arbiter-sessions`), or `nil` when
+  the operator pinned `sessions_root` explicitly (then there is no shim: their
+  chosen root is the only one). `Archeto.Sessions.Layout` falls back to it for
+  a session whose scaffold still lives there (bd-20ax42).
+  """
+  @spec legacy_sessions_root() :: String.t() | nil
+  def legacy_sessions_root do
+    if Archeto.Env.get("WARDMAST_SESSIONS_ROOT") ||
+         Application.get_env(:archeto, :sessions_root),
+       do: nil,
+       else: expand_default("~/dev/arbiter-sessions", "WARDMAST_SESSIONS_ROOT")
+  end
+
+  @doc """
+  The server's own log file, the file launchd appends stdout/stderr to on macOS.
+  Read by `Archeto.Server.LogRotator`.
+
+  Resolution: `WARDMAST_SERVER_LOG`, then `config :archeto, :server_log_path`,
+  then `<data home>/log/wardmast.log` (`Archeto.Env.data_home/0`). `ARB_HOME`
+  and `WARDMAST_HOME` are deliberately ignored: `ARB_HOME` is ambient (the
+  source checkout in dev mode, the parent of `.wardmast` in release mode). The
+  launchd plist exports `WARDMAST_SERVER_LOG` equal to its `StandardOutPath`,
+  which stays the explicit source of truth (bd-6f5dmo).
+  """
+  @spec server_log_path() :: String.t()
+  def server_log_path do
+    Archeto.Env.get("WARDMAST_SERVER_LOG") ||
+      Application.get_env(:archeto, :server_log_path) ||
+      data_home_path("log/wardmast.log")
+  end
+
+  @doc """
+  Root holding one dedicated CLI config dir per provider account
+  (`<accounts_root>/<provider>-<slug>/`), the dir a dashboard login runs its
+  CLI against (`Archeto.Accounts.LoginRunner`, bd-c99hys). Credentials land
+  here by the CLI's own hand and are referenced, never copied.
+  """
+  @spec accounts_root() :: String.t()
+  def accounts_root do
+    resolve("WARDMAST_ACCOUNTS_ROOT", :accounts_root, fn -> data_home_path("accounts") end)
+  end
+
+  @doc """
+  Root holding one directory per app preview (`<preview_root>/<repo>/<task_id>/`):
+  its log, its setup marker and, when the ticket's own checkout cannot be used,
+  the preview checkout (`Archeto.Preview`).
+  """
+  @spec preview_root() :: String.t()
+  def preview_root do
+    resolve("WARDMAST_PREVIEW_ROOT", :preview_root, fn -> data_home_path("previews") end)
+  end
+
+  @doc """
+  Root holding the worker-image state (`Archeto.Worker.Image.Pins`: the
+  base-image digest pins and the last weekly refresh, bd-9r5jdt).
+  """
+  @spec image_root() :: String.t()
+  def image_root do
+    resolve("WARDMAST_IMAGE_ROOT", :image_root, fn -> data_home_path("images") end)
+  end
+
+  @doc """
+  Directory holding queued opt-in crash reports (server reports and desktop
+  shell panics) under `<data home>/crash-reports`.
+  """
+  @spec crash_reports_dir() :: String.t()
+  def crash_reports_dir do
+    resolve("WARDMAST_CRASH_REPORTS_DIR", :crash_reports_dir, fn ->
+      data_home_path("crash-reports")
+    end)
+  end
+
+  @doc """
+  Path to `<data home>/crash-reporting.json`, the shared opt-in state and
+  install_id file read by the desktop shell on startup and panic.
+  """
+  @spec crash_reporting_state_path() :: String.t()
+  def crash_reporting_state_path do
+    resolve("WARDMAST_CRASH_REPORTING_STATE_PATH", :crash_reporting_state_path, fn ->
+      data_home_path("crash-reporting.json")
+    end)
+  end
+
+  @doc """
+  Root for **disposable sandbox scaffolding** whose lifetime is owned by a
+  run, not by a cleaner (bd-b6noq9, #1930).
+
+  Deliberately NOT `System.tmp_dir!()`. On the dogfood host `/tmp` is a
+  `tmpfs` swept by `systemd-tmpfiles` (`q /tmp 1777 root root 10d`, daily
+  timer), so anything provisioned there is on a clock that nothing in Wardmast
+  controls and is lost outright on reboot. A sandbox that holds the only copy
+  of a branch — a worktree plus its bare origin — must not live somewhere an
+  external janitor can reach it while the run that owns it is still alive.
+
+  Under `$HOME/.cache` rather than `$HOME` proper so an operator wiping their
+  cache is doing something they mean to do, and so it is disk-backed (a
+  `tmpfs` root means a sandbox competes with RAM and vanishes on reboot).
+  """
+  @spec scratch_root() :: String.t()
+  def scratch_root do
+    resolve("WARDMAST_SCRATCH_ROOT", :scratch_root, "~/.cache/arbiter/scratch")
+  end
+
+  @doc """
+  Short directory for **Unix-domain socket** files (bd-gegc00, #663).
+
+  `sockaddr_un.sun_path` is 108 bytes (104 on macOS/BSD), and a worker's
+  `HOME`/`TMPDIR` (and so `scratch_root/0`) can already be ~90 bytes deep, so
+  a socket under either fails with `:socket_path_too_long`. Every socket the
+  egress proxy, bridges, ssh-agent and their tests create lives under this
+  root instead.
+
+  Resolution: `WARDMAST_SOCKET_ROOT`, then `config :archeto, :socket_root`,
+  then `/tmp/arb-<8 hex>` where the hex is a hash of `scratch_root/0` (so two
+  installs, or a sandbox with its own scratch root, never share a directory).
+  Callers create it (`File.mkdir_p/1` + `chmod 0o700`).
+  """
+  @spec socket_root() :: String.t()
+  def socket_root do
+    Archeto.Env.get("WARDMAST_SOCKET_ROOT") ||
+      Application.get_env(:archeto, :socket_root) ||
+      default_socket_root()
+  end
+
+  defp default_socket_root do
+    tag =
+      :sha256
+      |> :crypto.hash(scratch_root())
+      |> binary_part(0, 4)
+      |> Base.encode16(case: :lower)
+
+    "/tmp/arb-" <> tag
+  end
+
+  @doc """
+  Root holding one per-run `TMPDIR` for each worker/agent child
+  (`Archeto.Worker.RunTmp`). Disk-backed under the scratch root, never `/tmp`
+  (tmpfs, i.e. RAM, on the dogfood host).
+  """
+  @spec worker_tmp_root() :: String.t()
+  def worker_tmp_root do
+    resolve("WARDMAST_WORKER_TMP_ROOT", :worker_tmp_root, Path.join(scratch_root(), "worker-tmp"))
+  end
+
+  @doc """
+  Root holding the shared memory layers a coordinator session mounts
+  read-only (RFC §9.4, `Archeto.Sessions.Memory`).
+
+  Points at a flat directory of frontmatter-tagged `*.md` files — the
+  frontmatter convention documented on `Archeto.Sessions.Memory` (a
+  `metadata.type` key, and for `project` a `metadata.workspace_id` key). This
+  is not the layout `arb init` produces today (`memory/MEMORY.md` has no such
+  frontmatter); an operator wanting real memory mounted into sessions must
+  point `WARDMAST_MEMORY_ROOT` at a directory laid out this way. The default is
+  an empty directory that just happens not to exist yet, which
+  `Archeto.Sessions.Memory` treats as "no memories" rather than an error.
+  """
+  @spec memory_root() :: String.t()
+  def memory_root do
+    resolve("WARDMAST_MEMORY_ROOT", :memory_root, fn -> data_home_path("memory") end)
+  end
+
+  @doc """
+  The **primary checkout** — the source tree the live server runs from, and the
+  thing RFC §10.2 exists to keep sessions out of.
+
+  Resolution mirrors `scripts/build-local-release.sh` and
+  `ArchetoCli.Cmd.Start.project_root/0` so all three agree on what "the live
+  checkout" means:
+
+    1. `WARDMAST_PRIMARY_CHECKOUT` — the explicit override, same as the script's.
+    2. `config :archeto, :primary_checkout` — explicit configuration.
+    3. `ARB_HOME` — how the server is started.
+    4. `~/.config/wardmast/home` — recorded by `arb install-service`.
+    5. `~/dev/arbiter`.
+
+  Note the order differs from `worktree_root/0` and friends above, which put
+  their environment variable first. `ARB_HOME` is **ambient**, not an override:
+  it is exported into every process the server spawns (including every worker
+  and every test run started from a checkout), so treating it the way those
+  roots treat their dedicated `WARDMAST_*` vars would mean an explicit
+  configuration could never win. `WARDMAST_PRIMARY_CHECKOUT` is the dedicated
+  override and keeps its place at the top.
+
+  Returns `nil` when nothing resolves (no `HOME`), which callers must treat as
+  "the guard is inactive" rather than "there is no checkout" — an unresolved
+  checkout is exactly the case `build-local-release.sh` warns loudly about.
+  `Archeto.Sessions.Layout.outside_primary_checkout?/2` reads it that way.
+  """
+  @spec primary_checkout() :: String.t() | nil
+  def primary_checkout do
+    explicit_primary_checkout() || home_relative("dev/arbiter")
+  end
+
+  @doc """
+  `primary_checkout/0` **without** the `~/dev/arbiter` guess (bd-6dpdwm): the
+  checkout only when the operator or the install actually named one
+  (`WARDMAST_PRIMARY_CHECKOUT`, `config :archeto, :primary_checkout`,
+  `ARB_HOME`, or the home `arb install-service` recorded), else `nil`.
+
+  The path guard keeps using the guessed value — a guess is a fine place to
+  refuse writes. A prompt is not: telling a session "the live checkout is
+  `~/dev/arbiter`" on an install where that directory does not exist is an
+  invented path, which is worse than no warning at all. Prompt text that names
+  the checkout (`Archeto.Sessions.Instructions`) reads this function.
+  """
+  @spec explicit_primary_checkout() :: String.t() | nil
+  def explicit_primary_checkout do
+    env("WARDMAST_PRIMARY_CHECKOUT") || configured_checkout() || env("ARB_HOME") ||
+      recorded_home()
+  end
+
+  defp configured_checkout do
+    case Application.get_env(:archeto, :primary_checkout) do
+      value when is_binary(value) and value != "" -> Path.expand(value)
+      _ -> nil
+    end
+  end
+
+  defp env(name) do
+    case Archeto.Env.read(name) do
+      value when is_binary(value) and value != "" -> Path.expand(value)
+      _ -> nil
+    end
+  end
+
+  defp recorded_home do
+    with path when is_binary(path) <- home_relative(".config/wardmast/home"),
+         {:ok, contents} <- File.read(path),
+         trimmed when trimmed != "" <- String.trim(contents) do
+      Path.expand(trimmed)
+    else
+      _ -> nil
+    end
+  end
+
+  defp home_relative(rest) do
+    case System.get_env("HOME") do
+      home when is_binary(home) and home != "" -> Path.join(home, rest)
+      _ -> nil
+    end
+  end
+
+  @doc """
+  Directories holding Claude Code session JSONLs that belong to the
+  **coordinator**, swept by `Archeto.Sessions.UsageIngest` (bd-be804c).
+
+  Each entry is a `<config_dir>/projects/<project-slug>` directory — i.e. the
+  directory the `<session-id>.jsonl` files live in, not the config dir above
+  them. On the dogfood host that is
+  `~/.claude/projects/-home-me-dev-coordinator`.
+
+  Same resolution order as the roots above, except the **default is `[]`**:
+  metering someone's `~/.claude` is opt-in. A wrong guess here would either
+  silently meter nothing or, worse, bill an unrelated project's sessions to
+  the fleet, so an install that wants coordinator metering names its
+  directories explicitly.
+
+  `WARDMAST_COORDINATOR_SESSION_DIRS` takes a `:`- or `,`-separated list;
+  application config takes a list or a single string. Blank entries are
+  dropped (an empty segment would otherwise expand to the cwd) and `~` is
+  expanded.
+  """
+  @spec coordinator_session_dirs() :: [String.t()]
+  def coordinator_session_dirs do
+    raw =
+      Archeto.Env.get("WARDMAST_COORDINATOR_SESSION_DIRS") ||
+        Application.get_env(:archeto, :coordinator_session_dirs) ||
+        []
+
+    raw
+    |> List.wrap()
+    |> Enum.flat_map(&String.split(&1, [":", ","]))
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.map(&Path.expand/1)
+    |> Enum.uniq()
+  end
+
+  defp resolve(env_var, config_key, default) do
+    Archeto.Env.get(env_var) ||
+      Application.get_env(:archeto, config_key) ||
+      default_path(default, env_var)
+  end
+
+  # A default is either a `~/`-relative literal or a thunk (the data-home
+  # defaults, which must follow `Archeto.Env.data_home/0`).
+  defp default_path(default, _env_var) when is_function(default, 0), do: default.()
+  defp default_path(default, env_var), do: expand_default(default, env_var)
+
+  defp data_home_path(child), do: Path.join(Archeto.Env.data_home(), child)
+
+  defp expand_default("/" <> _ = absolute, _env_var), do: absolute
+
+  defp expand_default("~/" <> rest, env_var) do
+    case System.get_env("HOME") do
+      nil ->
+        raise "cannot resolve default path \"~/#{rest}\": HOME is unset — set #{env_var} " <>
+                "(or the corresponding :archeto application config) explicitly"
+
+      home ->
+        Path.join(home, rest)
+    end
+  end
+end

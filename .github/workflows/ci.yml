@@ -148,7 +148,7 @@ jobs:
   # A `mix test` job was added alongside this workflow and removed immediately
   # (bd-3c9ygz -> follow-up). The reason is specific and worth preserving:
   #
-  # Wardmast's merger (apps/wardmast/lib/wardmast/mergers/github.ex,
+  # Wardmast's merger (apps/archeto/lib/archeto/mergers/github.ex,
   # map_check_run_status/1) reads EVERY check run's conclusion on the PR head
   # SHA and reports `pipeline: :failed` if any is non-success. The Watchdog
   # turns that into `:ci_failed`, dispatches a fix-pass, and eventually parks
@@ -163,12 +163,12 @@ jobs:
   # succeeded only when the merger looked before CI finished.
   #
   # Restore a real, gating `mix test` job only after the pre-existing
-  # order-dependent failures on main are fixed (Wardmast.Reviews.CheckoutTest,
-  # Wardmast.Worker.RunProvenanceTest, et al). Until then tests gate locally
+  # order-dependent failures on main are fixed (Archeto.Reviews.CheckoutTest,
+  # Archeto.Worker.RunProvenanceTest, et al). Until then tests gate locally
   # via `mix precommit`, not in CI.
   #
-  # bd-9j4znl: those failures were root-caused to `Wardmast.DataCase` only
-  # sweeping leaked `Wardmast.Worker.Supervisor` children for `async: false`
+  # bd-9j4znl: those failures were root-caused to `Archeto.DataCase` only
+  # sweeping leaked `Archeto.Worker.Supervisor` children for `async: false`
   # tests. A whole family of VM-global `DynamicSupervisor`s hold long-lived,
   # per-workspace worker/workflow GenServers (Worker, Watchdog, Machine,
   # MergeQueue, PRPatrol, ReviewPatrol, MergedPRFinalizer, DispatchQueue,
@@ -186,15 +186,15 @@ jobs:
   # supervisor-driven restart against a now-torn-down sandbox connection)
   # before the sandbox owner is stopped, unconditionally for every test. A
   # second, rarer slice of the same failure class survived that fix:
-  # `Wardmast.GitHub.Limiter.start_task/2` (used by the dashboard's PR-state
+  # `Archeto.GitHub.Limiter.start_task/2` (used by the dashboard's PR-state
   # resolver) spawned a bare, unsupervised `Task.start/1` with no name a test
   # could find and wait on, so it could still be mid-write past a test's
-  # `on_exit`. It now runs under a named `Wardmast.TaskSupervisor`, which
+  # `on_exit`. It now runs under a named `Archeto.TaskSupervisor`, which
   # `data_case.ex` drains the same way as the other detached background
   # writers.
   #
   # bd-4uoj4m: the umbrella ran its apps back to back in one VM (wardmast
-  # ~369s, wardmast_web ~217s, cli ~8s) and ~85-93% of that is `async: false`
+  # ~369s, archeto_web ~217s, cli ~8s) and ~85-93% of that is `async: false`
   # time, so in-VM concurrency is no lever; separate VMs are. The suite is now
   # a matrix of per-app, `--partitions`-sharded jobs. config/test.exs already
   # suffixes the SQLite DB with MIX_TEST_PARTITION (which `mix test
@@ -203,7 +203,7 @@ jobs:
   #
   # Every `mix test` run is `cd apps/<app> && mix test --partitions N`; the
   # partitions of one app together run each of its test files exactly once.
-  # `cli` also covers wardmast_release_env (1 partition each).
+  # `cli` also covers archeto_release_env (1 partition each).
   #
   # CHECK-RUN NAMING: the merger reads every check run, so every shard has to
   # be green anyway. The `mix test` job below aggregates the shards and keeps
@@ -215,19 +215,19 @@ jobs:
     timeout-minutes: 25
     env:
       MIX_ENV: test
-      # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+      # Non-secret test key for Archeto.Vault (matches config/test.exs).
       WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { app: wardmast, partition: 1, partitions: 3 }
-          - { app: wardmast, partition: 2, partitions: 3 }
-          - { app: wardmast, partition: 3, partitions: 3 }
-          - { app: wardmast_web, partition: 1, partitions: 2 }
-          - { app: wardmast_web, partition: 2, partitions: 2 }
-          - { app: wardmast_cli, partition: 1, partitions: 1 }
+          - { app: archeto, partition: 1, partitions: 3 }
+          - { app: archeto, partition: 2, partitions: 3 }
+          - { app: archeto, partition: 3, partitions: 3 }
+          - { app: archeto_web, partition: 1, partitions: 2 }
+          - { app: archeto_web, partition: 2, partitions: 2 }
+          - { app: archeto_cli, partition: 1, partitions: 1 }
 
     steps:
       - uses: actions/checkout@v4
@@ -270,14 +270,14 @@ jobs:
       # failure instead of a skip, so these gate the merge. (The image build installs the same
       # lockfile with the same Node major.)
       - name: Set up Node (CDP capture runner)
-        if: ${{ matrix.app == 'wardmast' }}
+        if: ${{ matrix.app == 'archeto' }}
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       - name: Install the capture runner's dependencies
-        if: ${{ matrix.app == 'wardmast' }}
-        working-directory: apps/wardmast/priv/capture
+        if: ${{ matrix.app == 'archeto' }}
+        working-directory: apps/archeto/priv/capture
         run: |
           npm ci --ignore-scripts
           test -x /usr/bin/google-chrome
@@ -288,17 +288,17 @@ jobs:
           mix test --partitions ${{ matrix.partitions }} --slowest 25
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
-          ARB_REQUIRE_CDP: ${{ matrix.app == 'wardmast' && '1' || '' }}
-          ARB_CHROME: ${{ matrix.app == 'wardmast' && '/usr/bin/google-chrome' || '' }}
+          ARB_REQUIRE_CDP: ${{ matrix.app == 'archeto' && '1' || '' }}
+          ARB_CHROME: ${{ matrix.app == 'archeto' && '/usr/bin/google-chrome' || '' }}
 
-      - name: Run wardmast_release_env tests
-        if: ${{ matrix.app == 'wardmast_cli' }}
-        working-directory: apps/wardmast_release_env
+      - name: Run archeto_release_env tests
+        if: ${{ matrix.app == 'archeto_cli' }}
+        working-directory: apps/archeto_release_env
         run: mix test --slowest 25
 
       # Only one shard saves, so shards do not race on the identical key.
       - name: Save deps/build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.app == 'wardmast' && matrix.partition == 1 && steps.cache3.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.app == 'archeto' && matrix.partition == 1 && steps.cache3.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -306,19 +306,19 @@ jobs:
             _build
           key: ${{ runner.os }}-otp29.1.1-elixir1.20.4-mix-${{ hashFiles('**/mix.lock') }}
 
-  # BND-8: the whole apps/wardmast suite on a SQLCipher-ENCRYPTED database.
+  # BND-8: the whole apps/archeto suite on a SQLCipher-ENCRYPTED database.
   # scripts/test-sqlcipher.sh builds SQLCipher, recompiles exqlite's NIF against
   # it and runs `mix test` with WARDMAST_DB_KEY set, so every Ash/Ecto test
   # (and the :sqlcipher-tagged encrypt/rekey/backup tests that are excluded on
   # the default plain-SQLite build) runs against an encrypted file.
   # docs/database-encryption.md.
   test-sqlcipher:
-    name: mix test (wardmast on SQLCipher ${{ matrix.partition }}/3)
+    name: mix test (archeto on SQLCipher ${{ matrix.partition }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       MIX_ENV: test
-      # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+      # Non-secret test key for Archeto.Vault (matches config/test.exs).
       WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     strategy:
@@ -357,7 +357,7 @@ jobs:
       - name: Fetch dependencies
         run: mix deps.get
 
-      - name: Run apps/wardmast tests on an encrypted database
+      - name: Run apps/archeto tests on an encrypted database
         run: scripts/test-sqlcipher.sh --full --partitions 3 --slowest 25
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
@@ -367,14 +367,14 @@ jobs:
   # `postgres:17` service container. The test `alias` creates this partition's
   # database and migrates it to head through the flavour's paths
   # (priv/repo/migrations_postgres + _common, docs/database-migrations.md) before
-  # the suite runs; config/test.exs names the database `wardmast_test_<partition>`.
+  # the suite runs; config/test.exs names the database `archeto_test_<partition>`.
   #
-  # It is the same shard matrix as `test-shard` minus wardmast_cli (no database):
-  # wardmast x3 and wardmast_web x2, each job its own VM with its own service.
+  # It is the same shard matrix as `test-shard` minus archeto_cli (no database):
+  # wardmast x3 and archeto_web x2, each job its own VM with its own service.
   #
   # WHEN IT RUNS (the design's cost control, bd-d13eer section 4): on pull
   # requests only when a path that can change the data layer moves
-  # (`pg-changes` below: apps/wardmast/lib/**, apps/wardmast/priv/repo/**,
+  # (`pg-changes` below: apps/archeto/lib/**, apps/archeto/priv/repo/**,
   # config/**, mix.lock); always on a push to main and on the nightly schedule.
   # NOTE the nightly trigger is workflow-wide: `schedule` runs every job of this
   # file against main, not just this one.
@@ -409,7 +409,7 @@ jobs:
             exit 0
           fi
           files="$(gh api "repos/${{ github.repository }}/pulls/$PR/files" --paginate --jq '.[].filename')"
-          if printf '%s\n' "$files" | grep -Eq '^(apps/wardmast/lib/|apps/wardmast/priv/repo/|config/|mix\.lock$)'; then
+          if printf '%s\n' "$files" | grep -Eq '^(apps/archeto/lib/|apps/archeto/priv/repo/|config/|mix\.lock$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "a data-layer path changed: running the Postgres flavour"
           else
@@ -427,7 +427,7 @@ jobs:
       MIX_ENV: test
       WARDMAST_DB_ADAPTER: postgres
       WARDMAST_TEST_DATABASE_URL: ecto://postgres:postgres@localhost:5432
-      # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+      # Non-secret test key for Archeto.Vault (matches config/test.exs).
       WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     services:
@@ -447,11 +447,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: wardmast, partition: 1, partitions: 3 }
-          - { app: wardmast, partition: 2, partitions: 3 }
-          - { app: wardmast, partition: 3, partitions: 3 }
-          - { app: wardmast_web, partition: 1, partitions: 2 }
-          - { app: wardmast_web, partition: 2, partitions: 2 }
+          - { app: archeto, partition: 1, partitions: 3 }
+          - { app: archeto, partition: 2, partitions: 3 }
+          - { app: archeto, partition: 3, partitions: 3 }
+          - { app: archeto_web, partition: 1, partitions: 2 }
+          - { app: archeto_web, partition: 2, partitions: 2 }
 
     steps:
       - uses: actions/checkout@v4
@@ -489,14 +489,14 @@ jobs:
       # bd-485ts3: the wardmast shards' CDP capture tests need Node + Chrome, as in
       # `test-shard`.
       - name: Set up Node (CDP capture runner)
-        if: ${{ matrix.app == 'wardmast' }}
+        if: ${{ matrix.app == 'archeto' }}
         uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       - name: Install the capture runner's dependencies
-        if: ${{ matrix.app == 'wardmast' }}
-        working-directory: apps/wardmast/priv/capture
+        if: ${{ matrix.app == 'archeto' }}
+        working-directory: apps/archeto/priv/capture
         run: |
           npm ci --ignore-scripts
           test -x /usr/bin/google-chrome
@@ -508,8 +508,8 @@ jobs:
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
           PG_TESTS_BLOCKING: ${{ vars.PG_TESTS_BLOCKING }}
-          ARB_REQUIRE_CDP: ${{ matrix.app == 'wardmast' && '1' || '' }}
-          ARB_CHROME: ${{ matrix.app == 'wardmast' && '/usr/bin/google-chrome' || '' }}
+          ARB_REQUIRE_CDP: ${{ matrix.app == 'archeto' && '1' || '' }}
+          ARB_CHROME: ${{ matrix.app == 'archeto' && '/usr/bin/google-chrome' || '' }}
         run: |
           log="$RUNNER_TEMP/pg-test-${{ matrix.app }}-${{ matrix.partition }}.log"
           echo "log=$log" >> "$GITHUB_OUTPUT"
@@ -549,7 +549,7 @@ jobs:
 
       # Only one shard saves, so shards do not race on the identical key.
       - name: Save deps/build cache
-        if: ${{ !cancelled() && github.event_name == 'push' && matrix.app == 'wardmast' && matrix.partition == 1 && steps.cache-pg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && matrix.app == 'archeto' && matrix.partition == 1 && steps.cache-pg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -615,7 +615,7 @@ jobs:
     timeout-minutes: 25
     env:
       MIX_ENV: test
-      # Non-secret test key for Wardmast.Vault (matches config/test.exs).
+      # Non-secret test key for Archeto.Vault (matches config/test.exs).
       WARDMAST_CLOAK_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       WARDMAST_TEST_REQUIRE_BWRAP: "1"
 
@@ -732,16 +732,16 @@ jobs:
         run: mix compile
 
       - name: Run the jail tests
-        working-directory: apps/wardmast
+        working-directory: apps/archeto
         run: >-
           mix test --trace
-          test/wardmast/agents/qwen/jail_bwrap_test.exs
-          test/wardmast/agents/gemini/jail_bwrap_test.exs
-          test/wardmast/worker/jail_readonly_paths_test.exs
-          test/wardmast/worker/jail_test.exs
-          test/wardmast/worker/jail_hide_test.exs
-          test/wardmast/agents/grok/jail_test.exs
-          test/wardmast/screenshots/capture_sandbox_test.exs
+          test/archeto/agents/qwen/jail_bwrap_test.exs
+          test/archeto/agents/gemini/jail_bwrap_test.exs
+          test/archeto/worker/jail_readonly_paths_test.exs
+          test/archeto/worker/jail_test.exs
+          test/archeto/worker/jail_hide_test.exs
+          test/archeto/agents/grok/jail_test.exs
+          test/archeto/screenshots/capture_sandbox_test.exs
 
   # The wardmast-node Helm chart (bd-2u4lpp, docs/design/remote-workers.md §20.5):
   # `helm lint --strict`, `helm template` for every mode and reach variant piped through

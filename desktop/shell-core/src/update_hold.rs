@@ -4,7 +4,7 @@
 //! restart works (the updater stops the old release and the shell starts
 //! `<data home>/current`). A rollback that restores the pre-update database must
 //! keep the server down while the file is replaced, so the updater
-//! (`WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Hold`) writes
+//! (`ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Hold`) writes
 //! `<data home>/desktop-update.hold` = `{"pid":…,"at":<unix secs>}` first and
 //! removes it after. The supervisor does not launch while the hold is *live*:
 //! its writer's pid is alive and it is younger than [`MAX_AGE_SECS`], so a
@@ -22,7 +22,7 @@ pub fn path(data_home: &Path) -> PathBuf {
 }
 
 /// The "try again" marker an update writes after a rollback swap
-/// (`WardmastCli.Cmd.ReleaseDeploy.AppUpdate.Hold.signal_retry/0`).
+/// (`ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Hold.signal_retry/0`).
 pub const RETRY_FILE: &str = "desktop-update.retry";
 
 pub fn retry_path(data_home: &Path) -> PathBuf {

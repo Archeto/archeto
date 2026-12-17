@@ -5,7 +5,7 @@
 **Problem statement:** When a Wardmast ticket with `issue_type: :epic` is mirrored outbound—or when `:parent_of` children exist under it—Wardmast creates an ordinary issue/story (e.g., Shortcut `sc-1409` *"Epic: multiple clinics (locations) within one organization"*, mirrored by `emr-8dkbas`) and leaves children unlinked upstream. Meanwhile, Wardmast already reads Shortcut Epics and GitHub Milestones inbound (`epic_for/1`) and tracks local parent/child hierarchy via `:parent_of` edges (`auto_close`, rollups, epic priority floors).
 
 This document provides:
-1. A per-tracker inventory across all six adapters in `apps/wardmast/lib/wardmast/trackers/` (`Shortcut`, `GitHub`, `Gitlab`, `Jira`, `Linear`, `None`), citing current implementation lines and upstream API / plan limits.
+1. A per-tracker inventory across all six adapters in `apps/archeto/lib/archeto/trackers/` (`Shortcut`, `GitHub`, `Gitlab`, `Jira`, `Linear`, `None`), citing current implementation lines and upstream API / plan limits.
 2. Outbound, inbound, re-parenting, and state-sync mappings per tracker, including explicit fallbacks where a tier lacks native epics (notably GitLab Free).
 3. A dry-run-first migration plan (covering `sc-1409` / `emr-8dkbas` and all workspaces) with old-story disposition and full rollback.
 4. Cross-cutting interactions (`tracker_sync`, `TrackerResync`, `task_sync_upstream_close`, `tracker_context_ref`, `Dedup`, `issue_type` derivation, and `"epic-<id>"` refs).
@@ -17,18 +17,18 @@ This document provides:
 
 Before looking at individual adapters, four shared seams explain why epics currently degrade to plain stories:
 
-1. **`CreateUpstream.build_attrs/1` drops `:issue_type`, `:priority`, and parent info** (`apps/wardmast/lib/wardmast/tasks/issue/changes/create_upstream.ex:152-157`). Even though `Tracker.create_attrs` (`apps/wardmast/lib/wardmast/trackers/tracker.ex:129-135`) documents `:priority` and `:issue_type`, `CreateUpstream` only passes `:title`, `:description`, and `:status` into `Trackers.create_for_workspace/3`.
-2. **`Wardmast.Trackers.Tracker` has no parent-linking or kind-routing callbacks** (`apps/wardmast/lib/wardmast/trackers/tracker.ex:169-476`). There is no `link_parent/2`, `unlink_parent/2`, or `list_children/1`, and `create/1` has no `:parent_ref` field.
-3. **`Dependencies.add/4` and `remove/3` have no upstream sync hook** (`apps/wardmast/lib/wardmast/tasks/dependencies.ex:105-166`). Writing or removing a `:parent_of` edge updates SQLite and `maybe_auto_close/1` locally, never the tracker.
-4. **Inbound epic mirroring forces `tracker_type: :none`** (`apps/wardmast/lib/wardmast/tasks/claim.ex:672-699`). `Claim.find_or_create_epic/2` sets `tracker_type: :none, tracker_ref: "epic-<id>"` specifically because closing the local epic would otherwise attempt to transition `"epic-<id>"` as if it were a story.
+1. **`CreateUpstream.build_attrs/1` drops `:issue_type`, `:priority`, and parent info** (`apps/archeto/lib/archeto/tasks/issue/changes/create_upstream.ex:152-157`). Even though `Tracker.create_attrs` (`apps/archeto/lib/archeto/trackers/tracker.ex:129-135`) documents `:priority` and `:issue_type`, `CreateUpstream` only passes `:title`, `:description`, and `:status` into `Trackers.create_for_workspace/3`.
+2. **`Archeto.Trackers.Tracker` has no parent-linking or kind-routing callbacks** (`apps/archeto/lib/archeto/trackers/tracker.ex:169-476`). There is no `link_parent/2`, `unlink_parent/2`, or `list_children/1`, and `create/1` has no `:parent_ref` field.
+3. **`Dependencies.add/4` and `remove/3` have no upstream sync hook** (`apps/archeto/lib/archeto/tasks/dependencies.ex:105-166`). Writing or removing a `:parent_of` edge updates SQLite and `maybe_auto_close/1` locally, never the tracker.
+4. **Inbound epic mirroring forces `tracker_type: :none`** (`apps/archeto/lib/archeto/tasks/claim.ex:672-699`). `Claim.find_or_create_epic/2` sets `tracker_type: :none, tracker_ref: "epic-<id>"` specifically because closing the local epic would otherwise attempt to transition `"epic-<id>"` as if it were a story.
 
 ---
 
 ## 1. Per-Tracker Inventory
 
-All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmast/lib/wardmast/extensions/core.ex:23-28`) are inventoried below.
+All six registered tracker adapters in `Archeto.Extensions.Core` (`apps/archeto/lib/archeto/extensions/core.ex:23-28`) are inventoried below.
 
-### 1.1 Shortcut (`apps/wardmast/lib/wardmast/trackers/shortcut.ex`)
+### 1.1 Shortcut (`apps/archeto/lib/archeto/trackers/shortcut.ex`)
 
 * **Current behaviour (`file:line`):**
   * **Outbound create (`shortcut.ex:246-273`, `301-309`):** `create/1` unconditionally POSTs `/stories` with `%{"name" => title, "workflow_state_id" => state_id}` and optional `"description"`. It ignores `:issue_type`, `:priority`, and any parent epic—so an `:epic` ticket becomes an ordinary story, and child stories never receive `"epic_id"`.
@@ -46,7 +46,7 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
   * Epics and the `/epics` API are included on **all Shortcut plans** (Free, Team, Business, Enterprise); no higher-tier paywall blocks native Epics.
   * **Rate limit:** **200 requests per minute** per API token across v3 endpoints; exceeding returns `HTTP 429 Too Many Requests`.
 
-### 1.2 GitHub (`apps/wardmast/lib/wardmast/trackers/github.ex`)
+### 1.2 GitHub (`apps/archeto/lib/archeto/trackers/github.ex`)
 
 * **Current behaviour (`file:line`):**
   * **Outbound create (`github.ex:243-268`, `288-347`):** `create/1` POSTs `/repos/:owner/:repo/issues` with `"title"`, `"body"`, and `"labels"` (status label, `"priority: N"`, `"type: T"`). Because `CreateUpstream.build_attrs/1` omits `:issue_type`, `"type: epic"` is not written when creating an `:epic` ticket from `Issue.create`.
@@ -64,9 +64,9 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
 * **API limits & plan requirements:**
   * **Plan availability:** Sub-issues and Issue Types are available on **GitHub Free, Team, and Enterprise** (both organization and personal repositories).
   * **Hierarchy limits:** Max **100 direct sub-issues per parent**; max **8 levels of nesting**; **single parent per issue** (`"replace_parent": true` moves an issue from an old parent).
-  * **Rate limits & App permissions:** Primary limit **5,000 requests/hour** (PAT or GitHub App installation; **15,000 req/hr** for GHEC org Apps) plus secondary mutation rate limits (`403`/`429`, already tracked by `Provider` / `github/error.ex`). GitHub App installations (`docs/external-trackers.md:62-64`, `apps/wardmast/lib/wardmast/trackers/github/config.ex:64`) already hold `issues: write`, which covers sub-issue mutations and setting `"type"` on issues; creating new org-level issue types requires org admin permissions (so Wardmast should *read* available issue types and fall back to `"type: epic"` label rather than requiring org admin scopes).
+  * **Rate limits & App permissions:** Primary limit **5,000 requests/hour** (PAT or GitHub App installation; **15,000 req/hr** for GHEC org Apps) plus secondary mutation rate limits (`403`/`429`, already tracked by `Provider` / `github/error.ex`). GitHub App installations (`docs/external-trackers.md:62-64`, `apps/archeto/lib/archeto/trackers/github/config.ex:64`) already hold `issues: write`, which covers sub-issue mutations and setting `"type"` on issues; creating new org-level issue types requires org admin permissions (so Wardmast should *read* available issue types and fall back to `"type: epic"` label rather than requiring org admin scopes).
 
-### 1.3 GitLab (`apps/wardmast/lib/wardmast/trackers/gitlab.ex`)
+### 1.3 GitLab (`apps/archeto/lib/archeto/trackers/gitlab.ex`)
 
 * **Current behaviour (`file:line`):**
   * **Outbound create (`gitlab.ex:229-255`, `508-561`):** `create/1` POSTs `/projects/:id/issues` with `"title"`, `"description"`, and comma-joined `"labels"` (`status`, `"priority: N"`, `"type: T"`). Again, `CreateUpstream` omits `:issue_type`, so `"type: epic"` is never sent.
@@ -93,7 +93,7 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
     * Ultimate: **25,000 req/hr**, **2,000 req/min** burst.
     * `workItemHierarchyAddChildrenItems` / `hierarchyWidget` caps batch child additions (50–1,000 per request depending on instance configuration).
 
-### 1.4 Jira (`apps/wardmast/lib/wardmast/trackers/jira.ex`)
+### 1.4 Jira (`apps/archeto/lib/archeto/trackers/jira.ex`)
 
 * **Current behaviour (`file:line`):**
   * **Outbound create (`jira.ex:368-396`, `1250-1266`):** `create/1` POSTs `/issue` with `"project" => %{"key" => cfg.project_key}`, `"issuetype" => %{"name" => issue_type}` defaulting to `@default_issue_type` (`"Task"`), and `translate_fields(cfg, domain_fields)`. Because `CreateUpstream.build_attrs/1` omits `:issue_type`, every local `:epic` is created in Jira as a `"Task"`.
@@ -109,7 +109,7 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
   * **Rate limits:** Atlassian Cloud uses a points-based quota system per app/user pool returning `HTTP 429` with `Retry-After`; unbounded JQL searches are rejected (queries must scope by project/parent).
   * **Workflow caveat:** Jira workflows—and therefore status names, transitions, and gating screen/validator fields (`jira/config.ex:90-195`)—can differ for `"Epic"` vs `"Story"`/`"Task"`. `Jira.Config` already handles per-type destination matching (`execute_path/3`, `jira.ex:1042-1064`), but workspaces whose Epics use a distinct status set may need an optional `epic_status_map` fallback.
 
-### 1.5 Linear (`apps/wardmast/lib/wardmast/trackers/linear.ex`)
+### 1.5 Linear (`apps/archeto/lib/archeto/trackers/linear.ex`)
 
 * **Current behaviour (`file:line`):**
   * **Outbound create (`linear.ex:321-355`, `691-706`):** `create/1` calls `issueCreate` with `teamId`, `title`, `description`, `priority`, and `stateId`. It ignores `:issue_type` and any parent.
@@ -128,7 +128,7 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
     * **Single-query cap:** **10,000 complexity points max** per GraphQL query (`0.1`/field, `1`/object, multiplied by connection `first`, defaulting to `50`). Nested `children` queries multiply exponentially and will trip the 10,000-pt cap; queries for an epic's children **must be flattened** using `issues(filter: { parent: { id: { eq: $id } } }, first: 100)`.
     * **Plan multipliers:** Free/Basic `1×`, Business `2×`, Enterprise `5×`. Exceeding returns `HTTP 429`.
 
-### 1.6 None (`apps/wardmast/lib/wardmast/trackers/none.ex`)
+### 1.6 None (`apps/archeto/lib/archeto/trackers/none.ex`)
 
 * **Current behaviour (`none.ex:20-60`):** All callbacks are no-ops or return `{:error, :not_supported}`.
 * **Native construct:** None. Wardmast's local `:parent_of` edges and `auto_close: true` remain the sole representation.
@@ -139,7 +139,7 @@ All six registered tracker adapters in `Wardmast.Extensions.Core` (`apps/wardmas
 
 ### 2.1 Shared Behaviour & Core Seams
 
-Add the following to `Wardmast.Trackers.Tracker` (`apps/wardmast/lib/wardmast/trackers/tracker.ex`) and `Wardmast.Trackers` (`apps/wardmast/lib/wardmast/trackers.ex`):
+Add the following to `Archeto.Trackers.Tracker` (`apps/archeto/lib/archeto/trackers/tracker.ex`) and `Archeto.Trackers` (`apps/archeto/lib/archeto/trackers.ex`):
 
 1. **Extend `create_attrs`** (`tracker.ex:129-135`):
    * Keep `:issue_type` (`"epic"` / `:epic`, etc.) and `:priority` (`0..4`), and add optional `:parent_ref` (`Tracker.ref() | nil`).
@@ -184,7 +184,7 @@ Specifically targets existing epic-stories such as emricare **`sc-1409`** (*"Epi
 
 ### 3.1 Entry Point & Scope
 
-Provide `Wardmast.Trackers.EpicMigration` exposed via `mix wardmast.migrate_epics` (and `arb tracker migrate-epics`), **dry-run by default** (`--apply` required to mutate anything).
+Provide `Archeto.Trackers.EpicMigration` exposed via `mix archeto.migrate_epics` (and `arb tracker migrate-epics`), **dry-run by default** (`--apply` required to mutate anything).
 
 **Candidate discovery per workspace** (filterable by `--workspace <name|id>` and `--ref <tracker_ref>`):
 1. Local tickets where `issue_type == :epic` and `tracker_type != :none` and `tracker_ref` is **not** already a native epic ref (e.g., for Shortcut: bare integer string `"1409"` rather than `"epic-1409"`; for Jira: `fields.issuetype.name != "Epic"`; for GitHub: missing `type == "Epic"` / sub-issues; for GitLab Premium: project issue rather than group epic).
@@ -219,7 +219,7 @@ Running without `--apply` makes **read-only** API calls and prints + writes a JS
 
 ### 3.4 Rollback Plan
 
-If a migration run must be reverted (partial failure or operator decision), run `mix wardmast.migrate_epics --rollback <manifest.json>`:
+If a migration run must be reverted (partial failure or operator decision), run `mix archeto.migrate_epics --rollback <manifest.json>`:
 1. **Local DB:** Restore `tracker_ref` (e.g. `"1409"`), `tracker_snapshot`, and children's `tracker_context_ref` from the manifest.
 2. **Upstream children:** `PUT /api/v3/stories/bulk` setting `"epic_id" => previous_epic_id` (usually `null`) for each moved child story.
 3. **Old story (`sc-1409`):** `PUT /api/v3/stories/1409` with `"archived" => false` and original `workflow_state_id`, and post a rollback note comment.
@@ -227,7 +227,7 @@ If a migration run must be reverted (partial failure or operator decision), run 
 
 ### 3.5 As Implemented (Ticket 3)
 
-`Wardmast.Trackers.EpicMigration` (`plan/1`, `apply/1`, `rollback/2`), reached through `mix wardmast.migrate_epics`, `Wardmast.Release.migrate_epics/1` and `arb tracker migrate-epics` (`POST /api/tracker/migrate_epics`, coordinator tier; no MCP twin by design — a one-shot operator migration whose manifest the operator keeps).
+`Archeto.Trackers.EpicMigration` (`plan/1`, `apply/1`, `rollback/2`), reached through `mix archeto.migrate_epics`, `Archeto.Release.migrate_epics/1` and `arb tracker migrate-epics` (`POST /api/tracker/migrate_epics`, coordinator tier; no MCP twin by design — a one-shot operator migration whose manifest the operator keeps).
 
 * **Shortcut only.** Epics on other trackers are listed under `"skipped"` (`unsupported_tracker`).
 * **Dry-run is the default** and issues `GET`s only. `--apply` writes the manifest (`--manifest`, default `migration-manifest-<timestamp>.json`) after every candidate. `--rollback <manifest>` acts immediately (add `--dry-run` to preview) and rewrites the manifest with each entry's status.
@@ -284,9 +284,9 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 1 (`bd-dy6s1z` · P1 · D3 · `feature`): Core `Tracker` parent/epic seams + Native Shortcut Epics outbound & `"epic-<id>"` routing
 * **Depends on:** none
 * **Scope:**
-  * Extend `Wardmast.Trackers.Tracker` (`create_attrs` `:parent_ref`, optional `link_parent/2`, `unlink_parent/2`) and `Wardmast.Trackers` dispatchers.
+  * Extend `Archeto.Trackers.Tracker` (`create_attrs` `:parent_ref`, optional `link_parent/2`, `unlink_parent/2`) and `Archeto.Trackers` dispatchers.
   * Update `CreateUpstream.build_attrs/1` (`create_upstream.ex:152-157`) to pass `:issue_type`, `:priority`, and `:parent_ref` (from committed `:parent_of` parent); topologically sort `BatchCreate.finish/3` so parent epics mint before children.
-  * Update `Wardmast.Trackers.Shortcut`: `create/1` POSTs `/epics` for `:epic` (returning `"epic-<id>"`) and sets `"epic_id"` + `"story_type"` on `/stories`; route `"epic-<id>"` in `fetch/1`, `transition/2` (`GET /epic-workflow`), `update_fields/2`, `add_comment/2`, `check_prior_claim/1`, `signal_claim/3`, `link_for/1`, `parse_ref/1`, `list_transitions/1`, `extract_issue_type/1`; implement `link_parent/2` & `unlink_parent/2` via `PUT /stories/:id`.
+  * Update `Archeto.Trackers.Shortcut`: `create/1` POSTs `/epics` for `:epic` (returning `"epic-<id>"`) and sets `"epic_id"` + `"story_type"` on `/stories`; route `"epic-<id>"` in `fetch/1`, `transition/2` (`GET /epic-workflow`), `update_fields/2`, `add_comment/2`, `check_prior_claim/1`, `signal_claim/3`, `link_for/1`, `parse_ref/1`, `list_transitions/1`, `extract_issue_type/1`; implement `link_parent/2` & `unlink_parent/2` via `PUT /stories/:id`.
 * **Acceptance Criteria:**
   * Creating an `issue_type: :epic` task in a `:shortcut`-tracked workspace creates a native Shortcut Epic via `POST /api/v3/epics` and persists `"epic-<id>"` as `tracker_ref` (`Req.Test` verified).
   * Creating a child task with `parent_id` pointing to that epic and `tracker_child_policy: :mint` (or explicit `tracker_type: :shortcut`) creates a Shortcut story with `"epic_id": <id>`.
@@ -309,7 +309,7 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 3 (`bd-7b893s` · P1 · D3 · `feature`): Dry-run-first migration + rollback for legacy `"Epic:"` stories (e.g. `sc-1409`) to native Shortcut Epics
 * **Depends on:** Tickets 1, 2
 * **Scope:**
-  * Implement `Wardmast.Trackers.EpicMigration` + `mix wardmast.migrate_epics` (and `arb tracker migrate-epics`) with `--dry-run` default, `--apply`, `--workspace`, `--ref`, `--old-story=archive|close`, and `--rollback <manifest>`.
+  * Implement `Archeto.Trackers.EpicMigration` + `mix archeto.migrate_epics` (and `arb tracker migrate-epics`) with `--dry-run` default, `--apply`, `--workspace`, `--ref`, `--old-story=archive|close`, and `--rollback <manifest>`.
   * Convert local `:epic` tickets backed by story refs (e.g. `emr-8dkbas` / `sc-1409`) into native Shortcut Epics, bulk-attach child stories via `PUT /stories/bulk`, re-point `tracker_ref` / `tracker_context_ref` / `tracker_snapshot`, archive+comment the old story, and emit a rollback manifest.
 * **Acceptance Criteria:**
   * Default invocation runs strictly read-only, detects story-backed epics (`issue_type: :epic` with non-`"epic-"` ref), and outputs a complete plan with zero upstream or DB writes.
@@ -319,7 +319,7 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 4 (`bd-7udujq` · P2 · D2 · `feature`): Jira native `Epic` issue type, unified `fields.parent` linking, and inbound `epic_for/1`
 * **Depends on:** Ticket 1
 * **Scope:**
-  * Update `Wardmast.Trackers.Jira`: map `:epic` → `issuetype: %{"name" => "Epic"}` (configurable), set `"fields.parent": %{"key" => parent_ref}` on create / `link_parent/2` / `unlink_parent/2` (no deprecated `customfield_10014`), implement `extract_issue_type/1`, `epic_for/1`, and `search_stories({:epic, key})` (`parent = "KEY"`).
+  * Update `Archeto.Trackers.Jira`: map `:epic` → `issuetype: %{"name" => "Epic"}` (configurable), set `"fields.parent": %{"key" => parent_ref}` on create / `link_parent/2` / `unlink_parent/2` (no deprecated `customfield_10014`), implement `extract_issue_type/1`, `epic_for/1`, and `search_stories({:epic, key})` (`parent = "KEY"`).
 * **Acceptance Criteria:**
   * `Jira.create/1` with `issue_type: :epic` creates an `"Epic"` issue; child creation/re-parenting sets `"fields.parent"` via REST v3 (`Req.Test` verified).
   * `Jira.epic_for/1` and `extract_issue_type/1` derive parent epics and `:epic` issue types on claim.
@@ -327,7 +327,7 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 5 (`bd-27nq83` · P2 · D3 · `feature`): Linear parent-issue (`parentId`) epic hierarchy and optional Project mode
 * **Depends on:** Ticket 1
 * **Scope:**
-  * Update `Wardmast.Trackers.Linear`: default `parentId` linking on `issueCreate` / `issueUpdate` (with optional `"Epic"` label), `epic_for/1` reading `parent`, `extract_issue_type/1`, and flattened `search_stories({:epic, ref})` under the 10,000-point GraphQL complexity cap; plus opt-in `epic_mode: "project"` (`projectCreate`, `projectUpdate`, `projectId`).
+  * Update `Archeto.Trackers.Linear`: default `parentId` linking on `issueCreate` / `issueUpdate` (with optional `"Epic"` label), `epic_for/1` reading `parent`, `extract_issue_type/1`, and flattened `search_stories({:epic, ref})` under the 10,000-point GraphQL complexity cap; plus opt-in `epic_mode: "project"` (`projectCreate`, `projectUpdate`, `projectId`).
 * **Acceptance Criteria:**
   * Creating an `:epic` in Linear creates a parent issue (labelled `"Epic"` when configured) and links `:mint` / re-parented children via `parentId` (`Req.Test` verified).
   * `search_stories({:epic, ref})` uses flat `parent.id` filtering and keeps query complexity bounded; `project` mode creates/links Linear Projects when enabled.
@@ -335,7 +335,7 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 6 (`bd-4pvge3` · P2 · D3 · `feature`): GitHub native Sub-issues linking, Issue Types support, and Milestone fallback
 * **Depends on:** Ticket 1
 * **Scope:**
-  * Update `Wardmast.Trackers.GitHub`: set `"type"` on create when repo/org `issue-types` exposes `"Epic"` (keeping `"type: epic"` label), implement `link_parent/2` & `unlink_parent/2` via `POST .../sub_issues` / `DELETE .../sub_issue` (resolving integer `.id`, handling 100-child / 8-depth limits gracefully), `search_stories({:epic, number})`, and `epic_for/1` reading `.../parent` with existing Milestone read fallback.
+  * Update `Archeto.Trackers.GitHub`: set `"type"` on create when repo/org `issue-types` exposes `"Epic"` (keeping `"type: epic"` label), implement `link_parent/2` & `unlink_parent/2` via `POST .../sub_issues` / `DELETE .../sub_issue` (resolving integer `.id`, handling 100-child / 8-depth limits gracefully), `search_stories({:epic, number})`, and `epic_for/1` reading `.../parent` with existing Milestone read fallback.
 * **Acceptance Criteria:**
   * Child issues created or `:parent_of`-linked under a GitHub-tracked epic are attached via `POST /repos/:o/:r/issues/:parent/sub_issues` using integer `sub_issue_id` (`Req.Test` verified).
   * `GitHub.epic_for/1` prefers native parent issue and preserves `"milestone-<n>"` read compatibility; `403`/`422` sub-issue limits degrade cleanly with a cross-link comment fallback.
@@ -343,7 +343,7 @@ All implementation tickets below are designed to land sequentially without break
 ### Ticket 7 (`bd-3mcjfh` · P3 · D4 · `feature`): GitLab Group Epics (Work Items GraphQL, Premium/Ultimate) with Free-tier Issue-Link fallback
 * **Depends on:** Ticket 1
 * **Scope:**
-  * Update `Wardmast.Trackers.Gitlab`: implement Group-level Epic Work Items (`workItemCreate`, `workItemUpdate` `hierarchyWidget`, `"epic-<group>-<iid>"` refs) for Premium/Ultimate workspaces with `group_id` configured, auto-detecting `403`/missing Epic type (or `epic_mode: "issue_links"`) on GitLab Free to fall back to Project Issues (`"type: epic"` label) + `POST /projects/:id/issues/:iid/links`, plus `extract_issue_type/1`, `epic_for/1`, and `search_stories/1`.
+  * Update `Archeto.Trackers.Gitlab`: implement Group-level Epic Work Items (`workItemCreate`, `workItemUpdate` `hierarchyWidget`, `"epic-<group>-<iid>"` refs) for Premium/Ultimate workspaces with `group_id` configured, auto-detecting `403`/missing Epic type (or `epic_mode: "issue_links"`) on GitLab Free to fall back to Project Issues (`"type: epic"` label) + `POST /projects/:id/issues/:iid/links`, plus `extract_issue_type/1`, `epic_for/1`, and `search_stories/1`.
 * **Acceptance Criteria:**
   * On Premium/Ultimate config, `:epic` tickets create Group Epic Work Items via GraphQL and attach child issues via `hierarchyWidget`; on Free (`403`), falls back seamlessly to Project Issue + issue links without failing ticket creation (`Req.Test` verified).
   * `Sync.upstream_closed?/2` and `SyncTracker` close both Work Item Epics and fallback Project Issues accurately.

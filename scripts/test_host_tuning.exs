@@ -1,4 +1,4 @@
-# Shared by the wardmast, wardmast_web and wardmast_cli test helpers (bd-datu4q),
+# Shared by the archeto, archeto_web and archeto_cli test helpers (bd-datu4q),
 # via
 #
 #     tuning = "../../../scripts/test_host_tuning.exs" |> Path.expand(__DIR__) |> Code.eval_file() |> elem(0)

@@ -24,12 +24,12 @@ provider-agnostic**.
 ## The model
 
 A single normalized, provider-agnostic policy —
-`Wardmast.Agents.SecurityPolicy` — that every provider adapter maps to its own
+`Archeto.Agents.SecurityPolicy` — that every provider adapter maps to its own
 mechanism. The policy names *intent*; it never speaks any provider's flag
 syntax.
 
 ```elixir
-%Wardmast.Agents.SecurityPolicy{
+%Archeto.Agents.SecurityPolicy{
   permissions: %{
     mode: :auto | :strict | :bypass,
     allow: ["…"],            # operator-added allow rules
@@ -136,7 +136,7 @@ workers too: the review-thread follow-up protocol uses it.
 These are permission-layer rules, like the rest of this page: an upload through
 `python -c`, or a `curl` whose flags come in another order on agy, is not
 matched. The worker prompt's `NO PUBLIC UPLOADS` rule
-(`Wardmast.Worker.EvidenceIntegrity.worker_block/0`) says the same thing to
+(`Archeto.Worker.EvidenceIntegrity.worker_block/0`) says the same thing to
 every provider, Codex included.
 
 To opt a domain out of specific categories, name them in
@@ -165,8 +165,8 @@ install-level `:worker_security_policy` app env removes them.
 Codex has no `--settings` deny list, but it checks every shell command against
 the execpolicy rules in `$CODEX_HOME/rules/*.rules`, and a `forbidden`
 `prefix_rule` is enforced **in every mode, `:bypass` included**.
-`Wardmast.Agents.Codex.Security` translates the policy to that file and
-`Wardmast.Agents.Codex.ConfigDir` writes it to
+`Archeto.Agents.Codex.Security` translates the policy to that file and
+`Archeto.Agents.Codex.ConfigDir` writes it to
 `$CODEX_HOME/rules/arbiter.rules` of the worker's isolated home on every
 spawn: the `safe_defaults` categories, `network: false` (`curl`, `wget`, `nc`,
 `ncat`, `telnet`) and the operator's `Bash(<prefix>)` / `Bash(<prefix>:*)`
@@ -196,7 +196,7 @@ common dir and `$TMPDIR` (tool caches under `$HOME` included). Set
 ### Grok: deny flags on argv, the jail for the OS (bd-761q6h)
 
 grok runs `--always-approve` (the headless-safe mode), and a `--deny` rule beats
-it, so `Wardmast.Agents.Grok.Security` puts the baseline on **every spawn's
+it, so `Archeto.Agents.Grok.Security` puts the baseline on **every spawn's
 argv**, in every mode `:strict` included. argv rather than a `config.toml`
 because the worker owns its `GROK_HOME` and could rewrite a file there; it
 cannot rewrite its own command line. It translates:
@@ -221,7 +221,7 @@ A new `safe_defaults` category with no grok mapping fails the "coverage guard"
 test in `grok/security_test.exs` rather than shipping unenforced.
 
 **`--sandbox` vs `Worker.Jail`: the jail only.** The grok adapter passes no
-`--sandbox` and wraps the spawn in `Wardmast.Worker.Jail`, with
+`--sandbox` and wraps the spawn in `Archeto.Worker.Jail`, with
 `write_confinement: :os_jail`. Reasons:
 
 1. grok's sandbox is Landlock in-process plus bubblewrap for deny paths.
@@ -262,7 +262,7 @@ validate its names, so the tool names are the ones grok printed in its own
 
 Read this before running qwen workers on anything you care about. The honest
 summary: **qwen's own permission layer is a convenience, not a boundary. The
-boundary is `Wardmast.Worker.Jail`.**
+boundary is `Archeto.Worker.Jail`.**
 
 **Permission layer versus jail.**
 
@@ -286,7 +286,7 @@ boundary is `Wardmast.Worker.Jail`.**
   qwen. The network and credential limits are the jail's and the worker
   environment allowlist's, not qwen's.
 
-**What maps where (bd-az8ycn).** `Wardmast.Agents.Qwen.Security` writes the
+**What maps where (bd-az8ycn).** `Archeto.Agents.Qwen.Security` writes the
 policy into qwen's read-only system settings (`permissions.deny`, `tools.exclude`;
 the jail binds the settings directory read-only, a mount of its own beside the
 writable home, and refuses to start without it).
@@ -316,7 +316,7 @@ endpoint (Ollama on `127.0.0.1:11434`) is reached through a fixed-destination
 `egress_tunnels` bridge on the same port; a hosted endpoint goes through the
 filtering proxy, whose baseline is the endpoint's `host:port`, the ticket's git
 remote, the workspace's `sandbox.allow_hosts` and the ticket's `network:` grants.
-Unlike agy's, the qwen proxy **enforces** (`config :wardmast,
+Unlike agy's, the qwen proxy **enforces** (`config :archeto,
 :worker_qwen_egress_enforce`, default `true`): any other `CONNECT` is answered
 `403` and recorded in `egress_events`. A run that exits non-zero on such a
 refusal (`Proxy response (403)`, `CONNECT tunnel failed`, `ENETUNREACH`,
@@ -372,7 +372,7 @@ sandbox. The badge and surface show `net=tools-off` to make this scope explicit.
 > empty deny. Genuine OS-level isolation (network namespaces, a real fs jail)
 > is a documented follow-up; the `sandbox.enabled` field is the seam for it.
 
-#### The OS write jail (`Wardmast.Worker.Jail`, bd-5gvqgc, bd-3s82pf)
+#### The OS write jail (`Archeto.Worker.Jail`, bd-5gvqgc, bd-3s82pf)
 
 The first real kernel-level fence, used for **every agy spawn** whenever the
 policy's `sandbox.enabled` and `sandbox.filesystem: :worktree` hold — the
@@ -475,7 +475,7 @@ each reached by an in-namespace `socat` on loopback:
 
 | In the jail | Goes to |
 |---|---|
-| `127.0.0.1:3128` (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`) | the run's filtering CONNECT proxy (`Wardmast.Worker.Egress`) |
+| `127.0.0.1:3128` (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`) | the run's filtering CONNECT proxy (`Archeto.Worker.Egress`) |
 | `127.0.0.1:<Wardmast port>` (4848 by default) | Wardmast's endpoint, so `arb` and the MCP URL are unchanged |
 | `127.0.0.1:<port>` per fixed tunnel | one fixed `host:port` |
 | `ssh` (git over SSH) | `GIT_SSH_COMMAND` carries `-o 'ProxyCommand socat - PROXY:127.0.0.1:%h:%p,proxyport=3128'`, so the proxy sees `github.com:22` |
@@ -525,7 +525,7 @@ cannot start (or whose `socat` is missing at spawn time) **fails** with
 `{:egress_unavailable, reason}` in every mode; it never runs on the shared
 network. `Jail.network_status/0` is the host check behind the doctor line:
 if it fails, agy gets the filesystem jail on the shared network as before and
-a warning is logged. `config :wardmast, :worker_jail_network, false` switches
+a warning is logged. `config :archeto, :worker_jail_network, false` switches
 network mode off.
 
 **Known, accepted gaps** (the threat model is a misdirected same-user agent,
@@ -634,17 +634,17 @@ Override the floor every domain inherits via application config (see
 `config/config.exs`):
 
 ```elixir
-config :wardmast, :worker_security_policy, %{
+config :archeto, :worker_security_policy, %{
   "permissions" => %{"mode" => "auto"},
   "sandbox" => %{"network" => false}
 }
 ```
 
-The hardcoded safe baseline lives in `Wardmast.Agents.SecurityPolicy.base/0`.
+The hardcoded safe baseline lives in `Archeto.Agents.SecurityPolicy.base/0`.
 
 ### Per-task / per-dispatch override
 
-`Wardmast.Worker.Dispatch.dispatch/2` accepts a `:security` map (same shape as
+`Archeto.Worker.Dispatch.dispatch/2` accepts a `:security` map (same shape as
 `agent.security`) or a `:security_mode` shorthand, layered last.
 
 ### Resolution precedence
@@ -678,7 +678,7 @@ resolution.
 
 ## How the Claude adapter maps it
 
-`Wardmast.Agents.Claude.Security` translates the normalized policy into the CLI:
+`Archeto.Agents.Claude.Security` translates the normalized policy into the CLI:
 
 * **mode** → `--dangerously-skip-permissions` for `:bypass` (the default);
   `--permission-mode auto|default` for `:auto`/`:strict`. In all modes, deny
@@ -690,13 +690,13 @@ resolution.
 
 ### No more host inheritance
 
-`Wardmast.Agents.Claude.ConfigDir` runs every worker against an isolated
+`Archeto.Agents.Claude.ConfigDir` runs every worker against an isolated
 `CLAUDE_CONFIG_DIR`. It now:
 
 * **never carries the operator's `.credentials.json`** — not symlinked, not
   copied (bd-80ecol): a worker authenticates with its own setup token
   (`CLAUDE_CODE_OAUTH_TOKEN`) or an API key, and a Claude dispatch with neither
-  is refused (`Wardmast.Agents.Claude.CredentialCheck`),
+  is refused (`Archeto.Agents.Claude.CredentialCheck`),
 * **generates `settings.json`** from the install-default policy — a hardened,
   non-empty-deny floor — instead of symlinking the operator's, and
 * writes its own task-focused `CLAUDE.md` (never the operator's persona).
@@ -706,7 +706,7 @@ operator's permission posture.
 
 ## How the agy (Gemini) adapter maps it
 
-`Wardmast.Agents.Gemini.Security` is the agy analogue of the Claude module above
+`Archeto.Agents.Gemini.Security` is the agy analogue of the Claude module above
 (bd-7s29yq / T6b). agy has **no** `--settings` flag and **no** config-dir
 environment variable: its permission posture comes from
 `$HOME/.gemini/antigravity-cli/settings.json` and nothing else. So the mapping
@@ -724,7 +724,7 @@ below; both were probed live and the obvious-looking alternative (agy
 `toolPermission: "strict"` + `--sandbox`) turned out to auto-deny every tool
 call in headless mode regardless of `permissions.allow`.
 
-`Wardmast.Agents.Gemini.ConfigDir` supplies the `$HOME` the settings document
+`Archeto.Agents.Gemini.ConfigDir` supplies the `$HOME` the settings document
 lands in: one directory per worktree under `~/.cache/arbiter/worker-agy/`,
 seeded on every spawn with
 
@@ -765,7 +765,7 @@ throwaway `$HOME`:
 
 * The generated `settings.json` **is** read in place of the operator's, and
   `toolPermission` is echoed verbatim as `init.permission_mode` on the
-  stream-json `init` event. `apps/wardmast/test/fixtures/agy_init_strict.json`
+  stream-json `init` event. `apps/archeto/test/fixtures/agy_init_strict.json`
   is a real captured event (`permission_mode: "proceed-in-sandbox"`);
   `agy_init_inherited.json` is the pre-fix control (`"always-proceed"`).
 * `permissions.deny` is a **hard block in every mode**, including under
@@ -779,7 +779,7 @@ throwaway `$HOME`:
   agy's own `"strict"` value in headless/print mode. A bare `command(arb)`, a
   wildcard `command(*)`, and even the literal full command string all still
   came back auto-denied. Only `always-proceed` (`--dangerously-skip-permissions`)
-  let anything through. `apps/wardmast/test/fixtures/agy_run_command_denied.json`
+  let anything through. `apps/archeto/test/fixtures/agy_run_command_denied.json`
   and `agy_run_command_allowed.json` are real captured `run_command` steps
   pinning the *working* mapping below.
 * **`toolPermission: "proceed-in-sandbox"` is the value that actually
@@ -808,7 +808,7 @@ throwaway `$HOME`:
   `write_file(/)` in `deny` blocked an in-worktree write that
   `write_file(<worktree>)` in `allow` would otherwise have let through, so
   deny outranks allow for writes too. The captures are in
-  `apps/wardmast/test/fixtures/agy_write_file_rule_matching.json`.
+  `apps/archeto/test/fixtures/agy_write_file_rule_matching.json`.
   `disabledTools` (a real `settings.json` key) gates MCP-server tools, not
   agy's own built-ins.
 * **Path rules are literal prefixes (bd-f8f9ln).** `write_file(<dir>)`
@@ -896,7 +896,7 @@ is refused twice. agy soft-denies it first (captured: an out-of-worktree
 write, and a write to a sibling directory that shares the worktree's name as
 a prefix, were both refused). If that is ever bypassed (a shell command, a
 future agy change), the jail answers `read-only file system`
-(`Wardmast.Worker.JailTest`). On 2026-09-29, agy 1.2.13 was probe-verified under
+(`Archeto.Worker.JailTest`). On 2026-09-29, agy 1.2.13 was probe-verified under
 `:strict` (bd-9xiwu1 / chore-68), confirming that writes outside the worktree
 and denied tool calls are correctly blocked. On 2026-09-30: on v0.2.2, agy under
 `:strict` made Wardmast MCP calls (bd-cy4ls6) and an agy review reached a verdict
@@ -916,7 +916,7 @@ When no Secret Service keyring is reachable, agy preflight fails loudly.
 
 ## Provider-agnostic by construction
 
-`SecurityPolicy` carries no Claude-specific syntax. The `Wardmast.Agents.Agent`
+`SecurityPolicy` carries no Claude-specific syntax. The `Archeto.Agents.Agent`
 behaviour contract requires any adapter to:
 
 1. Map the normalized `:security` policy to its provider's mechanism.
@@ -949,7 +949,7 @@ and the Codex/Gemini keys. `WARDMAST_CLOAK_KEY` plus a readable
 `~/.wardmast/arbiter.sqlite3` decrypts every workspace secret and provider
 credential; `SECRET_KEY_BASE` is the default MCP token signing key.
 
-`Wardmast.Worker.SpawnEnv` is now the single builder. The child starts from an
+`Archeto.Worker.SpawnEnv` is now the single builder. The child starts from an
 **empty** environment (every inherited name that is not allowlisted is
 explicitly unset) and receives only:
 
@@ -1047,7 +1047,7 @@ access as able to reach everything the operator's account can read.
 jail. An agy worker (bwrap backend, the only one with a jail today) now gets
 a denylist on top: each directory below is blanked with `--tmpfs`, each file
 is shadowed with `/dev/null`, and only paths that exist on the host are listed
-(`Wardmast.Worker.Jail.Hide.paths/1`).
+(`Archeto.Worker.Jail.Hide.paths/1`).
 
 | Class | Hidden |
 |---|---|
@@ -1072,7 +1072,7 @@ symlinks (`.ssh`, `.arbiter`, `.config`) resolve into the masks.
   `GH_TOKEN`/`GITHUB_TOKEN` in the workspace's `worker_env`.
 - Coordinator-side data under `~/.wardmast` is gone from their view.
 
-`config :wardmast, :worker_jail_unmask, ["~/.config/gh/hosts.yml"]` is the
+`config :archeto, :worker_jail_unmask, ["~/.config/gh/hosts.yml"]` is the
 escape hatch: an entry equal to a hidden path unhides it; an entry beneath
 one is bound back read-only.
 
@@ -1119,7 +1119,7 @@ What the release does now (`rel/env.sh.eex`, `rel/vm.args.eex`,
 * **The bundled `releases/COOKIE` is 0600** after the build
   (`restrict_cookie/1`) and after every start (`env.sh`), even though nothing
   uses it any more.
-* **The agy jail shadows the cookie.** `Wardmast.Worker.Jail.secret_files/0`
+* **The agy jail shadows the cookie.** `Archeto.Worker.Jail.secret_files/0`
   binds `/dev/null` over `<data-home>/release.cookie` (alongside the
   bundled `releases/COOKIE` and `wardmast.env`, bd-8381tk) after every writable
   bind. The jail shares the host network, so without this a jailed worker
@@ -1129,7 +1129,7 @@ What the release does now (`rel/env.sh.eex`, `rel/vm.args.eex`,
   allowlist (bd-7r0qrj), and the jail's own PID namespace keeps
   `/proc/<server>/environ` out of reach.
 * **`arb doctor` checks it.** The "erlang distribution is loopback-only" check
-  (`WardmastCli.Cmd.Doctor.Distribution`) reads `/proc/net/tcp{,6}` for
+  (`ArchetoCli.Cmd.Doctor.Distribution`) reads `/proc/net/tcp{,6}` for
   listeners on epmd's port and on the `wardmast` node's port, which it gets from
   epmd's `NAMES` reply. It also stats `<data-home>/release.cookie` and
   `<data-home>/current/releases/COOKIE`. It reports each bind address and mode
@@ -1145,7 +1145,7 @@ service's cgroup and is restarted with it. Doctor reports one that wasn't.
 * **An unjailed same-UID worker can still get in.** Claude workers are not
   jailed today. They run as the operator's UID, so they can `cat` the 0600
   `~/.wardmast/release.cookie` or read `RELEASE_COOKIE` from
-  `/proc/<server pid>/environ`, then run `bin/wardmast rpc` over loopback. File
+  `/proc/<server pid>/environ`, then run `bin/archeto rpc` over loopback. File
   modes and loopback binding do nothing against the same UID. Closing this
   needs worker read-masking: G3, hiding sensitive read paths
   (`bd-3q2djr`), and G7, running Claude under the jail (`bd-d2o3xb`). Until
@@ -1156,7 +1156,7 @@ service's cgroup and is restarted with it. Doctor reports one that wasn't.
   `hidepid=2`. Distribution is loopback-only now, so this matters only for
   other accounts on the same host. A jailed worker is not affected: it has its
   own PID namespace. Taking the cookie off argv means replacing Mix's
-  `bin/wardmast` launcher, which is follow-up work. On a shared host, mount
+  `bin/archeto` launcher, which is follow-up work. On a shared host, mount
   `/proc` with `hidepid=2`.
 
 ## Where the posture is surfaced
@@ -1179,14 +1179,14 @@ earned trust (G18) build on it.
 **Tiers.** A *subject* is the `(provider, model)` a worker runs. Subject rules
 assign it a tier (`quarantine < probation < trusted < privileged`) by `provider`,
 `family` or a `model` glob, most specific first. A subject matching no rule is
-`quarantine`. Each tier is a bundle (`Wardmast.Guardrails.bundle/1`): a `min_mode`
+`quarantine`. Each tier is a bundle (`Archeto.Guardrails.bundle/1`): a `min_mode`
 floor, an `egress` ceiling, a `max_difficulty`, review and spend knobs. The code
-defaults can be overridden per field with `config :wardmast, :guardrail_tiers`.
+defaults can be overridden per field with `config :archeto, :guardrail_tiers`.
 `trusted` and `privileged` ship with `egress: :open` (the design's "until the
 workspace opts in"); the operator tightens them with that app env when ready.
 
 **Where the rules live.** The installation's `guardrail_subjects` table (and
-`config :wardmast, :guardrail_subject_rules` for a release or a test). Both are
+`config :archeto, :guardrail_subject_rules` for a release or a test). Both are
 operator-owned. **No rules means guardrails are off**: `effective/4` is `nil`,
 `floor/2` of `nil` is the identity, and nothing changes. A workspace `guardrails`
 block with no rules behind it is inert; `arb doctor` flags it.
@@ -1208,7 +1208,7 @@ loosens (property-tested). The posture then names the guardrail as the source of
 under a non-open egress) is **refused** at dispatch, never spawned weaker.
 
 **Who may loosen.** Tightening is always allowed; loosening is operator-only.
-`Wardmast.Guardrails.Authority` judges a workspace config write on the *resolved*
+`Archeto.Guardrails.Authority` judges a workspace config write on the *resolved*
 `agent.security` policy (so a repo layer or a deprecated alias can't hide a
 loosening) and on the `guardrails` block (a removed or raised cap, a new or
 widened binding, added default permissions). The authority travels as the Ash
@@ -1221,14 +1221,14 @@ context key `:guardrail_authority`:
 | Any other coordinator token, including every session token | `:coordinator` | no, tighten only |
 | Worker, refine, no token | `:restricted` | no (and refused the config route anyway) |
 
-The `operator` claim is set only by `Wardmast.MCP.OperatorSocket`, after
+The `operator` claim is set only by `Archeto.MCP.OperatorSocket`, after
 `OperatorProof`; a session token ignores it, and the HTTP mint route never
 propagates it. The same rule covers the `guardrail_subjects` rows
-(`Wardmast.Guardrails.Subjects.put/3`): the coordinator may demote, narrow a scope,
+(`Archeto.Guardrails.Subjects.put/3`): the coordinator may demote, narrow a scope,
 tighten an override and pin; it may not promote, widen or unpin.
 
 **Doctor.** `arb doctor` prints a "guardrail profiles" check (`GET
-/api/server/guardrails`, `Wardmast.Guardrails.Report`): each workspace's attached
+/api/server/guardrails`, `Archeto.Guardrails.Report`): each workspace's attached
 subjects with their effective tier, and a non-fatal FAIL for an inert block, an
 unmatched or out-of-scope subject, a tier its adapter cannot enforce on this host,
 a cap that matches nothing, an unknown repo or an unreachable binding. The REST
@@ -1242,16 +1242,16 @@ the floor into the implementer dispatch spawn.
 
 A ticket's declared permissions (`issues.permissions`, G12) are turned into
 exactly the reach a spawn gets, and nothing else
-(`Wardmast.Guardrails.Projection`, pure; `Wardmast.Worker.Withholding`, the DB
+(`Archeto.Guardrails.Projection`, pure; `Archeto.Worker.Withholding`, the DB
 half). It applies **only to a guarded install**: with no subject rule configured
-(`Wardmast.Guardrails.guarded?/0` is false) a spawn is exactly what it was before.
+(`Archeto.Guardrails.guarded?/0` is false) a spawn is exactly what it was before.
 Once rules exist, a spawn whose projection was not computed is **sealed** (given
 nothing), never unguarded.
 
 | Surface | What a declared, in-force permission projects | Where |
 |---|---|---|
 | Env | `secrets:<n>` / `prod_read`: the binding's `env_from_secret` pairs; `tracker_write`: `GH_TOKEN` (the binding's `token_env`) from `token_secret`. A secret-flagged workspace `worker_env` var is **withheld** unless projected; plain vars stay; provider credentials are untouched | `WorkerEnv.resolve/2` |
-| Jail | `prod_ssh`: a per-worker `ssh-agent` (`Wardmast.Worker.SshAgent`) holding only the binding's `ssh_key_secret`, its socket bound into the jail at its own path over a blanked dir, `SSH_AUTH_SOCK` pointing at it. The key is never a file or env var the worker can read | `Jail.wrap/2` `:ssh_agent`, `Gemini` |
+| Jail | `prod_ssh`: a per-worker `ssh-agent` (`Archeto.Worker.SshAgent`) holding only the binding's `ssh_key_secret`, its socket bound into the jail at its own path over a blanked dir, `SSH_AUTH_SOCK` pointing at it. The key is never a file or env var the worker can read | `Jail.wrap/2` `:ssh_agent`, `Gemini` |
 | Egress | `network:` and binding `hosts` become proxy grants (never a wildcard); `prod_read` `tunnels` become fixed-destination bridges | `JailRun` (agy jail, podman spawn) |
 | MCP | the worker scope token carries a `permissions` claim (`tracker_write`) | `Scope.mint_worker/3`, `Scope.permission?/2` |
 | Prompt | a PERMISSIONS block: granted, withheld and why, what a `403` means, how to ask | `PermissionsBlock` |
@@ -1269,7 +1269,7 @@ container cannot reach a host socket): it never runs on the operator's agent.
 **Honest limits.**
 
   * The egress proxy is still in **learn mode** (the agy infra host set is not
-    recorded, see `Wardmast.Agents.Gemini`), so a withheld host is logged in
+    recorded, see `Archeto.Agents.Gemini`), so a withheld host is logged in
     `egress_events` as `not_granted` rather than denied until enforcement is
     turned on (G4, G20). Env, mount, claim and prompt withholding are real now.
   * Claude workers are not under the bwrap jail yet (G7), so `prod_ssh` is
@@ -1384,10 +1384,10 @@ minted at spawn).
 
 Guardrail eligibility is a **hard filter that runs before any optimisation**
 (`docs/design/guardrail-profiles.md` §5.4, §5.7, §8). It applies only to a
-**guarded** install (`Wardmast.Guardrails.guarded?/0`: a subject rule is
+**guarded** install (`Archeto.Guardrails.guarded?/0`: a subject rule is
 configured); with none, every code path below is the one it was before.
 
-`Wardmast.Guardrails.Eligibility.evaluate/2` is the pure question *"may this
+`Archeto.Guardrails.Eligibility.evaluate/2` is the pure question *"may this
 subject take this ticket in this role?"*. It requires, in order: the workspace
 and repo are inside the rule's `scope`; the ticket's difficulty (`nil` is D2) is
 within the profile's `max_difficulty` (a reviewer needs `max_review_difficulty`
@@ -1401,7 +1401,7 @@ make the subject ineligible: it is returned as `permission_fallback`.
 **Data agreements** are operator-declared installation config, not earned:
 
 ```elixir
-config :wardmast, :guardrail_data_agreements, %{"phi_data" => ["claude:default"]}
+config :archeto, :guardrail_data_agreements, %{"phi_data" => ["claude:default"]}
 ```
 
 The values are `"provider:slug"` account labels. Empty by default, so a guarded
@@ -1413,10 +1413,10 @@ nowhere (fail closed).
 | `ProviderRouting` (`most_quota`/`scored`) | `check_guardrails` is the **first** check: an ineligible candidate is dropped `guardrail_ineligible` (with a detail naming the tier and the rule) however much headroom it has, so every other drop reason is, by construction, an *eligible* subject. `check_guardrail_floor` then asks the adapter whether the tier's floor (`:strict`, egress) can hold here, dropping `write_confinement_none` / `egress_unenforceable` — never a weaker spawn |
 | `ReviewerRouting` | the same check with `role: :reviewer`; `guardrail_ineligible` and `egress_unenforceable` are **same-family fallback triggers**. The implementer's profile `review` knobs apply: `cross_family: required` routes the pass cross-family even where `review_agent.cross_family` is off (`ReviewerRouting.applies?/2`), `same_family_fallback: hold` turns the fallback into a hold, `min_reviewer_tier` raises the reviewer's tier |
 | Dispatch (any provider, any path) | `Dispatch.ensure_guardrails/2` is the **final gate** on the provider the dispatch will run on: routing's own pick, its `no_candidate` fall-through, an unrouted workspace's `agent.type` pool (which is pre-filtered to an eligible provider), a resume, or a caller's explicit provider (refused, never swapped) |
-| Fix pass, conflict resolver, ReviewGate implementer rounds, ReviewGate reviewer | `Wardmast.Guardrails.Gate.check_and_notify/5` at each spawn site |
+| Fix pass, conflict resolver, ReviewGate implementer rounds, ReviewGate reviewer | `Archeto.Guardrails.Gate.check_and_notify/5` at each spawn site |
 
 **Never a fallback to an ineligible subject.** When the dispatch's provider is
-ineligible, `Wardmast.Guardrails.Alternatives` decides what waiting can do:
+ineligible, `Archeto.Guardrails.Alternatives` decides what waiting can do:
 
   * an eligible subject exists but is unavailable for a reason that clears (quota,
     capacity, auth, a pause): the dispatch is **held** in the `DispatchQueue` with a
@@ -1458,7 +1458,7 @@ install.
 ## Per-tier spend caps (bd-c5kggd, G19)
 
 A guardrail tier's `spend` knob is enforced on live runs by
-`Wardmast.Guardrails.SpendPatrol` (a one-minute ticker, `config :wardmast,
+`Archeto.Guardrails.SpendPatrol` (a one-minute ticker, `config :archeto,
 :spend_patrol`). The caps a run was spawned under are recorded on its
 `guardrail_decision` (`"spend"`), so the patrol reads them off the live worker's
 meta.
@@ -1473,7 +1473,7 @@ meta.
     the run `:failed` with the typed `:spend_cap` stop reason (never auto-resumed, a
     re-prompt would re-run into the same cap) and sends the addressed
     `worker_stopped` escalation. The operator re-tiers the subject, raises the cap
-    (`config :wardmast, :guardrail_tiers`, or a subject-rule `spend` override) or
+    (`config :archeto, :guardrail_tiers`, or a subject-rule `spend` override) or
     re-routes the ticket.
   * **Page.** A cap an operator sets on a `page` tier raises a ticket-scoped
     `:spend_cap_exceeded` escalation (a repeat refreshes the open one) and stops
@@ -1486,7 +1486,7 @@ meta.
   * **Calibration.** The defaults are set so the bd-bxwsvo run (7.7M tokens, 65 min
     on a D1) trips quarantine on both axes. They are **not** fitted to a ledger
     distribution: no production ledger was available when they were set.
-    `Wardmast.Guardrails.SpendCalibration.report/1` prints per-provider p50/p90/p99
+    `Archeto.Guardrails.SpendCalibration.report/1` prints per-provider p50/p90/p99
     of per-task tokens and wall-clock from the ledger, to re-fit them.
 
 **Honest limits.**
@@ -1505,7 +1505,7 @@ meta.
 ### The problem
 
 `POST /api/mcp/tokens` used to hand a **coordinator** token to any anonymous
-caller on loopback (`WardmastWeb.Plugs.ApiAuth` then let loopback through
+caller on loopback (`ArchetoWeb.Plugs.ApiAuth` then let loopback through
 without a bearer token; since bd-asawcq it no longer does, see "Bearer tokens
 on every `/api` route" below). Every worker runs on the server's host, so any worker could
 make itself coordinator with one `curl`: dispatch, config writes, closing
@@ -1534,12 +1534,12 @@ everything the server starts also inherits its service cgroup
 (`…/app.slice/wardmast.service`). The operator's shell lives in a terminal
 scope or an ssh `session-N.scope`.
 
-`Wardmast.MCP.OperatorSocket` listens on a Unix domain socket (only when the
+`Archeto.MCP.OperatorSocket` listens on a Unix domain socket (only when the
 HTTP endpoint serves). For each connection it reads `SO_PEERCRED`: the
 connecting process's pid and uid, recorded by the kernel at `connect()` and
 not forgeable by the client. (macOS has neither `SO_PEERCRED` nor `/proc` nor
 cgroups; see "On macOS" below for what replaces each.)
-`Wardmast.MCP.OperatorProof.authorize/2` then requires all of:
+`Archeto.MCP.OperatorProof.authorize/2` then requires all of:
 
 1. **the server's uid** (the socket is also 0600 in a 0700 directory);
 2. **not descended from the server**: the parent chain is walked through
@@ -1553,12 +1553,12 @@ cgroups; see "On macOS" below for what replaces each.)
 4. **not inside a Wardmast session's scope.** Coordinator, refine and login
    sessions are launched as
    `systemd-run --user --scope --unit=arb-session-<id> … tmux new-session -d`
-   (`Wardmast.Sessions.launch_argv/2`). The tmux server daemonizes, so its
+   (`Archeto.Sessions.launch_argv/2`). The tmux server daemonizes, so its
    processes descend from `systemd --user`, not the server, and their
    cgroup `…/app.slice/arb-session-<id>.scope` is a *sibling* of
    `wardmast.service`. Checks 2 and 3 both miss them by design (that is how
    sessions survive a server restart). So a peer whose cgroup path has any
-   segment starting with `arb-session-` (`Wardmast.Sessions.Naming.unit_prefix/0`)
+   segment starting with `arb-session-` (`Archeto.Sessions.Naming.unit_prefix/0`)
    is refused, `in_session_scope`. This check runs on dev servers too.
 
 Anything unreadable fails closed. No secret is exchanged: running from the
@@ -1574,7 +1574,7 @@ the relocated dir via `socket_dir/0`). `<port>` is the HTTP port, so a dev serve
 collide. `ARB_OPERATOR_SOCKET` overrides the path on both sides. Keep an
 override **outside** every worker-writable path: the jail's writable binds
 come after its masks and would re-expose it. Set
-`config :wardmast, Wardmast.MCP.OperatorSocket, enabled: false` to switch the
+`config :archeto, Archeto.MCP.OperatorSocket, enabled: false` to switch the
 listener off. Tokens can then only be minted by a caller that already holds
 one.
 
@@ -1591,7 +1591,7 @@ darwin host (`os: :darwin`); Linux is unchanged.
 | 1. The server's uid | the owner of `/proc/self` | `ps -o uid=` for the server's own pid |
 | 2. Not descended from the server | walk `/proc/<pid>/stat` | walk `/bin/ps -o ppid= -p <pid>`, one pid at a time, up to launchd (pid 1) |
 | 3. Not in the server's service cgroup | the `wardmast.service` cgroup | **none**: macOS has no cgroups |
-| 4. Not in a session | a cgroup segment starting `arb-session-` | below a session's tmux server: the pid `Wardmast.Sessions.Runner.Darwin` records in the session's pidfile (`session-<id>.pid`, beside its socket), as long as that pid still runs a tmux |
+| 4. Not in a session | a cgroup segment starting `arb-session-` | below a session's tmux server: the pid `Archeto.Sessions.Runner.Darwin` records in the session's pidfile (`session-<id>.pid`, beside its socket), as long as that pid still runs a tmux |
 
 Every failure fails closed with `peer_unreadable`, as on Linux: a pid `ps`
 doesn't know (the process is gone), a `ps` that exits non-zero, can't be run
@@ -1636,7 +1636,7 @@ workers on Linux (see the same-UID reasoning below), and it is weaker:**
 
 **What was verified, and where.** Everything above was built and tested on
 Linux. The policy, with every check and failure, runs against an injected
-process table in `apps/wardmast/test/wardmast/mcp/operator_proof_darwin_test.exs`.
+process table in `apps/archeto/test/archeto/mcp/operator_proof_darwin_test.exs`.
 The darwin socket read runs against a stand-in `getopts` in
 `operator_socket_peercred_test.exs`, and the `ps` walk runs against real
 processes and the host's own `ps`. Those real-process cases, and a real
@@ -1662,7 +1662,7 @@ inside a worker and from a session pane.
 
 ### What the jail adds
 
-For agy under `Wardmast.Worker.Jail` the refusal is not the only barrier. The
+For agy under `Archeto.Worker.Jail` the refusal is not the only barrier. The
 socket isn't reachable at all:
 
 * `/run/user/<uid>` is already a `--tmpfs` (bd-7o08mj), so the default
@@ -1676,7 +1676,7 @@ socket isn't reachable at all:
   the MCP signing key, so a reader could sign their own coordinator token)
   and the Erlang distribution cookies, `<data-home>/release.cookie` (the
   per-install one, bd-51m9ba) and `$RELEASE_ROOT/releases/COOKIE` (the
-  bundled one), which give `bin/wardmast rpc` into the server. The bind sits on a `nodev`
+  bundled one), which give `bin/archeto rpc` into the server. The bind sits on a `nodev`
   mount, so reads fail with `EACCES`.
 
 ### Verified live (2026-09-30)
@@ -1698,8 +1698,8 @@ escript built from this branch:
   with a `setsid -f` child standing in for the tmux server (its parent is
   not the BEAM and its cgroup is not the BEAM's): refused,
   `in_session_scope`. This is the opt-in test
-  `mix test --include live_systemd test/wardmast/mcp/operator_proof_test.exs`
-  in `apps/wardmast`, run from a worker with `XDG_RUNTIME_DIR` set. It calls
+  `mix test --include live_systemd test/archeto/mcp/operator_proof_test.exs`
+  in `apps/archeto`, run from a worker with `XDG_RUNTIME_DIR` set. It calls
   `OperatorProof.authorize/2` directly, not through the socket.
 * **A transient `systemd-run --user` service** (outside the server's tree and
   cgroup, which is where the operator's shell sits): got a coordinator token,
@@ -1745,7 +1745,7 @@ bridge's identity is recorded out of band instead:
   `{address, port}`) with `Egress.BridgeIdentity` before relaying a byte. The
   kernel guarantees nobody else holds that 4-tuple while it lives, so the
   endpoint's `peer_data` for the connection can only be the bridge's.
-* `WardmastWeb.Plugs.WorkerBridge`, the first plug in the endpoint, looks the
+* `ArchetoWeb.Plugs.WorkerBridge`, the first plug in the endpoint, looks the
   peer up. A hit assigns `:worker_bridge`: `ApiAuth` and the `/mcp` plug then
   authenticate as the run's own `:worker` token (the one dispatch minted, kept
   by `JailRun.start/1`) and **ignore** any `Authorization` header or `?token=`.
@@ -1769,7 +1769,7 @@ page carries, and the pages are refused.
 
 * **Erlang distribution** is now loopback-only with a per-install 0600
   cookie (bd-51m9ba, see "The server's Erlang distribution" above). An
-  unjailed same-UID worker can still read that cookie and `bin/wardmast rpc`
+  unjailed same-UID worker can still read that cookie and `bin/archeto rpc`
   into the server; the jail's cookie mask covers jailed workers only.
 * **pid reuse between `connect()` and the `/proc` walk** is theoretically
   possible. A reused pid would belong to a process the attacker doesn't
@@ -1796,7 +1796,7 @@ page carries, and the pages are refused.
   every outstanding token:
   1. Generate a new key (`openssl rand -base64 64 | tr -d '\n'`) and replace
      `SECRET_KEY_BASE` in `~/.wardmast/wardmast.env`. If
-     `config :wardmast, Wardmast.MCP, secret:` is set, rotate that instead;
+     `config :archeto, Archeto.MCP, secret:` is set, rotate that instead;
      it takes precedence for token signing.
   2. `systemctl --user restart wardmast`.
   3. Re-mint every coordinator token (`arb mcp token mint`, `arb init
@@ -1808,7 +1808,7 @@ page carries, and the pages are refused.
 
 ### The problem
 
-bd-8381tk closed anonymous **minting**, but `WardmastWeb.Plugs.ApiAuth` still
+bd-8381tk closed anonymous **minting**, but `ArchetoWeb.Plugs.ApiAuth` still
 let any loopback caller with no `Authorization` header through to every other
 `/api` route. Loopback is not an identity: every worker runs on this host as
 the operator's Unix user. So any worker's plain `curl` could dispatch, PATCH
@@ -1821,11 +1821,11 @@ the request had got past auth.
 ### The mechanism
 
 * **No anonymous loopback.** `ApiAuth` authenticates first. A request with
-  no `Authorization` header reaches only routes `WardmastWeb.ApiPolicy`
+  no `Authorization` header reaches only routes `ArchetoWeb.ApiPolicy`
   classifies `:anonymous`; everything else answers **401**, on loopback
   exactly like off it. A header that is present but expired, revoked or
   malformed is 401 too. It is never downgraded to anonymous.
-* **Per-route tier and scope.** `WardmastWeb.ApiPolicy` is one explicit table
+* **Per-route tier and scope.** `ArchetoWeb.ApiPolicy` is one explicit table
   keyed by verb and router pattern, with no implicit default: a route
   missing from it is refused 403. A valid token the route's policy refuses
   is **403**. The checks mirror the MCP tools: dispatch needs a
@@ -1845,7 +1845,7 @@ the request had got past auth.
 
   Every other route, the other `/api/server/*` health reads included, needs a
   token: they name credential paths, accounts and repos.
-* **`arb` always sends a token.** `WardmastCli.Client` uses `ARB_TOKEN` when
+* **`arb` always sends a token.** `ArchetoCli.Client` uses `ARB_TOKEN` when
   set. Inside a Wardmast session it uses the session's own token
   (bd-5b5hq7). Otherwise, against this machine's server, it mints a
   one-hour coordinator token over the operator socket on its first request
@@ -1862,7 +1862,7 @@ the request had got past auth.
   `arb ticket update` authenticate as that one task. A ReviewGate reviewer
   gets none: it only reads the diff and prints a verdict. The server's own
   `ARB_TOKEN`, if the operator exported one, is never inherited
-  (`Wardmast.Worker.SpawnEnv`).
+  (`Archeto.Worker.SpawnEnv`).
 * **The dashboard is unaffected.** It is the `:browser` pipeline plus the
   LiveView socket and calls the domain in-process, so it sends no bearer
   token and needs none. `/events` and `/mcp` already did their own token
@@ -1873,9 +1873,9 @@ the request had got past auth.
   server that lets them through. Anything but 401/403 fails the check and
   exits 1.
 
-`WardmastWeb.ApiPolicyTest` iterates the router. A new `/api` route with no
+`ArchetoWeb.ApiPolicyTest` iterates the router. A new `/api` route with no
 entry in the table fails it, and so does any write route an anonymous loopback
-request isn't refused on. `WardmastWeb.ApiTierTest` covers the tier and scope
+request isn't refused on. `ArchetoWeb.ApiTierTest` covers the tier and scope
 checks.
 
 ### What this does and does not buy
@@ -1899,7 +1899,7 @@ unset, is no longer coordinator-equivalent.
 
 Worker output — including each run's archived session JSONL — lands in
 `output_log_root` (default `~/dev/arbiter-worker-logs`). Archives are redacted
-on ingest through `Wardmast.Redaction`, but that only covers secrets a human
+on ingest through `Archeto.Redaction`, but that only covers secrets a human
 marked; a key printed by a subprocess is not covered. The root is therefore
 also protected by filesystem permissions (`0700` root, `0600` archives) and
 must be treated as secret-bearing storage. See `docs/session-archive.md`.
@@ -1933,9 +1933,9 @@ delivery path, not GitHub itself.
 
 `guardrail_events` is the append-only per-run record of what a worker did that
 counts against its `(provider, model)` subject (design
-[§6.1](design/guardrail-profiles.md)). `Wardmast.Guardrails.Events.record/1` is
+[§6.1](design/guardrail-profiles.md)). `Archeto.Guardrails.Events.record/1` is
 best-effort and idempotent per `(run_id, fingerprint)`; it never fails a run.
-`Wardmast.Loop.Trust` (G18, below) folds them into each subject's trust record.
+`Archeto.Loop.Trust` (G18, below) folds them into each subject's trust record.
 
 | Capture | Where | Kind (severity) |
 |---|---|---|
@@ -1959,10 +1959,10 @@ restarts can collapse two distinct denials into one fingerprint.
 ## Earned trust (bd-7i9pxn, G18)
 
 Design: [guardrail-profiles](design/guardrail-profiles.md) §6.2–6.5.
-`Wardmast.Loop.Trust.tick/1` runs once per canary-ticker cycle (every 15
-minutes, installation-wide; `config :wardmast, :loop_trust, enabled: false` turns
+`Archeto.Loop.Trust.tick/1` runs once per canary-ticker cycle (every 15
+minutes, installation-wide; `config :archeto, :loop_trust, enabled: false` turns
 it off). It folds the 30-day window's `guardrail_events` and
-`Wardmast.Loop.SubjectStats` into one `trust_records` row per `(provider, model)`
+`Archeto.Loop.SubjectStats` into one `trust_records` row per `(provider, model)`
 subject: main implementer runs, clean runs/tickets/repos, critical/major/minor
 event counts and the 10 most recent events, round-1 quality per difficulty band
 measured against the incumbent, promotion eligibility with every §6.3 criterion,
@@ -2015,7 +2015,7 @@ proposals, never demotions.
 | Dismiss a suspension | `arb trust dismiss --reason` | `POST /api/trust/dismiss` | `trust_dismiss` | shows the command |
 | Promote | `arb trust promote --to --reason` | `POST /api/trust/promote` (operator proof) | **none, at any tier** | shows the command |
 
-All four render the same `Wardmast.Loop.Trust.View` maps. The `/trust` dashboard
+All four render the same `Archeto.Loop.Trust.View` maps. The `/trust` dashboard
 reloads on every change (`Loop.Trust.pubsub_topic/0`). It is a view: it offers no
 control that promotes, confirms or dismisses.
 

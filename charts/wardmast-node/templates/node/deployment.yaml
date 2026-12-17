@@ -56,7 +56,7 @@ spec:
               value: {{ include "wardmast-node.nodeName" . | quote }}
             - name: ARB_K8S_SELF_UPGRADE
               value: "false"
-            # bd-alr3zr: see Wardmast.NodeAgent.K8s.ControllerManifest (same two variables).
+            # bd-alr3zr: see Archeto.NodeAgent.K8s.ControllerManifest (same two variables).
             - name: RELEASE_MODE
               value: interactive
             - name: ERL_AFLAGS

@@ -36,8 +36,8 @@ erl_crash.dump
 # Local Claude Code agent config.
 .claude/
 
-# Per-spawn Wardmast.MCP client config — written into each acolyte worktree by
-# Wardmast.MCP.AgentConfig with a bearer scope token baked in. Never commit it.
+# Per-spawn Archeto.MCP client config — written into each acolyte worktree by
+# Archeto.MCP.AgentConfig with a bearer scope token baked in. Never commit it.
 .mcp.json
 
 # Agent-generated build artifacts — not part of the canonical repo.
@@ -49,7 +49,7 @@ MORNING-BRIEF.md
 .arbiter/
 
 # Compiled Erlang/Elixir beam artifacts — mix test can compile these into the
-# worktree root (e.g. Elixir.Wardmast.Worker.Worktree.beam). They are never
+# worktree root (e.g. Elixir.Archeto.Worker.Worktree.beam). They are never
 # part of the canonical repo and must not trip the commit gate (bd-3gpeoz).
 *.beam
 
@@ -73,7 +73,7 @@ MORNING-BRIEF.md
 # Scratch test files at root — never commit (prevents test.exs scratch scripts).
 /test.exs
 
-# Candidate account plan emitted by `mix wardmast.accounts.census` (bd-1p8n2d).
+# Candidate account plan emitted by `mix archeto.accounts.census` (bd-1p8n2d).
 # Workspace names, env var names and credential fingerprints — not to be
 # committed by accident.
 accounts.json
@@ -87,7 +87,7 @@ accounts.json
 .arbiter.env.backup
 
 # The CDP capture runner's npm install (bd-485ts3); the worker image runs its own `npm ci`.
-/apps/wardmast/priv/capture/node_modules/
+/apps/archeto/priv/capture/node_modules/
 
 # Desktop shell prototype (bd-aisgkf): cargo build output.
 /desktop/target/

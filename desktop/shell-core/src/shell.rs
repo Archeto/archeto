@@ -5,7 +5,7 @@
 //!  * **Quit** checks for live work first; with any (or an unreadable drain
 //!    state) it asks, and only on confirmation stops the release with SIGTERM,
 //!    which runs the server's own orderly shutdown so its workers are marked
-//!    interrupted and `Wardmast.Workers.Reconciler` can resume them on the next
+//!    interrupted and `Archeto.Workers.Reconciler` can resume them on the next
 //!    start. Declining changes nothing.
 
 use crate::quit::{self, LiveWork, QuitPrompt};
