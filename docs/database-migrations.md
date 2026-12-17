@@ -137,6 +137,43 @@ history and refuse to run on Postgres.
 
 `Archeto.Test.FlavourSql` is the same translation for tests.
 
+## Concurrent writers: `WriterLock` and `Repo.after_commit`
+
+SQLite runs one writer at a time. Postgres runs writers side by side at READ
+COMMITTED, and AshPostgres runs an action that has hooks inside a transaction.
+Two rules follow (PG-5, bd-5isz7d):
+
+- **A read-then-write section takes a writer lock.**
+  `Archeto.Repo.WriterLock.transaction(scopes, fun)` runs `fun` in a transaction
+  that holds one `pg_advisory_xact_lock` per scope on Postgres (sorted, so two
+  sections that share scopes cannot deadlock) and is opened `IMMEDIATE` on
+  SQLite. `WriterLock.lock!/1` takes the same locks from inside a transaction
+  that is already open. The scopes in use:
+  - `{"dependency_graph", workspace_id}`: the cycle check and every edge write.
+  - `{"rank", workspace_id}`: rank moves and renumbering, through `Archeto.Tasks.Rank.transaction/2`.
+  - `{"provider_settings", workspace_id}`.
+  - `{"provider_account", account_id}` (`Accounts.writer_scope/1`): credential rotation, delete, merge and attach.
+  - `{"issue_permissions", issue_id}`: permission grant and deny.
+  - `"ticket_transition_backfill"`.
+
+  A section that needs two scopes takes both in one call. `Create` and
+  `BatchCreate` take rank before graph, and nothing nests them the other way
+  round.
+- **A hook whose effect leaves the database runs after the commit.** A PubSub
+  broadcast, a process start or stop, a tracker sync, a cache invalidation or a
+  mailbox delivery goes through `Archeto.Repo.after_commit/1`. The callback
+  waits for the outermost transaction's commit and is dropped on rollback.
+  Outside a transaction it runs at once, which covers SQLite, where actions run
+  without one. A hook that only writes rows belonging to the same unit (an
+  attention span, a permission record) stays inside the transaction.
+
+`Archeto.Test.Unboxed.race/2` runs writers on separate connections that each
+commit, released together from a barrier.
+`test/archeto/tasks/multi_writer_test.exs` (`:postgres_flavour`, 15 rounds per
+race) covers the races these locks close.
+`test/archeto/tasks/lifecycle_broadcast_test.exs` (both flavours) checks that
+each lifecycle broadcast fires once per transition.
+
 ## Testing on Postgres
 
 The suite builds for either storage flavour (`WARDMAST_DB_ADAPTER`) and runs on
@@ -221,15 +258,16 @@ about SQLite itself (the tagged files are the ones the groups do not list). The
 last group is the only one without a Postgres error of its own; most of it is a
 knock-on of the groups above (for example a LiveView whose async read hits
 `json_valid` and then fails on a missing element), so re-triage it once PG-4a and
-PG-4b land.
+PG-4b land. That re-triage is done; its results are under "Re-measured on
+2026-12-17" below the lists.
 
 | Cause | Tests | Files | Owner |
 |---|---|---|---|
 | Raw SQL in SQLite dialect (`?` placeholders, string ids bound to uuid columns, `instr`, array/length functions, `INSERT OR`...) | 971 | 116 | PG-4b bd-3twmnv |
 | SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov: ported through `Archeto.Repo.Dialect` (`json_text/2` and the raw-SQL helpers); re-measure on the next `test-postgres` run |
 | Runtime/boot config still reading a SQLite `DATABASE_PATH` or `Repo.config()[:database]` | 9 | 2 | PG-2 bd-de2cmd |
-| Code that opens or hides the SQLite database file (`Jail.Hide.database_files/1`, `Doctor.Platform` database path) | 51 | 9 | PG-7 bd-c9uk4e |
-| Assertion/runtime failures without a Postgres error of their own (knock-on of the rows above, sandbox-owner teardown noise, async timing) | 90 | 37 | re-triage after PG-4a/4b; remainder PG-5 bd-5isz7d |
+| Code that opens or hides the SQLite database file (`Jail.Hide.database_files/1`, `Doctor.Platform` database path) | 51 | 9 | PG-7 bd-c9uk4e; all pass since PG-5 bd-5isz7d (2026-12-17) |
+| Assertion/runtime failures without a Postgres error of their own (knock-on of the rows above, sandbox-owner teardown noise, async timing) | 90 | 37 | re-triaged by PG-5 bd-5isz7d after PG-4a/4b: all pass (2026-12-17) |
 | Fails on SQLite too in this environment (not Postgres) | 2 | 2 | baseline |
 
 <details><summary>Raw SQL in SQLite dialect (971 tests, 116 files; PG-4b bd-3twmnv)</summary>
@@ -458,6 +496,38 @@ PG-4b land.
 - `apps/archeto/test/archeto/worker/withholding_test.exs` (1)
 
 </details>
+
+#### Re-measured on 2026-12-17 (PG-5, bd-5isz7d)
+
+These results come from re-running files, not the whole suite. They were taken
+against `postgres:17` after PG-4a, PG-4b and PG-7 merged, and every touched
+file was also run on SQLite.
+
+- **The last group (37 files):** all pass, the 23 archeto files and the 14
+  archeto_web files. Nothing in that group is still owed.
+- **The PG-7 group (9 files):** all 278 tests pass. A control run with the
+  `Jail.Hide` fix reverted fails the same 51.
+- **The raw-SQL group, in part:** these pass now:
+  - the 10 `apps/archeto/test/archeto/nodes*` files (270 tests; a control run
+    with the uuid binding reverted fails exactly these 270);
+  - the 27 node and remote archeto_web files (`node_*`, `remote_*`,
+    `controllers/api/node_*`, `plugs/node_auth_test.exs`);
+  - `live/reports_live_test.exs`, `controllers/api/account_controller_test.exs`
+    and `skills/invocation_parser_test.exs`.
+
+  The rest of the raw-SQL group and the JSON group were not re-measured here.
+  The next `test-postgres` run, whose job summary lists the failing tests, is
+  the measure for those.
+
+What was still broken after PG-4a/4b:
+
+| Cause | Where | Fix |
+|---|---|---|
+| A uuid id bound as text (`uuid = character varying`), so no node could redeem a join token or have its pairing approved | `Archeto.Nodes` claim/unclaim, `Nodes.Pairing` transition/revert | `type(^id, Ecto.UUID)` |
+| The Repo's `:database` (a database name on Postgres) taken for the SQLite file: `Hide.paths/1` raised, and every `hide_reads: true` jail with it | `Worker.Jail.Hide` | read it only on SQLite |
+| A `uuid` column read back as 16 raw bytes and used as a map key | `Workers.PrepushSteps.coverage/1` (`/api/nodes`' `prepush_checks`) | `Dialect.load_uuid/1` |
+| An unqualified counter in `ON CONFLICT DO UPDATE`, ambiguous on Postgres | the `skills_usage` upsert | `skills_usage.<col> + 1` |
+| SQLite SQL, uuid binding or `render_async`'s 100 ms default in the tests themselves | the tests | `Repo.Dialect` / `FlavourSql`, an expectation picked per flavour, the scaled `@async_timeout` |
 
 ## Release deploys
 
