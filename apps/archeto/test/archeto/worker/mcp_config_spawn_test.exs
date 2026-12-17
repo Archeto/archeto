@@ -103,6 +103,31 @@ defmodule Archeto.Worker.MCPConfigSpawnTest do
     refute Keyword.has_key?(skipped, :mcp_tools?)
   end
 
+  # bd-c51abk: a node-placed Codex dispatch has no `codex` on the server, so the
+  # worker-side MCP config check must skip instead of logging an error.
+  test "a node-placed codex dispatch skips the worker-side MCP check without an error",
+       %{sandbox: sandbox, ws: ws} do
+    import ExUnit.CaptureLog
+    prior_level = Logger.level()
+    Logger.configure(level: :error)
+    on_exit(fn -> Logger.configure(level: prior_level) end)
+
+    {:ok, task} = Ash.create(Issue, %{title: "codex node", workspace_id: ws.id})
+    opts = [repo: "test/repo", agent_type: :codex, node: "node-1"]
+
+    log =
+      capture_log(fn ->
+        _ = Dispatch.inject_mcp_config(task, sandbox.repo, opts)
+
+        for pid <- Task.Supervisor.children(Archeto.Worker.MCPVerifySupervisor) do
+          ref = Process.monitor(pid)
+          assert_receive {:DOWN, ^ref, :process, ^pid, _}, 15_000
+        end
+      end)
+
+    refute log =~ "worker-side MCP config check failed"
+  end
+
   # bd-asawcq: `/api` needs a bearer token, so the worker's own `arb` gets
   # its worker token as ARB_TOKEN — the same one its MCP config carries —
   # whether or not an MCP config could be written (agy with no isolated

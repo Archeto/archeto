@@ -39,6 +39,26 @@ defmodule Archeto.Doctor.HeadlessTest do
 
       assert Headless.agy_service_account?()
     end
+
+    test "false when the antigravity account is parked (enabled: false)" do
+      account =
+        Ash.create!(ProviderAccount, %{
+          provider: :antigravity,
+          slug: "sa-off-#{System.unique_integer([:positive])}"
+        })
+
+      Ash.create!(ProviderCredential, %{
+        provider_account_id: account.id,
+        kind: :service_account,
+        env_var: "GOOGLE_APPLICATION_CREDENTIALS",
+        fingerprint: "abc",
+        secret: "{}"
+      })
+
+      assert Headless.agy_service_account?()
+      Archeto.Repo.query!("UPDATE provider_accounts SET enabled = false")
+      refute Headless.agy_service_account?()
+    end
   end
 
   describe "agy_cli_skipped?/1" do

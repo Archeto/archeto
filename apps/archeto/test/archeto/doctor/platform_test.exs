@@ -50,6 +50,25 @@ defmodule Archeto.Doctor.PlatformTest do
     assert Enum.any?(local.clis, &(&1.status == :missing))
   end
 
+  test "agy service account: a missing antigravity CLI is n/a, others stay missing" do
+    clis = Archeto.Agents.CliDetection.detect_all(path: "/nonexistent")
+
+    report =
+      Platform.report(
+        os: {:unix, :linux},
+        path: "/usr/bin",
+        find: fn _, _ -> nil end,
+        headless: false,
+        agy_service_account: true,
+        clis: clis
+      )
+
+    agy = Enum.find(report.clis, &(&1.provider == "antigravity"))
+    assert agy.status == :na
+    assert is_binary(agy.detail)
+    assert Enum.any?(report.clis, &(&1.provider != "antigravity" and &1.status == :missing))
+  end
+
   test "linux: the PATH is unchanged" do
     report = Platform.report(os: {:unix, :linux}, path: "/usr/bin", find: fn _, _ -> nil end)
 

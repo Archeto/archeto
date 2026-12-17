@@ -188,6 +188,16 @@ defmodule ArchetoWeb.Api.ServerControllerTest do
       assert resp["status"] == "unknown"
       assert resp["problems"] == []
     end
+
+    test "reports n/a when every workspace is remote_only (bd-c51abk)", %{conn: conn} do
+      Ash.create!(Archeto.Tasks.Workspace, %{
+        name: "ro-#{System.unique_integer([:positive])}",
+        config: %{"worker" => %{"placement" => "remote_only"}}
+      })
+
+      resp = conn |> get("/api/server/agy_models") |> json_response(200)
+      assert resp["status"] == "na"
+    end
   end
 
   describe "GET /api/server/grok_auth" do

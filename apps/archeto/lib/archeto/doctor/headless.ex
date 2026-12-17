@@ -35,8 +35,8 @@ defmodule Archeto.Doctor.Headless do
         join: a in "provider_accounts",
         on: a.id == c.provider_account_id,
         where:
-          c.kind == "service_account" and c.active == true and a.provider == "antigravity" and
-            is_nil(a.deleted_at),
+          c.kind == "service_account" and c.active == true and a.enabled == true and
+            a.provider == "antigravity" and is_nil(a.deleted_at),
         select: 1,
         limit: 1
       )

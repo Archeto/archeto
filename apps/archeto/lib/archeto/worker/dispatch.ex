@@ -6285,7 +6285,10 @@ defmodule Archeto.Worker.Dispatch do
 
       result = Archeto.MCP.AgentConfig.write(provider, worktree_path, write_opts)
       _ = surface_unsupported_mcp_config(task, provider, result)
-      _ = maybe_verify_codex_mcp_connection(task, provider, result, write_opts, worktree_path)
+
+      _ =
+        maybe_verify_codex_mcp_connection(task, provider, result, write_opts, worktree_path, opts)
+
       {provider, result}
     else
       :skipped
@@ -6419,10 +6422,13 @@ defmodule Archeto.Worker.Dispatch do
          :codex,
          :ok,
          write_opts,
-         worktree_path
+         worktree_path,
+         opts
        ) do
-    # bd-c51abk: a `remote_only` workspace has no `codex` on this host.
-    headless_dispatch? = Placement.mode(load_workspace(task)) == :remote_only
+    # bd-c51abk: a `remote_only` workspace, or a dispatch placed on a node, has
+    # no `codex` on this host.
+    headless_dispatch? =
+      Keyword.get(opts, :node) != nil or Placement.mode(load_workspace(task)) == :remote_only
 
     Task.Supervisor.start_child(Archeto.Worker.MCPVerifySupervisor, fn ->
       require Logger
@@ -6466,8 +6472,15 @@ defmodule Archeto.Worker.Dispatch do
     :ok
   end
 
-  defp maybe_verify_codex_mcp_connection(_task, _provider, _write_result, _write_opts, _wt),
-    do: :ok
+  defp maybe_verify_codex_mcp_connection(
+         _task,
+         _provider,
+         _write_result,
+         _write_opts,
+         _wt,
+         _opts
+       ),
+       do: :ok
 
   # Resolve the layered effective skill set for this dispatch (workspace → repo
   # → per-task, with opt-out and code-awareness — see `Archeto.Skills.Selection`).
