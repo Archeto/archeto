@@ -62,7 +62,9 @@ defmodule Archeto.Messages.MessageTest do
 
       assert {:error, :boom} =
                Repo.transaction(fn ->
-                 {:ok, _} = Message.notify(%{workspace_id: @ws, subject: "tx", body: "rolled back"})
+                 {:ok, _} =
+                   Message.notify(%{workspace_id: @ws, subject: "tx", body: "rolled back"})
+
                  Repo.rollback(:boom)
                end)
 

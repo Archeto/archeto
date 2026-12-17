@@ -138,7 +138,10 @@ defmodule Archeto.Tasks.LifecycleBroadcastTest do
   end
 
   defp ticket!(ws) do
-    Ash.create!(Issue, %{title: "ticket #{System.unique_integer([:positive])}", workspace_id: ws.id})
+    Ash.create!(Issue, %{
+      title: "ticket #{System.unique_integer([:positive])}",
+      workspace_id: ws.id
+    })
   end
 
   defp assert_announced_once(id, event, state) do

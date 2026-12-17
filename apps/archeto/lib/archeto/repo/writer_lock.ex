@@ -119,6 +119,9 @@ defmodule Archeto.Repo.WriterLock do
     key
   end
 
-  defp name(scope) when is_tuple(scope), do: scope |> Tuple.to_list() |> Enum.map_join(":", &name/1)
-  defp name(scope) when is_atom(scope) or is_binary(scope) or is_integer(scope), do: to_string(scope)
+  defp name(scope) when is_tuple(scope),
+    do: scope |> Tuple.to_list() |> Enum.map_join(":", &name/1)
+
+  defp name(scope) when is_atom(scope) or is_binary(scope) or is_integer(scope),
+    do: to_string(scope)
 end

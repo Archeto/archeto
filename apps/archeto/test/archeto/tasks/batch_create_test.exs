@@ -277,7 +277,10 @@ defmodule Archeto.Tasks.BatchCreateTest do
                run(
                  [
                    entry("ok one", %{"ref" => "a"}),
-                   entry("bad permission", %{"permissions" => ["no-such-permission"], "depends_on" => ["a"]})
+                   entry("bad permission", %{
+                     "permissions" => ["no-such-permission"],
+                     "depends_on" => ["a"]
+                   })
                  ],
                  ws
                )
