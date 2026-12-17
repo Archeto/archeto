@@ -24,6 +24,7 @@ defmodule Archeto.Tasks.MultiWriterTest do
   alias Archeto.Tasks.Dependencies
   alias Archeto.Tasks.DependencyGraph
   alias Archeto.Tasks.Issue
+  alias Archeto.Tasks.Permissions
   alias Archeto.Tasks.Rank
   alias Archeto.Tasks.Workspace
   alias Archeto.Test.Unboxed
@@ -224,6 +225,42 @@ defmodule Archeto.Tasks.MultiWriterTest do
           # Exactly one of the two points at the other; the survivor at nothing.
           assert Enum.count(merged_into, &is_nil/1) == 1, inspect(merged_into)
         end)
+      end)
+    end
+  end
+
+  # ---- ticket permissions --------------------------------------------------------
+
+  describe "a permission grant and a denial on one ticket at once" do
+    test "both land: the denied permission is off the ticket, the granted one on it" do
+      for_rounds(fn ws ->
+        issue =
+          Unboxed.run(fn ->
+            # `prod_ssh` declared by a coordinator is `requested` (grant_by:
+            # operator); `tracker_write` is suggested, not carried.
+            {:ok, issue} =
+              Ash.create(
+                Issue,
+                %{title: "perm", workspace_id: ws.id, permissions: ["prod_ssh"]},
+                context: %{guardrail_authority: :coordinator, permission_actor: "coordinator:t"}
+              )
+
+            {:ok, issue} = Permissions.suggest(issue, "tracker_write", actor: "refine:t")
+            issue
+          end)
+
+        # Each decision starts from the same copy of the ticket, as two
+        # requests that loaded it at once do.
+        results =
+          Unboxed.race([
+            fn ->
+              Permissions.grant(issue, "tracker_write", authority: :coordinator, actor: "c")
+            end,
+            fn -> Permissions.deny(issue, "prod_ssh", authority: :operator, actor: "o") end
+          ])
+
+        assert Enum.all?(results, &match?({:ok, _}, &1)), inspect(results)
+        assert Unboxed.run(fn -> Ash.get!(Issue, issue.id).permissions end) == ["tracker_write"]
       end)
     end
   end
