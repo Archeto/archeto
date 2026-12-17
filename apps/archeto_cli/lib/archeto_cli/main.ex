@@ -276,6 +276,7 @@ defmodule ArchetoCli.Main do
     # Start :req's transitive applications. The escript bundles them but does
     # not auto-start. Without this, Req.get crashes with :finch not started.
     {:ok, _} = Application.ensure_all_started(:req)
+    warn_legacy_invocation()
     Archeto.Fips.enforce_from_env!()
     configure_req_fips!()
 
@@ -287,6 +288,35 @@ defmodule ArchetoCli.Main do
     _ = ArchetoCli.Cmd.SelfUpdate.flush_pending_shim()
     :ok
   end
+
+  # `ward` and `wm` are deprecated (R3): the shims `self-update` installs print the
+  # notice themselves, but an old escript still sitting under one of those names
+  # (a pre-rename release, an `install cli` copy) is the new CLI too and says so
+  # here. `arb` is never flagged: inside a worker it is the frozen contract.
+  defp warn_legacy_invocation do
+    script =
+      try do
+        to_string(:escript.script_name())
+      catch
+        _, _ -> nil
+      end
+
+    case legacy_invocation_notice(script) do
+      nil -> :ok
+      notice -> IO.puts(:stderr, notice)
+    end
+  end
+
+  @doc false
+  @spec legacy_invocation_notice(String.t() | nil) :: String.t() | nil
+  def legacy_invocation_notice(script) when is_binary(script) do
+    case Path.basename(script) do
+      name when name in ["ward", "wm"] -> ArchetoCli.Cmd.SelfUpdate.deprecation_notice(name)
+      _ -> nil
+    end
+  end
+
+  def legacy_invocation_notice(_), do: nil
 
   # Note: `Req.new/2` merges options with `Keyword.merge/2`, so any call site
   # passing its own `plugins:` replaces this global list and skips FIPS TLS.

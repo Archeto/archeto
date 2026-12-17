@@ -297,20 +297,19 @@ defmodule Archeto.Worker.CliFetcher do
     end
   end
 
-  # The CLI escript is published as `ward` (+ `ward.sha256`) since the rename;
-  # pre-rename release tags carry `arb` (+ `arb.sha256`). Either way the staged
-  # file keeps the cache name `arb` the worker image and cache layout expect.
+  # The CLI escript is published as `archeto` (+ `archeto.sha256`) since the
+  # rename; releases before it carry `ward`, and before that `arb`. Whichever it
+  # is, the staged file keeps the cache name `arb` the worker image and cache
+  # layout expect: `arb` is the frozen worker-contract binary.
   defp cli_assets(release) do
-    case {asset(release, "ward"), asset(release, "ward.sha256")} do
-      {{:ok, bin}, {:ok, sha}} ->
+    Enum.find_value(~w(archeto ward arb), {:error, {:no_asset, "archeto"}}, fn name ->
+      with {:ok, bin} <- asset(release, name),
+           {:ok, sha} <- asset(release, name <> ".sha256") do
         {:ok, {bin, sha}}
-
-      _ ->
-        with {:ok, bin} <- asset(release, "arb"),
-             {:ok, sha} <- asset(release, "arb.sha256") do
-          {:ok, {bin, sha}}
-        end
-    end
+      else
+        _ -> nil
+      end
+    end)
   end
 
   # The archive holds the one binary, `antigravity`; the image calls it `agy`.

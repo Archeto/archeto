@@ -231,8 +231,8 @@ defmodule ArchetoCli.Cmd.Batch do
   def split_line(line) do
     case tokenize(String.to_charlist(line), [], nil, []) do
       {:ok, []} -> :skip
-      {:ok, [prefix | []]} when prefix in ["ward", "wm", "arb"] -> :skip
-      {:ok, [prefix | argv]} when prefix in ["ward", "wm", "arb"] -> {:ok, argv}
+      {:ok, [prefix | []]} when prefix in ["archeto", "ato", "ward", "wm", "arb"] -> :skip
+      {:ok, [prefix | argv]} when prefix in ["archeto", "ato", "ward", "wm", "arb"] -> {:ok, argv}
       {:ok, argv} -> {:ok, argv}
       {:error, _} = err -> err
     end

@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
   @moduledoc """
   `arb install-cli [--json]` — rebuild and install the CLI escript.
 
-  Builds the CLI from `apps/archeto_cli` and installs it to `~/.local/bin/arb`,
+  Builds the CLI from `apps/archeto_cli` and installs it to `~/.local/bin/archeto`,
   making it executable. Useful when CLI code changes locally and you want the
   updated escript on your PATH without waiting for a full deploy.
 
@@ -10,7 +10,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
     1. **Locate the checkout** — same root resolution as `arb start`/`arb restart`.
     2. **Build the escript** via `mix escript.build` from `apps/archeto_cli`.
-    3. **Install to `~/.local/bin/arb`** and make it executable.
+    3. **Install to `~/.local/bin/archeto`** and make it executable.
 
   ## Exit codes
 
@@ -75,7 +75,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
     case Start.run_cmd("mix", ["escript.build"], cd: cli_dir, stderr_to_stdout: true) do
       {_out, 0} ->
-        escript_path = Path.join(cli_dir, "ward")
+        escript_path = Path.join(cli_dir, "archeto")
         install_path = SelfUpdate.install_path()
 
         # Ensure ~/.local/bin exists
@@ -83,7 +83,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
         case File.mkdir_p(install_dir) do
           :ok ->
-            # Copy the escript to ~/.local/bin/ward
+            # Copy the escript to ~/.local/bin/archeto
             case File.copy(escript_path, install_path) do
               {:ok, _} ->
                 # Make it executable

@@ -127,7 +127,7 @@ defmodule ArchetoCli.Cmd.Update.Git do
     end
   end
 
-  # Build the CLI escript and install it to ~/.local/bin/arb
+  # Build the CLI escript and install it to ~/.local/bin/archeto
   @spec build_and_install_cli(String.t()) :: :ok
   def build_and_install_cli(root) do
     cli_dir = Path.join(root, "apps/archeto_cli")
@@ -136,17 +136,17 @@ defmodule ArchetoCli.Cmd.Update.Git do
 
     case Start.run_cmd("mix", ["escript.build"], cd: cli_dir, stderr_to_stdout: true) do
       {_out, 0} ->
-        escript_path = Path.join(cli_dir, "ward")
+        escript_path = Path.join(cli_dir, "archeto")
         install_path = SelfUpdate.install_path()
 
         # Ensure ~/.local/bin exists
         install_dir = Path.dirname(install_path)
         File.mkdir_p!(install_dir)
 
-        # Copy the escript to ~/.local/bin/ward
+        # Copy the escript to ~/.local/bin/archeto
         case File.copy(escript_path, install_path) do
           {:ok, _} ->
-            # Make it executable and install the wm/arb links alongside it.
+            # Make it executable and install the ato symlink and the ward/wm/arb shims alongside it.
             File.chmod!(install_path, 0o755)
             :ok = SelfUpdate.install_links(install_path)
             Start.log_text("Installed CLI escript to #{install_path}")

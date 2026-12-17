@@ -442,14 +442,15 @@ defmodule ArchetoCli.Cmd.Init do
     _, _ -> nil
   end
 
-  # The escript is built as `<umbrella>/apps/archeto_cli/ward`. When run from
+  # The escript is built as `<umbrella>/apps/archeto_cli/archeto`. When run from
   # the build tree we can recover the umbrella root; an installed-on-PATH copy
   # tells us nothing useful, so we decline rather than guess.
   # File.exists? guards against false positives when `arb` is a short PATH name
   # invoked from a directory whose path ends with `/apps/archeto_cli`.
   defp derive_umbrella(path) do
-    if (String.ends_with?(path, "/apps/archeto_cli/ward") or
-          String.ends_with?(path, "/apps/archeto_cli/arb")) and File.exists?(path) do
+    # `ward` and `arb` are what older builds were called.
+    if Enum.any?(~w(archeto ward arb), &String.ends_with?(path, "/apps/archeto_cli/#{&1}")) and
+         File.exists?(path) do
       path |> Path.dirname() |> Path.dirname() |> Path.dirname()
     end
   end

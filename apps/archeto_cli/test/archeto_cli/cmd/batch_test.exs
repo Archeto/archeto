@@ -24,6 +24,12 @@ defmodule ArchetoCli.Cmd.BatchTest do
 
       assert Batch.split_line("  # a comment") == :skip
       assert Batch.split_line("") == :skip
+
+      for prefix <- ~w(archeto ato ward wm arb) do
+        assert Batch.split_line("#{prefix} ticket list") == {:ok, ["ticket", "list"]}
+        assert Batch.split_line(prefix) == :skip
+      end
+
       assert Batch.split_line("ticket show bd-1 # trailing") == {:ok, ["ticket", "show", "bd-1"]}
       assert Batch.split_line(~s(ticket show "#notcomment)) == {:error, "unterminated quote"}
     end

@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
     Process.delete(:bd2_deploy_status_path)
     System.put_env("ARB_RELEASE_REPO", @repo)
     # A green deploy self-updates the CLI; never let a test write the real one.
-    System.put_env("WARDMAST_INSTALL_BIN", Path.join(home, "bin/ward"))
+    System.put_env("WARDMAST_INSTALL_BIN", Path.join(home, "bin/archeto"))
     System.delete_env("ARB_INSTALL_BIN")
     System.delete_env("DATABASE_PATH")
     System.delete_env("ARB_DEPLOY_BACKUP_RETAIN")
@@ -119,7 +119,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
   defp tarball_path(tag), do: "/dl/arbiter-#{tag}-linux.tar.gz"
   defp sha_path(tag), do: tarball_path(tag) <> ".sha256"
-  defp ward_path(tag), do: "/dl/#{tag}/ward"
+  defp ward_path(tag), do: "/dl/#{tag}/archeto"
   defp ward_bytes(tag), do: "#!/usr/bin/env escript\n% fake ward #{tag}\n"
 
   # The GitHub release JSON for `tag`, with assets pointing at our stub paths.
@@ -134,9 +134,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
           "name" => name <> ".sha256",
           "browser_download_url" => "https://dl.test#{sha_path(tag)}"
         },
-        %{"name" => "ward", "browser_download_url" => "https://dl.test#{ward_path(tag)}"},
+        %{"name" => "archeto", "browser_download_url" => "https://dl.test#{ward_path(tag)}"},
         %{
-          "name" => "ward.sha256",
+          "name" => "archeto.sha256",
           "browser_download_url" => "https://dl.test#{ward_path(tag)}.sha256"
         }
       ]
@@ -2256,9 +2256,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert code == 0
       assert {:ok, payload} = Jason.decode(String.trim(out))
       assert %{"updated" => true, "version" => @vsn} = payload["cli_update"]
-      assert File.read!(Path.join(home, "bin/ward")) == ward_bytes(@vsn)
-      assert {:ok, "ward"} = File.read_link(Path.join(home, "bin/wm"))
-      assert File.exists?(Path.join(home, "bin/arb"))
+      assert File.read!(Path.join(home, "bin/archeto")) == ward_bytes(@vsn)
+      assert {:ok, "archeto"} = File.read_link(Path.join(home, "bin/ato"))
+      assert File.exists?(Path.join(home, "bin/ward"))
     end
 
     test "running as the `arb` escript the shim replaces: deploy still reports, finishes, then swaps arb",
@@ -2292,9 +2292,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       {out, _err, 0} = capture(fn -> ReleaseDeploy.run([]) end)
 
       assert out =~ "Updated ward to #{@vsn}"
+      assert File.exists?(Path.join(home, "bin/archeto"))
+      assert {:ok, "archeto"} = File.read_link(Path.join(home, "bin/ato"))
       assert File.exists?(Path.join(home, "bin/ward"))
-      assert {:ok, "ward"} = File.read_link(Path.join(home, "bin/wm"))
-      assert File.exists?(Path.join(home, "bin/arb"))
     end
 
     test "--no-self-update leaves the CLI alone", %{home: home} do
@@ -2306,7 +2306,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert {:ok, payload} = Jason.decode(String.trim(out))
       assert payload["cli_update"] == nil
-      refute File.exists?(Path.join(home, "bin/ward"))
+      refute File.exists?(Path.join(home, "bin/archeto"))
     end
 
     test "a failing self-update does not fail the (already healthy) deploy", %{home: home} do
@@ -2328,7 +2328,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert payload["ok"] == true
       assert payload["cli_update"]["updated"] == false
       assert payload["cli_update"]["error"] =~ "checksum"
-      refute File.exists?(Path.join(home, "bin/ward"))
+      refute File.exists?(Path.join(home, "bin/archeto"))
     end
 
     test "--local deploys do not touch the CLI (a local build has no matching release)",
@@ -2339,7 +2339,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       {_out, _err, 0} =
         capture(fn -> ReleaseDeploy.run(["--local", local_release_dir()]) end)
 
-      refute File.exists?(Path.join(home, "bin/ward"))
+      refute File.exists?(Path.join(home, "bin/archeto"))
     end
 
     test "the output names the release repo and where it was resolved from" do

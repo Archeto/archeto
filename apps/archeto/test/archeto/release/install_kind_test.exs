@@ -115,17 +115,31 @@ defmodule Archeto.Release.InstallKindTest do
     assert InstallKind.kind() == nil
   end
 
-  test "the bundled release's ward CLI is found, preferring the current release", %{home: home} do
+  test "the bundled release's CLI launcher is found, preferring the current release", %{
+    home: home
+  } do
     bundle = Path.join(home, "bundle")
     File.mkdir_p!(Path.join(bundle, "bin"))
-    File.write!(Path.join(bundle, "bin/ward"), "")
+    File.write!(Path.join(bundle, "bin/archeto-cli"), "")
     record(home, %{kind: "appimage", release_dir: bundle})
-    assert InstallKind.ward_path() == Path.join(bundle, "bin/ward")
+    assert InstallKind.cli_path() == Path.join(bundle, "bin/archeto-cli")
 
     cur = Path.join(home, "releases/v2.0.0")
     File.mkdir_p!(Path.join(cur, "bin"))
+    File.write!(Path.join(cur, "bin/archeto-cli"), "")
+    File.ln_s!(cur, Path.join(home, "current"))
+    assert InstallKind.cli_path() == Path.join(home, "current/bin/archeto-cli")
+  end
+
+  test "a release from before the rename has its launcher as bin/ward", %{home: home} do
+    cur = Path.join(home, "releases/v1.0.0")
+    File.mkdir_p!(Path.join(cur, "bin"))
     File.write!(Path.join(cur, "bin/ward"), "")
     File.ln_s!(cur, Path.join(home, "current"))
-    assert InstallKind.ward_path() == Path.join(home, "current/bin/ward")
+    assert InstallKind.cli_path() == Path.join(home, "current/bin/ward")
+
+    # Both present: the new name wins.
+    File.write!(Path.join(cur, "bin/archeto-cli"), "")
+    assert InstallKind.cli_path() == Path.join(home, "current/bin/archeto-cli")
   end
 end

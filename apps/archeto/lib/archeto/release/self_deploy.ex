@@ -417,15 +417,23 @@ defmodule Archeto.Release.SelfDeploy do
     end
   end
 
-  # The desktop app ships its own `ward` inside the release it bundles.
+  # The desktop app ships its own CLI launcher inside the release it bundles.
   defp desktop_cli_path do
-    if InstallKind.in_app_updatable?(), do: InstallKind.ward_path()
+    if InstallKind.in_app_updatable?(), do: InstallKind.cli_path()
+  end
+
+  # `archeto` once the rename release installed it; `arb` (its deprecation shim,
+  # which forwards) on a host that has not self-updated yet.
+  defp installed_cli_path do
+    bin = Path.join(System.user_home!(), ".local/bin")
+    archeto = Path.join(bin, "archeto")
+    if File.exists?(archeto), do: archeto, else: Path.join(bin, "arb")
   end
 
   defp default_cli_path do
     case System.get_env("ARB_INSTALL_BIN") do
       path when is_binary(path) and path != "" -> Path.expand(path)
-      _ -> Path.join(System.user_home!(), ".local/bin/arb")
+      _ -> installed_cli_path()
     end
   end
 

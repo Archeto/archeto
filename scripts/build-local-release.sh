@@ -184,8 +184,8 @@ else
   echo "warning: $SHLIB_GUARD is missing — skipping the shared-library check." >&2
 fi
 
-ESCRIPT="$OUTPUT_DIR/ward-local-${SHA}-${TIMESTAMP}"
-cp "$CLONE_PATH/apps/archeto_cli/ward" "$ESCRIPT"
+ESCRIPT="$OUTPUT_DIR/archeto-local-${SHA}-${TIMESTAMP}"
+cp "$CLONE_PATH/apps/archeto_cli/archeto" "$ESCRIPT"
 chmod +x "$ESCRIPT"
 
 echo "TARBALL=$TARBALL"

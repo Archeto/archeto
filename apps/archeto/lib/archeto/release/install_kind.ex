@@ -125,22 +125,31 @@ defmodule Archeto.Release.InstallKind do
     end
   end
 
+  # The CLI launcher names inside a release, newest first.
+  @cli_launchers ~w(archeto-cli ward)
+
   @doc """
-  The `ward` CLI to run the updater with: the one in `<data-home>/current` when a
+  The CLI launcher to run the updater with: the one in `<data-home>/current` when a
   previous update installed a release there, else the one in the app's bundled
-  release. nil when neither exists.
+  release. nil when neither exists. A release's launcher is `bin/archeto-cli`
+  (`bin/archeto` is the server's start script); a release from before the rename
+  has it as `bin/ward`.
   """
-  @spec ward_path() :: String.t() | nil
-  def ward_path do
+  @spec cli_path() :: String.t() | nil
+  def cli_path do
     home = Archeto.Env.data_home()
 
-    [Path.join(home, "current/bin/ward"), bundled_ward()]
-    |> Enum.find(&(is_binary(&1) and File.regular?(&1)))
+    [Path.join(home, "current"), bundled_release_dir()]
+    |> Enum.flat_map(fn
+      dir when is_binary(dir) -> Enum.map(@cli_launchers, &Path.join([dir, "bin", &1]))
+      _ -> []
+    end)
+    |> Enum.find(&File.regular?/1)
   end
 
-  defp bundled_ward do
+  defp bundled_release_dir do
     case record() do
-      %{"release_dir" => dir} when is_binary(dir) and dir != "" -> Path.join(dir, "bin/ward")
+      %{"release_dir" => dir} when is_binary(dir) and dir != "" -> dir
       _ -> nil
     end
   end
