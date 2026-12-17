@@ -141,7 +141,7 @@ defmodule ArchetoWeb.MixProject do
     ] ++ migration_path_aliases()
   end
 
-  # bd-6qgvtd: the Repo lives in the `wardmast` app, so `ecto.migrate` run from
+  # bd-6qgvtd: the Repo lives in the `archeto` app, so `ecto.migrate` run from
   # here would otherwise only see the default `priv/repo/migrations` (SQLite
   # history, no `migrations_common`). Mirror `apps/archeto/mix.exs`'s aliases
   # with absolute paths into that app's priv dir (flags are resolved against
