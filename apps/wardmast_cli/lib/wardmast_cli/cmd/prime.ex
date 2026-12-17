@@ -93,18 +93,7 @@ defmodule WardmastCli.Cmd.Prime do
 
   require EEx
 
-  @first_run_template Path.expand(
-                        Path.join([
-                          __DIR__,
-                          "..",
-                          "..",
-                          "..",
-                          "..",
-                          "wardmast",
-                          "priv",
-                          "first_run_brief.md.eex"
-                        ])
-                      )
+  @first_run_template Path.expand("../../../../wardmast/priv/first_run_brief.md.eex", __DIR__)
   @external_resource @first_run_template
   EEx.function_from_file(:defp, :render_first_run_brief, @first_run_template, [:assigns])
 
