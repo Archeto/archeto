@@ -1,0 +1,77 @@
+# The rule table for the "surface" rename (docs/rename/archeto.md, R3): what a person
+# reads. Display name Wardmast -> Archeto in the UI, README, docs and CLI help, and the
+# command `ward <verb>` -> `archeto <verb>`. Same engine and same file format as
+# scripts/rename/rules.tsv (R2, the internals); read by scripts/rename/rename.pl
+# (`rehearse.sh --surface`) and by the guard test
+# (apps/archeto/test/archeto/surface_guard_test.exs), so the two agree on what a
+# leftover old name is. Rule kinds, placeholders and `rename:keep` are as in rules.tsv.
+#
+# What this table does NOT rename, on purpose (each is a later ticket or frozen):
+#   - operator-visible identifiers: `WARDMAST_*` env vars, `~/.wardmast`, `wardmast.env`,
+#     `wardmast.service`, `bin/wardmast`, the `wardmast-*` image/chart/unit names, the
+#     `wardmast.dev` label domain: the install-footprint phase (R5) and cluster (R6);
+#   - the GitHub org/repo, release asset prefixes, Pages and the Homebrew tap: R4;
+#   - the desktop product (`Wardmast.app`, `Wardmast-<ver>.dmg`, the bundle id): R7;
+#   - the worker contract (`arb`, `ARB_*`, `.arbiter/`), see section 3 of the plan;
+#   - third-party-visible strings in other people's repos (L12): marked `rename:keep`.
+# Lowercase `wardmast` is an identifier in nearly every place it occurs, so no rule
+# rewrites it; the leftovers are reviewed by shape in the fallout report.
+
+# ---- never touched -------------------------------------------------------------
+# The rename plan records both names on purpose.
+exclude	plan-doc	^docs/rename/
+# Legal files name the licensor; the operator fills in the legal entity (R0).
+exclude	legal	^(LICENSE|NOTICE|CLA\.md|PRIVACY\.md|\.mailmap|THIRD_PARTY_NOTICES\.md)$
+exclude	lockfile	^mix\.lock$
+exclude	rename-tool	^scripts/rename/
+# The Arbiter -> Wardmast install migration and its test are history.
+exclude	legacy-migrator	^scripts/migrate-from-arbiter\.sh$
+exclude	legacy-migrator-test	^apps/archeto_cli/test/scripts/migrate_from_arbiter_test\.exs$
+# The release's old-name shims name the old commands on purpose.
+exclude	release-shims	^rel/overlays/bin/(ward|wm|wardmast)$
+exclude	release-shim-tests	^apps/archeto_cli/test/scripts/(release_shim|legacy_cli_shim)_test\.exs$
+# Distribution (R4), cluster (R6) and desktop (R7) have their own tickets.
+exclude	ci	^\.github/
+exclude	chart	^charts/
+exclude	pages-site	^site/
+exclude	desktop	^desktop/
+exclude	desktop-doc	^docs/desktop-shell\.md$
+exclude	homebrew-cask	^packaging/homebrew/wardmast\.rb\.tmpl$
+# Existing migrations are frozen history.
+exclude	migrations	^apps/[^/]+/priv/repo/migrations[^/]*/
+opaque	binary	\.(png|jpe?g|gif|ico|icns|webp|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|xz|beam|ez|sqlite3|db)$
+
+# Compat readers that name the old namespace on purpose (R1/R2): the legacy module
+# names, and the release start scripts under either name.
+exclude	legacy-module-names	^apps/archeto/(lib|test)/archeto/legacy_module_name(_test)?\.exs?$
+exclude	release-bin	^apps/archeto_release_env/(lib/archeto/release_bin\.ex|test/archeto_release_bin_test\.exs)$
+# Strings other people's repos and trackers carry (L12) stay as they were written:
+# the tracker ownership marker (read back to detect a claim by another installation),
+# commit messages and authors Wardmast creates in a user's repo, the comment it
+# leaves in a repo doc, a line it adds to a user's Containerfile, and comments it
+# posts to a tracker.
+keepline	tracker-ownership-marker	^apps/archeto/(lib|test)/	@ownership_marker\b|\{From\} installation:
+keepline	repo-commit-text	^apps/archeto/lib/	\{From\} merge-train car|user\.name=\{From\}
+keepline	repo-doc-marker	^apps/archeto/lib/archeto/loop/repo_doc_patch\.ex$	@section_comment|Managed by \{From\}
+keepline	repo-containerfile	^apps/archeto/lib/archeto/worker/image\.ex$	Added by \{From\}
+keepline	tracker-comments	^apps/archeto/(lib|test)/	\{From\} opened a pull request for this ticket|\{From\} rolled back the migration|migrated by \{From\}|Migrated from story .*\{From\}
+
+# ---- content: the display name -------------------------------------------------
+# `Wardmast` as a word. Not the desktop artefacts (Wardmast.app, Wardmast.AppImage,
+# Wardmast-<version>-*.dmg, Wardmast/ the app-support dir), which are R7.
+content	display-name	-	-	(?<![/\\\w]){From}\b(?!\.(?:app|AppImage|dmg|deb|dev)\b)(?!-[0-9{<*#A-Za-z])(?!/)	{To}
+
+# ---- content: the command ------------------------------------------------------
+# `ward` lines are looked at even when they do not name Wardmast.
+trigger	ward-word	(?<![\w./-])ward\b
+# `ward <verb>` (and `ward --help`, `ward <resource>`) is `archeto <verb>`. A bare
+# `ward` (the shim, the old binary name) is never matched.
+content	command-verb	-	-	(?<![\w./-])ward(?= (?:account|alert|attention|batch|breaker|claim|close|config|create|dashboard|dep|dispatch|doctor|epic|grok-token|help|image|inbox|init|install|install-cli|install-service|issue|list|loop|mcp|memory|message|migrate|node|notify|pair|permit|preflip-gate|preview|prime|provider|queue|quota|rank|ready|reopen|repo|restart|resume|review|scheduler|screenshots|self-update|server|session|settings|show|skill|start|support|sync|ticket|tracker|trust|update|upgrade|usage|verify|version|where|worker|workspace|--help|--version|-h|-v|-w|<|\[))	archeto
+# `ward` as the error / note prefix the CLI prints.
+content	command-prefix	-	-	(?<![\w./-])ward(?=: (?:error|note|warning|hint|usage|fatal))	archeto
+# In prose (README, the docs, the templates `archeto init` writes, the coordinator
+# skills): the bare command, `ward` in backticks, "the ward CLI", the install path
+# and the build output. Not in code, where a bare `ward` is the old shim on purpose.
+content	docs-command-quoted	^(README\.md|AGENTS\.md|docs/|apps/archeto_cli/priv/templates/|apps/archeto/priv/coordinator_skills/)	-	(?<=`)ward(?=`)	archeto
+content	docs-command-cli	^(README\.md|AGENTS\.md|docs/|apps/archeto_cli/priv/templates/|apps/archeto/priv/coordinator_skills/)	-	(?<![\w./-])ward(?= (?:CLI|binary|escript|invocation|VMs?|command|commands)\b)	archeto
+content	docs-command-path	^(README\.md|AGENTS\.md|docs/|apps/archeto_cli/priv/templates/)	-	(?<=\.local/bin/)ward\b|(?<=apps/archeto_cli/)ward\b	archeto

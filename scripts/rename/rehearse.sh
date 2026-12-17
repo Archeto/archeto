@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The scripted product rename (docs/rename/archeto.md, R2 "internals").
 #
-#   scripts/rename/rehearse.sh [--check] [--report FILE] [--no-format]
-#                              [--root DIR] [--from NAME] [--allow-dirty]
-#                              [--force] [TO]
+#   scripts/rename/rehearse.sh [--surface | --rules FILE] [--check] [--report FILE]
+#                              [--no-format] [--root DIR] [--from NAME]
+#                              [--allow-dirty] [--force] [TO]
 #
 # Renames the umbrella apps, OTP apps, modules, Mix tasks, the release and its
 # tarball root from Wardmast (or --from) to TO (default Archeto), by the rule
@@ -18,6 +18,11 @@
 # proves that without touching anything (exit 0: nothing to rename, exit 1:
 # something would change, listed in the report); the guard test runs the same
 # check on every CI run.
+#
+# Two rule tables drive it. The default, rules.tsv, is the internals rename (R2:
+# apps, OTP apps, modules, the release). `--surface` selects surface.tsv, the
+# rename of what a person reads (R3: the display name in the UI, README, docs and
+# CLI help, and the `ward` command). `--rules FILE` runs any other table.
 #
 # Run it from a clean checkout and commit the result as its own commit, so a
 # reviewer can re-run it on the parent and diff. Never run it in a checkout a
@@ -34,15 +39,23 @@ format=1
 allow_dirty=0
 force=0
 report=""
+rules="$here/rules.tsv"
 
 usage() {
-  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) check=1 ;;
     --no-format) format=0 ;;
+    --surface) rules="$here/surface.tsv" ;;
+    --rules)
+      [ $# -ge 2 ] || { echo "rehearse.sh: --rules needs a file" >&2; exit 2; }
+      rules="$2"
+      shift
+      ;;
+    --rules=*) rules="${1#--rules=}" ;;
     --allow-dirty) allow_dirty=1 ;;
     --force) force=1 ;;
     --report)
@@ -81,7 +94,7 @@ command -v perl >/dev/null 2>&1 || { echo "rehearse.sh: perl is required" >&2; e
 root="$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null)" ||
   { echo "rehearse.sh: $root is not inside a git checkout" >&2; exit 2; }
 
-args=(--from "$from" --to "$to" --root "$root" --rules "$here/rules.tsv")
+args=(--from "$from" --to "$to" --root "$root" --rules "$rules")
 [ -n "$report" ] && args+=(--report "$report")
 
 if [ "$check" = 1 ]; then

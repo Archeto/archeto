@@ -12,6 +12,8 @@
 #   exclude   ID  PATH-RE                     never moved, never rewritten
 #   opaque    ID  PATH-RE                     moved with its directory, never rewritten
 #   keepline  ID  PATH-RE  LINE-RE            lines left as they are
+#   trigger   ID  LINE-RE                     a line that matches is also rewritten by the content rules
+#                                             (by default only lines that name the old name are looked at)
 #   path      ID  ONLY  SKIP  PATTERN  REPL   applied to repo-relative paths
 #   content   ID  ONLY  SKIP  PATTERN  REPL   applied to each line of text files
 #
