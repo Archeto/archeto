@@ -36,7 +36,7 @@ defmodule Archeto.Sessions.Memory.Staleness do
   ## Modules
 
   A dotted name is a citation only when the workspace owns its namespace: the
-  root module itself is defined there (`defmodule Wardmast`), or the cited
+  root module itself is defined there (`defmodule Archeto`), or the cited
   name's parent is. Everything else, such as `Ecto.Changeset` or `Mix.Project`,
   is a mention of a dependency. A repo that defines `Mix.Tasks.*` does not
   thereby own `Mix`. An owned name must be defined by `defmodule` or

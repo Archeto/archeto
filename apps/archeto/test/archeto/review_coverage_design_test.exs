@@ -11,7 +11,7 @@ defmodule Archeto.ReviewCoverageDesignTest do
       `Archeto.Worker.Watchdog.clear_reviewed_latch/2`
 
   a backticked `Module.name` (optionally `/arity`) whose module starts with
-  `Wardmast.`. This test finds the module's source file by its `defmodule` and
+  `Archeto.`. This test finds the module's source file by its `defmodule` and
   asserts that `name` is still defined there (a function, macro or `@attribute`) or,
   for non-function symbols such as struct fields and atoms, still appears as an
   identifier. With `/arity`, a `def`/`defp` of that arity must exist. The position in the file is

@@ -18,13 +18,15 @@ defmodule Archeto.LegacyModuleName do
   of the others is rewritten to it. That is what lets a row written by the
   Archeto release be read by a Wardmast one (rollback) and vice versa.
 
-  Writers always emit the current name. R2 backfills stored rows
-  (`docs/rename/archeto.md`); drop the legacy entries on the dates listed there.
+  Writers always emit the current name. R2 backfilled the stored rows (the
+  `backfill_archeto_module_names` migration) and the ledger file
+  (`Archeto.Worker.Image.PublishLedger.migrate_names/1`); the legacy entries stay
+  for rollbacks and old files until the dates in `docs/rename/archeto.md`.
   """
 
   @roots ["Arbiter", "Wardmast", "Archeto"]
 
-  @doc "The namespace modules carry in this release (`\"Wardmast\"` until the internals rename)."
+  @doc "The namespace modules carry in this release (`\"Archeto\"` since the internals rename, R2)."
   @spec current_root() :: String.t()
   def current_root, do: __MODULE__ |> Module.split() |> hd()
 
