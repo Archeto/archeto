@@ -34,7 +34,13 @@ defmodule Archeto.Doctor.PlatformTest do
 
     assert report.data_home == Archeto.Env.data_home()
     assert report.pid_file_path == Archeto.SingleInstance.lock_path()
-    assert report.database_path == Archeto.Repo.config()[:database]
+
+    # Only SQLite keeps the database in a file; on Postgres there is no path.
+    assert report.database_path ==
+             Map.fetch!(
+               %{sqlite: Archeto.Repo.config()[:database], postgres: nil},
+               Archeto.Repo.adapter_flavour()
+             )
   end
 
   test "a Postgres config shows host and database, never the password or the URI (PG-2)" do

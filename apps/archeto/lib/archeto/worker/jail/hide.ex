@@ -280,8 +280,12 @@ defmodule Archeto.Worker.Jail.Hide do
 
   defp data_dir, do: Archeto.Env.data_home()
 
+  # The SQLite database file. On Postgres the Repo's `:database` is the name of
+  # a database on the server (`Archeto.DbConfig`), not a file a worker could
+  # read: nothing to hide, and no path to expand.
   defp database do
-    :archeto |> Application.get_env(Archeto.Repo, []) |> Keyword.get(:database)
+    if Archeto.Repo.adapter_flavour() == :sqlite,
+      do: :archeto |> Application.get_env(Archeto.Repo, []) |> Keyword.get(:database)
   end
 
   defp unmask(opts, home) do
