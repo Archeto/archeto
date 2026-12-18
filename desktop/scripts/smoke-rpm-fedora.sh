@@ -21,7 +21,8 @@ if [ "${1:-}" = "--inside" ]; then
 
   echo "== dnf install (dependency resolution) =="
   dnf install -y ./"$(basename "$rpm_file")" \
-    xorg-x11-server-Xvfb xauth python3 curl procps-ng shadow-utils util-linux
+    xorg-x11-server-Xvfb xauth python3 curl procps-ng shadow-utils util-linux \
+    mesa-dri-drivers dbus-daemon
   test -x /usr/bin/wardmast-desktop
   test -x /usr/lib/Wardmast/release/bin/wardmast
   command -v secret-tool # libsecret provides it; the app shells out to it
@@ -31,10 +32,13 @@ if [ "${1:-}" = "--inside" ]; then
   repo="$(cd "$(dirname "$0")/.." && pwd)"
   exec runuser -u smoke -- env \
     HOME=/home/smoke \
+    DATABASE_PATH=/home/smoke/arbiter.sqlite3 \
     RELEASE_DISTRIBUTION=none RELEASE_NODE=desktop_smoke_rpm PHX_SERVER=true \
+    WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+    LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 \
     WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
     SMOKE_EXPECT_DATA_HOME=/home/smoke/.wardmast \
-    "$repo/scripts/smoke.sh" /usr/bin/wardmast-desktop
+    dbus-run-session -- "$repo/scripts/smoke.sh" /usr/bin/wardmast-desktop
 fi
 
 rpm_file="${1:?usage: smoke-rpm-fedora.sh <path-to-.rpm>}"
