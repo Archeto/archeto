@@ -573,19 +573,6 @@ defmodule ArchetoWeb.TaskDetailLive do
     end
   end
 
-  defp upload_error_label(:too_large), do: "too large"
-  defp upload_error_label(:too_many_files), do: "too many files"
-  defp upload_error_label(other), do: to_string(other)
-
-  defp attachment_upload_limit do
-    limits = Archeto.Attachments.limits()
-    max(limits.max_file_bytes, limits.max_image_bytes)
-  end
-
-  defp attachment_error({_kind, message}) when is_binary(message), do: message
-  defp attachment_error({_kind, message, _meta}) when is_binary(message), do: message
-  defp attachment_error(_), do: "Could not attach the files."
-
   def handle_event("open_close", _params, socket) do
     {:noreply, assign(socket, close_modal: true, close_error: nil, close_params: %{})}
   end
@@ -909,6 +896,19 @@ defmodule ArchetoWeb.TaskDetailLive do
   end
 
   def handle_event("remove_edge", _params, socket), do: {:noreply, socket}
+
+  defp upload_error_label(:too_large), do: "too large"
+  defp upload_error_label(:too_many_files), do: "too many files"
+  defp upload_error_label(other), do: to_string(other)
+
+  defp attachment_upload_limit do
+    limits = Archeto.Attachments.limits()
+    max(limits.max_file_bytes, limits.max_image_bytes)
+  end
+
+  defp attachment_error({_kind, message}) when is_binary(message), do: message
+  defp attachment_error({_kind, message, _meta}) when is_binary(message), do: message
+  defp attachment_error(_), do: "Could not attach the files."
 
   @impl true
   def handle_async(:header, {:ok, header}, socket) do
