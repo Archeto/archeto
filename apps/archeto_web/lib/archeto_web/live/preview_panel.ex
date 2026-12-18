@@ -67,7 +67,7 @@ defmodule ArchetoWeb.PreviewPanel do
             </div>
           <% @row && @row.status == "failed" -> %>
             <div class="flex flex-col gap-2">
-              <p id="preview-error" class="text-[12.5px] text-[var(--text-danger,var(--text-title))]">
+              <p id="preview-error" class="text-[12.5px] text-[var(--arb-fail-text)]">
                 Preview failed: {@row.error}
               </p>
               <pre
@@ -129,7 +129,7 @@ defmodule ArchetoWeb.PreviewPanel do
         <p
           :if={@error}
           id="preview-start-error"
-          class="text-[12.5px] text-[var(--text-danger,var(--text-title))]"
+          class="text-[12.5px] text-[var(--arb-fail-text)]"
         >
           {@error}
         </p>

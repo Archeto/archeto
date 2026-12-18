@@ -31,7 +31,7 @@ defmodule ArchetoWeb.SessionReadiness do
       ]}
     >
       <div class="flex items-center justify-between gap-3">
-        <h3 class="font-medium text-[var(--text-primary)]">
+        <h3 class="font-medium text-[var(--text-title)]">
           {if @report.ready?, do: "Ready to launch", else: "Not ready to launch yet"}
         </h3>
         <button
@@ -41,7 +41,7 @@ defmodule ArchetoWeb.SessionReadiness do
           class={[
             "shrink-0 px-2 h-[24px] rounded-[var(--radius-field)] cursor-pointer",
             "border border-solid border-[var(--border-default)] bg-[var(--surface-chrome)]",
-            "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
           ]}
         >
           Re-check
@@ -62,7 +62,7 @@ defmodule ArchetoWeb.SessionReadiness do
             class="mt-0.5 shrink-0"
           />
           <div class="min-w-0">
-            <p class="text-[var(--text-primary)]">
+            <p class="text-[var(--text-title)]">
               {item.label}
               <span class="sr-only">: {status_word(item.status)}</span>
             </p>

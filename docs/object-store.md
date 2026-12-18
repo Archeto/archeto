@@ -2,8 +2,9 @@
 
 A small blob store behind one behaviour, so attachments, run logs and
 home-clone bundles can outlive a node (K8S-8; the consumers are separate
-tickets). Nothing reads or writes it yet beyond `arb doctor`'s probe, so the
-default changes no existing behaviour.
+tickets). Run transcripts, prompts and the session-JSONL archive use it when it
+is S3 (K8S-10, [below](#run-transcripts-prompts-and-the-session-archive-k8s-10));
+the default `Local` backend changes no existing behaviour.
 
 | Backend | When | Where the bytes live |
 | --- | --- | --- |
@@ -76,6 +77,85 @@ only as durable and as shared as the volume under it.
   out after 30 s without a response.
 - **Local writes are atomic** (temp file, then rename) and a key through a
   symlink is refused.
+
+## Run transcripts, prompts and the session archive (K8S-10)
+
+`Archeto.Worker.RunLogStore` keeps a durable copy of what `output_log_root`
+holds per run (`<run_id>.log`, `.prompt`, `.jsonl.gz`, `.db.gz`,
+`.subagents/`). Once `OutputOffload` clears `worker_runs.output_lines` those
+files are the only record, and a Kubernetes node's disk is disposable.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WARDMAST_RUN_LOG_STORE` | `auto` | `auto`: on exactly when the object store is `s3`. `on`: also mirror into `Local` (dev aid, doubles the bytes). `off`: never |
+| `WARDMAST_RUN_LOG_FLUSH_INTERVAL_SECONDS` | `60` | cadence of the live segment flush |
+| `WARDMAST_RUN_LOG_RETENTION_DAYS` | unset (keep forever) | delete `runs/` objects older than this, from the `OutputOffload` sweep |
+
+With the default `Local` backend nothing is written and every reader behaves as
+before.
+
+**Keys** (under `WARDMAST_OBJECT_STORE_PREFIX`, if any):
+
+```
+runs/<run_id>/segments/<12-digit byte offset>   live slices of the .log (deleted at run end)
+runs/<run_id>/transcript.log.gz                 the whole transcript, at run end
+runs/<run_id>/prompt.txt                        composed prompt (+ gate nudges)
+runs/<run_id>/session.jsonl.gz                  session-JSONL archive (as SessionArchive wrote it)
+runs/<run_id>/session.db.gz                     agy conversation db
+runs/<run_id>/subagents/agent-*.gz              subagent transcripts
+```
+
+- **Live runs.** S3 objects are not appendable, so the local append-only `.log`
+  is shipped in segments: every flush interval the complete lines written since
+  the last flush go up as one object named by its start offset (a retry is
+  idempotent; a trailing partial line waits). The prompt is re-synced when it
+  changes. A crashed worker process gets a last flush; a crashed node or coordinator
+  loses **at most the one unflushed segment** (about one interval of output).
+- **Run end.** The whole transcript, prompt and session archive are uploaded,
+  then the segments deleted. A failed upload is logged and retried the next time
+  the run is written finished; the local files remain.
+- **Reads.** `OutputLog.read_lines/1` (and `tail_lines`, `scan_for`),
+  `PromptLog.read/1` and `SessionArchive.read/1`/`read_db/1` use the local file
+  and fall back to the store when it is missing. A finished run's objects are
+  cached back to `output_log_root`, so the dashboard's second read is local;
+  a live run's segments are read but not cached. `OutputLog.open/1` rebuilds a
+  lost local file from the flushed segments before appending resumes.
+- **OutputOffload** clears `output_lines` / `output_summary` only when the object
+  is confirmed in the store (a `HEAD`), not merely present locally.
+- **Redaction.** Nothing new is written: transcript lines, prompts and the
+  archive were redacted at the same points as before. The bucket is still
+  **secret-bearing** (`docs/session-archive.md`): no public access, encrypt at
+  rest (SSE-S3/SSE-KMS or the provider default), least-privilege credentials
+  (`s3:PutObject`, `GetObject`, `DeleteObject`, `ListBucket` on the prefix).
+- **Not covered:** review-record transcripts (`Archeto.Reviews.Transcript`) are
+  written whole by their own module and are not uploaded yet; the pre-push step
+  logs (`<run_id>.prepush/`) likewise.
+
+### Retention / lifecycle
+
+The default is to keep everything. Two ways to expire, use one:
+
+1. **Server-side:** set `WARDMAST_RUN_LOG_RETENTION_DAYS=365`. The daily
+   `OutputOffload` sweep deletes `runs/` objects last modified longer ago than
+   that (`RunLogStore.expire/2`). It lists the prefix, so prefer (2) on very large buckets.
+2. **Bucket lifecycle rule** (cheaper, no listing). AWS S3 / R2 / MinIO accept an
+   `Expiration` rule on the prefix, optionally after a storage-class transition:
+
+   ```json
+   {
+     "Rules": [{
+       "ID": "expire-run-logs",
+       "Status": "Enabled",
+       "Filter": { "Prefix": "runs/" },
+       "Transitions": [{ "Days": 90, "StorageClass": "STANDARD_IA" }],
+       "Expiration": { "Days": 730 }
+     }]
+   }
+   ```
+
+   If `WARDMAST_OBJECT_STORE_PREFIX=install-1` is set, the rule prefix is
+   `install-1/runs/`. Expiring an object while the database column is already
+   cleared is permanent loss of that run's record — choose the window deliberately.
 
 ## `arb doctor`
 

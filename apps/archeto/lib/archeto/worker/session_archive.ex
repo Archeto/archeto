@@ -131,7 +131,7 @@ defmodule Archeto.Worker.SessionArchive do
   alias Archeto.Usage.ClaudeSessionFile
   alias Archeto.Usage.CodexSessionFile
   alias Archeto.Usage.GeminiSessionFile
-  alias Archeto.Worker.OutputLog
+  alias Archeto.Worker.{OutputLog, RunLogStore}
 
   @typedoc """
   Outcome of one archive attempt.
@@ -192,16 +192,43 @@ defmodule Archeto.Worker.SessionArchive do
   @doc "True when `run_id` has a session-JSONL archive on disk."
   @spec archived?(String.t() | nil) :: boolean()
   def archived?(run_id) when is_binary(run_id) and run_id != "",
-    do: File.regular?(path_for(run_id))
+    do: File.regular?(path_for(run_id)) or stored?(run_id, :jsonl)
 
   def archived?(_), do: false
 
   @doc "True when `run_id` has an agy conversation-db archive on disk."
   @spec db_archived?(String.t() | nil) :: boolean()
   def db_archived?(run_id) when is_binary(run_id) and run_id != "",
-    do: File.regular?(db_path_for(run_id))
+    do: File.regular?(db_path_for(run_id)) or stored?(run_id, :db)
 
   def db_archived?(_), do: false
+
+  # K8S-10: the archive may live only in the object store (new pod, wiped
+  # cache). Off unless `RunLogStore.enabled?/0`.
+  defp stored?(run_id, kind) do
+    RunLogStore.enabled?() and
+      RunLogStore.stored?(
+        if(kind == :db, do: RunLogStore.db_key(run_id), else: RunLogStore.session_key(run_id))
+      )
+  end
+
+  # Read the gzipped archive: the local file, else the object store (cached
+  # back to `path` so the next read is local).
+  defp read_gz(path, run_id, kind) do
+    case File.read(path) do
+      {:error, :enoent} ->
+        with true <- RunLogStore.enabled?(),
+             {:ok, gz} <- RunLogStore.fetch_session(run_id, kind) do
+          _ = RunLogStore.write_cache(path, gz)
+          {:ok, gz}
+        else
+          _ -> {:error, :enoent}
+        end
+
+      other ->
+        other
+    end
+  end
 
   @doc """
   Read `run_id`'s archive back, decompressed. `{:error, :enoent}` when the run
@@ -209,7 +236,7 @@ defmodule Archeto.Worker.SessionArchive do
   """
   @spec read(String.t()) :: {:ok, binary()} | {:error, term()}
   def read(run_id) when is_binary(run_id) and run_id != "" do
-    case File.read(path_for(run_id)) do
+    case read_gz(path_for(run_id), run_id, :jsonl) do
       {:ok, gz} -> {:ok, :zlib.gunzip(gz)}
       {:error, reason} -> {:error, reason}
     end
@@ -225,7 +252,7 @@ defmodule Archeto.Worker.SessionArchive do
   """
   @spec read_db(String.t()) :: {:ok, binary()} | {:error, term()}
   def read_db(run_id) when is_binary(run_id) and run_id != "" do
-    case File.read(db_path_for(run_id)) do
+    case read_gz(db_path_for(run_id), run_id, :db) do
       {:ok, gz} -> {:ok, :zlib.gunzip(gz)}
       {:error, reason} -> {:error, reason}
     end

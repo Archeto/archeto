@@ -572,7 +572,7 @@ defmodule ArchetoWeb.CoreComponents.Feedback do
 
   Left accent border carries the tone; the body text never does. `:info` and
   `:error` are `flash_group`'s two kinds (cyan / red); `attention` (amber)
-  and `live` (lime) are new tones for call sites `flash_group` never had.
+  and `live` (green) are new tones for call sites `flash_group` never had.
   """
   attr :id, :string, default: nil
   attr :tone, :string, values: ~w(info error attention live), default: "info"
