@@ -375,10 +375,10 @@ defmodule Archeto.Workers.Serializer do
   @doc "A `run_log_list` entry: a run plus whether (and how long) its transcript is."
   @spec run_log_entry(Run.t()) :: map()
   def run_log_entry(%Run{} = run) do
-    line_count =
+    {exists, line_count} =
       case OutputLog.read_lines(run.id) do
-        {:ok, lines} -> length(lines)
-        {:error, _} -> 0
+        {:ok, lines} -> {true, length(lines)}
+        {:error, _} -> {false, 0}
       end
 
     run
@@ -391,7 +391,7 @@ defmodule Archeto.Workers.Serializer do
       outcome: to_str(run.outcome),
       model: run.model,
       started_at: iso(run.started_at),
-      transcript_exists: File.regular?(OutputLog.path_for(run.id)),
+      transcript_exists: exists,
       line_count: line_count
     })
   end

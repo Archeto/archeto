@@ -502,7 +502,7 @@ defmodule Archeto.MCP.Tools.Worker do
 
       missing =
         Enum.count(agent_sessions, fn run ->
-          not File.regular?(Archeto.Worker.OutputLog.path_for(run.id))
+          not Archeto.Worker.OutputLog.exists?(run.id)
         end)
 
       # bd-db0p38: the JSONL archive has its own denominator, and it must be
