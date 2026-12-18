@@ -450,13 +450,21 @@ defmodule Archeto.Worker.MergeTrainTest do
          %{train: t} do
       # Both asks are in flight at once from separate processes; the train
       # serialises them, so one wins whatever the scheduler does.
-      results =
-        ["a", "b"]
-        |> Enum.map(fn id ->
-          Task.async(fn -> {id, MergeTrain.acquire_merge(@key, id, t)} end)
+      # The holder is monitored, so the askers stay alive for the whole test
+      # (they exit with it): an asker that exited would free the slot it won.
+      parent = self()
+
+      for id <- ["a", "b"] do
+        spawn_link(fn ->
+          send(parent, {:asked, id, MergeTrain.acquire_merge(@key, id, t)})
+          receive do: (:never -> :ok)
         end)
-        |> Task.await_many()
-        |> Map.new()
+      end
+
+      results =
+        Map.new(1..2, fn _ ->
+          receive do: ({:asked, id, res} -> {id, res})
+        end)
 
       assert [{winner, :ok}] = Enum.filter(results, &match?({_, :ok}, &1))
       loser = if winner == "a", do: "b", else: "a"

@@ -12,8 +12,12 @@ defmodule Archeto.Worker.CompletionMergeTest do
 
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.Messages.Message
+  alias Archeto.Test.HomeBundleFixture
   alias Archeto.Worker
   alias Archeto.Worker.Dispatch
+  alias Archeto.Workers.Run
+
+  require Ash.Query
 
   @fixture Path.expand("../../fixtures/commit_and_done.sh", __DIR__)
 
@@ -107,7 +111,7 @@ defmodule Archeto.Worker.CompletionMergeTest do
         prefix: "mg"
       })
 
-    %{repo: repo, ws: ws}
+    %{repo: repo, ws: ws, tmp: tmp}
   end
 
   test "a --with-claude completion merges the branch into main with a --no-ff commit",
@@ -186,6 +190,51 @@ defmodule Archeto.Worker.CompletionMergeTest do
     assert String.trim(merges) == "1"
     {tree, 0} = git(["ls-tree", "--name-only", "main"], repo)
     assert tree =~ "worker_work.txt"
+  end
+
+  # K8S-12: the clone is the only copy of the run's work until it is pushed, so the
+  # sync-back at the end of the run mirrors it to the object store, under the ticket,
+  # the repo and the worker's run.
+  test "a worker in a private clone mirrors its home clone after the sync-back",
+       %{tmp: tmp} do
+    HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(tmp, "objects")))
+    HomeBundleFixture.attach_mirror_events!()
+
+    {:ok, ws} =
+      Ash.create(Workspace, %{
+        name: "merge-hb-ws-#{System.unique_integer([:positive])}",
+        prefix: "mh",
+        config: %{"agent" => %{"security" => %{"sandbox" => %{"backend" => "podman"}}}}
+      })
+
+    {:ok, task} =
+      Ash.create(Issue, %{title: "mirror my clone", workspace_id: ws.id, issue_type: :feature})
+
+    {:ok, result} =
+      Dispatch.dispatch(task.id,
+        force: true,
+        repo: "merge/repo",
+        start_claude: true,
+        claude_command: [@fixture],
+        interval_ms: 10,
+        max_ticks: 200
+      )
+
+    on_exit(fn -> drain(result) end)
+    assert Archeto.Worker.PrivateClone.clone?(result.worktree_path)
+    task_id = task.id
+
+    assert_receive {:home_bundles_mirror, _,
+                    %{ticket: ^task_id, repo: "merge/repo", event: :sync_back, run: run}},
+                   30_000
+
+    run_ids =
+      Run
+      |> Ash.Query.filter(task_id == ^task_id)
+      |> Ash.read!()
+      |> Enum.map(& &1.id)
+
+    assert run in run_ids
   end
 
   test "a merge failure surfaces as a failure_reason and does NOT complete the worker",

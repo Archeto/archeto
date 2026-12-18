@@ -233,6 +233,31 @@ defmodule Archeto.Worker.ResumeSlot do
     _ -> false
   end
 
+  @doc """
+  Was the ReviewGate pass `pass_id` (`<task>#review`, `<task>#review#impl<N>`) cut
+  off by a restart? A pass is a run of its own, under a synthetic task id, so the
+  ticket's author runs (`cut_off_by_restart?/1`) say nothing about it: a fix round
+  killed 0.3 s after it started leaves the author's last run `succeeded`.
+  """
+  @spec pass_cut_off_by_restart?(String.t() | nil) :: boolean()
+  def pass_cut_off_by_restart?(pass_id) when is_binary(pass_id) and pass_id != "" do
+    Run
+    |> Ash.Query.filter(task_id == ^pass_id)
+    |> Ash.Query.sort(started_at: :desc, inserted_at: :desc)
+    |> Ash.Query.limit(1)
+    |> Ash.read!()
+    |> case do
+      [%Run{state: state}] when state != :finished -> true
+      [%Run{outcome: :interrupted}] -> true
+      [%Run{failure_reason: reason}] when reason in @restart_failure_reasons -> true
+      _ -> false
+    end
+  rescue
+    _ -> false
+  end
+
+  def pass_cut_off_by_restart?(_), do: false
+
   defp over_cap(task, info, opts) do
     cond do
       Keyword.get(opts, :force) == true ->

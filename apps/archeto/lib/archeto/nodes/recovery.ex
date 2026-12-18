@@ -61,7 +61,7 @@ defmodule Archeto.Nodes.Recovery do
   """
 
   alias Archeto.Nodes
-  alias Archeto.Nodes.{Adoption, Node, Registry, Session}
+  alias Archeto.Nodes.{Adoption, HomeBundles, Node, Registry, Session}
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.Worker.{BranchNamer, PrivateClone, Worktree}
   alias Archeto.Workers.{Run, RunState}
@@ -355,14 +355,17 @@ defmodule Archeto.Nodes.Recovery do
   @doc """
   The checkout context a run's recovery is authorized against: the home clone the run
   was placed from (the ticket's preserved worktree), its branch and base, the paths
-  seeded into it and the run's config dir. `{:error, reason}` when there is no home
-  clone to take the work into.
+  seeded into it, the run's config dir, and the ticket and repo the ingest mirrors the
+  clone under (`Archeto.Nodes.HomeBundles`, K8S-12). A clone the cache root lost, or
+  one a rebuild left half built, is rebuilt from its mirror first
+  (`HomeBundles.rehydrate/2`). `{:error, reason}` when
+  there is no home clone to take the work into: `:no_home_clone` (none, and nothing
+  mirrored to rebuild it from), or `{:rehydrate_failed, reason}`.
   """
   @spec context(Run.t()) :: {:ok, map()} | {:error, term()}
   def context(%Run{} = run) do
     with {:ok, %Issue{} = issue} <- Ash.get(Issue, ticket_id(run)),
-         home = Worktree.worktree_path(BranchNamer.derive(issue)),
-         true <- PrivateClone.clone?(home) or {:error, :no_home_clone},
+         {:ok, home} <- home_clone(issue, run),
          branch when is_binary(branch) <- PrivateClone.branch(home) || {:error, :no_branch} do
       {:ok,
        %{
@@ -370,7 +373,9 @@ defmodule Archeto.Nodes.Recovery do
          branch: branch,
          base: base_branch(run) || "main",
          seeded_paths: Worktree.seeded_paths(home),
-         config_dir: run.config_dir
+         config_dir: run.config_dir,
+         ticket: issue.id,
+         repo: run.repo || issue.repo
        }}
     else
       {:error, reason} -> {:error, reason}
@@ -378,6 +383,37 @@ defmodule Archeto.Nodes.Recovery do
     end
   rescue
     e -> {:error, {:context_failed, Exception.message(e)}}
+  end
+
+  # The ticket's home clone, rebuilt from the object store when the cache root lost it
+  # (K8S-12), or when a rebuild left it half built. Mirroring off, or nothing mirrored:
+  # there is none.
+  defp home_clone(%Issue{} = issue, %Run{repo: repo}) do
+    home = Worktree.worktree_path(BranchNamer.derive(issue))
+
+    cond do
+      PrivateClone.clone?(home) and not half_built?(home) ->
+        {:ok, home}
+
+      not HomeBundles.enabled?() ->
+        {:error, :no_home_clone}
+
+      true ->
+        case HomeBundles.rehydrate(issue, repo: repo) do
+          {:ok, path} -> {:ok, path}
+          {:error, :no_bundle} -> {:error, :no_home_clone}
+          {:error, reason} -> {:error, {:rehydrate_failed, reason}}
+        end
+    end
+  end
+
+  # A rebuild cut short (the server died mid-build, or the boot step's per-ticket
+  # timeout killed it) leaves the clone without the run's checkpoint and uncommitted
+  # work, and its marker in the main repo the clone names. With mirroring on it is
+  # rebuilt, not taken. With mirroring off nothing can rebuild it.
+  defp half_built?(home) do
+    HomeBundles.enabled?() and
+      HomeBundles.Rehydrate.marker_present?(home, PrivateClone.main_repo(home))
   end
 
   # A ReviewGate run's `task_id` is synthetic (`<ticket>#review`, `<ticket>#review#impl<N>`);

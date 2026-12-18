@@ -136,6 +136,7 @@ defmodule ArchetoWeb.ApiPolicy do
     {:post, "/api/issues/batch"} => :issue_batch,
     {:get, "/api/issues/:id"} => :issue_read,
     {:get, "/api/issues/:task_id/attachments"} => :own_task,
+    {:get, "/api/issues/:task_id/attachments/:id"} => :own_task,
     {:post, "/api/issues/:task_id/attachments"} => :own_task,
     {:post, "/api/issues/:task_id/screenshots/check"} => :own_task,
     {:patch, "/api/issues/:id"} => :issue_progress,

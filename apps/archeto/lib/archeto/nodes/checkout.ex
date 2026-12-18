@@ -58,9 +58,17 @@ defmodule Archeto.Nodes.Checkout do
   the home clone. `restore/3` re-applies it to the home clone, and the next
   `seed_bundle/2` for the run carries it, so a replacement node's shadow starts
   from the same uncommitted state.
+
+  ## Mirrored to the object store (K8S-12)
+
+  When the context names the ticket and repo (`:ticket`, `:repo`), an ingest, and a
+  seed that took a checkpoint, mirror the home clone's branch and checkpoint to the
+  object store before returning (`Archeto.Nodes.HomeBundles`), so the work survives
+  losing the clone. A failed mirror is logged and never fails either.
   """
 
   alias Archeto.Nodes.Checkout.{Git, Inspect}
+  alias Archeto.Nodes.HomeBundles
 
   @default_max_bytes 256 * 1024 * 1024
   @default_max_untracked_bytes 50_000_000
@@ -76,7 +84,9 @@ defmodule Archeto.Nodes.Checkout do
           optional(:max_bytes) => pos_integer(),
           optional(:max_untracked_bytes) => non_neg_integer(),
           optional(:max_objects) => pos_integer(),
-          optional(:seeded_paths) => [String.t()]
+          optional(:seeded_paths) => [String.t()],
+          optional(:ticket) => String.t(),
+          optional(:repo) => String.t()
         }
 
   @doc """
@@ -123,9 +133,11 @@ defmodule Archeto.Nodes.Checkout do
   Build the seed bundle for a run into `opts[:dest]`.
 
   Options: `:run`, `:branch`, `:base` (names), `:have` (shas the node holds),
-  `:dest`, `:max_bytes`, and for the work tree `:seeded_paths` and
-  `:max_untracked_bytes`. Returns `{:ok, %{path, bytes, thin?, refs}}`, where
-  `refs` is `%{ref => sha}` as the bundle carries them.
+  `:dest`, `:max_bytes`, for the work tree `:seeded_paths` and
+  `:max_untracked_bytes`, and `:ticket` / `:repo` (K8S-12: a checkpoint the seed
+  takes is mirrored to the object store under them). Returns
+  `{:ok, %{path, bytes, thin?, refs}}`, where `refs` is `%{ref => sha}` as the
+  bundle carries them.
 
   A home clone holding uncommitted work for a run with no checkpoint yet (a
   resume of a run cut off mid-task, bd-4ic681) has it snapshotted first, as the
@@ -141,6 +153,7 @@ defmodule Archeto.Nodes.Checkout do
          branch_ref = "refs/heads/" <> branch,
          tip when is_binary(tip) <- Git.rev_parse(git_dir, branch_ref) || {:error, :no_branch},
          :ok <- veto(home, tip),
+         prior = Git.rev_parse(git_dir, checkpoint_ref(run)),
          :ok <-
            checkpoint_work_tree(home, git_dir, tip, Keyword.put(opts, :branch_ref, branch_ref)),
          refs = seed_refs(git_dir, run, branch_ref, Keyword.get(opts, :base)),
@@ -148,14 +161,32 @@ defmodule Archeto.Nodes.Checkout do
          {:ok, thin?} <- create_seed(git_dir, refs, have, dest),
          {:ok, bytes} <- seed_size(dest, Keyword.get(opts, :max_bytes, seed_max_bytes())),
          {:ok, heads} <- list_heads(git_dir, dest) do
-      {:ok,
-       %{
-         path: dest,
-         bytes: bytes,
-         thin?: thin?,
-         refs: Map.new(heads, fn {sha, ref} -> {ref, sha} end)
-       }}
+      result =
+        {:ok,
+         %{
+           path: dest,
+           bytes: bytes,
+           thin?: thin?,
+           refs: Map.new(heads, fn {sha, ref} -> {ref, sha} end)
+         }}
+
+      # A checkpoint this seed took (the work tree of a run cut off mid-task) exists
+      # nowhere else yet: mirror it as an ingest's would be.
+      if is_nil(prior) and Git.rev_parse(git_dir, checkpoint_ref(run)),
+        do: mirrored(result, seed_ctx(home, opts), :checkpoint),
+        else: result
     end
+  end
+
+  defp seed_ctx(home, opts) do
+    %{
+      home: home,
+      run: Keyword.fetch!(opts, :run),
+      branch: Keyword.fetch!(opts, :branch),
+      base: Keyword.get(opts, :base),
+      ticket: Keyword.get(opts, :ticket),
+      repo: Keyword.get(opts, :repo)
+    }
   end
 
   defp seed_max_bytes,
@@ -395,24 +426,49 @@ defmodule Archeto.Nodes.Checkout do
   def ingest(bundle, %{run: run, home: home, scratch: scratch} = ctx) do
     q = Path.join(scratch, "quarantine-#{run}-#{System.unique_integer([:positive])}.git")
 
-    try do
-      with :ok <- check_size(bundle, Map.get(ctx, :max_bytes) || max_bytes()),
-           {:ok, home_git} <- Git.git_dir(home),
-           :ok <- init_quarantine(q, home_git),
-           :ok <- verify(q, bundle),
-           {:ok, heads} <- list_heads(q, bundle),
-           {:ok, refs} <- allow(heads, ctx),
-           :ok <- fetch(q, bundle, refs),
-           :ok <- bound(q, Map.get(ctx, :max_objects, @default_max_objects)),
-           {:ok, shape} <- shape(q, home_git, ctx),
-           {:ok, shape} <- filter(q, home_git, shape, ctx),
-           :ok <- check_vetoes(q, shape, ctx) do
-        handoff(q, home, home_git, shape, ctx)
+    result =
+      try do
+        with :ok <- check_size(bundle, Map.get(ctx, :max_bytes) || max_bytes()),
+             {:ok, home_git} <- Git.git_dir(home),
+             :ok <- init_quarantine(q, home_git),
+             :ok <- verify(q, bundle),
+             {:ok, heads} <- list_heads(q, bundle),
+             {:ok, refs} <- allow(heads, ctx),
+             :ok <- fetch(q, bundle, refs),
+             :ok <- bound(q, Map.get(ctx, :max_objects, @default_max_objects)),
+             {:ok, shape} <- shape(q, home_git, ctx),
+             {:ok, shape} <- filter(q, home_git, shape, ctx),
+             :ok <- check_vetoes(q, shape, ctx) do
+          handoff(q, home, home_git, shape, ctx)
+        end
+      after
+        File.rm_rf(q)
       end
-    after
-      File.rm_rf(q)
-    end
+
+    mirrored(result, ctx, :ingest)
   end
+
+  # K8S-12: what the home clone now holds is mirrored to the object store before an
+  # ingest (or a seed that took a checkpoint) returns, when the context names the
+  # ticket and repo (`Archeto.Nodes.HomeBundles`): the ingest is only acknowledged to
+  # the node once its work survives losing the clone. A failed mirror is logged
+  # (`HomeBundles.mirror_logged/2`) and never changes the result.
+  defp mirrored({:ok, _} = result, %{ticket: ticket, repo: repo} = ctx, event)
+       when is_binary(ticket) and is_binary(repo) do
+    _ =
+      HomeBundles.mirror_logged(ctx.home,
+        ticket: ticket,
+        repo: repo,
+        run: ctx.run,
+        event: event,
+        branch: ctx.branch,
+        base: ctx.base
+      )
+
+    result
+  end
+
+  defp mirrored(result, _ctx, _event), do: result
 
   defp check_size(bundle, cap) do
     case File.stat(bundle) do

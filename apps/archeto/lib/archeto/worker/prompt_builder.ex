@@ -313,6 +313,43 @@ defmodule Archeto.Worker.PromptBuilder do
     end
   end
 
+  # bd-0vq96f: files attached to the ticket (a design kit, fonts, an archive). The
+  # dispatch hands in `:attachments_info` (`Archeto.Attachments.Materializer.context/3`);
+  # absent when the ticket has none, so the prompt is unchanged there.
+  defp attachments_section(opts) do
+    case Keyword.get(opts, :attachments_info) do
+      %{count: count, entries: entries} = info when count > 0 ->
+        dir = info[:materialized_dir]
+
+        listing =
+          Enum.map_join(entries, "\n", fn e ->
+            "  - #{if dir, do: dir <> "/", else: ""}#{e.path} (#{e.byte_size} bytes)"
+          end)
+
+        more = if info[:more] && info.more > 0, do: "\n  ... and #{info.more} more", else: ""
+
+        where =
+          if dir do
+            "They are already on disk under `#{dir}/` in your worktree (git-ignored: do not " <>
+              "commit them; copy what the change needs into the repo). "
+          else
+            "They are not on disk. "
+          end
+
+        "\n" <>
+          """
+          TICKET ATTACHMENTS — #{count} file(s) came with this ticket. #{where}Read any of them
+          with the `ticket_attachment_list` / `ticket_attachment_get` MCP tools: `get` returns the
+          bytes as base64 with a `sha256`, so decode, check the hash and write the file to its path.
+          This works in a pod or on a cluster node too.
+          #{listing}#{more}
+          """
+
+      _ ->
+        ""
+    end
+  end
+
   # bd-ld8qde (G14): what the ticket's declared permissions were projected into, and
   # which declared permissions are live in this container/run. Empty for an
   # unguarded spawn with no declared permissions, so the prompt is unchanged there.
@@ -566,7 +603,7 @@ defmodule Archeto.Worker.PromptBuilder do
     #{isolation_section}
     #{process_kill_discipline_section()}
     #{read_discipline_section()}
-    #{test_tool_section(opts)}#{commit_gate_section(Keyword.get(opts, :prepush_steps), test_tool?(opts), nil)}#{EvidenceIntegrity.worker_block()}#{screenshots_section(task, opts)}#{podman_push_section(opts)}#{workflow_push_section(opts)}#{skills_section(opts)}#{permissions_section(task, opts)}
+    #{test_tool_section(opts)}#{commit_gate_section(Keyword.get(opts, :prepush_steps), test_tool?(opts), nil)}#{EvidenceIntegrity.worker_block()}#{screenshots_section(task, opts)}#{attachments_section(opts)}#{podman_push_section(opts)}#{workflow_push_section(opts)}#{skills_section(opts)}#{permissions_section(task, opts)}
     Work the task to completion: load context, design, implement, test,
     commit on this branch#{push_clause(opts)}.
 
