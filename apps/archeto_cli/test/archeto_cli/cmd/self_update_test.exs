@@ -488,4 +488,59 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
       assert :ok = SelfUpdate.flush_pending_shim()
     end
   end
+
+  describe "bootstrap_from_legacy/1 (upgrade across R3 via a pre-R3 CLI)" do
+    setup do
+      path = System.get_env("PATH")
+      System.put_env("PATH", "/nonexistent-archeto-bin")
+      on_exit(fn -> System.put_env("PATH", path) end)
+      :ok
+    end
+
+    test "installs archeto, ato and the shims beside a lone `ward`", %{tmp: tmp} do
+      ward = Path.join(tmp, "ward")
+      File.write!(ward, "NEW ESCRIPT BYTES")
+      File.ln_s("ward", Path.join(tmp, "wm"))
+      Process.put(:arb_running_script_override, ward)
+      on_exit(fn -> Process.delete(:arb_running_script_override) end)
+
+      assert {:installed, target} = SelfUpdate.bootstrap_from_legacy(ward)
+      assert target == Path.join(tmp, "archeto")
+      assert File.read!(target) == "NEW ESCRIPT BYTES"
+      assert {:ok, "archeto"} = File.read_link(Path.join(tmp, "ato"))
+      assert File.read!(Path.join(tmp, "arb")) =~ "#!/bin/sh"
+      # The running `ward` is swapped for its shim only after the run.
+      assert File.read!(ward) == "NEW ESCRIPT BYTES"
+      assert :ok = SelfUpdate.flush_pending_shim()
+      assert File.read!(ward) =~ "#!/bin/sh"
+    end
+
+    test "does nothing when archeto is already beside it", %{tmp: tmp} do
+      ward = Path.join(tmp, "ward")
+      File.write!(ward, "W")
+      File.write!(Path.join(tmp, "archeto"), "A")
+
+      assert :present = SelfUpdate.bootstrap_from_legacy(ward)
+      assert File.read!(Path.join(tmp, "archeto")) == "A"
+      refute File.exists?(Path.join(tmp, "ato"))
+    end
+
+    test "ignores non-legacy names" do
+      assert :not_legacy = SelfUpdate.bootstrap_from_legacy("/x/archeto")
+      assert :not_legacy = SelfUpdate.bootstrap_from_legacy("/x/arb")
+      assert :not_legacy = SelfUpdate.bootstrap_from_legacy(nil)
+    end
+
+    test "returns an error when the directory is unwritable" do
+      assert {:error, _} = SelfUpdate.bootstrap_from_legacy("/nonexistent-dir/ward")
+    end
+
+    test "missing_cli_notice says how to install archeto instead of just pointing at it" do
+      notice = SelfUpdate.missing_cli_notice("ward")
+      assert notice =~ "not installed"
+      # rename:keep: legacy command name under test
+      assert notice =~ "ward install"
+      assert notice =~ "release asset"
+    end
+  end
 end

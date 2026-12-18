@@ -141,15 +141,26 @@ defmodule Archeto.Quota.CloudCode do
   """
   @spec antigravity(keyword()) :: snapshot()
   def antigravity(opts \\ []) do
-    if Archeto.BoundaryMode.quota_usage_allowed?(:antigravity, opts) do
-      do_antigravity(opts)
-    else
-      snapshot(
-        "antigravity",
-        "Unknown",
-        [],
-        "Antigravity quota polling is disabled in boundary mode."
-      )
+    cond do
+      # bd-c51abk: no `agy` login on a remote_only server / a service-account agy.
+      Archeto.Doctor.Headless.agy_cli_skipped?(opts) ->
+        snapshot(
+          "antigravity",
+          "Unknown",
+          [],
+          "n/a: the server runs no agy CLI (remote_only placement or an agy service account)."
+        )
+
+      Archeto.BoundaryMode.quota_usage_allowed?(:antigravity, opts) ->
+        do_antigravity(opts)
+
+      true ->
+        snapshot(
+          "antigravity",
+          "Unknown",
+          [],
+          "Antigravity quota polling is disabled in boundary mode."
+        )
     end
   rescue
     e ->

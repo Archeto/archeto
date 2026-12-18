@@ -622,6 +622,29 @@ defmodule Archeto.Agents.CodexTest do
       assert :ok = Codex.auth_probe(credentials: %{access_token: "tok-123", account_id: nil})
     end
 
+    test "runs the HTTP usage probe even when codex is not on PATH (bd-c51abk)", %{codex: codex} do
+      File.rm!(codex)
+      assert System.find_executable("codex") == nil
+
+      Req.Test.stub(Archeto.Quota.Codex.HTTP, fn conn ->
+        Req.Test.json(conn, %{"plan_type" => "plus"})
+      end)
+
+      assert :ok = Codex.auth_probe(credentials: %{access_token: "tok-123", account_id: nil})
+    end
+
+    test "without codex on PATH, a 401 still reports the missing CLI (no refresher) (bd-c51abk)",
+         %{codex: codex} do
+      File.rm!(codex)
+
+      Req.Test.stub(Archeto.Quota.Codex.HTTP, fn conn ->
+        conn |> Plug.Conn.put_status(401) |> Req.Test.json(%{"error" => "expired"})
+      end)
+
+      assert {:error, %Archeto.Worker.StopReason{category: :crashed}} =
+               Codex.auth_probe(credentials: %{access_token: "tok-123", account_id: nil})
+    end
+
     test "returns :skipped (defers to argv probe, no hard expiry) when usage API returns 401" do
       Req.Test.stub(Archeto.Quota.Codex.HTTP, fn conn ->
         conn

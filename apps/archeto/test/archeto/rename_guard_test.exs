@@ -44,6 +44,8 @@ defmodule Archeto.RenameGuardTest do
       "the history line (the Formerly-Arbiter history line) names the old products on purpose",
     "apps/archeto/test/archeto/legacy_module_name_test.exs" =>
       "a legacy-looking name that is not a namespace must stay as written",
+    "apps/archeto_cli/test/archeto_cli/cmd/self_update_test.exs" =>
+      "the test drives the pre-R3 legacy command name through self-update on purpose",
     "docs/release-process.md" =>
       "the signed-asset list names the deprecated ward shim asset the release still ships"
   }

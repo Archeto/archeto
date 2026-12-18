@@ -19,6 +19,18 @@ defmodule Archeto.Quota.CloudCodeTest do
     %{"command" => %{"data" => %{"groups" => groups}}}
   end
 
+  describe "antigravity/1 when agy is intentionally absent (bd-c51abk)" do
+    test "reports n/a without ever running `agy /usage` under remote_only / a service account" do
+      probe = fn -> flunk("agy /usage must not run") end
+
+      snap = CloudCode.antigravity(headless: true, agy_usage_probe: probe)
+
+      assert snap.models == []
+      assert snap.auth_expired == false
+      assert snap.message =~ "n/a"
+    end
+  end
+
   describe "antigravity/1 (bd-d7hmqn: agy --output-format json --print /usage)" do
     test "flattens both groups and both windows into per-{group,window} model rows" do
       body =

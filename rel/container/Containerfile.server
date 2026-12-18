@@ -1,0 +1,71 @@
+# The Archeto server image (bd-a8ha4n, K8S-5): ghcr.io/<owner>/archeto-server:<tag>.
+# Contract and every env var: docs/server-image.md.
+#
+# (Postgres only: k8s is Postgres, the SQLite release is not an image input.)
+# Built by the `publish-server-image` job in .github/workflows/release.yml from a
+# context holding exactly: release.tar.gz (the release tarball, top-level
+# `archeto/`, the Postgres-flavour release), this file and
+# fetch-claude.sh. Locally:
+#   mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build_postgres/prod/rel archeto
+#   docker build -f ctx/Containerfile.server ctx
+#
+# What is in it (design bd-cyigc4 §3 / K8S-4a): the release, git + ssh (repo
+# provisioning and pushes), tmux (Archeto.Accounts.LoginRunner drives a provider
+# login in a hidden tmux session), tini as PID 1, and the pinned `claude` CLI.
+# `codex` (its quota poll is plain HTTP) and `agy` (useless without a keyring)
+# are NOT here; the build below fails if either appears.
+ARG BASE_IMAGE=docker.io/library/debian:trixie-slim
+
+# -- stage 1: fetch the pinned claude CLI, integrity-checked --------------------
+FROM ${BASE_IMAGE} AS claude
+# Bump together with worker.cli.versions' claude pin when the server should move.
+ARG CLAUDE_VERSION=2.1.345
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl openssl \
+ && rm -rf /var/lib/apt/lists/*
+COPY fetch-claude.sh /usr/local/bin/fetch-claude.sh
+RUN sh /usr/local/bin/fetch-claude.sh "${CLAUDE_VERSION}" /out
+
+# -- stage 2: the server -----------------------------------------------------------
+FROM ${BASE_IMAGE}
+ARG APP_UID=10001
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates libstdc++6 libncurses6 openssl \
+      git openssh-client tmux tini \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --gid ${APP_UID} archeto \
+ && useradd --uid ${APP_UID} --gid ${APP_UID} --home-dir /data/home --no-create-home --shell /bin/bash archeto \
+ && mkdir -p /data/home /data/cache /data/output-logs \
+ && chown -R ${APP_UID}:${APP_UID} /data
+
+COPY --from=claude /out/claude /usr/local/bin/claude
+ADD release.tar.gz /opt/
+
+# Build-time check: claude runs; codex and agy are absent; git/ssh/tmux/tini are there.
+RUN claude --version \
+ && for cli in codex agy; do \
+      if command -v "$cli" >/dev/null 2>&1; then echo "$cli must not be in the server image" >&2; exit 1; fi; \
+    done \
+ && git --version && ssh -V && tmux -V && test -x /usr/bin/tini \
+ && test -x /opt/archeto/bin/archeto
+
+# Everything the process writes lives under WARDMAST_DATA_HOME; mount the volume
+# there. Override any of these at run time (docs/server-image.md).
+ENV WARDMAST_ROLE=primary
+ENV WARDMAST_DATA_HOME=/data
+ENV HOME=/data/home
+ENV WARDMAST_CACHE_ROOT=/data/cache
+ENV WARDMAST_OUTPUT_LOG_ROOT=/data/output-logs
+ENV WARDMAST_PRIMARY_CHECKOUT=/opt/archeto
+ENV WARDMAST_BIND_ADDRESS=0.0.0.0
+ENV WARDMAST_PORT=4848
+ENV RELEASE_DISTRIBUTION=none
+ENV RELEASE_NODE=archeto
+ENV RELEASE_TMP=/tmp
+VOLUME /data
+EXPOSE 4848
+USER 10001
+WORKDIR /data
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["/opt/archeto/bin/archeto", "start"]

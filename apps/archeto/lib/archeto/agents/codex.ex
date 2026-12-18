@@ -526,13 +526,30 @@ defmodule Archeto.Agents.Codex do
         if api_key_configured?(opts), do: :skipped, else: probe_chatgpt_usage(opts)
 
       {:error, {:executable_not_found, exec}} ->
-        {:error,
-         %StopReason{
-           category: :crashed,
-           summary: "agent CLI not found on PATH (#{exec})",
-           remediation: "Install / fix the agent CLI on the host before dispatching."
-         }}
+        # bd-c51abk: no `codex` on the server (remote_only placement). The HTTP
+        # usage probe needs no CLI, so run it; only the argv fallback is lost
+        # (a verdict that would defer to it stays the not-found error).
+        if api_key_configured?(opts) do
+          {:error, not_found_reason(exec)}
+        else
+          case probe_chatgpt_usage(opts) do
+            # No credential to probe, or one the CLI would have refreshed.
+            :skipped ->
+              {:error, not_found_reason(exec)}
+
+            other ->
+              other
+          end
+        end
     end
+  end
+
+  defp not_found_reason(exec) do
+    %StopReason{
+      category: :crashed,
+      summary: "agent CLI not found on PATH (#{exec})",
+      remediation: "Install / fix the agent CLI on the host before dispatching."
+    }
   end
 
   defp api_key_configured?(opts) do

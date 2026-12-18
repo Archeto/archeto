@@ -39,6 +39,13 @@ defmodule ArchetoCli.Cmd.Doctor.ProviderClisTest do
       assert row.detail =~ "/opt/bin/claude"
     end
 
+    test "a CLI the server intentionally lacks (remote_only) is n/a, no warning (bd-c51abk)" do
+      [row] = ProviderClis.checks([cli("codex", "na", %{"detail" => "n/a: remote nodes"})], nil)
+
+      assert row.status == :na
+      assert row.detail =~ "remote nodes"
+    end
+
     test "a missing CLI warns with the install command and does not block readiness" do
       [row] = ProviderClis.checks([cli("codex", "missing", %{"action" => "install"})], nil)
 

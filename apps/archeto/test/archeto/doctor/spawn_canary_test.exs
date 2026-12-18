@@ -79,6 +79,30 @@ defmodule Archeto.Doctor.SpawnCanaryTest do
     report
   end
 
+  describe "headless server (bd-c51abk)" do
+    test "remote_only reports every provider n/a and spawns nothing" do
+      sandbox = provision!()
+      workspace!(@all_providers)
+
+      report = run_canary!(headless: :all)
+
+      assert report.ok
+      assert Enum.all?(report.providers, &(&1.status == "n/a" and not &1.spawned))
+      assert calls(sandbox) == ""
+    end
+
+    test "an agy service account makes only the agy canary n/a" do
+      provision!()
+      workspace!(@all_providers)
+
+      report = run_canary!(headless: :agy)
+
+      assert provider(report, "gemini").status == "n/a"
+      assert provider(report, "claude").status == "ok"
+      assert report.ok
+    end
+  end
+
   describe "per provider" do
     test "spawns each in-use provider, reaches the agent and reports exit and duration" do
       sandbox = provision!()

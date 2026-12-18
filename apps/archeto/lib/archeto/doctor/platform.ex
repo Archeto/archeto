@@ -12,6 +12,7 @@ defmodule Archeto.Doctor.Platform do
 
   alias Archeto.Agents.CliDetection
   alias Archeto.Boot.LoginShellPath
+  alias Archeto.Doctor.Headless
   alias Archeto.Worker.SpawnEnv
 
   @tools ~w(gtimeout claude gh glab mise)
@@ -24,6 +25,15 @@ defmodule Archeto.Doctor.Platform do
     {path, _appended} = SpawnEnv.darwin_baseline_path(base, os, home)
     path = path || ""
     find = Keyword.get(opts, :find, &find_executable/2)
+    headless = Keyword.get_lazy(opts, :headless, &Headless.server_remote_only?/0)
+    agy_sa = Keyword.get_lazy(opts, :agy_service_account, &Headless.agy_service_account?/0)
+
+    clis =
+      opts
+      |> Keyword.get_lazy(:clis, fn -> CliDetection.detect_all(path: path) end)
+      |> Enum.map(&na_when_headless(&1, headless))
+      |> Enum.map(&na_when_agy_service_account(&1, agy_sa))
+
     db = Archeto.DbConfig.describe(Keyword.get_lazy(opts, :repo_config, &Archeto.Repo.config/0))
 
     %{
@@ -40,13 +50,32 @@ defmodule Archeto.Doctor.Platform do
       tools: Map.new(@tools, &{&1, find.(&1, path)}),
       # bd-5wfsj7: each provider CLI's install state and version against its
       # minimum, and how the server's PATH was built (login shell vs inherited).
-      clis: Keyword.get_lazy(opts, :clis, fn -> CliDetection.detect_all(path: path) end),
+      clis: clis,
+      # bd-c51abk: every workspace is remote_only, so a CLI absent here is intentional.
+      headless: headless,
       path_source: Keyword.get_lazy(opts, :path_source, &LoginShellPath.info/0),
       # bd-71t1wd: host capture runner readiness (node, playwright-core, chromium).
       capture_runner:
         Keyword.get_lazy(opts, :capture_runner, &Archeto.Doctor.CaptureRunner.report/0)
     }
   end
+
+  defp na_when_headless(%{status: :missing} = cli, true) do
+    %{
+      cli
+      | status: :na,
+        detail: "n/a: workers run on remote nodes (worker.placement remote_only)"
+    }
+  end
+
+  defp na_when_headless(cli, _headless), do: cli
+
+  defp na_when_agy_service_account(%{status: :missing, provider: provider} = cli, true)
+       when provider == "antigravity" do
+    %{cli | status: :na, detail: "n/a: agy authenticates with a service-account credential"}
+  end
+
+  defp na_when_agy_service_account(cli, _agy_sa), do: cli
 
   defp os_name({:unix, name}), do: Atom.to_string(name)
   defp os_name({_family, name}), do: Atom.to_string(name)

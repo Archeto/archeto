@@ -20,6 +20,24 @@ defmodule Archeto.Agents.Gemini.ModelCheckTest do
   defp report(workspaces, models),
     do: ModelCheck.report(workspaces: workspaces, probe: fn -> models end)
 
+  test "reports n/a without probing agy when the CLI is intentionally absent (bd-c51abk)" do
+    probe = fn -> flunk("agy models must not run") end
+
+    assert %{status: :na, models: nil, problems: []} =
+             ModelCheck.report(workspaces: [], probe: probe, headless: true)
+  end
+
+  test "boot warning is silent when the CLI is intentionally absent (bd-c51abk)" do
+    probe = fn -> flunk("agy models must not run") end
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        ModelCheck.warn_at_boot(probe: probe, headless: true)
+      end)
+
+    assert log == ""
+  end
+
   test "the built-in agy defaults are all served by the current `agy models`" do
     assert %{status: :ok, problems: []} = report([], {:ok, @served})
   end

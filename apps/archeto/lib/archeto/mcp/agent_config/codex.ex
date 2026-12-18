@@ -210,10 +210,19 @@ defmodule Archeto.MCP.AgentConfig.Codex do
   non-empty in `:env`. Options: `:cwd`, `:env` (list of `{name, value}`),
   `:server_name`, `:cli_args` (global `-c` overrides, as the spawn passes
   them), `:executable` (defaults to `codex` on PATH), and `:timeout_ms`
-  (defaults to #{@mcp_list_timeout_ms}).
+  (defaults to #{@mcp_list_timeout_ms}), `:headless` (true skips the check and
+  returns `:ok`: the dispatch is `remote_only`, so no `codex` runs on this host).
   """
   @spec check_worker_config(String.t(), keyword()) :: :ok | {:error, term()}
   def check_worker_config(worktree, opts) do
+    # bd-c51abk: a `remote_only` dispatch has no `codex` on this host, so there
+    # is nothing to run here: skip, never an error row.
+    if Keyword.get(opts, :headless, false),
+      do: :ok,
+      else: do_check_worker_config(worktree, opts)
+  end
+
+  defp do_check_worker_config(worktree, opts) do
     env = Keyword.get(opts, :env, [])
     exe = Keyword.get(opts, :executable) || System.find_executable("codex")
     timeout_ms = Keyword.get(opts, :timeout_ms, @mcp_list_timeout_ms)
