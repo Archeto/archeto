@@ -475,6 +475,35 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       refute launcher =~ ".wardmast.env"
     end
 
+    test "leaves a launcher an R5 `install service` wrote (it already sources .archeto.env)",
+         %{home: home} do
+      legacy_install!(home)
+      checkout = Path.join(home, "dev/arbiter")
+      launcher = Path.join(checkout, ".run-server.sh")
+
+      # ArchetoCli.Cmd.InstallService.Unit's launcher, as R5 writes it.
+      body = """
+      #!/bin/sh
+      set -e
+      cd "$(dirname "$0")"
+      for env_file in .archeto.env .wardmast.env; do
+        if [ -f "$env_file" ]; then
+          set -a
+          . "./$env_file"
+          set +a
+          break
+        fi
+      done
+      exec mix phx.server
+      """
+
+      File.write!(launcher, body)
+      {_, 0} = run(home)
+
+      assert File.read!(launcher) == body
+      refute File.exists?(launcher <> ".pre-archeto")
+    end
+
     test "moves the worker login dirs to ~/.cache/archeto and leaves links; scratch stays", %{
       home: home
     } do

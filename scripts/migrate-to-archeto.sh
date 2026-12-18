@@ -782,7 +782,10 @@ migrate_checkout() {
   local env="$checkout/.$TO.env"
   dry && [ -f "$checkout/.$FROM.env" ] && env="$checkout/.$FROM.env"
   [ -f "$env" ] && rewrite_env_file "$env"
-  if [ -f "$checkout/.run-server.sh" ] && grep -q "\\.$FROM\\.env" "$checkout/.run-server.sh"; then
+  # A launcher an R5 `install service` wrote already tries .$TO.env first (and
+  # .$FROM.env after it): leave it be.
+  if [ -f "$checkout/.run-server.sh" ] && grep -q "\\.$FROM\\.env" "$checkout/.run-server.sh" &&
+    ! grep -q "\\.$TO\\.env" "$checkout/.run-server.sh"; then
     rewrite_in_place "$checkout/.run-server.sh"
   fi
 }
