@@ -232,7 +232,8 @@ ln -sfn "releases/$TAG" "$D/current"
 
 Then install the `arb` CLI from the same release and register the service:
 `arb install service` writes the LaunchAgent so it runs
-`<data-home>/current/bin/wardmast start`. Verify with `arb doctor`.
+`<data-home>/current/bin/archeto start` (`current/bin/wardmast` for a
+`com.wardmast.server` job installed before R5). Verify with `arb doctor`.
 
 ### Running `archeto` without a system Erlang
 
