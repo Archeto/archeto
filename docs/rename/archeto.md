@@ -273,9 +273,11 @@ one root named after the release; an R1 release has root `wardmast/` and
   `apps/archeto/test/archeto/surface_guard_test.exs`: a new `Wardmast` display
   string outside the allowlist fails it.
 - **Brand.** Rename only: `[/]` geometry and colours unchanged, files
-  `wardmast-*` -> `archeto-*`, wordmark text `archeto`. The geometry lives in
-  `archeto-mark.svg`, `scripts/gen_brand_icons.exs` and
-  `ArchetoWeb.CoreComponents.Brandmark`, so a new mark touches only those.
+  `wardmast-*` -> `archeto-*`, wordmark text `archeto`. (Superseded by the
+  copper reskin, which replaced `[/]` with the copper A mark and retired
+  `scripts/gen_brand_icons.exs`; the mark's geometry now lives in
+  `priv/static/brand/*.svg` and `ArchetoWeb.CoreComponents.Brandmark`, and
+  `priv/static/brand/README.md` says how the PNGs were made.)
 - **Not in R3** (still to do): the Jira `archeto-pr=` write spelling, asset
   manifests under both names, GHCR/chart, the Pages site and CNAME (R4); the
   install footprint (R5); the desktop shell (R7).

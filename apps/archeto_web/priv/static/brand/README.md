@@ -1,34 +1,38 @@
 # Archeto brand assets
 
-The Archeto mark is `[/]`: two brackets around a rising slash.
-Original work; no third-party artwork. The geometry lives in one place
-(`archeto-mark.svg`, mirrored by `scripts/gen_brand_icons.exs` and
-`ArchetoWeb.CoreComponents.Brandmark`), so a later mark change touches only those.
+The Archeto mark is four separate shapes whose gaps form an A, set in copper
+on warm ink and ivory. Original work from the Archeto copper brand kit v1; no
+third-party artwork. The wordmark is outlined lettering (a tracked Montserrat
+Bold treatment, SIL OFL 1.1), so no font is needed to draw it. The geometry
+lives in `archeto-mark.svg` and `ArchetoWeb.CoreComponents.Brandmark`, so a
+later mark change touches only those and the rasters below.
 
 | File | Purpose |
 | --- | --- |
-| `archeto-mark.svg` | Master icon (64x64 tile, dark ground, lime brackets, pale slash) |
-| `archeto-wordmark-light.svg` | `[archeto]` wordmark for light backgrounds (transparent) |
-| `archeto-wordmark-dark.svg` | `[archeto]` wordmark for dark backgrounds (transparent) |
-| `png/archeto-mark-{16,32,48,64,128,256,512,1024}.png` | Rounded-tile raster icons |
-| `png/archeto-mark-maskable-512.png` | Full-bleed square, for maskable/PWA icons |
+| `archeto-mark.svg` | The mark alone, copper on transparent, for light grounds |
+| `archeto-icon.svg` | Square app icon: ivory mark on a deep-copper tile. Source for the PNG rasters |
+| `archeto-wordmark-light.svg` | Horizontal lockup (mark + ARCHETO) for light backgrounds, transparent |
+| `archeto-wordmark-dark.svg` | Horizontal lockup for dark backgrounds, transparent, lighter copper |
+| `png/archeto-mark-{16,32,48,64,128,256,512,1024}.png` | Square tile raster icons. 16 has its own simplified drawing |
+| `png/archeto-mark-maskable-512.png` | Full-bleed square with the mark inside the maskable safe zone |
 | `png/archeto-apple-touch-180.png` | Full-bleed 180px, apple-touch icon |
-| `favicon.ico` | 16/32/48 multi-size ICO (also served at `/favicon.ico`) |
+| `favicon.ico` | 16/32/48/64 multi-size ICO (also served at `/favicon.ico`) |
 
 Desktop/menubar shells (bd-6tif6q) can take the 16-1024 PNGs directly; 1024
-is the source for `.icns`/`.ico` bundling.
+is the source for `.icns`/`.ico` bundling. Tiles are square: platforms round
+them, so no radius is baked in.
 
-Colours: ground `#0e1116`, accent `#a3e635`, ink `#f1f3f5`; light-mode
-wordmark uses `#4d7c0f` / `#1f2430`. They mirror the dashboard's
-`--wm-accent` / `--wm-accent-ink` brand tokens in
-`apps/archeto_web/assets/css/app.css` (light and dark), which feed
-`--arb-live`, the dashboard's accent. The maskable and apple-touch PNGs scale
-the mark to 80% so it sits inside the maskable safe zone.
+Colours: copper `#B56842` (the mark on light grounds), light copper `#D28A62`
+(the mark on dark grounds), deep copper `#9C4E2E` (the icon tile), ink
+`#29201D`, ivory `#FAF5EF`. They mirror `--brand-mark` and `--arb-accent` in
+`apps/archeto_web/assets/css/app.css`.
 
-## Regenerating rasters
+## Rasters
 
-    elixir scripts/gen_brand_icons.exs
-
-Pure Elixir (no ImageMagick/rsvg). It also refreshes `../favicon.ico` and
-`../images/{apple-touch-icon,icon-192,icon-512}.png`. Keep its geometry in
-sync with `archeto-mark.svg` and `ArchetoWeb.CoreComponents.Brandmark`.
+The PNGs and `favicon.ico` come from the brand kit and are committed as
+files; there is no generator. To redraw a size, render `archeto-icon.svg`
+(for example `rsvg-convert -w 256 -h 256 archeto-icon.svg`), except at 16px:
+the 16px icon is a separate drawing with wider gaps snapped to the pixel grid,
+also embedded in `../favicon.svg`, which switches to it at 20px and below.
+Never downscale a larger size to make it, and never run `../favicon.svg`
+through an SVG optimizer that strips its `<style>` block.

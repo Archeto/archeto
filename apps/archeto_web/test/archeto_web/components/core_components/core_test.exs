@@ -58,6 +58,32 @@ defmodule ArchetoWeb.CoreComponents.CoreTest do
       assert html =~ "var(--arb-fail-wash)"
       assert html =~ "var(--arb-fail-edge)"
     end
+
+    test "danger variant hovers to the solid fail colour, not a raw oklch literal" do
+      html = render_component(&button/1, %{variant: "danger"})
+
+      assert html =~ "hover:bg-[var(--arb-fail)]"
+      assert html =~ "hover:text-[var(--arb-fail-ink)]"
+      refute html =~ "oklch"
+    end
+
+    test "primary variant is copper and uses the kit's hover and active states" do
+      html = render_component(&button/1, %{variant: "primary"})
+
+      assert html =~ "bg-[var(--accent-primary)]"
+      assert html =~ "hover:bg-[var(--arb-accent-hover)]"
+      assert html =~ "active:bg-[var(--arb-accent-active)]"
+      refute html =~ "hover:brightness-[1.06]"
+      refute html =~ "--arb-live"
+    end
+
+    test "attention variant is the yellow fill under dark ink, never the amber text colour" do
+      html = render_component(&button/1, %{variant: "attention"})
+
+      assert html =~ "bg-[var(--arb-attention-fill)]"
+      assert html =~ "text-[var(--arb-attention-ink)]"
+      refute html =~ "bg-[var(--arb-attention)]"
+    end
   end
 
   describe "icon/1" do
@@ -122,7 +148,7 @@ defmodule ArchetoWeb.CoreComponents.CoreTest do
       refute html =~ "flex-direction"
     end
 
-    test "checked toggle uses the lime accent" do
+    test "checked toggle uses the primary accent" do
       html = render_component(&toggle/1, %{checked: true})
 
       assert html =~ "aria-checked=\"true\""

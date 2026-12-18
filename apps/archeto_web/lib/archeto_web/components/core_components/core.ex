@@ -71,11 +71,11 @@ defmodule ArchetoWeb.CoreComponents.Core do
   end
 
   defp button_variant_class("primary") do
-    "bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--accent-primary-ink)] hover:brightness-[1.06]"
+    "bg-[var(--accent-primary)] border-[var(--accent-primary)] text-[var(--accent-primary-ink)] hover:bg-[var(--arb-accent-hover)] hover:border-[var(--arb-accent-hover)] active:bg-[var(--arb-accent-active)] active:border-[var(--arb-accent-active)]"
   end
 
   defp button_variant_class("attention") do
-    "bg-[var(--arb-attention)] border-[var(--arb-attention)] text-[var(--arb-attention-ink)] hover:brightness-[1.06]"
+    "bg-[var(--arb-attention-fill)] border-[var(--arb-attention-fill)] text-[var(--arb-attention-ink)] hover:brightness-[1.06]"
   end
 
   defp button_variant_class("secondary") do
@@ -87,7 +87,7 @@ defmodule ArchetoWeb.CoreComponents.Core do
   end
 
   defp button_variant_class("danger") do
-    "bg-[var(--arb-fail-wash)] border-[var(--arb-fail-edge)] text-[var(--arb-fail-text)] hover:bg-[oklch(70%_0.19_22_/_0.2)]"
+    "bg-[var(--arb-fail-wash)] border-[var(--arb-fail-edge)] text-[var(--arb-fail-text)] hover:bg-[var(--arb-fail)] hover:text-[var(--arb-fail-ink)]"
   end
 
   defp button_size_class("sm"), do: "h-[var(--control-sm)] px-[10px] text-[11.5px]"
@@ -405,7 +405,7 @@ defmodule ArchetoWeb.CoreComponents.Core do
       <.toggle checked label="Pause on quota exhaustion" hint="stop dispatching at 100% of the 5h window" phx-click="toggle-pause" />
       <.toggle checked={false} />
 
-  Lime when on. Only destructive or budget-affecting settings get a colored
+  Copper when on. Only destructive or budget-affecting settings get a colored
   control. With a `label`, the toggle renders as a full settings row.
   """
   attr :checked, :boolean, default: false

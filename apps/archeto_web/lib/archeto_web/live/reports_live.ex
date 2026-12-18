@@ -217,7 +217,7 @@ defmodule ArchetoWeb.ReportsLive do
     ~H"""
     <div
       id={"reports-section-error-#{@id}"}
-      class="text-[12.5px] text-[var(--arb-fail-text)] border border-[var(--arb-fail-text)] rounded-[var(--radius-md)] p-3"
+      class="text-[12.5px] text-[var(--arb-fail-text)] border border-[var(--arb-fail-text)] rounded-[var(--radius-panel)] p-3"
     >
       {@title} could not be computed. Other reports are unaffected.
     </div>
@@ -330,7 +330,7 @@ defmodule ArchetoWeb.ReportsLive do
             <div id="reports-loading" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div
                 :for={_ <- 1..3}
-                class="h-[74px] rounded-[var(--radius-md)] bg-[var(--arb-done-wash)] animate-pulse"
+                class="h-[74px] rounded-[var(--radius-panel)] bg-[var(--arb-done-wash)] animate-pulse"
               />
             </div>
           </:loading>

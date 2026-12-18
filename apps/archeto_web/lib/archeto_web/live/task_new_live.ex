@@ -454,7 +454,7 @@ defmodule ArchetoWeb.TaskNewLive do
             class={[
               "shrink-0 px-3 h-[28px] rounded-[var(--radius-field)] cursor-pointer",
               "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-              "text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              "text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
             ]}
           >
             Retry
