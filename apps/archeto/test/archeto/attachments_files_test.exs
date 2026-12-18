@@ -224,7 +224,9 @@ defmodule Archeto.AttachmentsFilesTest do
       assert {:error, {:conflict, _, %{reason: "ticket_byte_limit"}}} =
                Attachments.create_many(
                  issue,
-                 [%{data: "abc", path: "a"}, %{data: "def", path: "b"}], source: "worker")
+                 [%{data: "abc", path: "a"}, %{data: "def", path: "b"}],
+                 source: "worker"
+               )
 
       assert Attachments.list(issue.id) == []
     end

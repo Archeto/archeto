@@ -1901,6 +1901,7 @@ defmodule Archeto.MCP.Tools do
   defdelegate dep_list(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate ticket_attach(scope, args), to: Archeto.MCP.Tools.Attachment
   defdelegate ticket_attachment_list(scope, args), to: Archeto.MCP.Tools.Attachment
+  defdelegate ticket_attachment_get(scope, args), to: Archeto.MCP.Tools.Attachment
   defdelegate dep_list_default_limit(), to: Archeto.MCP.Tools.Task
 
   defdelegate workspace_show(scope, args), to: Archeto.MCP.Tools.Workspace
