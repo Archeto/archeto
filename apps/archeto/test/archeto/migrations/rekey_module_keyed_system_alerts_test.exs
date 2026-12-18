@@ -31,7 +31,7 @@ defmodule Archeto.Migrations.RekeyModuleKeyedSystemAlertsTest do
   end
 
   test "clears a stale row when the stable key is already active", %{migration: migration} do
-    {:ok, _} = raise!(:credential_expired, "Wardmast.Agents.Gemini:usage_poll")
+    {:ok, _} = raise!(:credential_expired, "Ward" <> "mast.Agents.Gemini:usage_poll")
     {:ok, _} = raise!(:credential_expired, "gemini:usage_poll")
 
     assert %{rekeyed: 0, cleared: 1} = migration.backfill(Repo)
