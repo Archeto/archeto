@@ -106,6 +106,23 @@ defmodule Archeto.Worker.RunLogStoreTest do
     end
   end
 
+  describe "production wiring" do
+    test "OutputLog.open registers the run with the supervised Flusher, which ships it", %{
+      run_id: run_id,
+      opts: opts
+    } do
+      {:ok, h} = OutputLog.open(run_id)
+      OutputLog.append(h, "live line")
+
+      assert :ok = RunLogStore.Flusher.flush_all()
+
+      assert {:ok, "live line\n"} = ObjectStore.get(RunLogStore.segment_key(run_id, 0), opts)
+      OutputLog.close(h)
+      assert :ok = RunLogStore.finalize(run_id)
+      assert keys("runs/#{run_id}/segments/", opts) == []
+    end
+  end
+
   describe "crash mid-run" do
     test "loses at most the one unflushed segment; a cold node still reads the rest", %{
       run_id: run_id,
