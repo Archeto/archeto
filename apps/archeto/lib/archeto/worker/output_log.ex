@@ -69,6 +69,8 @@ defmodule Archeto.Worker.OutputLog do
   has no transcript represents a genuine capture failure.
   """
 
+  alias Archeto.Worker.RunLogStore
+
   @typedoc "An open durable-log handle. Opaque; pass to `append/2` and `close/1`."
   @type handle :: %{run_id: String.t(), path: String.t(), io: pid()}
 
@@ -94,12 +96,25 @@ defmodule Archeto.Worker.OutputLog do
     path = path_for(run_id)
 
     with :ok <- File.mkdir_p(Path.dirname(path)),
+         :ok <- restore_and_register(run_id),
          {:ok, io} <- File.open(path, [:append, :binary]) do
       {:ok, %{run_id: run_id, path: path, io: io}}
     end
   end
 
   def open(_), do: {:error, :invalid_run_id}
+
+  # K8S-10: with the object store on, rebuild a lost local file from the
+  # flushed segments first and start shipping this run's segments. Both are
+  # best-effort — the local file stays authoritative while the run is live.
+  defp restore_and_register(run_id) do
+    if RunLogStore.enabled?() do
+      RunLogStore.restore_local(run_id)
+      RunLogStore.Flusher.register(run_id)
+    end
+
+    :ok
+  end
 
   @doc "Append one line (a trailing newline is added) to the transcript."
   @spec append(handle(), binary()) :: :ok
@@ -123,18 +138,48 @@ defmodule Archeto.Worker.OutputLog do
   @spec read_lines(String.t()) :: {:ok, [String.t()]} | {:error, term()}
   def read_lines(run_id) when is_binary(run_id) and run_id != "" do
     case File.read(path_for(run_id)) do
-      {:ok, contents} ->
-        case String.trim_trailing(contents, "\n") do
-          "" -> {:ok, []}
-          trimmed -> {:ok, String.split(trimmed, "\n")}
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+      {:ok, contents} -> {:ok, split_lines(contents)}
+      {:error, :enoent} -> read_lines_from_store(run_id)
+      {:error, reason} -> {:error, reason}
     end
   end
 
   def read_lines(_), do: {:error, :invalid_run_id}
+
+  defp split_lines(contents) do
+    case String.trim_trailing(contents, "\n") do
+      "" -> []
+      trimmed -> String.split(trimmed, "\n")
+    end
+  end
+
+  # K8S-10: the local file is gone (new pod, wiped cache). When the object
+  # store is on, read the run's transcript from it. A finished run's archive is
+  # cached back to disk so the next read — the dashboard's — is local; a live
+  # run's segments are read but not cached, because they are still growing.
+  defp read_lines_from_store(run_id) do
+    with true <- RunLogStore.enabled?(),
+         {:ok, contents, source} <- RunLogStore.fetch_transcript(run_id) do
+      if source == :final, do: RunLogStore.write_cache(path_for(run_id), contents)
+      {:ok, split_lines(contents)}
+    else
+      _ -> {:error, :enoent}
+    end
+  end
+
+  @doc """
+  True when a transcript exists for `run_id` locally or, with the object store
+  on, in the store.
+  """
+  @spec exists?(String.t()) :: boolean()
+  def exists?(run_id) when is_binary(run_id) and run_id != "" do
+    File.regular?(path_for(run_id)) or
+      (RunLogStore.enabled?() and
+         (RunLogStore.durable?(:transcript, run_id) or
+            match?({:ok, off} when off > 0, RunLogStore.store_offset(run_id))))
+  end
+
+  def exists?(_), do: false
 
   @doc """
   Read only the last `n` lines of a run's transcript — the *terminal signal*.

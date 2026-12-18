@@ -2,6 +2,11 @@ defmodule Archeto.SingleInstance do
   @moduledoc """
   Single-instance guard for boot reconciliation.
 
+  The **SQLite flavour's** guard. In the Postgres flavour (K8S-13, bd-2qfxlc) a
+  pid file cannot span pods, so `Archeto.Leader` holds a lease row instead, this
+  process is not started, and `primary?/1` answers with the lease
+  (`verdict/2`).
+
   Replaces the former Postgres session-advisory-lock with a two-layer guard:
 
   1. **In-process layer**: an ETS table prevents two `SingleInstance` GenServers
@@ -58,7 +63,17 @@ defmodule Archeto.SingleInstance do
   fails safe — a missing guard must never green-light the destructive sweep.
   """
   @spec primary?(GenServer.server()) :: boolean()
-  def primary?(server \\ __MODULE__) do
+  def primary?(server \\ __MODULE__), do: verdict(Archeto.Repo.adapter_flavour(), server)
+
+  @doc false
+  # The verdict per storage flavour. SQLite: this module's pid-file guard
+  # (`server`). Postgres (K8S-13, bd-2qfxlc): the pid file means nothing across
+  # pods, so the verdict is whether this instance holds the leader lease
+  # (`Archeto.Leader.leader?/1`, local deadline included) and `server` is unused.
+  @spec verdict(Archeto.Repo.Dialect.flavour(), GenServer.server()) :: boolean()
+  def verdict(:postgres, _server), do: Archeto.Leader.leader?()
+
+  def verdict(:sqlite, server) do
     case GenServer.whereis(server) do
       nil -> false
       pid -> GenServer.call(pid, :primary?)

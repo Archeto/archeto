@@ -174,6 +174,41 @@ race) covers the races these locks close.
 `test/archeto/tasks/lifecycle_broadcast_test.exs` (both flavours) checks that
 each lifecycle broadcast fires once per transition.
 
+## One server at a time: the leader lease (K8S-13)
+
+`Archeto.SingleInstance` is a local ETS table plus a pid file: it stops a second
+`mix phx.server` on one host, and means nothing across pods. Two server pods at
+once (a replacement while the old one sits on a NotReady node) would each run
+the boot reconcile sweep and orphan the other's live runs. So in the Postgres
+flavour the guard is a **lease row** (`Archeto.Leader.Lease`, table
+`leader_leases`: `name`, `holder`, `fencing_token`, `expires_at_ms`), not a
+session-level `pg_try_advisory_lock`, so it also works through a pooler. The
+SQLite flavour keeps the pid file, unchanged.
+
+- `Archeto.Application.leader_gated/2` puts everything that follows the guard in
+  the boot list (migrator, boot recovery, reconcile sweep, queues, patrols, every
+  timer) under `Archeto.Leader.Supervisor`; the Repo, Vault, PubSub and
+  `Archeto.Shutdown` stay always-on, so a standby answers its probes.
+- `Archeto.Leader` takes the lease (atomic upsert; expiry judged by the
+  **database's** clock), then starts those children, renews every `renew_ms`
+  (default 10 s, TTL 30 s) and stops them when a renewal is refused or a
+  renewal cannot reach the database for a TTL. The fencing token goes up by one
+  on every change of holder (`Archeto.Leader.fencing_token/1`,
+  `Archeto.Leader.Lease.valid?/4`). Tuning: `config :archeto, Archeto.Leader,
+  ttl_ms:, renew_ms:, retry_ms:`.
+- `GET /readyz` is 503 `{"reason":"not_leader"}` until the lease is held.
+  `/healthz` never waits on it, so a standby is not restarted for waiting.
+- A graceful stop frees the lease at once; a killed pod's lease is waited out
+  (up to the TTL). `Lease.expire!/1` is the break-glass for a pod known dead.
+- The lease table is created `IF NOT EXISTS` by the leader itself, not by a
+  migration: the lease has to be held **before** the migrator runs.
+- Run the server as a StatefulSet with `replicas: 1` (at-most-one) and let the
+  lease be the fence behind it; this is the base for active/passive HA.
+
+Not yet fenced: a children start already running when the lease is lost (a long
+migration) finishes before it is stopped; per-write fencing by token is future
+work.
+
 ## Testing on Postgres
 
 The suite builds for either storage flavour (`WARDMAST_DB_ADAPTER`) and runs on
