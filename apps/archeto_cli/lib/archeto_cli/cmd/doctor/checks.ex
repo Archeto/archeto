@@ -21,6 +21,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     SecretsAtRest
   }
 
+  alias ArchetoCli.Cmd.InstallService.Unit
   alias ArchetoCli.Cmd.Start
 
   defmodule Result do
@@ -544,7 +545,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   defp restart_hint({:unix, :darwin} = os),
     do: restart_hint(os, ArchetoCli.Supervisor.Launchd.generation())
 
-  defp restart_hint(os), do: restart_hint(os, ArchetoCli.Cmd.InstallService.Unit.generation())
+  defp restart_hint(os), do: restart_hint(os, Unit.generation())
 
   @doc false
   def restart_hint({:unix, :darwin}, gen) do
@@ -1831,7 +1832,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     unit =
       case Map.get(body, "service_unit") do
         name when is_binary(name) and name != "" -> name
-        _ -> ArchetoCli.Cmd.InstallService.Unit.unit_name()
+        _ -> Unit.unit_name()
       end
 
     policy_hint =
