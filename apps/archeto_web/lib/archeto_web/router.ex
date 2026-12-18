@@ -264,7 +264,8 @@ defmodule ArchetoWeb.Router do
     post("/issues/batch", IssueController, :batch_create)
     get("/issues/:id", IssueController, :show)
 
-    # bd-5hlegn, bd-0vq96f: ticket attachments (any file); the MCP twins are ticket_attach / ticket_attachment_list / ticket_attachment_get.
+    # bd-5hlegn, bd-0vq96f: ticket attachments (any file); MCP twins:
+    # ticket_attach, ticket_attachment_list, ticket_attachment_get.
     get("/issues/:task_id/attachments", AttachmentController, :index)
     get("/issues/:task_id/attachments/:id", AttachmentController, :show)
     post("/issues/:task_id/attachments", AttachmentController, :create)

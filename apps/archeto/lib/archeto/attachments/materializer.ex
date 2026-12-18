@@ -78,17 +78,18 @@ defmodule Archeto.Attachments.Materializer do
       {:ok, %{dir: @dir, count: 0, files: [], skipped: []}}
     else
       with :ok <- reset(target) do
-        {written, skipped} =
-          Enum.reduce(rows, {%{}, []}, fn att, {written, skipped} ->
-            case write_one(att, target) do
-              {:ok, entry} -> {Map.put(written, entry.path, entry), skipped}
-              {:skip, reason} -> {written, [%{id: att.id, reason: reason} | skipped]}
-            end
-          end)
+        {written, skipped} = Enum.reduce(rows, {%{}, []}, &write_into(&1, &2, target))
 
         files = written |> Map.values() |> Enum.sort_by(& &1.path)
         {:ok, %{dir: @dir, count: length(files), files: files, skipped: Enum.reverse(skipped)}}
       end
+    end
+  end
+
+  defp write_into(att, {written, skipped}, target) do
+    case write_one(att, target) do
+      {:ok, entry} -> {Map.put(written, entry.path, entry), skipped}
+      {:skip, reason} -> {written, [%{id: att.id, reason: reason} | skipped]}
     end
   end
 

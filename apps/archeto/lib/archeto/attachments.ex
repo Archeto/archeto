@@ -520,17 +520,7 @@ defmodule Archeto.Attachments do
       end)
 
     with :ok <- written do
-      result =
-        Repo.transaction(fn ->
-          Enum.map(prepared, fn p ->
-            case Repo.insert(struct(Attachment, p.row)) do
-              {:ok, att} -> att
-              {:error, reason} -> Repo.rollback(reason)
-            end
-          end)
-        end)
-
-      case result do
+      case insert_all(prepared) do
         {:ok, atts} ->
           {:ok, atts}
 
@@ -545,6 +535,17 @@ defmodule Archeto.Attachments do
           {:error, {:invalid, "could not record the attachments"}}
       end
     end
+  end
+
+  defp insert_all(prepared) do
+    Repo.transaction(fn ->
+      Enum.map(prepared, fn p ->
+        case Repo.insert(struct(Attachment, p.row)) do
+          {:ok, att} -> att
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
+    end)
   end
 
   defp write_blob(path, data) do
