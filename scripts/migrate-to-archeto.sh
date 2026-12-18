@@ -19,8 +19,9 @@
 #   1. Refuses while a server runs: wardmast.service / archeto.service active,
 #      the com.wardmast.server / com.archeto.server launchd job running, or a
 #      pid file in the data home naming a live BEAM. Refuses when both
-#      ~/.wardmast and ~/.archeto are real directories, and when ~/.arbiter is
-#      still one (run scripts/migrate-from-arbiter.sh first).
+#      ~/.wardmast and ~/.archeto are real directories, when ~/.arbiter is
+#      still one (run scripts/migrate-from-arbiter.sh first), and when the data
+#      home or the recorded checkout holds both env files.
 #   2. Moves ~/.wardmast to ~/.archeto (one same-filesystem rename: DB,
 #      releases, snapshots, logs, cookie) and leaves ~/.wardmast as a symlink to
 #      it. Absolute links inside (`current`, ...) are repointed; log/wardmast.log*
@@ -30,16 +31,22 @@
 #      renamed to ARCHETO_*, keeping whichever spelling wins today
 #      (ARCHETO_ > WARDMAST_ > ARB_ > ARBITER_, the Archeto.Env chain) and
 #      dropping the shadowed ones; <home>/.wardmast inside values becomes
-#      <home>/.archeto. Never touched: any line naming a *_CLOAK_KEY* variable
-#      (name and value, byte for byte), the worker contract (ARB_TOKEN,
-#      ARB_NODE_*, ARBITER_MCP_TOKEN, ...), and keys not on the list.
+#      <home>/.archeto. The service's files and the checkout's are planned
+#      apart ("key renames" below). Never touched: any line naming a
+#      *_CLOAK_KEY* variable (name and value, byte for byte), the worker
+#      contract (ARB_TOKEN, ARB_NODE_*, ARBITER_MCP_TOKEN, ...), keys not on
+#      the list, and a key whose rename could change what some reader sees
+#      (listed in a note).
 #   4. Writes archeto.service (+ drop-ins, archeto-logrotate.*) transformed from
 #      the units you have, so local tuning survives, with the same key renames
-#      and ExecStart on current/bin/archeto; disables the old ones and parks them
-#      as *.pre-archeto, out of systemd's search path; enables the new unit
-#      (does NOT start it). A LaunchAgent (macOS) becomes com.archeto.server the
-#      same way. System-wide units and LaunchDaemons are reported, not touched
-#      (this script never uses sudo).
+#      and ExecStart on current/bin/archeto; checks that every EnvironmentFile=
+#      it names exists (else stops, nothing switched yet); disables the old ones
+#      and parks them as *.pre-archeto, out of systemd's search path; enables
+#      the new unit (does NOT start it). A data home pinned outside ~/.wardmast
+#      is not moved, and the unit keeps naming the env file there. A
+#      LaunchAgent (macOS) becomes com.archeto.server the same way. System-wide
+#      units and LaunchDaemons are reported, not touched (this script never
+#      uses sudo).
 #   5. Moves ~/.config/wardmast (the recorded checkout) to ~/.config/archeto,
 #      the checkout's .wardmast.env to .archeto.env (and .run-server.sh with it),
 #      and the provider logins in ~/.cache/arbiter/worker-* to ~/.cache/archeto/,
@@ -169,17 +176,29 @@ strip_keep() { sed -e "s/^${KEEP}//"; }
 
 # ---- key renames -------------------------------------------------------------------
 #
-# One awk program, two passes. `plan` reads every file that feeds the server's
-# environment (the env file, the unit and its drop-ins, the LaunchAgent plist,
-# the checkout's own env file) and prints, per REWRITE_KEYS name set anywhere,
-# the spelling that wins today, or SKIP when a rename could change what the
-# server sees (the key sits in a multi-assignment Environment= line, or its
-# winning spelling is empty, which Archeto.Env treats as unset for DATA_HOME).
-# `apply` then rewrites one file: the winning spelling becomes ARCHETO_<NAME>,
-# shadowed spellings are dropped, and a *_CLOAK_KEY* line is marked $KEEP.
-# Three syntaxes: env files (NAME=value, optional `export`), systemd units
-# (Environment=NAME=value / Environment="NAME=value"), plists (<key>NAME</key>
-# then <string>value</string>).
+# One awk program, two passes. `plan` reads the files of one environment and
+# prints, per REWRITE_KEYS name set in them, the spelling that wins today, or
+# SKIP when a rename could change what that environment's reader sees (the key
+# sits in a multi-assignment Environment= line, or its winning spelling is
+# empty, which Archeto.Env treats as unset for DATA_HOME). `apply` then
+# rewrites one file by its environment's plan: the winning spelling becomes
+# ARCHETO_<NAME>, shadowed spellings are dropped, and a *_CLOAK_KEY* line is
+# marked $KEEP. Three syntaxes: env files (NAME=value, optional `export`),
+# systemd units (Environment=NAME=value / Environment="NAME=value"), plists
+# (<key>NAME</key> then <string>value</string>).
+#
+# Each environment is planned apart (compute_plans): the service's (its units
+# and drop-ins, the LaunchAgent plist, and the data home's env file and launchd
+# wrapper they load), the recorded checkout's (.wardmast.env, and the
+# .run-server.sh that sources it), and the data home's env file on its own when
+# the service does not load it. A release unit never reads the checkout's file
+# while a dev-checkout unit layers it over the service's, so one plan for both
+# would be wrong for one of them. JOIN_AWK renames a key only where every
+# environment that sets it picks the same spelling: then each reader, alone or
+# layered, sees what it saw before. Otherwise the key keeps its names
+# everywhere, as does a key also set in a file this script reads but does not
+# rewrite (an EnvironmentFile= outside the data home, a launcher it leaves be),
+# which renamed copies would outrank.
 
 KEYS_AWK='
 function init(   n, i, k) {
@@ -297,23 +316,200 @@ END {
 }
 '
 
-PLAN=""
-PLAN_SKIPPED=""
+# Input: one "ENV PLAN" line per environment, plus "fixed PLAN" for the files
+# read but not rewritten (only its keys count). Output: "plan ENV PLAN" per
+# environment, then "skip WHY KEY..." per reason keys were left alone (own: an
+# environment's plan skips it; split: environments spell it differently; fixed).
+JOIN_AWK='
+{
+  env = $1
+  if (env != "fixed") ENVS[++n] = env
+  m = split(substr($0, length(env) + 2), L, ";")
+  for (i = 1; i <= m; i++) {
+    if (split(L[i], f, " ") != 2) continue
+    k = f[1]
+    if (env == "fixed") { FIXED[k] = 1; continue }
+    SET[k] = 1; P[env, k] = f[2]
+    if (f[2] == "SKIP") OWN[k] = 1
+    else if (!(k in W)) W[k] = f[2]
+    else if (W[k] != f[2]) SPLIT[k] = 1
+  }
+}
+END {
+  for (k in SET) {
+    why = (k in FIXED) ? "fixed" : (k in OWN) ? "own" : (k in SPLIT) ? "split" : ""
+    if (why != "") { LEFT[why] = LEFT[why] " " k; GONE[k] = 1 }
+  }
+  for (e = 1; e <= n; e++) {
+    out = ""
+    for (k in SET) if (!(k in GONE) && ((ENVS[e], k) in P)) out = out k " " P[ENVS[e], k] ";"
+    print "plan " ENVS[e] " " out
+  }
+  split("own split fixed", R, " ")
+  for (i = 1; i <= 3; i++) if (R[i] in LEFT) print "skip " R[i] LEFT[R[i]]
+}
+'
 
-# compute_plan FILE...: fill PLAN ("KEY WINNER;...") from the files that exist.
-compute_plan() {
+# The plans ("KEY WINNER;...") each file is rewritten by. HOME_PLAN is the data
+# home's env file's (and launchd wrapper's): SERVICE_PLAN when the service loads
+# them. Files outside any environment (logrotate's) get "": paths only.
+SERVICE_PLAN=""
+HOME_PLAN=""
+CHECKOUT_PLAN=""
+
+# plan_of FILE...: the plan of one environment's files that exist.
+plan_of() {
   local f files=()
   for f in "$@"; do
     if [ -f "$f" ]; then files+=("$f"); fi
   done
   [ "${#files[@]}" -gt 0 ] || return 0
-  PLAN="$(awk -v pass=plan -v keys="$REWRITE_KEYS" "$KEYS_AWK" "${files[@]}")"
-  PLAN_SKIPPED="$(printf '%s' "$PLAN" | tr ';' '\n' | awk '$2 == "SKIP" { printf "%s ", $1 }')"
+  awk -v pass=plan -v keys="$REWRITE_KEYS" "$KEYS_AWK" "${files[@]}"
 }
 
-# transform FILE: the migrated text of FILE on stdout (keys, then paths).
+# environment_files UNIT_FILE...: the EnvironmentFile= paths the unit files
+# name, one per line (the optional leading `-` dropped, %h resolved).
+environment_files() {
+  local f line path
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in EnvironmentFile=*) ;; *) continue ;; esac
+      path="${line#EnvironmentFile=}"
+      path="${path#-}"
+      path="${path//%h/$HOME}"
+      if [ -n "$path" ]; then printf '%s\n' "$path"; fi
+    done <"$f"
+  done
+}
+
+# The service's units and drop-ins, of either name.
+service_env_files() {
+  environment_files "$UNITS/$FROM.service" "$UNITS/$FROM.service.d"/*.conf \
+    "$UNITS/$TO.service" "$UNITS/$TO.service.d"/*.conf
+}
+
+# plist_wrapper PLIST: the launchd-run.sh a LaunchAgent plist runs, if any.
+plist_wrapper() {
+  local w=""
+  if [ -f "$1" ]; then
+    w="$(sed -n 's#^[[:space:]]*<string>\(/.*/launchd-run\.sh\)</string>[[:space:]]*$#\1#p' "$1")"
+  fi
+  printf '%s' "${w%%$'\n'*}"
+}
+
+# home_env DATA_DIR PATH: PATH is the data home's env file, by either name.
+home_env() {
+  [ -n "$1" ] && { [ "$2" -ef "$1/$FROM.env" ] || [ "$2" -ef "$1/$TO.env" ]; }
+}
+
+# service_loads_home_env DATA_DIR: the unit (an EnvironmentFile=) or the
+# LaunchAgent (its wrapper, next to the env file) loads the data home's env
+# file. Every unit and plist `install service` writes does.
+service_loads_home_env() {
+  local dir="$1" path plist wrapper
+  [ -n "$dir" ] || return 1
+  while IFS= read -r path; do
+    if home_env "$dir" "$path"; then return 0; fi
+  done < <(service_env_files)
+  for plist in "$AGENTS/$LABEL_FROM.plist" "$AGENTS/$LABEL_TO.plist"; do
+    wrapper="$(plist_wrapper "$plist")"
+    if [ -n "$wrapper" ] && [ "${wrapper%/*}" -ef "$dir" ]; then return 0; fi
+  done
+  return 1
+}
+
+# unrewritten_env_files DATA_DIR: the files the service loads that this script
+# does not rewrite, one per line: an EnvironmentFile= outside the data home (a
+# home pinned elsewhere stays as it is), and a LaunchAgent wrapper kept there
+# with the env files next to it.
+unrewritten_env_files() {
+  local dir="$1" path plist wrapper
+  while IFS= read -r path; do
+    if ! home_env "$dir" "$path"; then printf '%s\n' "$path"; fi
+  done < <(service_env_files)
+  for plist in "$AGENTS/$LABEL_FROM.plist" "$AGENTS/$LABEL_TO.plist"; do
+    wrapper="$(plist_wrapper "$plist")"
+    [ -n "$wrapper" ] || continue
+    if [ -n "$dir" ] && [ "${wrapper%/*}" -ef "$dir" ]; then continue; fi
+    printf '%s\n' "$wrapper" "${wrapper%/*}/$FROM.env" "${wrapper%/*}/$TO.env"
+  done
+}
+
+# launcher_to_rewrite CHECKOUT: the checkout's .run-server.sh still sources
+# .$FROM.env alone. One an R5 `install service` wrote tries .$TO.env first (and
+# .$FROM.env after it), and is left be.
+launcher_to_rewrite() {
+  [ -f "$1/.run-server.sh" ] && grep -q "\\.$FROM\\.env" "$1/.run-server.sh" &&
+    ! grep -q "\\.$TO\\.env" "$1/.run-server.sh"
+}
+
+# environments DATA_DIR CHECKOUT: one "ENV PLAN" line per environment (and the
+# "fixed" one), for JOIN_AWK.
+environments() {
+  local dir="$1" checkout="$2" path
+  set -- "$UNITS/$FROM.service" "$UNITS/$FROM.service.d"/*.conf \
+    "$UNITS/$TO.service" "$UNITS/$TO.service.d"/*.conf \
+    "$AGENTS/$LABEL_FROM.plist" "$AGENTS/$LABEL_TO.plist"
+  if service_loads_home_env "$dir"; then
+    printf 'service %s\n' "$(plan_of "$@" "$dir/$FROM.env" "$dir/$TO.env" "$dir/launchd-run.sh")"
+  else
+    printf 'service %s\n' "$(plan_of "$@")"
+    printf 'home %s\n' "$(plan_of "$dir/$FROM.env" "$dir/$TO.env" "$dir/launchd-run.sh")"
+  fi
+  # From here on the positional parameters collect the files read but not rewritten.
+  set --
+  if [ -n "$checkout" ] && [ -d "$checkout" ]; then
+    if launcher_to_rewrite "$checkout"; then
+      printf 'checkout %s\n' \
+        "$(plan_of "$checkout/.$FROM.env" "$checkout/.$TO.env" "$checkout/.run-server.sh")"
+    else
+      printf 'checkout %s\n' "$(plan_of "$checkout/.$FROM.env" "$checkout/.$TO.env")"
+      set -- "$checkout/.run-server.sh"
+    fi
+  fi
+  while IFS= read -r path; do set -- "$@" "$path"; done < <(unrewritten_env_files "$dir")
+  printf 'fixed %s\n' "$(plan_of "$@")"
+}
+
+# compute_plans DATA_DIR CHECKOUT: fill the plans from the files as they are
+# before this run rewrites any of them, and note the keys left alone.
+compute_plans() {
+  local kind env rest why notes="" saw_home=0
+  while read -r kind env rest; do
+    case "$kind" in
+      plan)
+        case "$env" in
+          service) SERVICE_PLAN="$rest" ;;
+          home)
+            HOME_PLAN="$rest"
+            saw_home=1
+            ;;
+          checkout) CHECKOUT_PLAN="$rest" ;;
+        esac
+        ;;
+      skip)
+        case "$env" in
+          own) why="set in a multi-assignment Environment= line, or empty" ;;
+          split) why="spelled differently for the service and for the checkout's .$FROM.env" ;;
+          *) why="also set in a file this script reads but does not rewrite" ;;
+        esac
+        notes="${notes}        $why: $rest"$'\n'
+        ;;
+    esac
+  done < <(environments "$1" "$2" | awk "$JOIN_AWK")
+  [ "$saw_home" = 1 ] || HOME_PLAN="$SERVICE_PLAN"
+  if [ -n "$notes" ]; then
+    say "  note: left these keys under their current names, since renaming them could change"
+    say "        what a reader sees; rename them by hand (docs/migrate-to-archeto.md):"
+    printf '%s' "$notes"
+  fi
+}
+
+# transform FILE PLAN: the migrated text of FILE on stdout (keys by PLAN, then
+# paths). An empty PLAN renames no key.
 transform() {
-  awk -v pass=apply -v keys="$REWRITE_KEYS" -v plan="$PLAN" -v keep="$KEEP" "$KEYS_AWK" "$1" |
+  awk -v pass=apply -v keys="$REWRITE_KEYS" -v plan="$2" -v keep="$KEEP" "$KEYS_AWK" "$1" |
     rewrite_paths | strip_keep
 }
 
@@ -403,10 +599,14 @@ preflight_migrate() {
   elif [ -d "$OLD" ] && [ -e "$NEW" ]; then
     die "both $OLD and $NEW exist. Decide which one is the live data home, merge or move the other aside, then re-run."
   fi
-  local d
+  local d checkout
   d="$(data_dir)"
   if [ -n "$d" ] && [ -f "$d/$FROM.env" ] && [ -f "$d/$TO.env" ]; then
     die "both $d/$FROM.env and $d/$TO.env exist; merge them by hand into $TO.env, delete $FROM.env, then re-run."
+  fi
+  checkout="$(recorded_checkout || true)"
+  if [ -n "$checkout" ] && [ -f "$checkout/.$FROM.env" ] && [ -f "$checkout/.$TO.env" ]; then
+    die "both $checkout/.$FROM.env and $checkout/.$TO.env exist; merge them by hand into .$TO.env, delete .$FROM.env, then re-run."
   fi
 }
 
@@ -464,13 +664,13 @@ rename_logs() {
   done
 }
 
-# rewrite_in_place FILE: apply `transform` to a non-secret file, keeping the
-# original as FILE.pre-archeto. Only touches it when the result differs.
+# rewrite_in_place FILE PLAN: apply `transform` to a non-secret file, keeping
+# the original as FILE.pre-archeto. Only touches it when the result differs.
 rewrite_in_place() {
-  local file="$1" tmp
+  local file="$1" plan="$2" tmp
   [ -f "$file" ] || return 0
   tmp="$(mktemp "$file.XXXXXX")"
-  transform "$file" >"$tmp"
+  transform "$file" "$plan" >"$tmp"
   if cmp -s "$file" "$tmp"; then
     rm -f "$tmp"
   elif dry; then
@@ -486,13 +686,14 @@ rewrite_in_place() {
 
 # ---- 3. env file ------------------------------------------------------------------
 
-# rewrite_env_file FILE: keys + paths in place, keeping the first-ever version as
-# FILE.pre-migrate (same mode, 0600). The file keeps its inode and mode.
+# rewrite_env_file FILE PLAN: keys + paths in place, keeping the first-ever
+# version as FILE.pre-migrate (same mode, 0600). The file keeps its inode and
+# mode.
 rewrite_env_file() {
-  local file="$1" tmp
+  local file="$1" plan="$2" tmp
   tmp="$(mktemp "$file.XXXXXX")"
   chmod 600 "$tmp"
-  transform "$file" >"$tmp"
+  transform "$file" "$plan" >"$tmp"
   if cmp -s "$file" "$tmp"; then
     rm -f "$tmp"
     return 0
@@ -529,7 +730,7 @@ migrate_env_file() {
   file="$dir/$TO.env"
   dry && [ -f "$dir/$FROM.env" ] && file="$dir/$FROM.env"
   [ -f "$file" ] || return 0
-  rewrite_env_file "$file"
+  rewrite_env_file "$file" "$HOME_PLAN"
 
   # A cloak line is never rewritten, so one that names the old home keeps
   # naming it: it resolves through the compat symlink. Say so.
@@ -544,16 +745,16 @@ migrate_env_file() {
 
 UNITS_TOUCHED=0
 
-# transform_unit SRC DST: write DST from SRC, unless DST exists.
+# transform_unit SRC DST PLAN: write DST from SRC, unless DST exists.
 transform_unit() {
-  local src="$1" dst="$2"
+  local src="$1" dst="$2" plan="$3"
   [ -f "$src" ] || return 0
   [ -e "$dst" ] && return 0
   if dry; then
     note "would write $dst (from ${src##*/})"
   else
     mkdir -p "$(dirname "$dst")"
-    transform "$src" >"$dst"
+    transform "$src" "$plan" >"$dst"
     note "wrote $dst"
     UNITS_TOUCHED=1
   fi
@@ -596,19 +797,20 @@ sysctl_user() {
   fi
 }
 
-# Every EnvironmentFile= in UNIT (+ drop-ins) must exist: a leading `-` makes
-# systemd skip a missing file silently, and the server would boot with no env.
+# check_environment_files UNIT: every EnvironmentFile= of the unit about to take
+# over (UNIT, else the parked copy a rollback restores, and its drop-ins) must
+# exist: a leading `-` makes systemd skip a missing file silently, and the server
+# would boot with no env. Runs before anything is switched, so a stop leaves the
+# old unit enabled and in place, and a re-run picks up from here.
 check_environment_files() {
-  local unit="$1" f line path
-  for f in "$UNITS/$unit" "$UNITS/$unit.d"/*.conf; do
-    [ -f "$f" ] || continue
-    while IFS= read -r line; do
-      case "$line" in EnvironmentFile=*) ;; *) continue ;; esac
-      path="${line#EnvironmentFile=}"
-      path="${path#-}"
-      path="${path//%h/$HOME}"
-      [ -e "$path" ] || die "EnvironmentFile= in $f names a file that does not exist: $path (systemd would ignore it and start the server with no env)"
-    done <"$f"
+  local unit="$UNITS/$1" dropins="$UNITS/$1.d" f path
+  [ -e "$unit" ] || unit="$unit$PARK"
+  [ -e "$dropins" ] || dropins="$dropins$PARK"
+  for f in "$unit" "$dropins"/*.conf; do
+    while IFS= read -r path; do
+      [ -e "$path" ] && continue
+      die "EnvironmentFile= in $f names a file that does not exist: $path (systemd would skip it and start the server with no env). Nothing has been switched yet: create that file, or fix $f, then re-run."
+    done < <(environment_files "$f")
   done
 }
 
@@ -625,12 +827,13 @@ switch_units() {
   fi
 
   if [ "$direction" = forward ]; then
-    transform_unit "$UNITS/$from.service" "$UNITS/$to.service"
+    transform_unit "$UNITS/$from.service" "$UNITS/$to.service" "$SERVICE_PLAN"
     for conf in "$UNITS/$from.service.d"/*.conf; do
       [ -f "$conf" ] || continue
-      transform_unit "$conf" "$UNITS/$to.service.d/${conf##*/}"
+      transform_unit "$conf" "$UNITS/$to.service.d/${conf##*/}" "$SERVICE_PLAN"
     done
   fi
+  dry || check_environment_files "$to.service"
 
   if [ -f "$UNITS/$from.service" ]; then
     # Disable before the file moves, or systemctl no longer finds the unit.
@@ -645,8 +848,8 @@ switch_units() {
   if [ -f "$UNITS/$from-logrotate.timer" ]; then
     timer_was_there=1
     if [ "$direction" = forward ]; then
-      transform_unit "$UNITS/$from-logrotate.service" "$UNITS/$to-logrotate.service"
-      transform_unit "$UNITS/$from-logrotate.timer" "$UNITS/$to-logrotate.timer"
+      transform_unit "$UNITS/$from-logrotate.service" "$UNITS/$to-logrotate.service" ""
+      transform_unit "$UNITS/$from-logrotate.timer" "$UNITS/$to-logrotate.timer" ""
     fi
     if ! dry && have_systemctl; then
       systemctl --user disable --now "$from-logrotate.timer" >/dev/null 2>&1 || true
@@ -664,10 +867,6 @@ switch_units() {
     for conf in "$to.service" "$to.service.d" "$to-logrotate.service" "$to-logrotate.timer"; do
       restore "$UNITS/$conf" "$PARK"
     done
-  fi
-
-  if ! dry && [ -f "$UNITS/$to.service" ]; then
-    check_environment_files "$to.service"
   fi
 
   if ! dry && [ "$UNITS_TOUCHED" = 1 ] && have_systemctl; then
@@ -706,7 +905,7 @@ switch_agent() {
       if dry; then
         note "would write $dst (from ${src##*/})"
       else
-        transform "$src" >"$dst"
+        transform "$src" "$SERVICE_PLAN" >"$dst"
         note "wrote $dst"
       fi
     fi
@@ -781,12 +980,9 @@ migrate_checkout() {
   rename_env "$checkout" ".$FROM.env" ".$TO.env"
   local env="$checkout/.$TO.env"
   dry && [ -f "$checkout/.$FROM.env" ] && env="$checkout/.$FROM.env"
-  [ -f "$env" ] && rewrite_env_file "$env"
-  # A launcher an R5 `install service` wrote already tries .$TO.env first (and
-  # .$FROM.env after it): leave it be.
-  if [ -f "$checkout/.run-server.sh" ] && grep -q "\\.$FROM\\.env" "$checkout/.run-server.sh" &&
-    ! grep -q "\\.$TO\\.env" "$checkout/.run-server.sh"; then
-    rewrite_in_place "$checkout/.run-server.sh"
+  [ -f "$env" ] && rewrite_env_file "$env" "$CHECKOUT_PLAN"
+  if launcher_to_rewrite "$checkout"; then
+    rewrite_in_place "$checkout/.run-server.sh" "$CHECKOUT_PLAN"
   fi
 }
 
@@ -889,27 +1085,19 @@ migrate() {
 
   dry && say "dry run: nothing will be changed"
 
-  # The key plan is computed once, before any of its inputs is rewritten.
+  # The key plans are computed once, before any of their inputs is rewritten.
   local dir checkout
   dir="$(data_dir)"
   checkout="$(recorded_checkout || true)"
-  compute_plan "$dir/$FROM.env" "$dir/$TO.env" \
-    "$UNITS/$FROM.service" "$UNITS/$FROM.service.d"/*.conf \
-    "$UNITS/$TO.service" "$UNITS/$TO.service.d"/*.conf \
-    "$AGENTS/$LABEL_FROM.plist" "$AGENTS/$LABEL_TO.plist" \
-    "${checkout:-/nonexistent}/.$FROM.env" "${checkout:-/nonexistent}/.$TO.env"
-  if [ -n "$PLAN_SKIPPED" ]; then
-    say "  note: left these keys under their current names (set in a multi-assignment"
-    say "        Environment= line, or empty): $PLAN_SKIPPED"
-  fi
+  compute_plans "$dir" "$checkout"
 
   move_data_home
   repoint_links "$OLD" "$NEW"
   dir="$(data_dir)"
   if [ -n "$dir" ]; then
     rename_logs "$dir" "$FROM" "$TO"
-    rewrite_in_place "$dir/log/logrotate.conf"
-    rewrite_in_place "$dir/launchd-run.sh"
+    rewrite_in_place "$dir/log/logrotate.conf" ""
+    rewrite_in_place "$dir/launchd-run.sh" "$HOME_PLAN"
   fi
   migrate_env_file
   switch_units "$FROM" "$TO" forward

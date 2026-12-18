@@ -433,7 +433,9 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       assert unit =~ "ExecStart=%h/.archeto/current/bin/archeto start\n"
     end
 
-    test "fails loudly when a migrated EnvironmentFile= names a missing file", %{home: home} do
+    test "stops before switching units when a migrated EnvironmentFile= names a missing file; " <>
+           "a re-run finishes the switch",
+         %{home: home} do
       legacy_install!(home)
 
       File.write!(
@@ -445,6 +447,24 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       refute code == 0
       assert out =~ "EnvironmentFile"
       assert out =~ "missing.env"
+
+      # Nothing switched yet: the old unit is in place and still enabled.
+      units = units(home)
+      assert File.exists?(Path.join(units, "wardmast.service"))
+      refute File.exists?(Path.join(units, "wardmast.service.pre-archeto"))
+      refute calls(home) =~ "disable"
+      assert File.read!(Path.join(home, "stub/enabled-units")) =~ "wardmast.service"
+
+      File.write!(Path.join(home, ".archeto/missing.env"), "")
+      {out, 0} = run(home)
+
+      refute File.exists?(Path.join(units, "wardmast.service")), out
+      assert File.exists?(Path.join(units, "wardmast.service.pre-archeto"))
+      calls = calls(home)
+      assert calls =~ "--user disable wardmast.service"
+      assert calls =~ "--user daemon-reload"
+      assert calls =~ "--user enable archeto.service"
+      assert out =~ "systemctl --user start archeto.service"
     end
 
     test "a systemctl that rejects daemon-reload/enable does not abort the migration", %{
@@ -759,6 +779,18 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       assert tree(home) == before
     end
 
+    test "when the recorded checkout holds both .wardmast.env and .archeto.env", %{home: home} do
+      legacy_install!(home)
+      File.write!(Path.join(home, "dev/arbiter/.archeto.env"), "ARCHETO_PORT=4950\n")
+      before = tree(home)
+
+      {out, code} = run(home)
+      assert code == 1
+      assert out =~ "both"
+      assert out =~ "dev/arbiter/.archeto.env"
+      assert tree(home) == before
+    end
+
     test "--dry-run and --rollback refuse too", %{home: home} do
       legacy_install!(home)
       File.write!(Path.join(home, "stub/active-units"), "wardmast.service\n")
@@ -960,6 +992,209 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       old = Path.join(home, ".wardmast")
       v = views(home, "wardmast.service")
       assert {v.server, v.start_script, v.cli} == {old, old, old}
+    end
+  end
+
+  describe "key renames: the service's files and the checkout's are planned apart" do
+    # Archeto.Env logs a deprecation for the ARB_ spellings these tests read.
+    @describetag capture_log: true
+
+    # PORT as each reader resolves it (Archeto.Env's chain): a release unit (the
+    # unit and the env files it loads), a dev-checkout unit (that, with the
+    # checkout's env file sourced on top by .run-server.sh) and a checkout run
+    # on its own (`arb start`, .run-server.sh).
+    defp port_views(home, unit_name, checkout_env) do
+      service = service_env(home, unit_name)
+      checkout = checkout_env |> File.read!() |> parse_env()
+
+      %{
+        release_unit: Archeto.Env.get_from(service, "WARDMAST_PORT"),
+        dev_unit: Archeto.Env.get_from(Map.merge(service, checkout), "WARDMAST_PORT"),
+        checkout_run: Archeto.Env.get_from(checkout, "WARDMAST_PORT")
+      }
+    end
+
+    for {svc, co, renamed?} <- [
+          {"WARDMAST_PORT=4848", "ARB_PORT=4949", false},
+          {"ARB_PORT=4848", "WARDMAST_PORT=4949", false},
+          {"WARDMAST_PORT=4848", "WARDMAST_PORT=4949", true}
+        ] do
+      @svc svc
+      @co co
+      @renamed renamed?
+
+      test "service #{svc}, checkout #{co}: every reader keeps its value", %{home: home} do
+        legacy_install!(home)
+        env = Path.join(home, ".wardmast/wardmast.env")
+        File.write!(env, File.read!(env) <> @svc <> "\n")
+        checkout = Path.join(home, "dev/arbiter")
+        File.write!(Path.join(checkout, ".wardmast.env"), @co <> "\nSECRET_KEY_BASE=dev\n")
+        before = port_views(home, "wardmast.service", Path.join(checkout, ".wardmast.env"))
+
+        {out, 0} = run(home)
+
+        after_views = port_views(home, "archeto.service", Path.join(checkout, ".archeto.env"))
+        assert after_views == before, out
+
+        service_file = File.read!(Path.join(home, ".archeto/archeto.env"))
+        checkout_file = File.read!(Path.join(checkout, ".archeto.env"))
+        # The service's other keys are renamed either way.
+        assert service_file =~ "\nARCHETO_BIND_ADDRESS=0.0.0.0\n"
+
+        if @renamed do
+          assert service_file =~ "\nARCHETO_PORT=4848\n"
+          assert checkout_file == "ARCHETO_PORT=4949\nSECRET_KEY_BASE=dev\n"
+          refute out =~ "left these keys"
+        else
+          # Spelled differently: left under its names in both files, and said so.
+          assert service_file =~ "\n#{@svc}\n"
+          assert checkout_file == @co <> "\nSECRET_KEY_BASE=dev\n"
+          refute service_file =~ "ARCHETO_PORT"
+          assert out =~ ~r/spelled differently[^\n]*: [^\n]*\bPORT\b/
+
+          # A re-run leaves it so.
+          migrated = tree(home)
+          {_, 0} = run(home)
+          assert tree(home) == migrated
+        end
+      end
+    end
+
+    test "a key the service's own plan leaves alone keeps its names in the checkout too", %{
+      home: home
+    } do
+      legacy_install!(home)
+
+      # A multi-assignment line: the service's plan skips PORT. Renaming the
+      # checkout's ARB_PORT would outrank this WARDMAST_PORT under a dev unit.
+      File.write!(
+        Path.join(units(home), "wardmast.service.d/port.conf"),
+        ~s([Service]\nEnvironment="WARDMAST_PORT=5000" "WARDMAST_HOST=h"\n)
+      )
+
+      checkout = Path.join(home, "dev/arbiter")
+      File.write!(Path.join(checkout, ".wardmast.env"), "ARB_PORT=4848\nSECRET_KEY_BASE=dev\n")
+
+      {out, 0} = run(home)
+
+      assert File.read!(Path.join(checkout, ".archeto.env")) ==
+               "ARB_PORT=4848\nSECRET_KEY_BASE=dev\n"
+
+      assert File.read!(Path.join(units(home), "archeto.service.d/port.conf")) =~
+               ~s(Environment="WARDMAST_PORT=5000" "WARDMAST_HOST=h"\n)
+
+      assert out =~ ~r/multi-assignment[^\n]*: [^\n]*\bPORT\b/
+    end
+
+    test "a key also set in an EnvironmentFile= outside the data home keeps its names", %{
+      home: home
+    } do
+      legacy_install!(home)
+      # The data home's env file has ARB_WORKER_MEMORY_MAX=8G; this file, loaded
+      # by the same unit but not rewritten, outranks it with WARDMAST_.
+      extra = Path.join(home, "elsewhere/extra.env")
+      File.mkdir_p!(Path.dirname(extra))
+      File.write!(extra, "WARDMAST_WORKER_MEMORY_MAX=4G\n")
+
+      File.write!(
+        Path.join(units(home), "wardmast.service.d/extra.conf"),
+        "[Service]\nEnvironmentFile=-#{extra}\n"
+      )
+
+      memory = &Archeto.Env.get_from(service_env(home, &1), "WARDMAST_WORKER_MEMORY_MAX")
+      assert memory.("wardmast.service") == "4G"
+
+      {out, 0} = run(home)
+
+      assert memory.("archeto.service") == "4G", out
+      assert File.read!(extra) == "WARDMAST_WORKER_MEMORY_MAX=4G\n"
+
+      assert File.read!(Path.join(units(home), "archeto.service.d/extra.conf")) =~
+               "EnvironmentFile=-#{extra}\n"
+
+      body = File.read!(Path.join(home, ".archeto/archeto.env"))
+      assert body =~ "\nARB_WORKER_MEMORY_MAX=8G\n"
+      refute body =~ "ARCHETO_WORKER_MEMORY_MAX"
+      assert body =~ "\nARCHETO_BIND_ADDRESS=0.0.0.0\n"
+      assert out =~ ~r/does not rewrite: [^\n]*\bWORKER_MEMORY_MAX\b/
+    end
+  end
+
+  describe "a data home pinned outside ~/.wardmast" do
+    test "stays where it is: the unit keeps naming its wardmast.env, and unit, server and CLI " <>
+           "agree on it; a rollback restores the unit",
+         %{home: home} do
+      ext = Path.join(home, "srv/data")
+      File.mkdir_p!(Path.join(ext, "releases/v1/bin"))
+      File.mkdir_p!(Path.join(ext, "log"))
+      File.write!(Path.join(ext, "releases/v1/bin/archeto"), "#!/bin/sh\n")
+      File.write!(Path.join(ext, "releases/v1/bin/wardmast"), "#!/bin/sh\n")
+      File.ln_s!(Path.join(ext, "releases/v1"), Path.join(ext, "current"))
+      File.write!(Path.join(ext, "log/wardmast.log"), "line\n")
+
+      File.write!(
+        Path.join(ext, "wardmast.env"),
+        "SECRET_KEY_BASE=abc\nWARDMAST_CLOAK_KEY=c2VjcmV0\nWARDMAST_BIND_ADDRESS=0.0.0.0\n"
+      )
+
+      before = tree(ext)
+
+      old_unit = """
+      [Unit]
+      Description=Wardmast stack
+      [Service]
+      WorkingDirectory=#{ext}
+      EnvironmentFile=-#{ext}/wardmast.env
+      Environment=WARDMAST_DATA_HOME=#{ext}
+      Environment=ARB_DATA_HOME=#{ext}
+      StandardOutput=append:#{ext}/log/wardmast.log
+      ExecStart=#{ext}/current/bin/wardmast start
+      [Install]
+      WantedBy=default.target
+      """
+
+      File.mkdir_p!(units(home))
+      File.write!(Path.join(units(home), "wardmast.service"), old_unit)
+      File.write!(Path.join(home, "stub/enabled-units"), "wardmast.service\n")
+
+      {out, 0} = run(home)
+
+      # Not moved, nothing in it renamed or rewritten.
+      assert tree(ext) == before, out
+      refute File.exists?(Path.join(home, ".archeto"))
+      refute File.exists?(Path.join(home, ".wardmast"))
+
+      unit_file = Path.join(units(home), "archeto.service")
+      unit = File.read!(unit_file)
+      assert unit =~ "EnvironmentFile=-#{ext}/wardmast.env\n"
+      assert unit =~ "Environment=ARCHETO_DATA_HOME=#{ext}\n"
+      assert unit =~ "StandardOutput=append:#{ext}/log/wardmast.log\n"
+      assert unit =~ "ExecStart=#{ext}/current/bin/archeto start\n"
+      assert File.exists?(Path.join(units(home), "wardmast.service.pre-archeto"))
+      assert calls(home) =~ "--user enable archeto.service"
+
+      # The R5 CLI and server resolve the same files in that home (#1603).
+      assert Archeto.Footprint.env_file(ext) == Path.join(ext, "wardmast.env")
+      assert Archeto.Footprint.server_log(ext) == Path.join(ext, "log/wardmast.log")
+
+      # #1640: the unit's pin, the server and a CLI whose shell pins that home agree.
+      server = Archeto.Env.data_home_from(service_env(home, "archeto.service"), home)
+      assert server == ext
+
+      result =
+        DataHome.check(
+          cli_home: Archeto.Env.data_home_from(%{"WARDMAST_DATA_HOME" => ext}, home),
+          unit_file: unit_file,
+          server: %{"data_home" => server},
+          current_target: Path.join(ext, "releases/v1")
+        )
+
+      assert result.status == :ok, inspect(result)
+
+      {out, 0} = run(home, ["--rollback"])
+      assert File.read!(Path.join(units(home), "wardmast.service")) == old_unit, out
+      assert tree(ext) == before
+      assert calls(home) =~ "--user enable wardmast.service"
     end
   end
 

@@ -83,8 +83,24 @@ script says so. It also leaves alone:
   `ARBITER_MCP_TOKEN`, ...);
 - keys that something still reads under one spelling only (`DB_*`,
   `UPDATE_FEED`, `FIPS`, ...);
-- any key in a multi-assignment `Environment=` line, or one whose winning value
-  is empty. These are listed in a note.
+- a key whose rename could change what some reader sees. It keeps every
+  spelling it has, in every file, and the script lists it in a note:
+  - a key in a multi-assignment `Environment=` line, or one whose winning value
+    is empty;
+  - a key that the service's files (the env file, the unit, the plist) and the
+    checkout's `.wardmast.env` set under different spellings. The script plans
+    the two apart. A release unit never reads the checkout's file, but a
+    dev-checkout unit's `.run-server.sh` sources it on top of the service's
+    environment, so no single rename keeps every reader's value. When both
+    files use the same spelling, both are renamed;
+  - a key also set in a file the service loads but the script does not rewrite:
+    an `EnvironmentFile=` outside `~/.wardmast` (see "A data home outside
+    `~/.wardmast`"), or a `.run-server.sh` it leaves alone. Renamed copies in
+    the files it does rewrite would outrank that file.
+
+  Resolve these by hand before R8 retires the `WARDMAST_` / `ARB_` spellings:
+  decide which value each reader should see, then spell the key
+  `ARCHETO_<NAME>` everywhere it is set.
 
 ## What stays, on purpose
 
@@ -118,18 +134,40 @@ script says so. It also leaves alone:
 - Both `wardmast.env` and `archeto.env` exist (in the data home or the
   checkout): merge them by hand.
 
-It also stops after writing the new unit if an `EnvironmentFile=` would name a
-file that does not exist (systemd would skip it silently and start the server
-with no environment). This happens when the data home is pinned outside
-`~/.wardmast`: the script does not move such a home, but it does rewrite the
-unit's `.../wardmast.env` to `.../archeto.env`. Rename that file to
-`archeto.env` and re-run; the script picks up where it stopped.
+It also stops after writing the new unit if an `EnvironmentFile=` in it (or in
+one of its drop-ins) names a file that does not exist: systemd would skip the
+file silently and start the server with no environment. It checks this before
+it disables or moves the old unit, so `wardmast.service` stays in place and
+enabled. Create the missing file, or fix the line in `archeto.service` (or its
+drop-in), then re-run; the script picks up where it stopped.
 
 It reports, but does not touch, system-wide units (`/etc/systemd/{system,user}/wardmast.service`)
 and a LaunchDaemon (`/Library/LaunchDaemons/com.wardmast.server.plist`), because
 it never uses sudo. Stop and disable them, then reinstall with
 `sudo archeto install service --system`. A LaunchDaemon keeps its `_wardmast`
 service account when that account's home exists; a fresh one runs as `_archeto`.
+
+## A data home outside `~/.wardmast`
+
+The script moves `~/.wardmast` only. A data home pinned elsewhere (the unit sets
+`WARDMAST_DATA_HOME=/srv/wardmast`) stays where it is, and so do the names of
+its files: `wardmast.env`, `log/wardmast.log*`, `launchd-run.sh`. The new unit
+keeps pointing at them (`EnvironmentFile=-/srv/wardmast/wardmast.env`,
+`StandardOutput=append:/srv/wardmast/log/wardmast.log`). Its pin becomes
+`ARCHETO_DATA_HOME` and `ExecStart=` runs `current/bin/archeto`. The R5 CLI and
+server resolve the same files in that home (`Archeto.Footprint` falls back to
+`wardmast.env` and `wardmast.log` when no Archeto-named file exists), so unit,
+server and CLI agree on it. A key set in that env file keeps its names in the
+unit as well (see "What moves"). `--rollback` puts the old unit back. The CLI
+finds such a home only through a pin in your shell, before the move as after it.
+
+To give that home the Archeto names, stop the server and do by hand what the
+script does for `~/.wardmast`: rename `wardmast.env` to `archeto.env` (mode
+0600) and `log/wardmast.log*` to `log/archeto.log*`, rename the operator keys in
+the env file to `ARCHETO_*` (leave every `*_CLOAK_KEY*` line as it is), point
+the unit's `EnvironmentFile=`, `StandardOutput=` and `StandardError=` at the new
+names, then `systemctl --user daemon-reload` and start it. Do this before R8
+retires the Wardmast-era fallbacks (`docs/rename/archeto.md`, phase 5).
 
 ## Which names a host uses
 
