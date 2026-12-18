@@ -78,6 +78,29 @@ defmodule Archeto.Test.HomeBundleFixture do
     )
   end
 
+  @doc """
+  Send the calling test `{:home_bundles_mirror, measurements, metadata}` for every
+  `[:archeto, :home_bundles, :mirror]` event, from whichever process mirrored, for
+  the rest of the test.
+  """
+  @spec attach_mirror_events!() :: :ok
+  def attach_mirror_events! do
+    test = self()
+    id = "home-bundles-mirror-#{System.unique_integer([:positive])}"
+
+    :ok =
+      :telemetry.attach(
+        id,
+        [:archeto, :home_bundles, :mirror],
+        fn _event, measurements, metadata, _config ->
+          send(test, {:home_bundles_mirror, measurements, metadata})
+        end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+  end
+
   @doc "Point the worktree root at `root` for the rest of the test."
   @spec use_worktree_root!(Path.t()) :: :ok
   def use_worktree_root!(root), do: put_env_restoring(:worktree_root, root)

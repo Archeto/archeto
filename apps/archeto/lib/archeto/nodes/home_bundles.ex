@@ -74,6 +74,7 @@ defmodule Archeto.Nodes.HomeBundles do
   alias Archeto.ObjectStore
   alias Archeto.Tasks.Issue
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.ReviewGate
 
   require Ash.Query
   require Logger
@@ -197,6 +198,11 @@ defmodule Archeto.Nodes.HomeBundles do
 
   `{:ok, manifest}`, `{:ok, :disabled}`, or `{:error, reason}` with nothing new
   published (the run's previous manifest, if any, still stands).
+
+  Every mirror that runs (mirroring on) is reported as a
+  `[:archeto, :home_bundles, :mirror]` telemetry event: measurements `bundle_bytes`
+  (0 for no bundle, or a failure) and `duration` (native time units), metadata
+  `ticket`, `repo`, `run`, `event` and `result` (`:ok` or `{:error, reason}`).
   """
   @spec mirror(Path.t(), keyword()) :: {:ok, manifest() | :disabled} | {:error, term()}
   def mirror(home, opts) when is_binary(home) do
@@ -205,26 +211,74 @@ defmodule Archeto.Nodes.HomeBundles do
     run = Keyword.fetch!(opts, :run)
 
     if enabled?(opts) do
-      locked(ticket, fn -> do_mirror(home, %{ticket: ticket, repo: repo, run: run}, opts) end)
+      started = System.monotonic_time()
+      owner = %{ticket: ticket, repo: repo, run: run}
+      result = locked(ticket, fn -> do_mirror(home, owner, opts) end)
+      report(result, Map.put(owner, :event, Keyword.get(opts, :event, :mirror)), started)
+      result
     else
       {:ok, :disabled}
     end
   end
 
+  defp report(result, metadata, started) do
+    {bytes, outcome} =
+      case result do
+        {:ok, %{bundle_bytes: bytes}} when is_integer(bytes) -> {bytes, :ok}
+        {:ok, _} -> {0, :ok}
+        other -> {0, other}
+      end
+
+    :telemetry.execute(
+      [:archeto, :home_bundles, :mirror],
+      %{bundle_bytes: bytes, duration: System.monotonic_time() - started},
+      Map.put(metadata, :result, outcome)
+    )
+  end
+
   @doc """
-  `mirror/2` for a caller that must not wait on the object store (a Worker or a
-  ReviewGate after a sync-back): run in `Archeto.TaskSupervisor`, its failure logged.
-  A no-op when mirroring is off or `home` is not a private clone.
+  `mirror/2` for a caller that must not wait on the object store: run in
+  `Archeto.TaskSupervisor`, its failure logged. `{:ok, pid}` of that task, or
+  `:ignored` (no-op) when mirroring is off, an owner is missing, or `home` is not a
+  private clone.
   """
-  @spec mirror_async(Path.t() | nil, keyword()) :: :ok
+  @spec mirror_async(Path.t() | nil, keyword()) :: {:ok, pid()} | :ignored
   def mirror_async(home, opts) do
     if is_binary(home) and is_binary(opts[:ticket]) and is_binary(opts[:repo]) and
          is_binary(opts[:run]) and enabled?(opts) and PrivateClone.clone?(home) do
-      {:ok, _pid} =
-        Task.Supervisor.start_child(Archeto.TaskSupervisor, fn -> mirror_logged(home, opts) end)
+      Task.Supervisor.start_child(Archeto.TaskSupervisor, fn -> mirror_logged(home, opts) end)
+    else
+      :ignored
     end
+  end
 
-    :ok
+  @doc """
+  Mirror a home clone after a sync-back carried its branch into the main repo: a
+  Worker at the end of its run and before it opens a PR, a ReviewGate after a fix
+  round's push. `mirror_async/2` under the ticket `task_id` belongs to (a pass's
+  synthetic `<ticket>#review...` id is its base's), `repo` and `run` (`"sync-back"`
+  when the caller has none), recorded as `event` (default `:sync_back`). `:ignored`
+  without a task, or for the `"unknown"` repo a Worker or gate started without one
+  carries.
+  """
+  @spec mirror_after_sync(
+          Path.t() | nil,
+          String.t() | nil,
+          String.t() | nil,
+          String.t() | nil,
+          atom()
+        ) :: {:ok, pid()} | :ignored
+  def mirror_after_sync(path, task_id, repo, run, event \\ :sync_back) do
+    if is_binary(task_id) and task_id != "" and is_binary(repo) and repo not in ["", "unknown"] do
+      mirror_async(path,
+        ticket: ReviewGate.base_task_id(task_id),
+        repo: repo,
+        run: if(is_binary(run) and run != "", do: run, else: "sync-back"),
+        event: event
+      )
+    else
+      :ignored
+    end
   end
 
   @doc """

@@ -205,6 +205,84 @@ defmodule Archeto.Nodes.HomeBundlesTest do
       assert {:error, _} = mirror!(c, clone: not_a_repo, branch: "x", base: "main")
       assert keys() == []
     end
+
+    test "every mirror is reported as a [:archeto, :home_bundles, :mirror] event", c do
+      attach_mirror_events!()
+      work = node_work!(c.clone, @run)
+      assert {:ok, manifest} = mirror!(c)
+      ticket = c.task.id
+
+      assert_receive {:home_bundles_mirror, %{bundle_bytes: bytes, duration: duration},
+                      %{ticket: ^ticket, repo: @repo, run: @run, event: :ingest, result: :ok}}
+
+      assert bytes == manifest.bundle_bytes and bytes > 0
+      assert is_integer(duration)
+      assert manifest.refs["refs/heads/" <> c.branch] == work.tip
+
+      not_a_repo = Path.join(c.tmp, "plain")
+      File.mkdir_p!(not_a_repo)
+      assert {:error, reason} = mirror!(c, clone: not_a_repo, branch: "x", base: "main")
+
+      assert_receive {:home_bundles_mirror, %{bundle_bytes: 0},
+                      %{ticket: ^ticket, result: {:error, ^reason}}}
+
+      assert {:ok, :disabled} = mirror!(c, enabled: false)
+      refute_receive {:home_bundles_mirror, _, _}
+    end
+  end
+
+  describe "mirror_async/2 and mirror_after_sync/4 (after a sync-back)" do
+    test "mirror_async/2 mirrors in a task of its own, which it returns", c do
+      node_work!(c.clone, @run)
+
+      assert {:ok, pid} =
+               HomeBundles.mirror_async(c.clone,
+                 ticket: c.task.id,
+                 repo: @repo,
+                 run: @run,
+                 event: :sync_back
+               )
+
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 10_000
+      assert {:ok, %{event: "sync_back", run: @run}} = HomeBundles.latest(@repo, c.task.id)
+    end
+
+    test "mirror_after_sync/4 mirrors under the base ticket, the run or `sync-back`", c do
+      work = node_work!(c.clone, @run)
+
+      assert {:ok, pid} =
+               HomeBundles.mirror_after_sync(c.clone, c.task.id <> "#review#impl1", @repo, nil)
+
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 10_000
+
+      assert {:ok, manifest} = HomeBundles.latest(@repo, c.task.id)
+      assert manifest.ticket == c.task.id
+      assert manifest.run == "sync-back"
+      assert manifest.event == "sync_back"
+      assert manifest.refs == %{("refs/heads/" <> c.branch) => work.tip}
+
+      assert {:ok, pid} = HomeBundles.mirror_after_sync(c.clone, c.task.id, @repo, @run)
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 10_000
+      assert {:ok, %{run: @run, refs: refs}} = HomeBundles.latest(@repo, c.task.id)
+      assert refs["refs/arbiter/checkpoint/" <> @run] == work.checkpoint
+    end
+
+    test "mirror_after_sync/4 ignores what has no owner, no clone, or mirroring off", c do
+      plain = Path.join(c.tmp, "plain")
+      File.mkdir_p!(plain)
+
+      assert :ignored = HomeBundles.mirror_after_sync(c.clone, c.task.id, "unknown", @run)
+      assert :ignored = HomeBundles.mirror_after_sync(c.clone, nil, @repo, @run)
+      assert :ignored = HomeBundles.mirror_after_sync(nil, c.task.id, @repo, @run)
+      assert :ignored = HomeBundles.mirror_after_sync(plain, c.task.id, @repo, @run)
+
+      enable!(c.store, enabled: false)
+      assert :ignored = HomeBundles.mirror_after_sync(c.clone, c.task.id, @repo, @run)
+      assert keys() == []
+    end
   end
 
   describe "rehydrate/2" do
