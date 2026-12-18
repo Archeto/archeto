@@ -92,7 +92,9 @@ script says so. It also leaves alone:
     the two apart. A release unit never reads the checkout's file, but a
     dev-checkout unit's `.run-server.sh` sources it on top of the service's
     environment, so no single rename keeps every reader's value. When both
-    files use the same spelling, both are renamed;
+    files use the same spelling, both are renamed. A `~/.wardmast/wardmast.env`
+    that the unit does not load (its data home is pinned elsewhere) is planned
+    on its own in the same way;
   - a key also set in a file the service loads but the script does not rewrite:
     an `EnvironmentFile=` outside `~/.wardmast` (see "A data home outside
     `~/.wardmast`"), or a `.run-server.sh` it leaves alone. Renamed copies in

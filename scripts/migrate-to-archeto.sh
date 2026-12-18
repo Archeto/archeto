@@ -491,7 +491,7 @@ compute_plans() {
       skip)
         case "$env" in
           own) why="set in a multi-assignment Environment= line, or empty" ;;
-          split) why="spelled differently for the service and for the checkout's .$FROM.env" ;;
+          split) why="spelled differently in files read apart (service, checkout, data home)" ;;
           *) why="also set in a file this script reads but does not rewrite" ;;
         esac
         notes="${notes}        $why: $rest"$'\n'

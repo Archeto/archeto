@@ -1086,6 +1086,44 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       assert out =~ ~r/multi-assignment[^\n]*: [^\n]*\bPORT\b/
     end
 
+    test "a data-home env file the unit does not load does not decide the unit's keys", %{
+      home: home
+    } do
+      # The unit pins a home elsewhere; ~/.wardmast is a leftover it never reads.
+      srv = Path.join(home, "srv")
+      File.mkdir_p!(srv)
+      File.write!(Path.join(srv, "wardmast.env"), "SECRET_KEY_BASE=x\n")
+      File.mkdir_p!(Path.join(home, ".wardmast"))
+
+      File.write!(
+        Path.join(home, ".wardmast/wardmast.env"),
+        "WARDMAST_PORT=1\nWARDMAST_BIND_ADDRESS=0.0.0.0\n"
+      )
+
+      File.mkdir_p!(units(home))
+
+      File.write!(Path.join(units(home), "wardmast.service"), """
+      [Service]
+      EnvironmentFile=-#{srv}/wardmast.env
+      Environment=WARDMAST_DATA_HOME=#{srv}
+      Environment=ARB_PORT=2
+      ExecStart=#{srv}/current/bin/wardmast start
+      """)
+
+      port = &Archeto.Env.get_from(service_env(home, &1), "WARDMAST_PORT")
+      assert port.("wardmast.service") == "2"
+
+      {out, 0} = run(home)
+
+      assert port.("archeto.service") == "2", out
+      assert File.read!(Path.join(units(home), "archeto.service")) =~ "Environment=ARB_PORT=2\n"
+
+      assert File.read!(Path.join(home, ".archeto/archeto.env")) ==
+               "WARDMAST_PORT=1\nARCHETO_BIND_ADDRESS=0.0.0.0\n"
+
+      assert out =~ ~r/spelled differently[^\n]*: [^\n]*\bPORT\b/
+    end
+
     test "a key also set in an EnvironmentFile= outside the data home keeps its names", %{
       home: home
     } do
@@ -1128,7 +1166,7 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       File.mkdir_p!(Path.join(ext, "releases/v1/bin"))
       File.mkdir_p!(Path.join(ext, "log"))
       File.write!(Path.join(ext, "releases/v1/bin/archeto"), "#!/bin/sh\n")
-      File.write!(Path.join(ext, "releases/v1/bin/wardmast"), "#!/bin/sh\n")
+      File.write!(Path.join([ext, "releases/v1/bin", "wardmast"]), "#!/bin/sh\n")
       File.ln_s!(Path.join(ext, "releases/v1"), Path.join(ext, "current"))
       File.write!(Path.join(ext, "log/wardmast.log"), "line\n")
 
