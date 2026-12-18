@@ -2,8 +2,10 @@
 
 A small blob store behind one behaviour, so attachments, run logs and
 home-clone bundles can outlive a node (K8S-8; the consumers are separate
-tickets). Nothing reads or writes it yet beyond `arb doctor`'s probe, so the
-default changes no existing behaviour.
+tickets). Besides `arb doctor`'s probe, its one consumer so far is the home-clone
+mirror (K8S-12, [home-clone-durability.md](home-clone-durability.md)), which is on
+by default only with the `S3` backend, so the `Local` default changes no existing
+behaviour.
 
 | Backend | When | Where the bytes live |
 | --- | --- | --- |

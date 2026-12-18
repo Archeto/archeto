@@ -35,8 +35,10 @@ defmodule Archeto.Nodes.HomeBundles do
   It runs after every ingest and every checkpoint (`Archeto.Nodes.Checkout`, when
   the checkout context names the ticket and repo; the ingest is acknowledged to the
   node only after it) and after a Worker's or a ReviewGate's sync-back
-  (`mirror_async/2`). A failed mirror is logged and never fails what triggered it;
-  the next one writes the whole state again. **No WIP ref is pushed to the forge.**
+  (`mirror_after_sync/5`, in the background). A failed mirror is logged and never
+  fails what triggered it; the next one writes the whole state again. Each is
+  reported as a `[:archeto, :home_bundles, :mirror]` telemetry event (see
+  `mirror/2`). **No WIP ref is pushed to the forge.**
 
   ## Rehydrate
 
@@ -44,8 +46,10 @@ defmodule Archeto.Nodes.HomeBundles do
   from a fresh main repo, the forge and the newest manifest's bundle, and re-applies
   the checkpoint. `rehydrate_all/1` is the boot step: `Archeto.Boot.ReconcileSweep`
   runs it first, before node recovery and the Reconciler, so before
-  `Archeto.Boot.ResumeGate` opens. `Archeto.Worker.Dispatch` rebuilds lazily as well:
-  a resume that finds no clone rehydrates it instead of refusing with `:no_outpost`.
+  `Archeto.Boot.ResumeGate` opens. Two callers rebuild lazily as well: a resume
+  (`Archeto.Worker.Dispatch`) that finds no clone rehydrates it instead of refusing
+  with `:no_outpost`, and node recovery (`Archeto.Nodes.Recovery.context/1`) instead
+  of answering `:no_home_clone`.
 
   ## Expiry
 

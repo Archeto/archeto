@@ -553,8 +553,11 @@ defmodule Archeto.Worker.Dispatch do
   2. Refuse if a worker is still **actively** working the task — resume only
      applies to a stopped/failed/dead worker. Stop the active one first.
   3. Resolve the repo (explicit opt, else the task's most recent run's repo).
-  4. Require the worktree to still exist on disk — `{:error,
-     :no_outpost}` if it was cleaned up (nothing to resume; re-`dispatch` instead).
+  4. Require the worktree to still exist on disk. A home clone a lost cache root
+     took is rebuilt from the object store first when mirroring is on (K8S-12,
+     `Archeto.Nodes.HomeBundles`); `{:error, :no_outpost}` if it was cleaned up and
+     nothing was mirrored (nothing to resume; re-`dispatch` instead), and
+     `{:error, {:rehydrate_failed, reason}}` if a mirror exists but the rebuild failed.
   5. Build the resume briefing from the worktree's git state.
   6. Stop any prior (failed) worker still resident for the task so a fresh
      `worker_run` starts cleanly rather than the new dispatch attaching to the
@@ -567,7 +570,8 @@ defmodule Archeto.Worker.Dispatch do
 
   Returns the same `{:ok, dispatch_result()}` / `{:error, reason}` shape as
   `dispatch/2`. Resume-specific errors: `{:error, :no_outpost}`,
-  `{:error, {:worker_active, status}}`, `{:error, :repo_unknown}`.
+  `{:error, {:rehydrate_failed, reason}}`, `{:error, {:worker_active, status}}`,
+  `{:error, :repo_unknown}`.
   """
   @spec resume(String.t(), dispatch_opts()) ::
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
@@ -777,8 +781,9 @@ defmodule Archeto.Worker.Dispatch do
   1. Load + validate the task (must not be `:closed`).
   2. Refuse if a worker is still actively working the task — stop it first.
   3. Resolve the repo (explicit opt, else the task's most recent run's repo).
-  4. Require the preserved worktree to still exist on disk (`{:error,
-     :no_outpost}` if it was cleaned up — nothing to resume; dispatch fresh).
+  4. Require the preserved worktree to still exist on disk, rebuilt from the
+     object store as `resume/2` does (K8S-12); `{:error, :no_outpost}` if it was
+     cleaned up and nothing was mirrored (nothing to resume; dispatch fresh).
   5. Look up the most-recent captured `session_id` for the task. No session id
      on record → `{:error, :no_session}` (nothing to resume at the session
      level; dispatch fresh instead). We never silently start a fresh session.
@@ -795,8 +800,8 @@ defmodule Archeto.Worker.Dispatch do
 
   Returns the same `{:ok, dispatch_result()}` / `{:error, reason}` shape as
   `dispatch/2`. Session-resume-specific errors: `{:error, :no_outpost}`,
-  `{:error, :no_session}`, `{:error, {:worker_active, status}}`,
-  `{:error, :repo_unknown}`.
+  `{:error, {:rehydrate_failed, reason}}`, `{:error, :no_session}`,
+  `{:error, {:worker_active, status}}`, `{:error, :repo_unknown}`.
   """
   @spec resume_session(String.t(), dispatch_opts()) ::
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
