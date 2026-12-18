@@ -131,7 +131,10 @@ defmodule ArchetoWeb.Api.AttachmentControllerTest do
     assert Attachments.list(mine.id) == []
   end
 
-  test "rejects an oversize image, a non-image and a missing body", %{conn: conn, mine: mine} do
+  test "rejects an oversize image and a missing body, and takes a non-image as a file", %{
+    conn: conn,
+    mine: mine
+  } do
     big =
       post(
         conn,
@@ -144,11 +147,91 @@ defmodule ArchetoWeb.Api.AttachmentControllerTest do
 
     svg = post(coordinator_conn(), ~p"/api/issues/#{mine.id}/attachments", body("<svg/>"))
 
-    assert %{"error" => %{"details" => %{"reason" => "unsupported_type"}}} =
-             json_response(svg, 422)
+    # A non-image is a plain file now (bd-0vq96f), not an error.
+    assert %{"attachment" => %{"kind" => "file", "content_type" => "application/octet-stream"}} =
+             json_response(svg, 201)
 
     none = post(coordinator_conn(), ~p"/api/issues/#{mine.id}/attachments", %{})
     assert json_response(none, 422)
-    assert Attachments.list(mine.id) == []
+    assert length(Attachments.list(mine.id)) == 1
+  end
+
+  test "attaches non-image files with a relative path and lists them", %{conn: conn, mine: mine} do
+    for {name, data} <- [
+          {"a/fonts/Inter.woff2", "wOF2" <> <<1, 2, 3>>},
+          {"a/favicon.ico", <<0, 0, 1, 0, 1, 0>>},
+          {"a/data.json", ~s({"k": 1})},
+          {"a/README.md", "# kit"},
+          {"a/logo.svg", "<svg><script>1</script></svg>"},
+          {"a/kit.zip", "PK\x03\x04" <> <<0::64>>}
+        ] do
+      conn = post(conn, ~p"/api/issues/#{mine.id}/attachments", body(data, %{"path" => name}))
+
+      assert %{"attachment" => %{"kind" => "file", "path" => ^name, "byte_size" => size}} =
+               json_response(conn, 201)
+
+      assert size == byte_size(data)
+    end
+
+    listed =
+      coordinator_conn() |> get(~p"/api/issues/#{mine.id}/attachments") |> json_response(200)
+
+    assert length(listed["attachments"]) == 6
+  end
+
+  test "a `files` batch attaches a folder all or nothing", %{conn: conn, mine: mine} do
+    files = [
+      %{"data" => Base.encode64("{}"), "path" => "kit/a.json"},
+      %{"data" => Base.encode64("hi"), "path" => "kit/b/c.txt"}
+    ]
+
+    ok = post(conn, ~p"/api/issues/#{mine.id}/attachments", %{"files" => files})
+
+    assert %{"attachments" => [%{"path" => "kit/a.json"}, %{"path" => "kit/b/c.txt"}]} =
+             json_response(ok, 201)
+
+    bad =
+      post(coordinator_conn(), ~p"/api/issues/#{mine.id}/attachments", %{
+        "files" => files ++ [%{"data" => Base.encode64("x"), "path" => "../x"}]
+      })
+
+    assert %{"error" => %{"type" => "validation_error", "message" => message}} =
+             json_response(bad, 422)
+
+    assert message =~ "files[2]"
+    assert length(Attachments.list(mine.id)) == 2
+  end
+
+  test "GET /attachments/:id returns the bytes (base64) with a verifiable sha256", %{
+    conn: conn,
+    mine: mine,
+    sibling: sibling
+  } do
+    bytes = <<0, 255, 1, 2, "kit">>
+    {:ok, att} = Attachments.create(mine, %{data: bytes, path: "k/x.bin"}, source: "coordinator")
+    {:ok, theirs} = Attachments.create(sibling, %{data: "other"}, source: "coordinator")
+
+    got = conn |> get(~p"/api/issues/#{mine.id}/attachments/#{att.id}") |> json_response(200)
+    assert Base.decode64!(got["data"]) == bytes
+    assert got["sha256"] == Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
+    assert got["attachment"]["path"] == "k/x.bin"
+
+    # A worker reads its own ticket's, never a sibling's.
+    token = Scope.mint_worker(mine)
+
+    assert token
+           |> as()
+           |> get(~p"/api/issues/#{mine.id}/attachments/#{att.id}")
+           |> json_response(200)
+
+    assert token
+           |> as()
+           |> get(~p"/api/issues/#{sibling.id}/attachments/#{theirs.id}")
+           |> json_response(403)
+
+    # An attachment of another ticket under this ticket's URL is a 404.
+    assert coordinator_conn()
+           |> get(~p"/api/issues/#{mine.id}/attachments/#{theirs.id}")
+           |> json_response(404)
   end
 end
