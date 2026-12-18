@@ -736,7 +736,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     if spread["enabled"] do
       selector = %{
         "matchLabels" =>
-          Map.take(run.labels, ["app.kubernetes.io/component" | Labels.keys(["node"])])
+          Map.take(run.labels, ["app.kubernetes.io/component", Labels.legacy_key("node")])
       }
 
       for key <- spread["topology_keys"] do

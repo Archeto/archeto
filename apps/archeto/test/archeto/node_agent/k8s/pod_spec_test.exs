@@ -1447,7 +1447,6 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
                "labelSelector" => %{
                  "matchLabels" => %{
                    "app.kubernetes.io/component" => "worker",
-                   "archeto.dev/node" => "node-1",
                    "wardmast.dev/node" => "node-1"
                  }
                }
