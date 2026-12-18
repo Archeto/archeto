@@ -71,6 +71,7 @@ defmodule Archeto.Quota.Codex do
   require Ash.Query
 
   alias Archeto.Accounts.Resolver
+  alias Archeto.Agents.Codex.AuthStore
   alias Archeto.Agents.Codex.AuthSync
   alias Archeto.Agents.Codex.AuthSync.Reaper
   alias Archeto.Agents.Codex.ConfigDir
@@ -160,7 +161,7 @@ defmodule Archeto.Quota.Codex do
   @spec fetch(String.t(), keyword()) :: result()
   def fetch(workspace_id, opts \\ []) when is_binary(workspace_id) do
     if Archeto.BoundaryMode.quota_usage_allowed?(:codex, opts) do
-      case resolve_credentials(opts) do
+      case resolve_credentials(Keyword.put_new(opts, :workspace_id, workspace_id)) do
         {:ok, creds} ->
           fetch_with_credentials(workspace_id, creds, opts)
 
@@ -678,7 +679,13 @@ defmodule Archeto.Quota.Codex do
   end
 
   defp read_auth_doc(path) do
-    with {:ok, raw} <- File.read(path),
+    with {:ok, _raw, json, creds} <- read_auth_raw(path), do: {:ok, json, creds}
+  end
+
+  # The login's bytes as well as its parsed form: a stored login is replaced by
+  # compare-and-swap against exactly the bytes this read saw.
+  defp read_auth_raw(path) do
+    with {:ok, raw} <- read_login_bytes(path),
          {:ok, json} <- Jason.decode(raw),
          %{"tokens" => %{"access_token" => token}} when is_binary(token) and token != "" <- json do
       creds = %{
@@ -687,10 +694,24 @@ defmodule Archeto.Quota.Codex do
         refresh_token: non_empty_string(get_in(json, ["tokens", "refresh_token"]))
       }
 
-      {:ok, json, creds}
+      {:ok, raw, json, creds}
     else
       {:error, reason} -> {:error, reason}
       _ -> {:error, :no_access_token}
+    end
+  end
+
+  # A file, or the login stored in `provider_credentials` (bd-d6gt2i).
+  defp read_login_bytes(path) do
+    case AuthStore.account_id(path) do
+      {:ok, account_id} ->
+        case AuthStore.read(account_id) do
+          {:ok, body} -> {:ok, body}
+          :none -> {:error, :enoent}
+        end
+
+      :error ->
+        File.read(path)
     end
   end
 
@@ -735,9 +756,17 @@ defmodule Archeto.Quota.Codex do
     end
   end
 
+  # An explicit path (`:auth_path`, or config) wins; else the login stored for the
+  # workspace's codex account (bd-d6gt2i); else the source home's `auth.json`.
   defp auth_path(opts) do
-    (Keyword.get(opts, :auth_path) || cfg(:auth_path, default_auth_path()))
-    |> Path.expand()
+    explicit = Keyword.get(opts, :auth_path) || cfg(:auth_path, nil)
+
+    cond do
+      AuthStore.stored?(explicit) -> explicit
+      is_binary(explicit) -> Path.expand(explicit)
+      stored = AuthStore.source_for(Keyword.get(opts, :workspace_id)) -> stored
+      true -> Path.expand(default_auth_path())
+    end
   end
 
   # ---- token refresh -----------------------------------------------------
@@ -867,12 +896,12 @@ defmodule Archeto.Quota.Codex do
   defp maybe_persist_refreshed_auth(real, before_doc, stale_access, used_refresh, rotated) do
     sync_tracked_runs_into_source(real)
 
-    case read_auth_doc(real) do
-      {:ok, current_doc, disk_creds} ->
+    case read_auth_raw(real) do
+      {:ok, current_raw, current_doc, disk_creds} ->
         if unchanged_on_disk?(current_doc, before_doc, stale_access, used_refresh) do
           updated_doc = put_refreshed_tokens(current_doc, rotated)
 
-          case write_private_atomic(real, Jason.encode!(updated_doc)) do
+          case persist(real, current_raw, Jason.encode!(updated_doc)) do
             :ok ->
               pull_source_into_tracked_runs(real)
 
@@ -882,6 +911,11 @@ defmodule Archeto.Quota.Codex do
                  | access_token: rotated.access_token,
                    refresh_token: rotated.refresh_token
                }}
+
+            {:error, :conflict} ->
+              # Another writer stored a login between our read and our swap (a carry-back,
+              # a sibling poll): ours loses, we re-read and use the winner's.
+              adopt_winner(real, stale_access)
 
             {:error, reason} ->
               Logger.error(
@@ -906,6 +940,22 @@ defmodule Archeto.Quota.Codex do
         )
 
         :persist_failed
+    end
+  end
+
+  # Write `body` over the login at `real`: a file atomically, or the stored login by
+  # compare-and-swap against `current_raw`, the bytes this refresh was decided on.
+  defp persist(real, current_raw, body) do
+    case AuthStore.account_id(real) do
+      {:ok, account_id} -> AuthStore.compare_and_swap(account_id, current_raw, body)
+      :error -> write_private_atomic(real, body)
+    end
+  end
+
+  defp adopt_winner(real, stale_access) do
+    case read_auth_doc(real) do
+      {:ok, _doc, winner} when winner.access_token != stale_access -> {:ok, winner}
+      _ -> :persist_failed
     end
   end
 
