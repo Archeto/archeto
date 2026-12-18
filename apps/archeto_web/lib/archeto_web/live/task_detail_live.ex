@@ -231,6 +231,12 @@ defmodule ArchetoWeb.TaskDetailLive do
     {:ok,
      socket
      |> assign(:task_id, task_id)
+     |> allow_upload(:attachments,
+       accept: :any,
+       max_entries: 25,
+       max_file_size: attachment_upload_limit()
+     )
+     |> assign(:attachment_upload_form, to_form(%{}, as: :attachment_upload))
      |> assign(:pair_finishing, false)
      |> assign(:parent_refs, [])
      |> assign(:priority_schedule, nil)
@@ -533,6 +539,52 @@ defmodule ArchetoWeb.TaskDetailLive do
   end
 
   # ---- close ----
+
+  # bd-0vq96f: the operator attaches files from the ticket page. Any type, as the
+  # CLI and API take: the uploads are read, validated as a batch by
+  # `Archeto.Attachments.create_many/3` (all or nothing) and recorded as
+  # source "operator". A folder goes through `archeto ticket attach`.
+  def handle_event("validate_attachments", _params, socket), do: {:noreply, socket}
+
+  def handle_event("upload_attachments", _params, socket) do
+    entries =
+      consume_uploaded_entries(socket, :attachments, fn %{path: path}, entry ->
+        {:ok, %{data: File.read!(path), filename: entry.client_name}}
+      end)
+
+    case {socket.assigns.task, entries} do
+      {_, []} ->
+        {:noreply, put_flash(socket, :error, "Choose at least one file to attach.")}
+
+      {%Issue{} = task, entries} ->
+        case Archeto.Attachments.create_many(task, entries, source: "operator") do
+          {:ok, atts} ->
+            {:noreply,
+             socket
+             |> put_flash(:info, "Attached #{length(atts)} file(s).")
+             |> refresh_all()}
+
+          {:error, error} ->
+            {:noreply, put_flash(socket, :error, attachment_error(error))}
+        end
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "The ticket is not loaded yet.")}
+    end
+  end
+
+  defp upload_error_label(:too_large), do: "too large"
+  defp upload_error_label(:too_many_files), do: "too many files"
+  defp upload_error_label(other), do: to_string(other)
+
+  defp attachment_upload_limit do
+    limits = Archeto.Attachments.limits()
+    max(limits.max_file_bytes, limits.max_image_bytes)
+  end
+
+  defp attachment_error({_kind, message}) when is_binary(message), do: message
+  defp attachment_error({_kind, message, _meta}) when is_binary(message), do: message
+  defp attachment_error(_), do: "Could not attach the files."
 
   def handle_event("open_close", _params, socket) do
     {:noreply, assign(socket, close_modal: true, close_error: nil, close_params: %{})}
@@ -2863,6 +2915,44 @@ defmodule ArchetoWeb.TaskDetailLive do
                 class="order-3"
               >
                 <.markdown id="task-description-md" text={@task.description} />
+              </.panel>
+
+              <%!-- bd-0vq96f: the operator attaches files of any type here. --%>
+              <.panel id="panel-attachment-upload" title="ATTACH FILES" class="order-3">
+                <.form
+                  for={@attachment_upload_form}
+                  id="attachment-upload-form"
+                  phx-change="validate_attachments"
+                  phx-submit="upload_attachments"
+                  class="flex flex-col gap-2"
+                >
+                  <.live_file_input
+                    upload={@uploads.attachments}
+                    class="block w-full text-[12px] text-[var(--text-secondary)]"
+                  />
+                  <div
+                    :for={entry <- @uploads.attachments.entries}
+                    id={"upload-entry-#{entry.ref}"}
+                    class="flex items-center gap-2 text-[12px] text-[var(--text-secondary)]"
+                  >
+                    <span class="truncate">{entry.client_name}</span>
+                    <span class="tabular-nums">{entry.progress}%</span>
+                    <span
+                      :for={err <- upload_errors(@uploads.attachments, entry)}
+                      class="text-[var(--status-error,#c0392b)]"
+                    >
+                      {upload_error_label(err)}
+                    </span>
+                  </div>
+                  <button
+                    type="submit"
+                    id="attachment-upload-submit"
+                    disabled={@uploads.attachments.entries == []}
+                    class="self-start rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] px-3 py-1 text-[12px] transition-colors hover:bg-[var(--surface-sunken)] disabled:opacity-50"
+                  >
+                    Attach
+                  </button>
+                </.form>
               </.panel>
 
               <%!-- bd-5hlegn: images attached to the ticket; a before/after pair

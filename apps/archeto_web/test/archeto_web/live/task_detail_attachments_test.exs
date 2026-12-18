@@ -137,6 +137,66 @@ defmodule ArchetoWeb.TaskDetailAttachmentsTest do
     refute has_element?(view, "#attachment-#{att.id} a[download]")
   end
 
+  describe "operator upload (bd-0vq96f)" do
+    # One file per submit: the LiveViewTest upload channel cannot complete several
+    # entries of one input in a single round (the real client does).
+    defp upload(view, files) do
+      for f <- files do
+        view
+        |> file_input("#attachment-upload-form", :attachments, [f])
+        |> render_upload(f.name)
+
+        view |> form("#attachment-upload-form") |> render_submit()
+      end
+    end
+
+    test "the form is on the ticket page even before any attachment", %{conn: conn, issue: issue} do
+      {:ok, view, _html} = live_task(conn, ~p"/tasks/#{issue.id}")
+      assert has_element?(view, "#attachment-upload-form")
+    end
+
+    test "uploads any files as source=operator and lists them as downloads", ctx do
+      %{conn: conn, issue: issue} = ctx
+      {:ok, view, _html} = live_task(conn, ~p"/tasks/#{issue.id}")
+
+      upload(view, [
+        %{name: "Inter.woff2", content: "wOF2" <> <<1, 2, 3>>, type: "font/woff2"},
+        %{name: "logo.svg", content: "<svg><script>1</script></svg>", type: "image/svg+xml"},
+        %{name: "shot.png", content: Fixture.png(8, 6, salt: "up"), type: "image/png"}
+      ])
+
+      atts = Attachments.list(issue.id)
+      assert Enum.sort(Enum.map(atts, & &1.filename)) == ["Inter.woff2", "logo.svg", "shot.png"]
+      assert Enum.all?(atts, &(&1.source == "operator"))
+      assert Enum.map(atts, & &1.kind) |> Enum.sort() == ["file", "file", "image"]
+
+      svg = Enum.find(atts, &(&1.filename == "logo.svg"))
+      assert has_element?(view, "#attachment-#{svg.id} a[download]")
+      refute has_element?(view, "#attachment-#{svg.id} img")
+    end
+
+    test "an over-limit file is refused and nothing is stored", ctx do
+      %{conn: conn, issue: issue} = ctx
+      current = Application.get_env(:archeto, :attachments, [])
+
+      Application.put_env(
+        :archeto,
+        :attachments,
+        Keyword.merge(current, max_file_bytes: 10, max_image_bytes: 10)
+      )
+
+      {:ok, view, _html} = live_task(conn, ~p"/tasks/#{issue.id}")
+
+      input =
+        file_input(view, "#attachment-upload-form", :attachments, [
+          %{name: "big.bin", content: String.duplicate("x", 11), type: "application/octet-stream"}
+        ])
+
+      assert {:error, [[_, :too_large]]} = render_upload(input, "big.bin")
+      assert Attachments.list(issue.id) == []
+    end
+  end
+
   describe "GET /attachments/:id" do
     test "serves the bytes with nosniff and a sandboxing CSP", %{conn: conn, issue: issue} do
       data = Fixture.png(8, 6, salt: "serve")
