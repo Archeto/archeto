@@ -1395,6 +1395,7 @@ defmodule Archeto.Worker.ReviewGate do
       reviewer_refusals: 0,
       reviewer_refusal_max_holds: Keyword.get(opts, :reviewer_refusal_max_holds, 40),
       fix_refusal_retries: 0,
+      reviewer_preempt_retries: 0,
       fix_refusal_max_retries: Keyword.get(opts, :fix_refusal_max_retries, 2),
       placement_opts: Keyword.get(opts, :placement_opts, []),
       image_opts: Keyword.get(opts, :image_opts),
@@ -1754,25 +1755,81 @@ defmodule Archeto.Worker.ReviewGate do
         {:noreply, hold_for_placement(state, info, {:reviewer, state.ci_entry})}
 
       {:error, reason} ->
-        Logger.warning(
-          "ReviewGate: failed to spawn reviewer for task=#{state.task_id}: " <>
-            spawn_reason_text(reason)
-        )
+        case retry_preempted_reviewer(state, reason) do
+          {:retry, state} ->
+            launch_first_reviewer_in_checkout(state)
 
-        # bd-9zuvbh: a reviewer that could not be spawned (quota gate
-        # refusal, no outpost, an adapter error out of
-        # `start_worker_session/4`) is the SAME liveness failure as one
-        # whose session dies a step later — no verdict was produced and
-        # nobody has found a problem with the work. It parks as
-        # `:reviewer_failed` rather than failing the run, which also
-        # matters on a revise round: a round-2 spawn failure must not
-        # fail a run whose round-1 work was fine.
-        escalate_pre_review(
-          state,
-          "ReviewGate could not spawn a reviewer: #{spawn_reason_text(reason)}",
-          :reviewer_failed
-        )
+          {:park, message} ->
+            park_preempted_reviewer(state, message)
+
+          :no ->
+            park_first_reviewer_spawn(state, reason)
+        end
     end
+  end
+
+  defp park_first_reviewer_spawn(state, reason) do
+    Logger.warning(
+      "ReviewGate: failed to spawn reviewer for task=#{state.task_id}: " <>
+        spawn_reason_text(reason)
+    )
+
+    # bd-9zuvbh: a reviewer that could not be spawned (quota gate
+    # refusal, no outpost, an adapter error out of
+    # `start_worker_session/4`) is the SAME liveness failure as one
+    # whose session dies a step later — no verdict was produced and
+    # nobody has found a problem with the work. It parks as
+    # `:reviewer_failed` rather than failing the run, which also
+    # matters on a revise round: a round-2 spawn failure must not
+    # fail a run whose round-1 work was fine.
+    escalate_pre_review(
+      state,
+      "ReviewGate could not spawn a reviewer: #{spawn_reason_text(reason)}",
+      :reviewer_failed
+    )
+  end
+
+  # bd-2coa59: worker pods yield to CI, so a reviewer pod preempted before its worker
+  # started is expected, and no reviewer ran. Like an implementer's refused start
+  # (bd-dylogx) it is asked again, up to `fix_refusal_max_retries`, without recording a
+  # round or a verdict. Only a `startup_failed` refusal whose detail says "preempted"
+  # qualifies; every other spawn error keeps its old handling.
+  defp retry_preempted_reviewer(state, reason) do
+    case refusal_of(reason) do
+      {:ok, %{reason: "startup_failed", detail: detail}} when is_binary(detail) ->
+        if String.contains?(detail, "preempted"),
+          do: preempted_reviewer_budget(state, reason),
+          else: :no
+
+      _ ->
+        :no
+    end
+  end
+
+  defp preempted_reviewer_budget(state, reason) do
+    if state.reviewer_preempt_retries < state.fix_refusal_max_retries do
+      retries = state.reviewer_preempt_retries + 1
+
+      Logger.warning(
+        "ReviewGate: task=#{state.task_id} round #{state.round} reviewer start refused " <>
+          "(preempted); retrying #{retries}/#{state.fix_refusal_max_retries}"
+      )
+
+      safe(fn -> state.review_id |> Worker.whereis() |> stop_if_pid() end)
+      {:retry, %{state | reviewer_preempt_retries: retries}}
+    else
+      {:park,
+       "ReviewGate could not spawn a reviewer: its pod was preempted before it started, " <>
+         "#{state.reviewer_preempt_retries} retries spent (worker pods yield to CI): " <>
+         spawn_reason_text(reason)}
+    end
+  end
+
+  defp park_preempted_reviewer(state, message) do
+    state =
+      record_thread(state, :system, "Round #{state.round} reviewer could not start", message)
+
+    escalate_pre_review(state, message, :reviewer_failed)
   end
 
   # ---- CI-gated review (bd-cut6uv) ------------------------------------------
@@ -5858,22 +5915,46 @@ defmodule Archeto.Worker.ReviewGate do
         {:continue, hold_for_placement(next, info, {:reviewer, next.ci_entry})}
 
       {:error, reason} ->
-        # bd-9zuvbh / bd-7xtz6w: a reviewer that could not be spawned is a
-        # liveness failure of the review, not a finding against the work —
-        # the same `:reviewer_failed` park the first round and a checkout
-        # failure (above) already report. Reporting REQUEST_CHANGES here sent
-        # an implementer to "fix" a branch nobody had found anything wrong
-        # with.
-        message =
-          "ReviewGate could not spawn the round #{next.round} reviewer: " <>
-            spawn_reason_text(reason)
+        case retry_preempted_reviewer(next, reason) do
+          {:retry, next} ->
+            launch_next_reviewer_in_checkout(next, review_id)
 
-        next =
-          record_thread(next, :system, "Round #{next.round} re-review could not start", message)
+          {:park, message} ->
+            next =
+              record_thread(
+                next,
+                :system,
+                "Round #{next.round} re-review could not start",
+                message
+              )
 
-        record_round(next, :review, :request_changes, message, converged: false)
-        {:done, finish(next, {:parked, :reviewer_failed, message})}
+            record_round(next, :review, :request_changes, message, converged: false)
+            {:done, finish(next, {:parked, :reviewer_failed, message})}
+
+          :no ->
+            nil
+        end
+
+        park_next_reviewer_spawn(next, reason)
     end
+  end
+
+  defp park_next_reviewer_spawn(next, reason) do
+    # bd-9zuvbh / bd-7xtz6w: a reviewer that could not be spawned is a
+    # liveness failure of the review, not a finding against the work —
+    # the same `:reviewer_failed` park the first round and a checkout
+    # failure (above) already report. Reporting REQUEST_CHANGES here sent
+    # an implementer to "fix" a branch nobody had found anything wrong
+    # with.
+    message =
+      "ReviewGate could not spawn the round #{next.round} reviewer: " <>
+        spawn_reason_text(reason)
+
+    next =
+      record_thread(next, :system, "Round #{next.round} re-review could not start", message)
+
+    record_round(next, :review, :request_changes, message, converged: false)
+    {:done, finish(next, {:parked, :reviewer_failed, message})}
   end
 
   # bd-2eyf9y: resume the SAME round's implementer exactly once with an
