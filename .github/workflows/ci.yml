@@ -749,7 +749,7 @@ jobs:
   # helm_chart_test.exs also renders the chart wherever `helm` is on PATH (the test shards use
   # the runner image's); where it is absent those tests skip and this job is the gate.
   helm-chart:
-    name: helm lint + kubeconform (charts/wardmast-node)
+    name: helm lint + kubeconform (charts/archeto-node)
     runs-on: ubuntu-latest
     env:
       HELM_VERSION: v3.17.3

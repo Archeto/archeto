@@ -1,4 +1,4 @@
-{{- if include "wardmast-node.bootstrap" . }}
+{{- if include "archeto-node.bootstrap" . }}
 Wardmast node guardrails installed in namespace {{ .Release.Namespace }}:
 PriorityClass, ResourceQuota, LimitRange and the four NetworkPolicies.
 {{- if eq .Values.mode "bootstrap" }}
@@ -7,9 +7,9 @@ Now have a namespace admin install the controller into the same namespace:
   helm install <NODE-NAME> {{ .Chart.Name }} -n {{ .Release.Namespace }} --set mode=node --set primary.url=... -f values.yaml
 {{- end }}
 {{- end }}
-{{- if include "wardmast-node.node" . }}
+{{- if include "archeto-node.node" . }}
 
-Wardmast node {{ include "wardmast-node.nodeName" . }}: controller installed in namespace {{ .Release.Namespace }}.
+Wardmast node {{ include "archeto-node.nodeName" . }}: controller installed in namespace {{ .Release.Namespace }}.
 
 ONE RELEASE PER NAMESPACE: every object name is fixed. The node name is the release name
 ({{ .Release.Name }}) unless node.name is set.
@@ -32,11 +32,11 @@ Next steps:
 {{- end }}
   Then watch it join:
        kubectl -n {{ .Release.Namespace }} logs deploy/wardmast-controller
-       arb node show {{ include "wardmast-node.nodeName" . }}
+       arb node show {{ include "archeto-node.nodeName" . }}
 
 Helm owns the controller image: upgrade with
   helm upgrade {{ .Release.Name }} {{ .Values.chartRef }} --version <VERSION> -n {{ .Release.Namespace }} --reset-then-reuse-values
 
 `helm uninstall` removes the node's credential Secret. Revoke the node on the primary
-(`arb node revoke {{ include "wardmast-node.nodeName" . }}`) so no credential row is left behind.
+(`arb node revoke {{ include "archeto-node.nodeName" . }}`) so no credential row is left behind.
 {{- end }}

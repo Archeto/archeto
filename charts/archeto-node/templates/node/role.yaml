@@ -2,14 +2,14 @@
 K§7, namespaced only. The Deployment is get-only: Helm owns the controller's image (§20.7),
 so a compromised controller cannot repoint it. Do not add a write verb here.
 */ -}}
-{{- if include "wardmast-node.node" . }}
+{{- if include "archeto-node.node" . }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: wardmast-controller
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: [pods]

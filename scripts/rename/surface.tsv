@@ -44,7 +44,7 @@ exclude	chart	^charts/
 exclude	pages-site	^site/
 exclude	desktop	^desktop/
 exclude	desktop-doc	^docs/desktop-shell\.md$
-exclude	homebrew-cask	^packaging/homebrew/wardmast\.rb\.tmpl$
+exclude	homebrew-cask	^packaging/homebrew/archeto-desktop\.rb\.tmpl$
 # Existing migrations are frozen history.
 exclude	migrations	^apps/[^/]+/priv/repo/migrations[^/]*/
 opaque	binary	\.(png|jpe?g|gif|ico|icns|webp|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|xz|beam|ez|sqlite3|db)$

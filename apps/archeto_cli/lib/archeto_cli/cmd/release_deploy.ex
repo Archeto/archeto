@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
 
   `arb server deploy --app-update` is the **desktop app's updater**: the same
   pipeline fed from a signed update manifest (`WARDMAST_UPDATE_FEED`, default the
-  public GitHub Releases of `Wardmast/wardmast`) instead of an unauthenticated
+  public GitHub Releases of `Archeto/archeto`) instead of an unauthenticated
   tarball. Nothing is unpacked until the manifest's Ed25519 signature (a key
   pinned in this build), the artifact's checksum, platform and version all verify;
   a `.deb`, a service-managed or a non-desktop install is refused with the

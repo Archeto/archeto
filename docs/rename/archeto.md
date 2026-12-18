@@ -2,9 +2,10 @@
 
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
-"What R3 did" under phase 3. R5 (the install footprint) is described under "What
-R5 did" in phase 4; the operator runbook is `docs/migrate-to-archeto.md`. The
-remaining releases follow this document.
+"What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
+phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
+operator runbook is `docs/migrate-to-archeto.md`. The remaining releases follow
+this document.
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
 as any change to the plan.
@@ -281,6 +282,44 @@ one root named after the release; an R1 release has root `wardmast/` and
 - **Not in R3** (still to do): the Jira `archeto-pr=` write spelling, asset
   manifests under both names, GHCR/chart, the Pages site and CNAME (R4); the
   install footprint (R5); the desktop shell (R7).
+
+#### What R4 did (distribution)
+
+The operator-side steps (repo transfer, tap repo, DNS, GHCR permissions) are in the
+ticket's deployment notes; what the code and CI now do:
+
+- **Repo slug.** The update-check, the in-app updater feed, `Version.doc_url`, the unit
+  files' `Documentation=`, `install.sh`, the Homebrew templates and the Pages site all
+  default to `Archeto/archeto`. A build stamped before the transfer keeps its stamped
+  `Wardmast/wardmast`, which GitHub redirects. Never create a `wardmast` repo under the
+  old org: that breaks the redirects.
+- **Assets.** Every build job writes `archeto-<tag>-*` and then `arbiter-<tag>-*` copies
+  (`scripts/release-legacy-names.sh`; FIPS gets a `wardmast-` twin, the update manifest
+  both `wardmast-` and `arbiter-`). Readers (`install.sh`, `server deploy`, `UpdateCheck`,
+  the app updater) try `archeto-` first and fall back, so they also read a pre-rename
+  release. The signed update manifest names the `archeto-` tarballs. The CLI assets
+  `archeto` / `ward` / `arb` were already published together (R3).
+- **Signatures.** Releases cut before the transfer were signed by the workflow of
+  `Wardmast/wardmast`; `Signature.identity_regexp/1` and `install.sh` accept that
+  identity for the project's own repo, and for no fork.
+- **GHCR and chart.** `scripts/release-ghcr-names.sh` is the one source of names:
+  `ghcr.io/archeto/archeto-{controller,worker-base}` and `charts/archeto-node` (the chart
+  directory is `charts/archeto-node`; object names inside it stay `wardmast-*` until R6).
+  The legacy `ghcr.io/wardmast/wardmast-*` images and the `wardmast-node` chart are copied
+  by digest / re-packaged (`scripts/stage-legacy-chart.sh`) when `LEGACY_GHCR_TOKEN`
+  is configured.
+- **Homebrew.** `Archeto/homebrew-tap` gets the cask `archeto-desktop` and the formula
+  `archeto`; `packaging/homebrew/old-tap/tap_migrations.json` is the patch for the old tap.
+- **Pages.** `site/site.json` has `cname: archeto.dev`. Nothing links to, redirects from or
+  serves a CNAME for `wardmast.dev`, which lapses (operator, 2026-12-18);
+  `Archeto.DistributionGuardTest` fails on a stray old slug, registry or URL.
+- **k8s label domain.** Pods the controller creates carry `archeto.dev/{install,node,run,task}`
+  and the `events` / `channel` annotations **and** the `wardmast.dev/*` twins
+  (`Archeto.NodeAgent.K8s.Labels`). Reads prefer `archeto.dev` and fall back, so a pod made
+  before the upgrade is adopted and swept. The informer and spread selectors stay on the
+  `wardmast.dev` keys because only those are on pods of both generations and a selector
+  cannot OR two keys; R8 drops the legacy writes and flips the selectors. The
+  `wardmast.dev/*` strings are label keys, not URLs, so the domain lapsing does not touch them.
 
 
 - CLI `archeto` (plus an optional short alias); `ward` becomes the deprecation

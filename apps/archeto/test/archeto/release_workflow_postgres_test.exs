@@ -38,7 +38,7 @@ defmodule Archeto.ReleaseWorkflowPostgresTest do
     job = jobs["build-postgres"]
     text = run_text(job)
 
-    assert text =~ "arbiter-${TAG}-linux-postgres.tar.gz"
+    assert text =~ "archeto-${TAG}-linux-postgres.tar.gz"
     assert text =~ "Archeto.Release.migrate"
     assert text =~ "/readyz"
     assert text =~ "DATABASE_URL"
@@ -47,7 +47,7 @@ defmodule Archeto.ReleaseWorkflowPostgresTest do
   test "the SQLite build job is untouched: no flavour env, original asset name", %{jobs: jobs} do
     build = jobs["build"]
     refute Map.has_key?(build["env"], "WARDMAST_DB_ADAPTER")
-    assert run_text(build) =~ "arbiter-${TAG}-linux.tar.gz"
+    assert run_text(build) =~ "archeto-${TAG}-linux.tar.gz"
     refute run_text(build) =~ "postgres"
   end
 
@@ -68,7 +68,7 @@ defmodule Archeto.ReleaseWorkflowPostgresTest do
 
   test "docs/release-process.md says which artifacts use which flavour" do
     doc = File.read!(@doc_path)
-    assert doc =~ "arbiter-<tag>-linux-postgres.tar.gz"
+    assert doc =~ "archeto-<tag>-linux-postgres.tar.gz"
     assert doc =~ "SQLite"
   end
 end

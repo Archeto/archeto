@@ -92,7 +92,7 @@ defmodule ArchetoCli.Version do
   """
   @spec doc_url(String.t(), String.t() | nil) :: String.t()
   def doc_url(path, anchor \\ nil) do
-    repo = @release_repo || "Wardmast/wardmast"
+    repo = @release_repo || "Archeto/archeto"
 
     ref =
       case app_version() do

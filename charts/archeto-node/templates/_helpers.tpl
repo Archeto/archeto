@@ -3,29 +3,29 @@ Labels every object carries. Pod templates and selectors deliberately do NOT use
 the controller's Service, the NetworkPolicies and the worker pods select on fixed labels
 (`app.kubernetes.io/name`, `app.kubernetes.io/component`) the controller itself writes.
 */}}
-{{- define "wardmast-node.labels" -}}
+{{- define "archeto-node.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: wardmast
 {{- end -}}
 
 {{/* True ("true") when this release renders the cluster-admin guardrails. */}}
-{{- define "wardmast-node.bootstrap" -}}
+{{- define "archeto-node.bootstrap" -}}
 {{- if has .Values.mode (list "all" "bootstrap") -}}true{{- end -}}
 {{- end -}}
 
 {{/* True ("true") when this release renders the controller and its RBAC. */}}
-{{- define "wardmast-node.node" -}}
+{{- define "archeto-node.node" -}}
 {{- if has .Values.mode (list "all" "node") -}}true{{- end -}}
 {{- end -}}
 
 {{/* The node name the primary knows this controller by. The release name unless set. */}}
-{{- define "wardmast-node.nodeName" -}}
+{{- define "archeto-node.nodeName" -}}
 {{- default .Release.Name .Values.node.name -}}
 {{- end -}}
 
 {{/* The controller image: a digest wins over a tag; the tag defaults to the chart's appVersion. */}}
-{{- define "wardmast-node.image" -}}
+{{- define "archeto-node.image" -}}
 {{- if .Values.image.digest -}}
 {{ .Values.image.repository }}@{{ .Values.image.digest }}
 {{- else -}}
@@ -34,13 +34,13 @@ app.kubernetes.io/part-of: wardmast
 {{- end -}}
 
 {{/* The tailscale sidecar image, pinned by tag and digest. */}}
-{{- define "wardmast-node.tailscaleImage" -}}
+{{- define "archeto-node.tailscaleImage" -}}
 {{- $i := .Values.reach.tailscale.image -}}
 {{ $i.repository }}:{{ $i.tag }}{{ if $i.digest }}@{{ $i.digest }}{{ end }}
 {{- end -}}
 
 {{/* The port of a URL: the explicit one, else the scheme's default. */}}
-{{- define "wardmast-node.urlPort" -}}
+{{- define "archeto-node.urlPort" -}}
 {{- $u := urlParse . -}}
 {{- $port := regexFind ":[0-9]+$" $u.host | trimPrefix ":" -}}
 {{- if $port -}}{{ $port }}{{- else if eq $u.scheme "http" -}}80{{- else -}}443{{- end -}}
@@ -49,16 +49,16 @@ app.kubernetes.io/part-of: wardmast
 {{/*
 A map of Kubernetes quantities as YAML, every value a string: `--set cpu=2` makes an
 integer, and a quantity in a manifest or in controller.yaml is a string.
-Usage: include "wardmast-node.quantities" $map
+Usage: include "archeto-node.quantities" $map
 */}}
-{{- define "wardmast-node.quantities" -}}
+{{- define "archeto-node.quantities" -}}
 {{- range $k, $v := . }}
 {{ $k }}: {{ toString $v | quote }}
 {{- end }}
 {{- end -}}
 
 {{/* The imagePullSecrets list of the controller pod. */}}
-{{- define "wardmast-node.pullSecrets" -}}
+{{- define "archeto-node.pullSecrets" -}}
 {{- range .Values.imagePullSecrets }}
 - name: {{ . | quote }}
 {{- end }}

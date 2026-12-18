@@ -1,6 +1,6 @@
 defmodule Archeto.K8s.ChartInstallE2ETest do
   @moduledoc """
-  KH6 (bd-19mn3u, `docs/design/remote-workers.md` §20.14): the `charts/wardmast-node` Helm
+  KH6 (bd-19mn3u, `docs/design/remote-workers.md` §20.14): the `charts/archeto-node` Helm
   chart installed on a **disposable** kind or k3d cluster, and the readiness canary run
   against what that install made. Guarded exactly like `Archeto.K8s.ReadinessE2ETest`
   (`Archeto.Test.K8sE2E`; `scripts/k8s-e2e.sh`; `docs/remote-workers-k8s-runbook.md`) and

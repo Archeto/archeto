@@ -8,9 +8,10 @@ class Archeto < Formula
 
   depends_on "erlang"
 
-  # `archeto` replaces the `ward` formula (R3, docs/rename/archeto.md); both put
-  # a `ward` command on the PATH.
-  conflicts_with "ward", because: "archeto installs `ward` as a deprecation shim"
+  # `archeto` replaces the old `ward` formula (R3, docs/rename/archeto.md). The old
+  # Wardmast/homebrew-tap forwards `ward` here through its tap_migrations.json
+  # (packaging/homebrew/old-tap), so no `conflicts_with` is needed: a migrated
+  # `ward` is this formula, and a conflict with itself would block the upgrade.
 
   def install
     bin.install "archeto"

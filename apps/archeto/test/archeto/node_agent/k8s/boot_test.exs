@@ -263,11 +263,11 @@ defmodule Archeto.NodeAgent.K8s.BootTest do
     assert Boot.install_from_env(%{
              "ARB_INSTALL_METHOD" => "helm",
              "ARB_HELM_RELEASE" => "node-a",
-             "ARB_CHART_REF" => "oci://ghcr.io/acme/charts/wardmast-node"
+             "ARB_CHART_REF" => "oci://ghcr.io/acme/charts/archeto-node"
            }) == %{
              method: "helm",
              release: "node-a",
-             chart: "oci://ghcr.io/acme/charts/wardmast-node"
+             chart: "oci://ghcr.io/acme/charts/archeto-node"
            }
 
     assert Boot.install_from_env(%{"ARB_INSTALL_METHOD" => "helm", "ARB_CHART_REF" => ""}) ==

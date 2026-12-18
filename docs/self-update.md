@@ -240,7 +240,7 @@ updater, and read by the CLI):
 
 | Value | Meaning |
 |---|---|
-| unset | the public GitHub Releases of **`Wardmast/wardmast`** (default) |
+| unset | the public GitHub Releases of **`Archeto/archeto`** (default; GitHub redirects the pre-transfer slug) |
 | `github:owner/repo` | the public Releases of another repo (a fork, a mirror) |
 | `https://host/path/latest.json` | a signed manifest served from anywhere, e.g. our own site. `http://` is accepted for `localhost` only. |
 
@@ -326,7 +326,7 @@ openssl pkey -in update-signing.pem -pubout -outform DER | tail -c 32 | base64
 #      k1 <the 44 characters from step 2>
 #    commit it, and ship a release that contains it.
 
-# 4. Give CI the private half (repo Wardmast/wardmast):
+# 4. Give CI the private half (repo Archeto/archeto):
 gh secret set UPDATE_SIGNING_KEY < update-signing.pem
 #    optional: a repository *variable* naming the key, if not k1
 gh variable set UPDATE_SIGNING_KEY_ID --body k1
@@ -355,7 +355,7 @@ why the line is removed rather than the key merely replaced.
 
 | Variable | Meaning |
 |---|---|
-| `WARDMAST_UPDATE_FEED` | The feed (above). Default: public GitHub Releases of `Wardmast/wardmast`. |
+| `WARDMAST_UPDATE_FEED` | The feed (above). Default: public GitHub Releases of `Archeto/archeto`. |
 | `WARDMAST_UPDATE_CHECK` | `0` / `false` turns the check off. |
 | `WARDMAST_UPDATE_CHECK_INTERVAL_HOURS` | Poll interval (default 6). |
 | `UPDATE_SIGNING_KEY` (CI secret) | Ed25519 PEM private key the workflow signs with. |

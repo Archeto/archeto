@@ -195,7 +195,7 @@ jobs:
       - name: Package and checksum release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
-          TARBALL="arbiter-${TAG}-linux.tar.gz"
+          TARBALL="archeto-${TAG}-linux.tar.gz"
           # bd-d5mg29: bin/archeto-cli (overlay) runs this escript on the bundled erts.
           cp apps/archeto_cli/archeto _build/prod/rel/archeto/bin/archeto.escript
           scripts/check-release-cli.sh _build/prod/rel/archeto apps/archeto_cli/archeto
@@ -213,10 +213,15 @@ jobs:
           # One migration name per line: lets a running server tell, before an
           # operator clicks "Update", whether the release carries migrations it
           # has not applied (Archeto.Release.UpdateCheck).
-          MANIFEST="arbiter-${TAG}-migrations.txt"
+          MANIFEST="archeto-${TAG}-migrations.txt"
           (cd apps/archeto/priv/repo/migrations && ls -1 *.exs | sed 's/\.exs$//' | sort) > "${MANIFEST}"
+          # ARC-R4 (shim window): the same bytes under the pre-rename `arbiter-<tag>-*`
+          # names every released server, CLI and install.sh already looks for.
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix arbiter "${TARBALL}" "${MANIFEST}"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+          echo "LEGACY_TARBALL=arbiter-${TAG}-linux.tar.gz" >> "$GITHUB_ENV"
           echo "MANIFEST=${MANIFEST}" >> "$GITHUB_ENV"
+          echo "LEGACY_MANIFEST=arbiter-${TAG}-migrations.txt" >> "$GITHUB_ENV"
 
       - name: Check the tarball contains no symlinks
         # bd-7w4e4s: archeto server deploy's safe unpacker rejects every symlink
@@ -246,10 +251,12 @@ jobs:
         # SQLite, every bundled ELF object, and JS assets. The script re-parses
         # its own output and fails the release if the SBOM lacks any of them.
         run: |
-          SBOM="arbiter-${TAG}-sbom.cdx.json"
+          SBOM="archeto-${TAG}-sbom.cdx.json"
           elixir -pa _build/prod/lib/jason/ebin scripts/generate-sbom.exs \
             --out "${SBOM}" --release-dir _build/prod/rel/archeto --tag "${TAG}" --require-release
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix arbiter "${SBOM}"
           echo "SBOM=${SBOM}" >> "$GITHUB_ENV"
+          echo "LEGACY_SBOM=arbiter-${TAG}-sbom.cdx.json" >> "$GITHUB_ENV"
         env:
           TAG: ${{ steps.tag.outputs.name }}
 
@@ -281,11 +288,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: "Wardmast ${{ steps.tag.outputs.name }}"
+          name: "Archeto ${{ steps.tag.outputs.name }}"
           files: |
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
             ${{ env.MANIFEST }}
+            ${{ env.LEGACY_TARBALL }}
+            ${{ env.LEGACY_TARBALL }}.sha256
+            ${{ env.LEGACY_MANIFEST }}
             apps/archeto_cli/archeto
             archeto.sha256
             ward
@@ -294,6 +304,7 @@ jobs:
             arb.sha256
             scripts/install.sh
             ${{ env.SBOM }}
+            ${{ env.LEGACY_SBOM }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -438,10 +449,12 @@ jobs:
       - name: Package and checksum FIPS release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
-          TARBALL="wardmast-${TAG}-fips.tar.gz"
+          TARBALL="archeto-${TAG}-fips.tar.gz"
           tar -czf "${TARBALL}" -C _build/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix wardmast "${TARBALL}"
+          echo "LEGACY_TARBALL=$(echo "${TARBALL}" | sed 's/^archeto-/wardmast-/')" >> "$GITHUB_ENV"
 
       - name: Check the FIPS tarball contains no symlinks
         run: |
@@ -592,6 +605,8 @@ jobs:
           files: |
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
+            ${{ env.LEGACY_TARBALL }}
+            ${{ env.LEGACY_TARBALL }}.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -745,10 +760,12 @@ jobs:
       - name: Package and checksum Postgres-flavour release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
-          TARBALL="arbiter-${TAG}-linux-postgres.tar.gz"
+          TARBALL="archeto-${TAG}-linux-postgres.tar.gz"
           tar -czf "${TARBALL}" -C _build_postgres/prod/rel/archeto .
           sha256sum "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix arbiter "${TARBALL}"
+          echo "LEGACY_TARBALL=$(echo "${TARBALL}" | sed 's/^archeto-/arbiter-/')" >> "$GITHUB_ENV"
 
       - name: Check the Postgres tarball contains no symlinks
         run: |
@@ -832,6 +849,8 @@ jobs:
           files: |
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
+            ${{ env.LEGACY_TARBALL }}
+            ${{ env.LEGACY_TARBALL }}.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1011,7 +1030,7 @@ jobs:
       - name: Package and checksum release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
-          TARBALL="arbiter-${TAG}-darwin-arm64.tar.gz"
+          TARBALL="archeto-${TAG}-darwin-arm64.tar.gz"
           REL="_build/prod/rel/archeto"
           # No systemd on macOS: drop the node agent's user unit overlay.
           rm -f "${REL}/share/arbiter-node/arbiter-node.service"
@@ -1021,6 +1040,8 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "${TARBALL}" -C "${REL}" .
           shasum -a 256 "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix arbiter "${TARBALL}"
+          echo "LEGACY_TARBALL=$(echo "${TARBALL}" | sed 's/^archeto-/arbiter-/')" >> "$GITHUB_ENV"
 
       - name: Check tarball hygiene
         run: |
@@ -1039,10 +1060,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          name: "Wardmast ${{ needs.build.outputs.tag }}"
+          name: "Archeto ${{ needs.build.outputs.tag }}"
           files: |
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
+            ${{ env.LEGACY_TARBALL }}
+            ${{ env.LEGACY_TARBALL }}.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1098,9 +1121,9 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/release"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern "arbiter-${TAG}-darwin-arm64.tar.gz*" --dir "${RUNNER_TEMP}/release"
-          (cd "${RUNNER_TEMP}/release" && shasum -a 256 -c "arbiter-${TAG}-darwin-arm64.tar.gz.sha256")
-          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/arbiter-${TAG}-darwin-arm64.tar.gz" >> "$GITHUB_ENV"
+            --pattern "archeto-${TAG}-darwin-arm64.tar.gz*" --dir "${RUNNER_TEMP}/release"
+          (cd "${RUNNER_TEMP}/release" && shasum -a 256 -c "archeto-${TAG}-darwin-arm64.tar.gz.sha256")
+          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/archeto-${TAG}-darwin-arm64.tar.gz" >> "$GITHUB_ENV"
           echo "APP_VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Stage the release for bundling
@@ -1242,9 +1265,9 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/release"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern "arbiter-${TAG}-darwin-x86_64.tar.gz*" --dir "${RUNNER_TEMP}/release"
-          (cd "${RUNNER_TEMP}/release" && shasum -a 256 -c "arbiter-${TAG}-darwin-x86_64.tar.gz.sha256")
-          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/arbiter-${TAG}-darwin-x86_64.tar.gz" >> "$GITHUB_ENV"
+            --pattern "archeto-${TAG}-darwin-x86_64.tar.gz*" --dir "${RUNNER_TEMP}/release"
+          (cd "${RUNNER_TEMP}/release" && shasum -a 256 -c "archeto-${TAG}-darwin-x86_64.tar.gz.sha256")
+          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/archeto-${TAG}-darwin-x86_64.tar.gz" >> "$GITHUB_ENV"
           echo "APP_VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Stage the release for bundling
@@ -1392,9 +1415,9 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/release"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern "arbiter-${TAG}-linux.tar.gz*" --dir "${RUNNER_TEMP}/release"
-          (cd "${RUNNER_TEMP}/release" && sha256sum -c "arbiter-${TAG}-linux.tar.gz.sha256")
-          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/arbiter-${TAG}-linux.tar.gz" >> "$GITHUB_ENV"
+            --pattern "archeto-${TAG}-linux.tar.gz*" --dir "${RUNNER_TEMP}/release"
+          (cd "${RUNNER_TEMP}/release" && sha256sum -c "archeto-${TAG}-linux.tar.gz.sha256")
+          echo "RELEASE_TARBALL=${RUNNER_TEMP}/release/archeto-${TAG}-linux.tar.gz" >> "$GITHUB_ENV"
           echo "APP_VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Stage the release for bundling
@@ -1483,7 +1506,7 @@ jobs:
     env:
       TAG: ${{ needs.build.outputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      HOMEBREW_TAP: wardmast/homebrew-tap
+      HOMEBREW_TAP: Archeto/homebrew-tap
     steps:
       - uses: actions/checkout@v4
 
@@ -1511,7 +1534,7 @@ jobs:
 
       - name: Check the rendered Ruby syntax
         run: |
-          ruby -c "${RUNNER_TEMP}/homebrew/wardmast.rb"
+          ruby -c "${RUNNER_TEMP}/homebrew/archeto-desktop.rb"
           ruby -c "${RUNNER_TEMP}/homebrew/archeto.rb"
 
       - name: Upload the rendered files as a workflow artifact
@@ -1524,10 +1547,10 @@ jobs:
 
       - name: Attach the rendered files to the release
         run: |
-          cp "${RUNNER_TEMP}/homebrew/wardmast.rb" "${RUNNER_TEMP}/homebrew/wardmast-cask.rb"
+          cp "${RUNNER_TEMP}/homebrew/archeto-desktop.rb" "${RUNNER_TEMP}/homebrew/archeto-desktop-cask.rb"
           cp "${RUNNER_TEMP}/homebrew/archeto.rb" "${RUNNER_TEMP}/homebrew/archeto-formula.rb"
           gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber \
-            "${RUNNER_TEMP}/homebrew/wardmast-cask.rb" "${RUNNER_TEMP}/homebrew/archeto-formula.rb"
+            "${RUNNER_TEMP}/homebrew/archeto-desktop-cask.rb" "${RUNNER_TEMP}/homebrew/archeto-formula.rb"
 
       - name: Publish the cask and formula to the tap
         env:
@@ -1554,17 +1577,17 @@ jobs:
           tap_dir="${RUNNER_TEMP}/tap"
           git clone "git@github.com:${HOMEBREW_TAP}.git" "${tap_dir}"
           mkdir -p "${tap_dir}/Casks" "${tap_dir}/Formula"
-          cp "${RUNNER_TEMP}/homebrew/wardmast.rb" "${tap_dir}/Casks/wardmast.rb"
+          cp "${RUNNER_TEMP}/homebrew/archeto-desktop.rb" "${tap_dir}/Casks/archeto-desktop.rb"
           cp "${RUNNER_TEMP}/homebrew/archeto.rb" "${tap_dir}/Formula/archeto.rb"
           cd "${tap_dir}"
-          git add Casks/wardmast.rb Formula/archeto.rb
+          git add Casks/archeto-desktop.rb Formula/archeto.rb
           if git diff --cached --quiet; then
             echo "::notice::The tap already has ${version}; nothing to publish."
             rm -f "${key_file}"
             exit 0
           fi
-          git -c user.name="wardmast-release-bot" -c user.email="release-bot@users.noreply.github.com" \
-            commit -m "wardmast ${version}"
+          git -c user.name="archeto-release-bot" -c user.email="release-bot@users.noreply.github.com" \
+            commit -m "archeto ${version}"
           git push origin HEAD:main
           rm -f "${key_file}"
 
@@ -1723,7 +1746,7 @@ jobs:
       - name: Package and checksum release
         run: |
           TAG="${{ steps.tag.outputs.name }}"
-          TARBALL="arbiter-${TAG}-darwin-x86_64.tar.gz"
+          TARBALL="archeto-${TAG}-darwin-x86_64.tar.gz"
           REL="_build/prod/rel/archeto"
           # No systemd on macOS: drop the node agent's user unit overlay.
           rm -f "${REL}/share/arbiter-node/arbiter-node.service"
@@ -1733,6 +1756,8 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "${TARBALL}" -C "${REL}" .
           shasum -a 256 "${TARBALL}" > "${TARBALL}.sha256"
           echo "TARBALL=${TARBALL}" >> "$GITHUB_ENV"
+          scripts/release-legacy-names.sh --tag "${TAG}" --prefix arbiter "${TARBALL}"
+          echo "LEGACY_TARBALL=$(echo "${TARBALL}" | sed 's/^archeto-/arbiter-/')" >> "$GITHUB_ENV"
 
       - name: Check tarball hygiene
         run: |
@@ -1751,10 +1776,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
-          name: "Wardmast ${{ needs.build.outputs.tag }}"
+          name: "Archeto ${{ needs.build.outputs.tag }}"
           files: |
             ${{ env.TARBALL }}
             ${{ env.TARBALL }}.sha256
+            ${{ env.LEGACY_TARBALL }}
+            ${{ env.LEGACY_TARBALL }}.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -1792,11 +1819,10 @@ jobs:
           # Chart `version` / `appVersion` and the image tag are the release without the
           # leading v: the chart's image tag defaults to its appVersion.
           VERSION="${TAG#v}"
+          # CONTROLLER / WORKER_BASE / CHARTS / CHART_REPO (ghcr.io/${OWNER}/archeto-*) and
+          # their LEGACY_* twins (ghcr.io/wardmast/wardmast-*, shim window, ARC-R4).
+          scripts/release-ghcr-names.sh "${OWNER}" >> "$GITHUB_ENV"
           {
-            echo "CONTROLLER=ghcr.io/${OWNER}/wardmast-controller"
-            echo "WORKER_BASE=ghcr.io/${OWNER}/wardmast-worker-base"
-            echo "CHARTS=oci://ghcr.io/${OWNER}/charts"
-            echo "CHART_REPO=ghcr.io/${OWNER}/charts/wardmast-node"
             echo "VERSION=${VERSION}"
             echo "BASE_HASH=$(tr -d '[:space:]' < dist/worker-base.hash)"
             echo "BASE_IMAGE=$(grep -m1 '^FROM ' dist/Containerfile.controller | cut -d' ' -f2)"
@@ -1832,7 +1858,7 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=FSL-1.1-ALv2
-            org.opencontainers.image.description=Wardmast controller (open-core release)
+            org.opencontainers.image.description=Archeto controller (open-core release)
             arbiter.base-image=${{ env.BASE_IMAGE }}
 
       - name: Build and push the worker base
@@ -1855,7 +1881,7 @@ jobs:
             --file dist/Containerfile.worker-base \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.licenses=FSL-1.1-ALv2" \
-            --label "org.opencontainers.image.description=Wardmast shared worker image base" \
+            --label "org.opencontainers.image.description=Archeto shared worker image base" \
             --tag worker-base-smoke \
             "${RUNNER_TEMP}/empty-context"
           scripts/worker-image-smoke.sh worker-base-smoke docker
@@ -1877,9 +1903,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          helm package charts/wardmast-node --version "${VERSION}" --app-version "${VERSION}" --destination dist
+          helm package charts/archeto-node --version "${VERSION}" --app-version "${VERSION}" --destination dist
           echo "${GH_TOKEN}" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
-          helm push "dist/wardmast-node-${VERSION}.tgz" "${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/helm-push.log"
+          helm push "dist/archeto-node-${VERSION}.tgz" "${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/helm-push.log"
           DIGEST="$(sed -n 's/^Digest: //p' "${RUNNER_TEMP}/helm-push.log")"
           test -n "${DIGEST}" || { echo "helm push printed no digest" >&2; exit 1; }
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
@@ -1898,13 +1924,51 @@ jobs:
           cosign sign --yes "${WORKER_BASE}@${{ steps.base.outputs.digest }}"
           cosign sign --yes "${CHART_REPO}@${{ steps.chart.outputs.digest }}"
 
+      - name: Publish the legacy-named images and chart (shim window)
+        id: legacy
+        # ARC-R4: older charts, primaries (`ClusterInstall`) and runbooks pull
+        # ghcr.io/wardmast/wardmast-controller and oci://ghcr.io/wardmast/charts/wardmast-node,
+        # so for the shim window (docs/rename/archeto.md, retired by R8) the same images
+        # are copied by digest (no rebuild) and the chart is re-packaged under its old name.
+        # Writing to the old owner's namespace needs a token for it (GITHUB_TOKEN of this
+        # repo cannot): LEGACY_GHCR_TOKEN (+ LEGACY_GHCR_USER). Without it the step says so
+        # and publishes nothing; the new names above are unaffected.
+        env:
+          LEGACY_GHCR_USER: ${{ vars.LEGACY_GHCR_USER }}
+          LEGACY_GHCR_TOKEN: ${{ secrets.LEGACY_GHCR_TOKEN }}
+        run: |
+          if [ -z "${LEGACY_GHCR_TOKEN}" ] || [ -z "${LEGACY_GHCR_USER}" ]; then
+            echo "::warning title=Legacy GHCR names not published::LEGACY_GHCR_TOKEN / LEGACY_GHCR_USER are not set; ${LEGACY_CONTROLLER}, ${LEGACY_WORKER_BASE} and ${LEGACY_CHART_REPO} were not updated for ${TAG}"
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "${LEGACY_GHCR_TOKEN}" | docker login ghcr.io --username "${LEGACY_GHCR_USER}" --password-stdin
+          docker buildx imagetools create \
+            --tag "${LEGACY_CONTROLLER}:${VERSION}" --tag "${LEGACY_CONTROLLER}:${TAG}" \
+            "${CONTROLLER}@${{ steps.controller.outputs.digest }}"
+          docker buildx imagetools create \
+            --tag "${LEGACY_WORKER_BASE}:${BASE_HASH}" \
+            "${WORKER_BASE}@${{ steps.base.outputs.digest }}"
+          scripts/stage-legacy-chart.sh charts/archeto-node "${RUNNER_TEMP}/legacy-chart" "${LEGACY_OWNER}"
+          helm package "${RUNNER_TEMP}/legacy-chart" --version "${VERSION}" --app-version "${VERSION}" --destination dist
+          echo "${LEGACY_GHCR_TOKEN}" | helm registry login ghcr.io --username "${LEGACY_GHCR_USER}" --password-stdin
+          helm push "dist/wardmast-node-${VERSION}.tgz" "${LEGACY_CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/helm-push-legacy.log"
+          if [ "${SIGN}" = "true" ]; then
+            # The same digests, signed under the legacy names (this login is the legacy owner's).
+            cosign sign --yes "${LEGACY_CONTROLLER}@${{ steps.controller.outputs.digest }}"
+            cosign sign --yes "${LEGACY_WORKER_BASE}@${{ steps.base.outputs.digest }}"
+            cosign sign --yes "${LEGACY_CHART_REPO}@$(sed -n 's/^Digest: //p' "${RUNNER_TEMP}/helm-push-legacy.log")"
+          fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
       - name: Summary
         run: |
           {
             echo "### GHCR artefacts for ${TAG}"
             echo "- controller: \`${CONTROLLER}:${VERSION}@${{ steps.controller.outputs.digest }}\`"
             echo "- worker base: \`${WORKER_BASE}:${BASE_HASH}@${{ steps.base.outputs.digest }}\`"
-            echo "- chart: \`${CHARTS}/wardmast-node:${VERSION}@${{ steps.chart.outputs.digest }}\`"
+            echo "- chart: \`${CHARTS}/archeto-node:${VERSION}@${{ steps.chart.outputs.digest }}\`"
+            echo "- legacy names (shim window) published: ${{ steps.legacy.outputs.published }}"
             echo "- cosign: ${SIGN}"
             echo
             echo "First release only: check the three packages are public (Package settings, Change visibility)."
@@ -2062,8 +2126,8 @@ jobs:
         run: |
           OWNER="${GITHUB_REPOSITORY_OWNER,,}"
           VERSION="${TAG#v}"
+          scripts/release-ghcr-names.sh "${OWNER}" >> "$GITHUB_ENV"
           {
-            echo "CONTROLLER=ghcr.io/${OWNER}/wardmast-controller"
             echo "VERSION=${VERSION}"
             echo "BASE_IMAGE=$(grep -m1 '^FROM ' dist-fips/Containerfile.controller | cut -d' ' -f2)"
           } >> "$GITHUB_ENV"
@@ -2094,7 +2158,7 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}-fips
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.licenses=FSL-1.1-ALv2
-            org.opencontainers.image.description=Wardmast controller (FIPS-capable release)
+            org.opencontainers.image.description=Archeto controller (FIPS-capable release)
             arbiter.base-image=${{ env.BASE_IMAGE }}
 
       - name: Install cosign
@@ -2106,11 +2170,29 @@ jobs:
         run: |
           cosign sign --yes "${CONTROLLER}@${{ steps.controller-fips.outputs.digest }}"
 
+      - name: Publish the legacy-named FIPS controller image (shim window)
+        # As for the standard image in publish-oci: copied by digest, needs LEGACY_GHCR_TOKEN.
+        env:
+          LEGACY_GHCR_USER: ${{ vars.LEGACY_GHCR_USER }}
+          LEGACY_GHCR_TOKEN: ${{ secrets.LEGACY_GHCR_TOKEN }}
+        run: |
+          if [ -z "${LEGACY_GHCR_TOKEN}" ] || [ -z "${LEGACY_GHCR_USER}" ]; then
+            echo "::warning title=Legacy GHCR names not published::LEGACY_GHCR_TOKEN / LEGACY_GHCR_USER are not set; ${LEGACY_CONTROLLER}:${VERSION}-fips was not updated"
+            exit 0
+          fi
+          echo "${LEGACY_GHCR_TOKEN}" | docker login ghcr.io --username "${LEGACY_GHCR_USER}" --password-stdin
+          docker buildx imagetools create \
+            --tag "${LEGACY_CONTROLLER}:${VERSION}-fips" --tag "${LEGACY_CONTROLLER}:${TAG}-fips" \
+            "${CONTROLLER}@${{ steps.controller-fips.outputs.digest }}"
+          if [ "${SIGN}" = "true" ]; then
+            cosign sign --yes "${LEGACY_CONTROLLER}@${{ steps.controller-fips.outputs.digest }}"
+          fi
+
   # Signed update manifest for the desktop app's in-app updater (bd-4sx1tl, PKG 14,
   # docs/self-update.md "Feed format and signing"). Fetches the server tarballs the
   # build jobs attached to the release, signs each one's (tag, platform, asset,
   # sha256, size) with the Ed25519 key in the UPDATE_SIGNING_KEY repository secret,
-  # and attaches wardmast-<tag>-update.json (plus a legacy arbiter-<tag>-update.json copy).
+  # and attaches archeto-<tag>-update.json (plus legacy wardmast- and arbiter- copies).
   #
   # The signing key is read from the secret only; it is never in the repo. With the
   # secret absent this job warns and publishes nothing: the release itself is
@@ -2149,15 +2231,16 @@ jobs:
           # `|| true`: a platform whose build failed simply has no tarball; the
           # script warns and leaves it out of the manifest.
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/assets" \
-            --pattern "arbiter-${TAG}-linux.tar.gz" \
-            --pattern "arbiter-${TAG}-darwin-arm64.tar.gz" \
-            --pattern "arbiter-${TAG}-darwin-x86_64.tar.gz" || true
+            --pattern "archeto-${TAG}-linux.tar.gz" \
+            --pattern "archeto-${TAG}-darwin-arm64.tar.gz" \
+            --pattern "archeto-${TAG}-darwin-x86_64.tar.gz" || true
           scripts/sign-update-manifest.sh "${TAG}" "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/update.json"
           if [ -f "${RUNNER_TEMP}/update.json" ]; then
-            # wardmast- is canonical; arbiter- is the legacy name that builds from
-            # before the rename look for, so they still find their next update.
-            cp "${RUNNER_TEMP}/update.json" "wardmast-${TAG}-update.json"
-            cp "${RUNNER_TEMP}/update.json" "arbiter-${TAG}-update.json"
+            # archeto- is canonical; wardmast- and arbiter- are the legacy names that
+            # builds from before the rename look for (shim window, docs/rename/archeto.md),
+            # so they still find their next update.
+            cp "${RUNNER_TEMP}/update.json" "archeto-${TAG}-update.json"
+            scripts/release-legacy-names.sh --tag "${TAG}" --prefix wardmast --prefix arbiter "archeto-${TAG}-update.json"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
             echo "SIGNED=false" >> "$GITHUB_ENV"
@@ -2169,6 +2252,7 @@ jobs:
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           files: |
+            archeto-${{ needs.build.outputs.tag }}-update.json
             wardmast-${{ needs.build.outputs.tag }}-update.json
             arbiter-${{ needs.build.outputs.tag }}-update.json
         env:
@@ -2217,6 +2301,13 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/assets" "${RUNNER_TEMP}/bundles"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/assets" \
+            --pattern "archeto-${TAG}-linux.tar.gz" \
+            --pattern "archeto-${TAG}-linux.tar.gz.sha256" \
+            --pattern "archeto-${TAG}-darwin-*.tar.gz" \
+            --pattern "archeto-${TAG}-darwin-*.tar.gz.sha256" \
+            --pattern "archeto-${TAG}-sbom.cdx.json" \
+            --pattern "archeto-${TAG}-migrations.txt" \
+            --pattern "archeto-${TAG}-update.json" \
             --pattern "arbiter-${TAG}-linux.tar.gz" \
             --pattern "arbiter-${TAG}-linux.tar.gz.sha256" \
             --pattern "arbiter-${TAG}-darwin-*.tar.gz" \

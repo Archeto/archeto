@@ -23,7 +23,7 @@ machine, checks its `.sha256` and refuses to install on a mismatch. Download it
 first and read it; it is never piped into a shell:
 
 ```sh
-curl -fsSLO https://github.com/wardmast/wardmast/releases/latest/download/install.sh
+curl -fsSLO https://github.com/Archeto/archeto/releases/latest/download/install.sh
 bash install.sh                       # or: bash install.sh --version vX.Y.Z
 ```
 
@@ -52,19 +52,28 @@ What it does and does not do:
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
+- It reads `archeto-<tag>-*` assets first and falls back to the pre-rename asset
+  names, so it also installs an older release. The repository
+  defaults to `Archeto/archeto` (`ARCHETO_REPO` overrides it; the old
+  `WARDMAST_*` variables are still read).
 
-With [Homebrew](https://brew.sh), from the `wardmast/tap` tap:
+With [Homebrew](https://brew.sh), from the `archeto/tap` tap:
 
 ```sh
-brew tap wardmast/tap
-brew install --cask wardmast    # desktop app
-brew install archeto             # the archeto CLI
+brew tap archeto/tap
+brew install --cask archeto-desktop    # desktop app
+brew install archeto                   # the archeto CLI
 ```
 
 The tap is updated automatically for each full release (not drafts or
 prereleases) from its real checksums; the release also carries the files as
-`wardmast-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
+`archeto-desktop-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
+
+Coming from the old `wardmast/tap`? Its `tap_migrations.json` forwards the old cask
+to `archeto-desktop` and the old CLI formulas to
+`archeto`, so `brew update && brew upgrade` moves you. If it does not, run
+`brew untap wardmast/tap && brew tap archeto/tap` and install as above.
 
 ## macOS app
 

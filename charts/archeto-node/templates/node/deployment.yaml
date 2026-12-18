@@ -4,7 +4,7 @@ owns it: ARB_K8S_SELF_UPGRADE=false and the Role has no write verb on it, so the
 reports `helm upgrade ...` instead of repointing its own image (§20.7). The pod builder
 owns the worker pods; nothing about them is a value here.
 */ -}}
-{{- if include "wardmast-node.node" . }}
+{{- if include "archeto-node.node" . }}
 {{- $reach := .Values.reach.mode }}
 {{- $primary := required "primary.url is required" .Values.primary.url }}
 apiVersion: apps/v1
@@ -13,7 +13,7 @@ metadata:
   name: wardmast-controller
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 spec:
   replicas: 1
   strategy:
@@ -31,7 +31,7 @@ spec:
       {{- with .Values.controller.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
-      {{- with include "wardmast-node.pullSecrets" . }}
+      {{- with include "archeto-node.pullSecrets" . }}
       imagePullSecrets:
         {{- . | nindent 8 }}
       {{- end }}
@@ -43,7 +43,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: controller
-          image: {{ include "wardmast-node.image" . | quote }}
+          image: {{ include "archeto-node.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: ARB_ROLE
@@ -53,7 +53,7 @@ spec:
             - name: ARB_PRIMARY_URL
               value: {{ $primary | quote }}
             - name: ARB_NODE_NAME
-              value: {{ include "wardmast-node.nodeName" . | quote }}
+              value: {{ include "archeto-node.nodeName" . | quote }}
             - name: ARB_K8S_SELF_UPGRADE
               value: "false"
             # bd-alr3zr: see Archeto.NodeAgent.K8s.ControllerManifest (same two variables).
@@ -101,7 +101,7 @@ spec:
               mountPath: /tmp
         {{- if eq $reach "tailscale" }}
         - name: tailscale
-          image: {{ include "wardmast-node.tailscaleImage" . | quote }}
+          image: {{ include "archeto-node.tailscaleImage" . | quote }}
           env:
             - name: TS_USERSPACE
               value: "true"

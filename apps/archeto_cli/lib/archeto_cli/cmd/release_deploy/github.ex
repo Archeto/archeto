@@ -138,28 +138,30 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Github do
 
   @doc """
   Every spelling a release's tarball may carry, in lookup order. The Archeto
-  rename bridge (bd-nq9fkd): releases publish `arbiter-<tag>-*` today, will
-  dual-publish `archeto-<tag>-*` (and may carry `wardmast-<tag>-*`), and this
-  build finds whichever is there.
+  rename (bd-nq9fkd, ARC-R4): releases publish `archeto-<tag>-*` and, for the
+  shim window, the `arbiter-<tag>-*` twin (a pre-rename release has only the latter,
+  and may carry `wardmast-<tag>-*`); this build prefers the canonical name and finds
+  whichever is there.
   """
   @spec asset_names(String.t(), {atom(), String.t()}) :: [String.t()]
   def asset_names(tag, platform \\ HostCheck.platform()) do
     primary = asset_name(tag, platform)
 
-    for prefix <- ["arbiter", "wardmast", "archeto"] do
-      String.replace_prefix(primary, "arbiter-", prefix <> "-")
+    for prefix <- ["archeto", "arbiter", "wardmast"] do
+      String.replace_prefix(primary, "archeto-", prefix <> "-")
     end
   end
 
-  # The Linux name is unchanged so older `arb` binaries keep finding it.
+  # The canonical name; releases dual-publish the pre-rename `arbiter-<tag>-*` twin (and a
+  # `wardmast-` one for some assets), so older `arb` binaries keep finding theirs.
   @spec asset_name(String.t(), {atom(), String.t()}) :: String.t()
   def asset_name(tag, platform \\ HostCheck.platform())
   # HostCheck refuses unsupported platforms before any asset is resolved.
   def asset_name(tag, platform) do
     case HostCheck.normalize(platform) do
-      {:darwin, "arm64"} -> "arbiter-#{tag}-darwin-arm64.tar.gz"
-      {:darwin, "x86_64"} -> "arbiter-#{tag}-darwin-x86_64.tar.gz"
-      _ -> "arbiter-#{tag}-linux.tar.gz"
+      {:darwin, "arm64"} -> "archeto-#{tag}-darwin-arm64.tar.gz"
+      {:darwin, "x86_64"} -> "archeto-#{tag}-darwin-x86_64.tar.gz"
+      _ -> "archeto-#{tag}-linux.tar.gz"
     end
   end
 

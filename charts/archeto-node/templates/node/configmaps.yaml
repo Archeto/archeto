@@ -4,9 +4,9 @@ and refuses an unknown key. Only what the operator set is emitted; the controlle
 the rest. There is deliberately no checksum annotation on the Deployment: a config-only
 `helm upgrade` must not roll the pod.
 */ -}}
-{{- if include "wardmast-node.node" . }}
+{{- if include "archeto-node.node" . }}
 {{- $w := .Values.workers }}
-{{- $worker := dict "requests" (include "wardmast-node.quantities" $w.requests | fromYaml) "limits" (include "wardmast-node.quantities" $w.limits | fromYaml) }}
+{{- $worker := dict "requests" (include "archeto-node.quantities" $w.requests | fromYaml) "limits" (include "archeto-node.quantities" $w.limits | fromYaml) }}
 {{- if $w.workSizeLimit }}{{ $_ := set $worker "work_size_limit" (toString $w.workSizeLimit) }}{{ end }}
 {{- if $w.tmpSizeLimit }}{{ $_ := set $worker "tmp_size_limit" (toString $w.tmpSizeLimit) }}{{ end }}
 {{- $p := .Values.placement }}
@@ -18,7 +18,7 @@ the rest. There is deliberately no checksum annotation on the Deployment: a conf
 {{- if $w.servicesResources }}
 {{- $res := dict }}
 {{- range $kind := list "requests" "limits" }}
-{{- if hasKey $w.servicesResources $kind }}{{ $_ := set $res $kind (include "wardmast-node.quantities" (get $w.servicesResources $kind) | fromYaml) }}{{ end }}
+{{- if hasKey $w.servicesResources $kind }}{{ $_ := set $res $kind (include "archeto-node.quantities" (get $w.servicesResources $kind) | fromYaml) }}{{ end }}
 {{- end }}
 {{- $_ := set $config "services_resources" $res }}
 {{- end }}
@@ -40,7 +40,7 @@ metadata:
   name: wardmast-controller-config
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 data:
   controller.yaml: |
     {{- toYaml $config | nindent 4 }}
@@ -52,5 +52,5 @@ metadata:
   name: wardmast-ca
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 {{- end }}

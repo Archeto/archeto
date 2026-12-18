@@ -18,7 +18,7 @@ kubectl label namespace wardmast-workers \
 read -rs T && printf %s "$T" | kubectl -n wardmast-workers create secret generic wardmast-join --from-file=token=/dev/stdin
 
 # 3. install; the release name is the node name
-helm install my-cluster ./charts/wardmast-node -n wardmast-workers \
+helm install my-cluster ./charts/archeto-node -n wardmast-workers \
   --set primary.url=https://arbiter.example.ts.net \
   --set 'networkPolicy.controllerEgress.primaryCIDRs={100.64.0.10/32}'
 ```
@@ -79,9 +79,9 @@ Every tagged release (`.github/workflows/release.yml`, job `publish-oci`) publis
 
 | Artefact | Reference |
 |---|---|
-| controller image | `ghcr.io/<owner>/wardmast-controller:<version>` (also `:v<version>`) |
-| this chart | `oci://ghcr.io/<owner>/charts/wardmast-node` at `--version <version>` (`appVersion` is the same) |
-| worker base | `ghcr.io/<owner>/wardmast-worker-base:<hash>`, the content hash a primary tags the same base with |
+| controller image | `ghcr.io/<owner>/archeto-controller:<version>` (also `:v<version>`) |
+| this chart | `oci://ghcr.io/<owner>/charts/archeto-node` at `--version <version>` (`appVersion` is the same) |
+| worker base | `ghcr.io/<owner>/archeto-worker-base:<hash>`, the content hash a primary tags the same base with |
 
 The controller image and the worker base are built from the Containerfiles the primary generates
 (`mix arbiter.containerfile controller|worker-base --pin`), so CI and the primary cannot drift.
@@ -89,7 +89,7 @@ The controller image and the worker base are built from the Containerfiles the p
 **Signing** is optional: set the repository variable `RELEASE_COSIGN=true`, or run the workflow by hand
 with `sign` ticked. Verify with
 
-    cosign verify ghcr.io/<owner>/wardmast-controller@<digest> \
+    cosign verify ghcr.io/<owner>/archeto-controller@<digest> \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       --certificate-identity-regexp '^https://github.com/<owner>/<repo>/\.github/workflows/release\.yml@'
 
@@ -99,3 +99,10 @@ and pin the verified digest with `--set image.digest=sha256:...`.
 visibility is *public* (Package settings, Change visibility), since a package a workflow creates is not
 necessarily public even when the repository is (H7). The packages are linked to the repository by the
 `org.opencontainers.image.source` label. An arm64 node needs an arm64 release build, which is not built (H4).
+
+**Pre-rename names.** For the shim window (`docs/rename/archeto.md`) the same release is also
+published as `ghcr.io/wardmast/wardmast-controller`, `ghcr.io/wardmast/wardmast-worker-base` and
+the chart `oci://ghcr.io/wardmast/charts/wardmast-node` (identical but for the chart name and its
+default image), so an install made before the rename keeps upgrading. A release made before the
+repository moved to `Archeto/archeto` was signed by the workflow of `Wardmast/wardmast`: use
+`^https://github.com/(Archeto/archeto|Wardmast/wardmast)/` when verifying one.

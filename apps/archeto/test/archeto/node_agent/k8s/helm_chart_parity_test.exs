@@ -1,7 +1,7 @@
 defmodule Archeto.NodeAgent.K8s.HelmChartParityTest do
   @moduledoc """
   KH6 (bd-19mn3u, `docs/design/remote-workers.md` §20.14, OD9): the hand-written
-  `charts/wardmast-node` chart and `InstallManifest.render/2` are two renderers of one
+  `charts/archeto-node` chart and `InstallManifest.render/2` are two renderers of one
   install, and this test is what keeps them from drifting.
 
   For each equivalent configuration both are rendered and every document is compared,
@@ -22,11 +22,11 @@ defmodule Archeto.NodeAgent.K8s.HelmChartParityTest do
   alias Archeto.NodeAgent.K8s.{ControllerConfig, InstallManifest}
 
   @moduletag :helm
-  @chart Path.expand("../../../../../../charts/wardmast-node", __DIR__)
+  @chart Path.expand("../../../../../../charts/archeto-node", __DIR__)
   @helm System.find_executable("helm")
   @moduletag skip: is_nil(@helm) && "helm is not installed"
 
-  @image_repository "ghcr.io/wardmast/wardmast-controller"
+  @image_repository "ghcr.io/archeto/archeto-controller"
   @image_tag "9.9.9"
   @primary_url "https://arbiter.example.test"
   @primary_cidrs "100.64.0.10/32,100.64.0.11/32"

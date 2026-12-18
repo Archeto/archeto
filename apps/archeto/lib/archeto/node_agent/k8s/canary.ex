@@ -77,6 +77,7 @@ defmodule Archeto.NodeAgent.K8s.Canary do
   """
 
   alias Archeto.NodeAgent.K8s.Client
+  alias Archeto.NodeAgent.K8s.Labels
   alias Archeto.NodeAgent.K8s.PodScripts
   alias Archeto.NodeAgent.K8s.PodSpec
   alias Archeto.NodeAgent.K8s.Quota
@@ -231,8 +232,8 @@ defmodule Archeto.NodeAgent.K8s.Canary do
     pod
     |> update_in(["metadata", "labels"], fn labels ->
       labels
-      |> Map.drop(["wardmast.dev/run", "wardmast.dev/task"])
-      |> Map.put("wardmast.dev/canary", id)
+      |> Labels.drop(["run", "task"])
+      |> Labels.put("canary", id)
     end)
     |> update_in(["spec"], fn spec ->
       spec

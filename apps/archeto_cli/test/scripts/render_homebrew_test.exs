@@ -33,10 +33,10 @@ defmodule ArchetoCli.Scripts.RenderHomebrewTest do
         @intel_sha,
         @cli_sha,
         out,
-        "wardmast/wardmast"
+        "Archeto/archeto"
       ])
 
-    cask = File.read!(Path.join(out, "wardmast.rb"))
+    cask = File.read!(Path.join(out, "archeto-desktop.rb"))
     formula = File.read!(Path.join(out, "archeto.rb"))
 
     assert cask =~ ~s(version "1.2.3")
@@ -55,7 +55,7 @@ defmodule ArchetoCli.Scripts.RenderHomebrewTest do
     if System.find_executable("ruby") do
       {_, 0} = render(["v1.2.3", @dmg, @dmg_sha, @intel_dmg, @intel_sha, @cli_sha, out])
 
-      for f <- ~w(wardmast.rb archeto.rb) do
+      for f <- ~w(archeto-desktop.rb archeto.rb) do
         {msg, status} = System.cmd("ruby", ["-c", Path.join(out, f)], stderr_to_stdout: true)
         assert status == 0, msg
       end
@@ -69,5 +69,34 @@ defmodule ArchetoCli.Scripts.RenderHomebrewTest do
     assert status != 0 and msg =~ "bad intel dmg name"
     {msg, status} = render(["latest", @dmg, @dmg_sha, @intel_dmg, @intel_sha, @cli_sha, out])
     assert status != 0 and msg =~ "bad tag"
+  end
+
+  test "the cask token is archeto-desktop, the formula keeps archeto, and the repo defaults to Archeto/archeto",
+       %{out: out} do
+    {_, 0} = render(["v1.2.3", @dmg, @dmg_sha, @intel_dmg, @intel_sha, @cli_sha, out])
+
+    cask = File.read!(Path.join(out, "archeto-desktop.rb"))
+    formula = File.read!(Path.join(out, "archeto.rb"))
+
+    assert cask =~ ~s(cask "archeto-desktop" do)
+    assert cask =~ "https://github.com/Archeto/archeto/releases/download/v1.2.3/"
+    assert formula =~ "https://github.com/Archeto/archeto/releases/download/v1.2.3/archeto"
+    refute File.exists?(Path.join(out, "wardmast.rb"))
+    refute cask =~ ~r{wardmast/wardmast}i
+    refute formula =~ ~r{wardmast/wardmast}i
+  end
+
+  describe "tap_migrations.json for the old Wardmast/homebrew-tap" do
+    @migrations Path.expand("../../../../packaging/homebrew/old-tap/tap_migrations.json", __DIR__)
+
+    test "sends every name the old tap ever shipped to Archeto/homebrew-tap" do
+      migrations = @migrations |> File.read!() |> Jason.decode!()
+
+      assert migrations == %{
+               "wardmast" => "archeto/tap/archeto-desktop",
+               "ward" => "archeto/tap/archeto",
+               "archeto" => "archeto/tap"
+             }
+    end
   end
 end

@@ -374,6 +374,52 @@ defmodule Archeto.Release.UpdateCheckTest do
       end
     end
 
+    test "prefers the canonical archeto- manifest when the release dual-publishes both names" do
+      name = :"uc_mig_both_#{System.unique_integer([:positive])}"
+
+      Req.Test.stub(name, fn conn ->
+        case conn.request_path do
+          "/repos/acme/arbiter/releases/latest" ->
+            Req.Test.json(conn, %{
+              "tag_name" => "v0.3.0",
+              "html_url" => "u",
+              "assets" =>
+                for prefix <- ["arbiter", "archeto"] do
+                  %{
+                    "name" => "#{prefix}-v0.3.0-migrations.txt",
+                    "browser_download_url" => "https://dl.test/#{prefix}.txt"
+                  }
+                end
+            })
+
+          "/archeto.txt" ->
+            Plug.Conn.send_resp(conn, 200, "20260101000000_a\n20260404000000_new\n")
+
+          "/arbiter.txt" ->
+            Plug.Conn.send_resp(conn, 200, "20260101000000_a\n")
+        end
+      end)
+
+      pid =
+        start_supervised!(
+          {UpdateCheck,
+           name: name,
+           enabled: true,
+           repo: "acme/arbiter",
+           running_version: "0.2.0",
+           initial_delay_ms: :infinity,
+           applied_migrations: fn -> [20_260_101_000_000] end,
+           req_options: [plug: {Req.Test, name}]}
+        )
+
+      Req.Test.allow(name, self(), pid)
+      assert UpdateCheck.check_now(name).migrations_pending == ["20260404000000_new"]
+    end
+
+    test "the default update feed is the Archeto/archeto repo" do
+      assert UpdateCheck.default_feed_repo() == "Archeto/archeto"
+    end
+
     test "names the manifest entries this database has not applied" do
       name = :"uc_mig_#{System.unique_integer([:positive])}"
 

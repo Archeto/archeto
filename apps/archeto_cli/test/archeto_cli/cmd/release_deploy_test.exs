@@ -2388,7 +2388,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       alias ArchetoCli.Cmd.ReleaseDeploy.{Github, HostCheck}
       Process.put(:bd2_host_platform, {:darwin, "x86_64"})
       assert :ok = HostCheck.check(this_host: true)
-      assert Github.asset_name("v1") == "arbiter-v1-darwin-x86_64.tar.gz"
+      assert Github.asset_name("v1") == "archeto-v1-darwin-x86_64.tar.gz"
 
       assert HostCheck.parse_platform({:unix, :darwin}, ~c"x86_64-apple-darwin23.4.0") ==
                {:darwin, "x86_64"}
@@ -2416,33 +2416,33 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       alias ArchetoCli.Cmd.ReleaseDeploy.{Github, HostCheck}
       Process.put(:bd2_host_platform, {:darwin, "aarch64"})
       assert :ok = HostCheck.check(this_host: true)
-      assert Github.asset_name("v1") == "arbiter-v1-darwin-arm64.tar.gz"
-      assert Github.asset_name("v1", {:darwin, "aarch64"}) == "arbiter-v1-darwin-arm64.tar.gz"
+      assert Github.asset_name("v1") == "archeto-v1-darwin-arm64.tar.gz"
+      assert Github.asset_name("v1", {:darwin, "aarch64"}) == "archeto-v1-darwin-arm64.tar.gz"
     end
 
     test "asset_name is platform-aware; Linux name unchanged" do
       alias ArchetoCli.Cmd.ReleaseDeploy.Github
-      assert Github.asset_name("v1", {:linux, "x86_64"}) == "arbiter-v1-linux.tar.gz"
-      assert Github.asset_name("v1", {:linux, "aarch64"}) == "arbiter-v1-linux.tar.gz"
-      assert Github.asset_name("v1", {:darwin, "arm64"}) == "arbiter-v1-darwin-arm64.tar.gz"
+      assert Github.asset_name("v1", {:linux, "x86_64"}) == "archeto-v1-linux.tar.gz"
+      assert Github.asset_name("v1", {:linux, "aarch64"}) == "archeto-v1-linux.tar.gz"
+      assert Github.asset_name("v1", {:darwin, "arm64"}) == "archeto-v1-darwin-arm64.tar.gz"
 
       Process.put(:bd2_host_platform, {:darwin, "arm64"})
-      assert Github.asset_name("v1") == "arbiter-v1-darwin-arm64.tar.gz"
+      assert Github.asset_name("v1") == "archeto-v1-darwin-arm64.tar.gz"
       Process.put(:bd2_host_platform, {:linux, "x86_64"})
-      assert Github.asset_name("v1") == "arbiter-v1-linux.tar.gz"
+      assert Github.asset_name("v1") == "archeto-v1-linux.tar.gz"
     end
 
-    test "asset_names/2 lists the arbiter-, wardmast- and archeto- spellings (rename bridge)" do
+    test "asset_names/2 lists archeto- first, then the legacy arbiter- and wardmast- spellings" do
       alias ArchetoCli.Cmd.ReleaseDeploy.Github
 
       assert Github.asset_names("v1", {:linux, "x86_64"}) ==
-               ["arbiter-v1-linux.tar.gz", "wardmast-v1-linux.tar.gz", "archeto-v1-linux.tar.gz"]
+               ["archeto-v1-linux.tar.gz", "arbiter-v1-linux.tar.gz", "wardmast-v1-linux.tar.gz"]
 
       assert Github.asset_names("v1", {:darwin, "arm64"}) ==
                [
+                 "archeto-v1-darwin-arm64.tar.gz",
                  "arbiter-v1-darwin-arm64.tar.gz",
-                 "wardmast-v1-darwin-arm64.tar.gz",
-                 "archeto-v1-darwin-arm64.tar.gz"
+                 "wardmast-v1-darwin-arm64.tar.gz"
                ]
     end
 
@@ -2470,9 +2470,26 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       end
     end
 
+    test "a release carrying both name sets resolves to the canonical archeto- tarball" do
+      alias ArchetoCli.Cmd.ReleaseDeploy.Github
+
+      assets =
+        for prefix <- ["arbiter", "archeto"], suffix <- ["", ".sha256"] do
+          name = "#{prefix}-v1-linux.tar.gz" <> suffix
+          %{"name" => name, "browser_download_url" => "https://dl.test/#{name}"}
+        end
+
+      release = %{"assets" => assets}
+      assert Github.resolved_asset_name(release, "v1") == "archeto-v1-linux.tar.gz"
+
+      assert {"https://dl.test/archeto-v1-linux.tar.gz",
+              "https://dl.test/archeto-v1-linux.tar.gz.sha256"} =
+               Github.release_assets(release, "v1")
+    end
+
     test "resolved_asset_name/2 falls back to the primary name when nothing matches" do
       alias ArchetoCli.Cmd.ReleaseDeploy.Github
-      assert Github.resolved_asset_name(%{"assets" => []}, "v1") == "arbiter-v1-linux.tar.gz"
+      assert Github.resolved_asset_name(%{"assets" => []}, "v1") == "archeto-v1-linux.tar.gz"
     end
 
     test "refuses with no install when ARB_HOST is non-loopback", %{home: home} do

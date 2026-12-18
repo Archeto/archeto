@@ -119,7 +119,7 @@ defmodule Archeto.Nodes.ClusterInstallTest do
     test "the Helm install: namespace, join Secret, and the values piped into helm install" do
       assert {:ok, %{helm: helm}} = ClusterInstall.plan(@params, version: "v0.2.43")
 
-      assert helm.chart_ref == "oci://ghcr.io/wardmast/charts/wardmast-node"
+      assert helm.chart_ref == "oci://ghcr.io/archeto/charts/archeto-node"
       assert helm.chart_version == "0.2.43"
       assert helm.release == "mesaana-k3s"
 
@@ -133,15 +133,15 @@ defmodule Archeto.Nodes.ClusterInstallTest do
 
       assert helm.install_command ==
                ~s(curl -fsSL "#{helm.values_url}" | helm install mesaana-k3s ) <>
-                 "oci://ghcr.io/wardmast/charts/wardmast-node --version 0.2.43 " <>
+                 "oci://ghcr.io/archeto/charts/archeto-node --version 0.2.43 " <>
                  "--namespace ci-workers -f -"
     end
 
     test "nodes.chart_ref wins over the default chart" do
-      {:ok, _} = Settings.set_nodes_chart_ref("oci://registry.example.test/charts/wardmast-node")
+      {:ok, _} = Settings.set_nodes_chart_ref("oci://registry.example.test/charts/archeto-node")
       assert {:ok, %{helm: helm}} = ClusterInstall.plan(@params, version: "1")
-      assert helm.chart_ref == "oci://registry.example.test/charts/wardmast-node"
-      assert helm.install_command =~ "oci://registry.example.test/charts/wardmast-node"
+      assert helm.chart_ref == "oci://registry.example.test/charts/archeto-node"
+      assert helm.install_command =~ "oci://registry.example.test/charts/archeto-node"
     end
 
     test "no nodes.registry: Helm still plans, the raw manifests are unavailable" do

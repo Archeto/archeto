@@ -90,8 +90,13 @@ defmodule Mix.Tasks.Archeto.ContainerfileTest do
     test "publishes controller, worker base and chart to GHCR" do
       assert @workflow =~ "publish-oci:"
       assert @workflow =~ "packages: write"
-      assert @workflow =~ "wardmast-controller"
-      assert @workflow =~ "wardmast-worker-base"
+      # The image/chart names (archeto-controller, archeto-worker-base, archeto-node and the
+      # legacy wardmast-* twins) come from scripts/release-ghcr-names.sh (guarded by
+      # release_ghcr_names_test.exs); the workflow consumes them as env vars.
+      assert @workflow =~ "scripts/release-ghcr-names.sh"
+      assert @workflow =~ "\${CONTROLLER}"
+      assert @workflow =~ "\${WORKER_BASE}"
+      assert @workflow =~ "\${CHART_REPO}"
       assert @workflow =~ "helm push"
     end
 
@@ -105,9 +110,17 @@ defmodule Mix.Tasks.Archeto.ContainerfileTest do
             do: step
 
       # Two cosign steps (installer + sign) in each of publish-oci, publish-server-image,
-      # publish-oci-fips and sign-and-attest (BND-9, sign-blob).
-      assert length(signing) == 8
-      assert Enum.all?(signing, &(&1["if"] == "env.SIGN == 'true'"))
+      # publish-oci-fips and sign-and-attest (BND-9, sign-blob), plus the two legacy-name
+      # publish steps (ARC-R4: publish-oci, publish-oci-fips) that sign inside their own
+      # `if [ "${SIGN}" = "true" ]` shell guard (they must skip when no legacy token is set).
+      assert length(signing) == 10
+
+      assert Enum.all?(signing, fn step ->
+               step["if"] == "env.SIGN == 'true'" or
+                 (step["if"] == nil and
+                    String.contains?(step["run"] || "", ~s(if [ "${SIGN}" = "true" ]; then)) and
+                    step["name"] =~ "legacy")
+             end)
     end
 
     test "only sign-and-attest and the image jobs hold id-token or attestations" do
