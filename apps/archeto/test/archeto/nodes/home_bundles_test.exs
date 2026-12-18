@@ -112,7 +112,8 @@ defmodule Archeto.Nodes.HomeBundlesTest do
     setup c do
       enable!(c.store, enabled: :auto)
 
-      for prefix <- ~w(ARCHETO_ WARDMAST_ ARB_ ARBITER_), name <- ~w(HOME_BUNDLES OBJECT_STORE),
+      for prefix <- ~w(ARCHETO_ WARDMAST_ ARB_ ARBITER_),
+          name <- ~w(HOME_BUNDLES OBJECT_STORE),
           do: unset_env!(prefix <> name)
 
       :ok
