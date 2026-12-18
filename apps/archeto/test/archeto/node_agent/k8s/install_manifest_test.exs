@@ -804,13 +804,13 @@ defmodule Archeto.NodeAgent.K8s.InstallManifestTest do
 
   describe "values/2 (KH9: GET /nodes/join/values.yaml)" do
     @chart_schema Path.expand(
-                    "../../../../../../charts/wardmast-node/values.schema.json",
+                    "../../../../../../charts/archeto-node/values.schema.json",
                     __DIR__
                   )
     @values_server [
       primary_url: "https://arbiter.tail1234.ts.net",
       registry: "registry.example.test/arbiter",
-      chart_ref: "oci://ghcr.io/acme/charts/wardmast-node"
+      chart_ref: "oci://ghcr.io/acme/charts/archeto-node"
     ]
 
     defp values!(params, server \\ @values_server) do
@@ -825,7 +825,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifestTest do
       assert values["node"] == %{"name" => "mesaana"}
       assert values["primary"] == %{"url" => "https://arbiter.tail1234.ts.net"}
       assert values["concurrency"] == %{"max" => 2}
-      assert values["chartRef"] == "oci://ghcr.io/acme/charts/wardmast-node"
+      assert values["chartRef"] == "oci://ghcr.io/acme/charts/archeto-node"
       assert values["reach"] == %{"mode" => "direct"}
 
       assert values["networkPolicy"]["controllerEgress"]["primaryCIDRs"] ==

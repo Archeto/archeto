@@ -54,7 +54,7 @@ defmodule Archeto.BoundaryModeTest do
     assert BoundaryMode.public_image?("ghcr.io/tailscale/tailscale:v1.104.1")
     assert BoundaryMode.public_image?("docker.io/library/debian:trixie-slim")
     assert BoundaryMode.public_image?("debian:12")
-    assert BoundaryMode.public_image?("oci://ghcr.io/wardmast/charts/wardmast-node")
+    assert BoundaryMode.public_image?("oci://ghcr.io/wardmast/charts/archeto-node")
     refute BoundaryMode.public_image?("registry.internal.corp/arbiter/worker:1")
     refute BoundaryMode.public_image?("localhost:5000/arbiter/worker:1")
 
@@ -68,7 +68,7 @@ defmodule Archeto.BoundaryModeTest do
     assert {:ok, "registry.internal.corp/mirror/tailscale/tailscale:v1.104.1"} =
              BoundaryMode.resolve_managed_image("ghcr.io/tailscale/tailscale:v1.104.1")
 
-    assert {:ok, "oci://registry.internal.corp/mirror/wardmast/charts/wardmast-node"} =
-             BoundaryMode.resolve_managed_image("oci://ghcr.io/wardmast/charts/wardmast-node")
+    assert {:ok, "oci://registry.internal.corp/mirror/wardmast/charts/archeto-node"} =
+             BoundaryMode.resolve_managed_image("oci://ghcr.io/wardmast/charts/archeto-node")
   end
 end

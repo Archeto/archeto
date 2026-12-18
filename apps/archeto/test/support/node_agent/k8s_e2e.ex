@@ -404,13 +404,13 @@ defmodule Archeto.Test.K8sE2E do
   # Resolved at runtime (tests run with the app directory, `apps/archeto`, as cwd): a
   # `__DIR__` literal would bake the build machine's checkout path into a module that
   # spawns processes, which `Archeto.VersionTest` forbids.
-  @doc "The `charts/wardmast-node` directory."
+  @doc "The `charts/archeto-node` directory."
   @spec chart_path() :: String.t()
-  def chart_path, do: Path.expand("../../charts/wardmast-node", File.cwd!())
+  def chart_path, do: Path.expand("../../charts/archeto-node", File.cwd!())
 
   @doc """
   Like `namespace!/2`, but the namespace-level objects come from **installing the
-  `charts/wardmast-node` chart** (`mode=all`, release `e2e`) instead of from
+  `charts/archeto-node` chart** (`mode=all`, release `e2e`) instead of from
   `InstallManifest`: PriorityClass, ResourceQuota, LimitRange, the four NetworkPolicies,
   ServiceAccounts, Role, ConfigMaps, Lease, Service and the controller Deployment.
 

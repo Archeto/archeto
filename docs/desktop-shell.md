@@ -416,7 +416,7 @@ this is how the shell takes part.
   signed release under `<data home>/releases/<tag>` and points
   `<data home>/current` at it, reusing the SelfDeploy backup, swap, health-check
   and rollback (database included). Updates come from the public GitHub Releases
-  of `Wardmast/wardmast` unless `WARDMAST_UPDATE_FEED` says otherwise, and only
+  of `Archeto/archeto` unless `WARDMAST_UPDATE_FEED` says otherwise, and only
   after an Ed25519 signature (a key pinned in the app), the checksum, the platform
   and the version all verify.
 * **The user starts it.** The dashboard (the app's window) shows *Update to vX.Y.Z*

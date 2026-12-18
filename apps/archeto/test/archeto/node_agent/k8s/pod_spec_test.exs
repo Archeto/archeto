@@ -601,6 +601,11 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
       assert meta["labels"] == %{
                "app.kubernetes.io/name" => "wardmast-worker",
                "app.kubernetes.io/component" => "worker",
+               # ARC-R4 (L7): new domain, plus the pre-rename twins for the shim window
+               "archeto.dev/install" => "inst-1",
+               "archeto.dev/node" => "node-1",
+               "archeto.dev/run" => "run-0123456789abcdef",
+               "archeto.dev/task" => "bd-1nfuq5",
                "wardmast.dev/install" => "inst-1",
                "wardmast.dev/node" => "node-1",
                "wardmast.dev/run" => "run-0123456789abcdef",
@@ -624,16 +629,21 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
       pod = build!(%{run_spec() | task: "bd-1hoo7j#review"})
       meta = pod["metadata"]
 
-      assert meta["labels"]["wardmast.dev/task"] == "bd-1hoo7j_review"
-      assert meta["annotations"]["wardmast.dev/task"] == "bd-1hoo7j#review"
+      for domain <- ["archeto.dev", "wardmast.dev"] do
+        assert meta["labels"]["#{domain}/task"] == "bd-1hoo7j_review"
+        assert meta["annotations"]["#{domain}/task"] == "bd-1hoo7j#review"
+      end
     end
 
     test "a task that is already a valid label gets no task annotation" do
-      refute Map.has_key?(build!()["metadata"]["annotations"], "wardmast.dev/task")
+      annotations = build!()["metadata"]["annotations"]
+      refute Map.has_key?(annotations, "wardmast.dev/task")
+      refute Map.has_key?(annotations, "archeto.dev/task")
     end
 
     test "the pod is annotated as an event-feed pod and its worker told so (bd-1nl506)" do
       pod = build!()
+      assert pod["metadata"]["annotations"]["archeto.dev/events"] == "1"
       assert pod["metadata"]["annotations"]["wardmast.dev/events"] == "1"
       env = container(pod, "worker")["env"]
       assert %{"name" => "ARB_EVENTS", "value" => "1"} in env
@@ -663,13 +673,19 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
         assert {:error, {:bad_spec, {:bad_name, _}}} = PodSpec.build(bad, config())
       end
 
-      assert {:error, {:bad_spec, {:bad_label, "wardmast.dev/run"}}} =
+      assert {:error, {:bad_spec, {:bad_label, "archeto.dev/run"}}} =
                PodSpec.build(%{base | run: String.duplicate("a", 64)}, config())
     end
 
     test "extra labels from the spec cannot overwrite the controller's" do
-      pod = build!(%{run_spec() | labels: %{"wardmast.dev/run" => "other", "extra" => "1"}})
+      pod =
+        build!(%{
+          run_spec()
+          | labels: %{"wardmast.dev/run" => "other", "archeto.dev/run" => "other", "extra" => "1"}
+        })
+
       assert pod["metadata"]["labels"]["wardmast.dev/run"] == "run-0123456789abcdef"
+      assert pod["metadata"]["labels"]["archeto.dev/run"] == "run-0123456789abcdef"
     end
   end
 

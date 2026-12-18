@@ -38,9 +38,9 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     [
       {"HOME", home},
       {"TMPDIR", tmp},
-      {"WARDMAST_BASE_URL", "file://" <> root},
-      {"WARDMAST_INSTALL_OS", os},
-      {"WARDMAST_INSTALL_ARCH", arch},
+      {"ARCHETO_BASE_URL", "file://" <> root},
+      {"ARCHETO_INSTALL_OS", os},
+      {"ARCHETO_INSTALL_ARCH", arch},
       {"PATH", "/usr/bin:/bin"}
     ]
   end
@@ -49,8 +49,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "linux x86_64 picks a Linux desktop package" do
       {out, 0} =
         run(["--version", @tag_name, "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Linux"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Linux"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
       assert out =~ "platform=linux-x86_64"
@@ -60,28 +60,30 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "linux x86_64 server component picks the linux tarball" do
       {out, 0} =
         run(["--version", @tag_name, "--component", "server", "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Linux"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Linux"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
-      assert out =~ "asset=arbiter-v1.2.3-linux.tar.gz"
+      assert out =~ "asset=archeto-v1.2.3-linux.tar.gz"
     end
 
-    test "the server tarball is also looked up under the wardmast- and archeto- names" do
+    test "the server tarball is looked up as archeto- first, then the legacy arbiter- and wardmast- names" do
       {out, 0} =
         run(["--version", @tag_name, "--component", "server", "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Linux"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Linux"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
-      assert out =~ "asset=arbiter-v1.2.3-linux.tar.gz"
-      assert out =~ "asset=wardmast-v1.2.3-linux.tar.gz"
-      assert out =~ "asset=archeto-v1.2.3-linux.tar.gz"
+      assert Regex.scan(~r/^asset=(.*)$/m, out, capture: :all_but_first) == [
+               ["archeto-v1.2.3-linux.tar.gz"],
+               ["arbiter-v1.2.3-linux.tar.gz"],
+               ["wardmast-v1.2.3-linux.tar.gz"]
+             ]
 
       {out, 0} =
         run(["--version", @tag_name, "--component", "server", "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Darwin"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Darwin"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
       assert out =~ "asset=archeto-v1.2.3-darwin-x86_64.tar.gz"
@@ -90,8 +92,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "macos arm64 picks the arm64 dmg, signed name first" do
       {out, 0} =
         run(["--version", @tag_name, "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Darwin"},
-          {"WARDMAST_INSTALL_ARCH", "arm64"}
+          {"ARCHETO_INSTALL_OS", "Darwin"},
+          {"ARCHETO_INSTALL_ARCH", "arm64"}
         ])
 
       assert out =~ "platform=macos-arm64"
@@ -102,8 +104,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "macos x86_64 defaults to the x86_64 desktop dmg" do
       {out, 0} =
         run(["--version", @tag_name, "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Darwin"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Darwin"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
       assert out =~ "platform=macos-x86_64"
@@ -116,18 +118,18 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "macos x86_64 server component picks the darwin x86_64 tarball" do
       {out, 0} =
         run(["--version", @tag_name, "--component", "server", "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Darwin"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Darwin"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
-      assert out =~ "asset=arbiter-v1.2.3-darwin-x86_64.tar.gz"
+      assert out =~ "asset=archeto-v1.2.3-darwin-x86_64.tar.gz"
     end
 
     test "unsupported platform is refused" do
       {out, status} =
         run(["--version", @tag_name, "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Linux"},
-          {"WARDMAST_INSTALL_ARCH", "aarch64"}
+          {"ARCHETO_INSTALL_OS", "Linux"},
+          {"ARCHETO_INSTALL_ARCH", "aarch64"}
         ])
 
       assert status != 0
@@ -175,8 +177,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     test "the cli component's candidates are archeto, then the legacy ward" do
       {out, 0} =
         run(["--version", @tag_name, "--component", "cli", "--print-asset"], [
-          {"WARDMAST_INSTALL_OS", "Linux"},
-          {"WARDMAST_INSTALL_ARCH", "x86_64"}
+          {"ARCHETO_INSTALL_OS", "Linux"},
+          {"ARCHETO_INSTALL_ARCH", "x86_64"}
         ])
 
       assert Regex.scan(~r/^asset=(.*)$/m, out, capture: :all_but_first) == [
@@ -234,10 +236,10 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
     end
 
-    test "linux desktop with WARDMAST_INSTALL_FORMAT=appimage installs the AppImage" do
+    test "linux desktop with ARCHETO_INSTALL_FORMAT=appimage installs the AppImage" do
       name = "Wardmast-1.2.3-linux-x86_64.AppImage"
       root = release!([{name, "appimagebytes", nil}])
-      e = [{"WARDMAST_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
+      e = [{"ARCHETO_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
 
       {out, 0} = run(["--version", @tag_name], e)
       assert out =~ "sha256 OK"
@@ -277,16 +279,18 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       {out, 0} = run(["--version", @tag_name, "--component", "cli"], e)
       assert out =~ "cosign signature OK"
       args = File.read!(log)
-      assert args =~ "(?i:wardmast/wardmast)"
+      # the default repo is Archeto/archeto; releases cut before the transfer were signed
+      # by Wardmast/wardmast's workflow, so cosign must accept that identity too
+      assert args =~ "(?i:Archeto/archeto|wardmast/wardmast)"
       assert args =~ "release\\.yml@refs/"
     end
 
-    test "escapes regex metacharacters in WARDMAST_REPO" do
+    test "escapes regex metacharacters in ARCHETO_REPO" do
       root = release!([{"archeto", "payload", nil}, {"archeto.sigstore.json", "{}", nil}])
       {e, log} = with_cosign(root, 0)
 
       {_out, 0} =
-        run(["--version", @tag_name, "--component", "cli"], [{"WARDMAST_REPO", "a.b/c+d"} | e])
+        run(["--version", @tag_name, "--component", "cli"], [{"ARCHETO_REPO", "a.b/c+d"} | e])
 
       assert File.read!(log) =~ "(?i:a\\.b/c\\+d)"
     end
@@ -362,7 +366,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       end
     end
 
-    for prefix <- ["wardmast", "archeto"] do
+    for prefix <- ["arbiter", "wardmast", "archeto"] do
       test "installs a server release that only carries #{prefix}- named assets" do
         tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
         File.mkdir_p!(Path.join(tar_root, "bin"))
@@ -384,6 +388,53 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
         assert out =~ "Installed"
       end
+    end
+
+    test "a release that publishes both name sets installs the canonical archeto- tarball" do
+      tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(tar_root, "bin"))
+
+      for name <- ~w(archeto-cli ward wm),
+          do: File.write!(Path.join(tar_root, "bin/#{name}"), "#!/bin/sh\n")
+
+      on_exit(fn -> File.rm_rf(tar_root) end)
+      tgz = Path.join(tar_root, "s.tar.gz")
+      {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
+      bytes = File.read!(tgz)
+
+      root =
+        release!([
+          {"archeto-v1.2.3-linux.tar.gz", bytes, nil},
+          {"arbiter-v1.2.3-linux.tar.gz", bytes, nil}
+        ])
+
+      {out, 0} =
+        run(
+          ["--version", @tag_name, "--component", "server", "--dest", "./wm"],
+          env(root, "Linux", "x86_64"),
+          cd: Path.join(root, "home")
+        )
+
+      assert out =~ "Downloading archeto-v1.2.3-linux.tar.gz"
+    end
+
+    test "the pre-rename WARDMAST_* variables are still honoured" do
+      root = release!([{"archeto", "payload", nil}])
+
+      legacy =
+        for {k, v} <- env(root, "Linux", "x86_64") do
+          {String.replace(k, "ARCHETO_", "WARDMAST_"), v}
+        end
+
+      {out, 0} = run(["--version", @tag_name, "--component", "cli"], legacy)
+      assert out =~ "sha256 OK"
+    end
+
+    test "the default repo and its docs point at Archeto/archeto" do
+      script = File.read!(@script)
+      assert script =~ "https://github.com/Archeto/archeto/releases/latest/download/install.sh"
+      assert script =~ "${ARCHETO_REPO:-${WARDMAST_REPO:-Archeto/archeto}}"
+      refute script =~ ~r{github\.com/wardmast}i
     end
 
     test "a missing release asset is an error" do

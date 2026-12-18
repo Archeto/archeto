@@ -1,0 +1,24 @@
+{{- if include "archeto-node.bootstrap" . }}
+{{- $c := .Values.limitRange.container }}
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: wardmast-workers
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "archeto-node.labels" . | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      default:
+        {{- include "archeto-node.quantities" $c.default | trim | nindent 8 }}
+      defaultRequest:
+        {{- include "archeto-node.quantities" $c.defaultRequest | trim | nindent 8 }}
+      max:
+        {{- include "archeto-node.quantities" $c.max | trim | nindent 8 }}
+      maxLimitRequestRatio:
+        {{- include "archeto-node.quantities" $c.maxLimitRequestRatio | trim | nindent 8 }}
+    - type: Pod
+      max:
+        {{- include "archeto-node.quantities" .Values.limitRange.pod.max | trim | nindent 8 }}
+{{- end }}

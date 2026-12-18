@@ -102,7 +102,7 @@ defmodule Archeto.NodeAgent.K8s.QuotaTest do
     # container at 448Mi 12 minutes after start. The default is 512Mi / 1Gi: the limit is
     # more than twice the highest working set seen, and the request is the half the
     # LimitRange's `maxLimitRequestRatio` (memory 2) allows the limit to be above.
-    @chart Path.expand("../../../../../../charts/wardmast-node", __DIR__)
+    @chart Path.expand("../../../../../../charts/archeto-node", __DIR__)
     @mi 1_048_576
 
     defp mem(value) do

@@ -111,6 +111,29 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.SignUpdateManifestScriptTest do
     assert arm_asset == "arbiter-v3.0.0-darwin-arm64.tar.gz"
   end
 
+  test "signs the canonical archeto- tarball when the release carries both name sets",
+       %{dir: dir, pem: pem} do
+    for prefix <- ["archeto", "arbiter"] do
+      File.write!(Path.join(dir, "#{prefix}-v3.0.0-linux.tar.gz"), "same bytes")
+    end
+
+    {_text, 0, out} = run_script(dir, "v3.0.0", [{"UPDATE_SIGNING_KEY", pem}])
+
+    assert [%{"asset" => "archeto-v3.0.0-linux.tar.gz"}] =
+             out |> File.read!() |> Jason.decode!() |> Map.fetch!("artifacts")
+  end
+
+  test "a release that only carries the legacy arbiter- names is still signed", %{
+    dir: dir,
+    pem: pem
+  } do
+    File.write!(Path.join(dir, "arbiter-v3.0.0-linux.tar.gz"), "x")
+    {_text, 0, out} = run_script(dir, "v3.0.0", [{"UPDATE_SIGNING_KEY", pem}])
+
+    assert [%{"asset" => "arbiter-v3.0.0-linux.tar.gz"}] =
+             out |> File.read!() |> Jason.decode!() |> Map.fetch!("artifacts")
+  end
+
   test "without the secret the release still publishes: warning, no manifest, exit 0",
        %{dir: dir} do
     File.write!(Path.join(dir, "arbiter-v3.0.0-linux.tar.gz"), "x")

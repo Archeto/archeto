@@ -21,13 +21,28 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Signature do
   @spec bundle_name(String.t()) :: String.t()
   def bundle_name(asset_name), do: asset_name <> ".sigstore.json"
 
-  @doc "Regexp (cosign `--certificate-identity-regexp`) matching the release workflow of `repo`."
+  @doc """
+  Regexp (cosign `--certificate-identity-regexp`) matching the release workflow of `repo`.
+
+  For the project's own repo (`Archeto/archeto`) it also accepts `Wardmast/wardmast`:
+  every release cut before the repo transfer (ARC-R4) was signed by that workflow, and
+  the certificate identity is baked into the signature, so a redirect does not change it.
+  A fork's slug never inherits the legacy identity.
+  """
   @spec identity_regexp(String.t()) :: String.t()
   def identity_regexp(repo) do
     # GitHub owner/repo names are case-insensitive while workflow path and refs are strict.
     "^https://github\\.com/(?i:" <>
-      Regex.escape(repo) <>
+      identity_slugs(repo) <>
       ")/\\.github/workflows/release\\.yml@refs/(tags/v.+|heads/main)$"
+  end
+
+  @legacy_repo "wardmast/wardmast"
+
+  defp identity_slugs(repo) do
+    if String.downcase(repo) == "archeto/archeto",
+      do: Regex.escape(repo) <> "|" <> Regex.escape(@legacy_repo),
+      else: Regex.escape(repo)
   end
 
   @doc "Verify `bytes` against `bundle`; dies (refusing the deploy) unless it verifies."

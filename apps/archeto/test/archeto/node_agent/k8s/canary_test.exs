@@ -45,6 +45,10 @@ defmodule Archeto.NodeAgent.K8s.CanaryTest do
       # is never adopted as a run nor counted against capacity.
       refute Map.has_key?(labels, "wardmast.dev/run")
       refute Map.has_key?(labels, "wardmast.dev/task")
+      assert labels["archeto.dev/canary"] == "c0ffee1234"
+      assert labels["archeto.dev/install"] == "inst-1"
+      refute Map.has_key?(labels, "archeto.dev/run")
+      refute Map.has_key?(labels, "archeto.dev/task")
     end
 
     test "is built by the worker builder: same service account, security context, owner" do

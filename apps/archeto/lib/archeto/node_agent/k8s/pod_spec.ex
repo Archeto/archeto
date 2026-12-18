@@ -70,6 +70,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
       thing about it in the pod: the bytes come from `/boot`.
   """
 
+  alias Archeto.NodeAgent.K8s.Labels
   alias Archeto.NodeAgent.K8s.PodConfig
   alias Archeto.NodeAgent.K8s.PodScripts
   alias Archeto.NodeAgent.K8s.Quantity
@@ -82,7 +83,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   @ca_configmap "wardmast-ca"
   @seed_root "/arb/work"
   @run_dir "/run/arb"
-  @events_annotation "wardmast.dev/events"
+  @events_annotation "events"
   @ca_dir "/etc/arb/ca"
   @service_tmpfs_size "256Mi"
   @run_size "64Mi"
@@ -266,18 +267,18 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
 
   defp labels(spec, cfg) do
     with :ok <- install(spec.install, cfg),
-         {:ok, run} <- label_value("wardmast.dev/run", spec.run),
+         {:ok, run} <- label_value(Labels.key("run"), spec.run),
          {:ok, task} <- task_label(spec.task),
          {:ok, extra} <- extra_labels(spec.labels) do
       controller =
         %{
           "app.kubernetes.io/name" => "wardmast-worker",
-          "app.kubernetes.io/component" => "worker",
-          "wardmast.dev/install" => cfg.install_id,
-          "wardmast.dev/node" => cfg.node_id,
-          "wardmast.dev/run" => run
+          "app.kubernetes.io/component" => "worker"
         }
-        |> then(&if(task, do: Map.put(&1, "wardmast.dev/task", task), else: &1))
+        |> Labels.put("install", cfg.install_id)
+        |> Labels.put("node", cfg.node_id)
+        |> Labels.put("run", run)
+        |> then(&if(task, do: Labels.put(&1, "task", task), else: &1))
 
       {:ok, Map.merge(extra, controller)}
     end
@@ -299,13 +300,13 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   defp task_label(nil), do: {:ok, nil}
 
   defp task_label(task) when is_binary(task) do
-    case label_value("wardmast.dev/task", task) do
+    case label_value(Labels.key("task"), task) do
       {:ok, _} = ok -> ok
-      _ -> label_value("wardmast.dev/task", safe_label(task))
+      _ -> label_value(Labels.key("task"), safe_label(task))
     end
   end
 
-  defp task_label(_), do: bad_spec({:bad_label, "wardmast.dev/task"})
+  defp task_label(_), do: bad_spec({:bad_label, Labels.key("task")})
 
   defp safe_label(value) do
     value
@@ -317,7 +318,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   end
 
   defp annotations(%{task: task, labels: labels}) when is_binary(task) do
-    if labels["wardmast.dev/task"] == task, do: %{}, else: %{"wardmast.dev/task" => task}
+    if Labels.fetch(labels, "task") == task, do: %{}, else: Labels.put(%{}, "task", task)
   end
 
   defp annotations(_run), do: %{}
@@ -327,7 +328,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     annotations = annotations(run)
 
     annotations =
-      if cfg.event_feed, do: Map.put(annotations, @events_annotation, "1"), else: annotations
+      if cfg.event_feed, do: Labels.put(annotations, @events_annotation, "1"), else: annotations
 
     case annotations do
       empty when map_size(empty) == 0 -> meta
@@ -735,7 +736,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     if spread["enabled"] do
       selector = %{
         "matchLabels" =>
-          Map.take(run.labels, ["app.kubernetes.io/component", "wardmast.dev/node"])
+          Map.take(run.labels, ["app.kubernetes.io/component", Labels.legacy_key("node")])
       }
 
       for key <- spread["topology_keys"] do

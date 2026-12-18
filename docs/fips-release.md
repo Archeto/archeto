@@ -1,8 +1,8 @@
-# FIPS-Capable Release Build (`wardmast-<ver>-fips`)
+# FIPS-Capable Release Build (`archeto-<ver>-fips`)
 
-Archeto ships an optional FIPS-capable Linux x86_64 release variant (`wardmast-<tag>-fips.tar.gz` and `ghcr.io/<owner>/wardmast-controller:<ver>-fips`) whose BEAM `:crypto` NIF links OpenSSL 3 statically (`--disable-dynamic-ssl-lib`, `no-shared`) and bundles the OpenSSL 3 FIPS provider (`fips.so`) so FIPS mode can be enabled at boot with `WARDMAST_FIPS=1`.
+Archeto ships an optional FIPS-capable Linux x86_64 release variant (`archeto-<tag>-fips.tar.gz` and `ghcr.io/<owner>/archeto-controller:<ver>-fips`; the pre-rename `wardmast-<tag>-fips.tar.gz` and `wardmast-controller` twins are published too) whose BEAM `:crypto` NIF links OpenSSL 3 statically (`--disable-dynamic-ssl-lib`, `no-shared`) and bundles the OpenSSL 3 FIPS provider (`fips.so`) so FIPS mode can be enabled at boot with `WARDMAST_FIPS=1`.
 
-The standard non-FIPS release (`arbiter-<tag>-linux.tar.gz` and `wardmast-controller:<ver>`) is unchanged.
+The standard non-FIPS release (`archeto-<tag>-linux.tar.gz` and `archeto-controller:<ver>`) is unchanged.
 
 ## Expected Validated Module and Deployer Responsibility
 

@@ -125,7 +125,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
   end
 
   defp stub_feed(manifest, served_bytes, opts \\ []) do
-    repo = Keyword.get(opts, :repo, "Wardmast/wardmast")
+    repo = Keyword.get(opts, :repo, "Archeto/archeto")
     tag = manifest["tag"]
     asset = "arbiter-#{tag}-linux.tar.gz"
     workers = Keyword.get(opts, :workers, %{"data" => []})
@@ -136,7 +136,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       "prerelease" => Keyword.get(opts, :prerelease, false),
       "assets" => [
         %{
-          "name" => Keyword.get(opts, :manifest_asset, "wardmast-#{tag}-update.json"),
+          "name" => Keyword.get(opts, :manifest_asset, "archeto-#{tag}-update.json"),
           "browser_download_url" => "https://dl.test/#{tag}/update.json"
         },
         %{"name" => asset, "browser_download_url" => "https://dl.test/#{tag}/#{asset}"}
@@ -236,7 +236,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       {out, _err, code} = run_update()
 
       assert code == 0
-      assert out =~ "Update feed: GitHub Releases of Wardmast/wardmast"
+      assert out =~ "Update feed: GitHub Releases of Archeto/archeto"
       assert out =~ "Deployed release #{@vtag}"
 
       assert {:ok, link} = current(home)
@@ -260,7 +260,20 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       assert {:ok, _} = current(home)
     end
 
-    test "a release that carries only the archeto-named manifest updates (rename bridge)",
+    test "a release that carries only the wardmast-named manifest still updates (transition)",
+         %{home: home, priv: priv} do
+      bytes = tarball("2.1.0", [@m_old])
+      stub_feed(manifest(priv, bytes), bytes, manifest_asset: "wardmast-#{@vtag}-update.json")
+      stub_cmds()
+
+      {out, _err, code} = run_update()
+
+      assert code == 0
+      assert out =~ "Deployed release #{@vtag}"
+      assert {:ok, _} = current(home)
+    end
+
+    test "a release that carries only the archeto-named manifest updates (canonical name)",
          %{home: home, priv: priv} do
       bytes = tarball("2.1.0", [@m_old])
       stub_feed(manifest(priv, bytes), bytes, manifest_asset: "archeto-#{@vtag}-update.json")
@@ -273,9 +286,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       assert {:ok, _} = current(home)
     end
 
-    test "manifest_names/1 lists the wardmast-, archeto- and arbiter- spellings" do
+    test "manifest_names/1 lists archeto- first, then the wardmast- and arbiter- legacy spellings" do
       assert ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed.manifest_names("v9") ==
-               ["wardmast-v9-update.json", "archeto-v9-update.json", "arbiter-v9-update.json"]
+               ["archeto-v9-update.json", "wardmast-v9-update.json", "arbiter-v9-update.json"]
     end
 
     test "a release with neither manifest name says it publishes no update manifest",
@@ -287,7 +300,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       {_out, err, code} = run_update()
 
       assert code == 1
-      assert err =~ "wardmast-#{@vtag}-update.json"
+      assert err =~ "archeto-#{@vtag}-update.json"
     end
 
     test "the desktop shell relaunches the release: the updater stops it and never starts a second",

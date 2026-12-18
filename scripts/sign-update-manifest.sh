@@ -14,9 +14,11 @@
 # then reports "no update manifest"; users update by downloading the package).
 #
 # Looks in <assets-dir> for the tarballs the release workflow publishes:
-#   arbiter-<tag>-linux.tar.gz          -> linux-x86_64
-#   arbiter-<tag>-darwin-arm64.tar.gz   -> darwin-arm64
-#   arbiter-<tag>-darwin-x86_64.tar.gz  -> darwin-x86_64
+#   archeto-<tag>-linux.tar.gz          -> linux-x86_64
+#   archeto-<tag>-darwin-arm64.tar.gz   -> darwin-arm64
+#   archeto-<tag>-darwin-x86_64.tar.gz  -> darwin-x86_64
+# (or the same names with the pre-rename `arbiter-` prefix when the release has no
+# archeto- twin).
 # and signs, per artifact, exactly this text (it must match
 # ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Manifest.statement/2):
 #
@@ -83,11 +85,14 @@ sha256_of() {
 
 artifacts=""
 count=0
-for pair in "linux-x86_64:arbiter-${tag}-linux.tar.gz" \
-  "darwin-arm64:arbiter-${tag}-darwin-arm64.tar.gz" \
-  "darwin-x86_64:arbiter-${tag}-darwin-x86_64.tar.gz"; do
+for pair in "linux-x86_64:linux.tar.gz" \
+  "darwin-arm64:darwin-arm64.tar.gz" \
+  "darwin-x86_64:darwin-x86_64.tar.gz"; do
   platform="${pair%%:*}"
-  asset="${pair#*:}"
+  # The canonical archeto-<tag>-* tarball, else the pre-rename arbiter-<tag>-* one
+  # (the release publishes both for the shim window; the bytes are identical).
+  asset="archeto-${tag}-${pair#*:}"
+  [ -f "$assets/$asset" ] || asset="arbiter-${tag}-${pair#*:}"
   file="$assets/$asset"
   if [ ! -f "$file" ]; then
     echo "::warning title=No update artifact::$asset not found; ${platform} gets no in-app update for ${tag}"
