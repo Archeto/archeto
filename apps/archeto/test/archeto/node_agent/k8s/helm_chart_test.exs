@@ -299,7 +299,7 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
       assert env["ARB_HELM_RELEASE"] == "mesaana"
       assert env["ARB_NODE_NAME"] == "mesaana"
       assert env["ARB_PRIMARY_URL"] == "https://arbiter.example.test"
-      assert env["ARB_CHART_REF"] =~ "wardmast-node"
+      assert env["ARB_CHART_REF"] =~ "archeto-node"
     end
 
     test "the controller ConfigMap parses through the controller's own closed schema" do
