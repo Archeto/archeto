@@ -136,26 +136,50 @@ fn reap_in_background(mut child: std::process::Child) {
 /// The fake release on its own port, in its own process group, logging to
 /// `log`. Waits until it answers. No pidfile is written.
 pub fn spawn_fake(log: &Path, env: &[(&str, &str)]) -> Orphan {
-    let port = free_port();
-    let child = Command::new(env!("CARGO_BIN_EXE_fake_release"))
-        .env("WARDMAST_PORT", port.to_string())
-        .env("FAKE_LOG", log)
-        .envs(env.iter().copied())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let pid = child.id();
-    reap_in_background(child);
-    let orphan = Orphan { pid, port };
-    let deadline = Instant::now() + WAIT;
-    while http::get(port, "/api/version", None, Duration::from_millis(200)).is_err() {
-        assert!(Instant::now() < deadline, "fake release never answered");
-        std::thread::sleep(Duration::from_millis(20));
+    // `free_port` is probe-and-release, so a parallel test can take the port
+    // before the fake binds it. The fake then exits without logging `start`
+    // while the other test's server answers on that port; retry on a new port
+    // instead of handing back a pid that is already gone.
+    for _ in 0..10 {
+        let port = free_port();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_fake_release"))
+            .env("WARDMAST_PORT", port.to_string())
+            .env("FAKE_LOG", log)
+            .envs(env.iter().copied())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let deadline = Instant::now() + WAIT;
+        let mut lost_port = false;
+        loop {
+            if child.try_wait().unwrap().is_some() {
+                lost_port = true;
+                break;
+            }
+            // The fake logs `start` only once it owns the port, and answers
+            // from the same process, so this reply is its own.
+            let started = std::fs::read_to_string(log)
+                .map(|s| s.contains(&format!("start port={port}")))
+                .unwrap_or(false);
+            if started
+                && http::get(port, "/api/version", None, Duration::from_millis(200)).is_ok()
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "fake release never answered");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if lost_port {
+            continue;
+        }
+        reap_in_background(child);
+        return Orphan { pid, port };
     }
-    orphan
+    panic!("fake release could not get a port in 10 attempts");
 }
 
 /// Start the fake release on its own, as a shell that then died would have

@@ -50,6 +50,22 @@ fn main() {
         .and_then(|p| fs::read_to_string(p).ok())
         .map(|s| s.lines().filter(|l| l.starts_with("start ")).count())
         .unwrap_or(0);
+    // Bind before announcing the start: a launch that lost a port race (another
+    // process took the port between a caller's probe and now) exits without a
+    // `start` line, so a caller can tell "started and listening" from "never
+    // owned the port".
+    let mode = env("FAKE_MODE");
+    let early = if matches!(mode.as_deref(), Some("exit") | Some("hang")) {
+        None
+    } else {
+        match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(l) => Some(l),
+            Err(e) => {
+                eprintln!("cannot bind 127.0.0.1:{port}: {e}");
+                exit(1);
+            }
+        }
+    };
     log(&format!("start port={port}"));
 
     let handler: extern "C" fn(libc::c_int) = on_term;
@@ -59,7 +75,7 @@ fn main() {
         unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
     }
 
-    match env("FAKE_MODE").as_deref() {
+    match mode.as_deref() {
         Some("exit") => {
             eprintln!("boom: could not start (eaddrinuse / bad config)");
             log("exit boot-failure");
@@ -80,13 +96,7 @@ fn main() {
         .unwrap_or(0);
     let crash_at = (launches_before < crash_n).then(|| Instant::now() + Duration::from_millis(250));
 
-    let listener = match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(l) => l,
-        Err(e) => {
-            eprintln!("cannot bind 127.0.0.1:{port}: {e}");
-            exit(1);
-        }
-    };
+    let listener = early.expect("listener bound above");
     listener.set_nonblocking(true).unwrap();
 
     loop {
