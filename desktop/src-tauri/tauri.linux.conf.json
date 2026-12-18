@@ -8,7 +8,9 @@
           "libgtk-3-0",
           "libayatana-appindicator3-1",
           "libsecret-tools"
-        ]
+        ],
+        "conflicts": ["wardmast"],
+        "replaces": ["wardmast"]
       }
     }
   }

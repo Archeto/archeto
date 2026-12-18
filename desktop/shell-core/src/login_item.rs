@@ -126,8 +126,8 @@ impl LoginItem {
         [
             "[Desktop Entry]".to_string(),
             "Type=Application".to_string(),
-            "Name=Wardmast".to_string(),
-            "Comment=Wardmast desktop shell".to_string(),
+            "Name=Archeto".to_string(),
+            "Comment=Archeto desktop shell".to_string(),
             format!("Exec={exec}"),
             "Terminal=false".to_string(),
             "X-GNOME-Autostart-enabled=true".to_string(),
@@ -241,7 +241,7 @@ mod tests {
         (
             LoginItem::new(
                 dir,
-                PathBuf::from("/Applications/Wardmast.app/Contents/MacOS/wardmast-desktop"),
+                PathBuf::from("/Applications/Archeto.app/Contents/MacOS/archeto-desktop"),
             ),
             root,
         )
@@ -256,7 +256,7 @@ mod tests {
         let body = fs::read_to_string(it.plist_path()).unwrap();
         assert!(body.contains("<key>Label</key>\n    <string>dev.arbiter.desktop</string>"));
         assert!(body.contains("<key>RunAtLoad</key>\n    <true/>"));
-        let want = "<string>/Applications/Wardmast.app/Contents/MacOS/wardmast-desktop</string>";
+        let want = "<string>/Applications/Archeto.app/Contents/MacOS/archeto-desktop</string>";
         assert!(body.contains(want));
         it.disable().unwrap();
         assert!(!it.is_enabled());
@@ -300,12 +300,12 @@ mod tests {
         assert!(!it.refresh().unwrap(), "same program: nothing to rewrite");
         let moved = LoginItem::new(
             it.dir.clone(),
-            PathBuf::from("/Users/me/Apps/Wardmast.app/Contents/MacOS/wardmast-desktop"),
+            PathBuf::from("/Users/me/Apps/Archeto.app/Contents/MacOS/archeto-desktop"),
         );
         assert!(moved.refresh().unwrap());
         let body = fs::read_to_string(moved.plist_path()).unwrap();
-        assert!(body.contains("/Users/me/Apps/Wardmast.app"));
-        assert!(!body.contains("/Applications/Wardmast.app"));
+        assert!(body.contains("/Users/me/Apps/Archeto.app"));
+        assert!(!body.contains("/Applications/Archeto.app"));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -331,7 +331,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("arb-xdg-login-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let dir = LoginItem::autostart_dir(None, &root);
-        let it = LoginItem::xdg(dir.clone(), PathBuf::from("/usr/bin/wardmast-desktop"));
+        let it = LoginItem::xdg(dir.clone(), PathBuf::from("/usr/bin/archeto-desktop"));
 
         assert!(!it.is_enabled());
         it.enable().unwrap();
@@ -342,8 +342,8 @@ mod tests {
         let body = fs::read_to_string(&path).unwrap();
         assert!(body.contains("[Desktop Entry]\n"), "{body}");
         assert!(body.contains("Type=Application\n"), "{body}");
-        assert!(body.contains("Name=Wardmast\n"), "{body}");
-        assert!(body.contains("Exec=/usr/bin/wardmast-desktop\n"), "{body}");
+        assert!(body.contains("Name=Archeto\n"), "{body}");
+        assert!(body.contains("Exec=/usr/bin/archeto-desktop\n"), "{body}");
         assert!(body.contains("X-GNOME-Autostart-enabled=true\n"), "{body}");
 
         // Atomic write leaves no temp files behind.
@@ -365,11 +365,11 @@ mod tests {
     fn linux_desktop_entry_escapes_spaces_and_special_chars_in_exec() {
         let it = LoginItem::xdg(
             PathBuf::from("/x"),
-            PathBuf::from(r#"/home/a b/100%/$dir/"Wardmast".AppImage"#),
+            PathBuf::from(r#"/home/a b/100%/$dir/"Archeto".AppImage"#),
         );
         let body = it.desktop_entry();
         assert!(
-            body.contains(r#"Exec="/home/a b/100%%/\$dir/\"Wardmast\".AppImage""#),
+            body.contains(r#"Exec="/home/a b/100%%/\$dir/\"Archeto\".AppImage""#),
             "{body}"
         );
     }
@@ -382,25 +382,25 @@ mod tests {
 
         let prog = linux_program(
             Some(std::ffi::OsStr::new(
-                "/home/me/Apps/Wardmast-0.1.0.AppImage",
+                "/home/me/Apps/Archeto-0.1.0.AppImage",
             )),
             Some(PathBuf::from(
-                "/tmp/.mount_Wardmas123/usr/bin/wardmast-desktop",
+                "/tmp/.mount_Archeto123/usr/bin/archeto-desktop",
             )),
         );
         assert_eq!(
             prog,
-            Some(PathBuf::from("/home/me/Apps/Wardmast-0.1.0.AppImage"))
+            Some(PathBuf::from("/home/me/Apps/Archeto-0.1.0.AppImage"))
         );
 
         let it = LoginItem::xdg(dir.clone(), prog.unwrap());
         it.enable().unwrap();
         assert!(!it.refresh().unwrap());
 
-        let moved = LoginItem::xdg(dir, PathBuf::from("/home/me/Apps/Wardmast-0.2.0.AppImage"));
+        let moved = LoginItem::xdg(dir, PathBuf::from("/home/me/Apps/Archeto-0.2.0.AppImage"));
         assert!(moved.refresh().unwrap());
         let body = fs::read_to_string(moved.path()).unwrap();
-        assert!(body.contains("Exec=/home/me/Apps/Wardmast-0.2.0.AppImage\n"));
+        assert!(body.contains("Exec=/home/me/Apps/Archeto-0.2.0.AppImage\n"));
         assert!(!body.contains("0.1.0"));
         let _ = fs::remove_dir_all(&root);
     }

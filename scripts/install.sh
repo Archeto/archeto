@@ -112,12 +112,12 @@ use_deb=0
 case "$COMPONENT" in
   desktop)
     if [ "$OS" = macos ]; then
-      CANDIDATES="Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
+      CANDIDATES="Archeto-${VERSION}-macos-${ARCH}.dmg Archeto-${VERSION}-macos-${ARCH}-unnotarised.dmg Archeto-${VERSION}-macos-${ARCH}-unsigned.dmg Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
     elif command -v dpkg >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
       use_deb=1
-      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.deb"
+      CANDIDATES="Archeto-${VERSION}-linux-x86_64.deb Wardmast-${VERSION}-linux-x86_64.deb"
     else
-      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.AppImage"
+      CANDIDATES="Archeto-${VERSION}-linux-x86_64.AppImage Wardmast-${VERSION}-linux-x86_64.AppImage"
     fi
     ;;
   server)
@@ -215,8 +215,14 @@ case "$COMPONENT" in
       esac
     else
       mkdir -p "$HOME/.local/bin"
-      cp "${WORK}/${ASSET}" "$HOME/.local/bin/Wardmast.AppImage"; chmod +x "$HOME/.local/bin/Wardmast.AppImage"
-      say "Installed ~/.local/bin/Wardmast.AppImage (needs FUSE 2; see the install docs)."
+      cp "${WORK}/${ASSET}" "$HOME/.local/bin/Archeto.AppImage"; chmod +x "$HOME/.local/bin/Archeto.AppImage"
+      say "Installed ~/.local/bin/Archeto.AppImage (needs FUSE 2; see the install docs)."
+      # An install from before the rename left Wardmast.AppImage here (this script put
+      # it there); the new one replaces it, and the app re-points its login item.
+      if [ -f "$HOME/.local/bin/Wardmast.AppImage" ]; then
+        rm -f "$HOME/.local/bin/Wardmast.AppImage"
+        say "Replaced the earlier ~/.local/bin/Wardmast.AppImage."
+      fi
     fi
     ;;
   server)

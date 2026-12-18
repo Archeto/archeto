@@ -3,7 +3,7 @@
   "tagline": "Download the desktop app, or install the server and the CLI.",
   "repo": "Archeto/archeto",
   "cname": "archeto.dev",
-  "asset_prefix": "Wardmast",
+  "asset_prefix": "Archeto",
   "cli_name": "archeto",
   "brew_tap": "archeto/tap",
   "brew_cask": "archeto-desktop",

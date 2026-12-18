@@ -1,12 +1,38 @@
 # Rename plan: Wardmast -> Archeto
 
+#### What R7 did (desktop)
+
+- **Name.** `productName` / window title `Archeto` (so `Archeto.app`, `/usr/lib/Archeto`),
+  the Cargo package and shell binary `archeto-desktop`, tray, status page, autostart
+  `Name=`, keychain item display label. Installers are `Archeto-<version>-*`
+  (`.dmg` / `.deb` / `.AppImage` + `.sha256`).
+- **Frozen, asserted by `Archeto.DesktopRenameTest`:** bundle id `dev.arbiter.desktop`,
+  keychain service `dev.arbiter.wardmast`, login-item label `dev.arbiter.desktop`.
+  Existing installs keep their login item and keychain entries.
+- **Left for R5 (install footprint):** data home (`~/.wardmast`,
+  `~/Library/Application Support/Wardmast`), `WARDMAST_*` env, `wardmast.service` /
+  `.pid` / `.env`, and the shell still starts `bin/wardmast` (the shim, until R8).
+- **Updater feed / dual-publish.** Every installer is also published as a byte-identical
+  `Wardmast-<version>-*` twin (`scripts/release-desktop-legacy-names.sh`, run by the three
+  desktop jobs of `release.yml`; `.sha256` rewritten). `install.sh` tries `Archeto-` then
+  `Wardmast-` (so it also reads a pre-rename release); the Homebrew renderer and the
+  download page (`site.json` `asset_prefix`) take `Archeto-`. The in-app updater reads the
+  tarball and signed manifest, already dual-published by R4. The `.deb` is the `archeto`
+  package with `Conflicts` / `Replaces: wardmast`; `install.sh` replaces
+  `~/.local/bin/Wardmast.AppImage` with `Archeto.AppImage`.
+- **R8** drops the `Wardmast-` twins and the `install.sh` fallback.
+
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
+<<<<<<< HEAD
 "What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
 phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
 operator runbook is `docs/migrate-to-archeto.md`; R6 (the cluster chart move) has
 `docs/migrate-to-archeto-cluster.md`. The remaining releases follow
 this document.
+=======
+"What R3 did" under phase 3 (R4 and R7 are recorded after it). R5, R6 and R8 follow this document.
+>>>>>>> 6c926f95b ([ARC-R7] Desktop app: product name Archeto, Archeto-<version> installers with Wardmast- twins, frozen bundle/keychain/login-item ids)
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
 as any change to the plan.
@@ -284,7 +310,7 @@ one root named after the release; an R1 release has root `wardmast/` and
   `priv/static/brand/README.md` says how the PNGs were made.)
 - **Not in R3** (still to do): the Jira `archeto-pr=` write spelling, asset
   manifests under both names, GHCR/chart, the Pages site and CNAME (R4); the
-  install footprint (R5); the desktop shell (R7).
+  install footprint (R5); the desktop shell (R7, below).
 
 #### What R4 did (distribution)
 
