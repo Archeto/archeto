@@ -392,7 +392,8 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
       assert rot =~ "#{new}/log/logrotate.conf"
       assert File.exists?(Path.join(units, "archeto-logrotate.timer"))
 
-      for old <- ~w(wardmast.service wardmast.service.d wardmast-logrotate.service wardmast-logrotate.timer) do
+      for old <-
+            ~w(wardmast.service wardmast.service.d wardmast-logrotate.service wardmast-logrotate.timer) do
         refute File.exists?(Path.join(units, old)), "#{old} is still in the unit search path"
         assert File.exists?(Path.join(units, old <> ".pre-archeto")), "#{old} was not parked"
       end

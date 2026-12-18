@@ -6,7 +6,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
   alias ArchetoCli.Cmd.{InstallService, Restart}
   alias ArchetoCli.Supervisor.Launchd
 
-  @target "gui/501/com.wardmast.server"
+  @target "gui/501/com.archeto.server"
 
   setup do
     prior_backend = Application.get_env(:archeto_cli, :supervisor)
@@ -43,7 +43,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
   end
 
   defp make_release_bin(home) do
-    bin = Path.join([home, "current", "bin", "wardmast"])
+    bin = Path.join([home, "current", "bin", "archeto"])
     File.mkdir_p!(Path.dirname(bin))
     File.write!(bin, "#!/bin/sh\n")
     File.chmod!(bin, 0o755)
@@ -77,21 +77,21 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       agents: agents
     } do
       record_cmds()
-      plist = Path.join(agents, "com.wardmast.server.plist")
+      plist = Path.join(agents, "com.archeto.server.plist")
 
       {out, _err, code} = capture(fn -> InstallService.run([]) end)
 
       assert code == 0
-      assert out =~ "com.wardmast.server"
+      assert out =~ "com.archeto.server"
 
       xml = File.read!(plist)
-      assert xml =~ "<string>com.wardmast.server</string>"
+      assert xml =~ "<string>com.archeto.server</string>"
       assert xml =~ "<string>#{home}/launchd-run.sh</string>"
       assert xml =~ "<string>#{root}</string>"
-      assert xml =~ "#{home}/log/wardmast.log"
+      assert xml =~ "#{home}/log/archeto.log"
 
       wrapper = Path.join(home, "launchd-run.sh")
-      assert File.read!(wrapper) =~ "wardmast.env"
+      assert File.read!(wrapper) =~ "archeto.env"
       assert File.stat!(wrapper).mode |> Bitwise.band(0o111) != 0
       assert File.exists?(Path.join(root, ".run-server.sh"))
 
@@ -106,13 +106,37 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       refute Enum.any?(cmds, fn {c, _} -> c in ["systemctl", "loginctl"] end)
     end
 
+    test "a re-install over an existing com.wardmast.server.plist keeps the Wardmast names", %{
+      arbiter_home: home,
+      agents: agents
+    } do
+      File.mkdir_p!(agents)
+      old_plist = Path.join(agents, "com.wardmast.server.plist")
+      File.write!(old_plist, "<plist/>")
+      record_cmds()
+
+      {out, _err, code} = capture(fn -> InstallService.run([]) end)
+
+      assert code == 0
+      assert out =~ "com.wardmast.server"
+      xml = File.read!(old_plist)
+      assert xml =~ "<string>com.wardmast.server</string>"
+      refute File.exists?(Path.join(agents, "com.archeto.server.plist"))
+
+      cmds = cmds()
+      assert {"launchctl", ["enable", "gui/501/com.wardmast.server"]} in cmds
+      assert {"launchctl", ["bootstrap", "gui/501", old_plist]} in cmds
+      refute Enum.any?(cmds, fn {_, args} -> Enum.any?(args, &(&1 =~ "com.archeto")) end)
+      assert File.read!(Path.join(home, "launchd-run.sh")) =~ "env_file="
+    end
+
     test "--json reports the action and the plist path", %{agents: agents} do
       record_cmds()
 
       {out, _err, 0} = capture(fn -> InstallService.run(["--json"]) end)
 
       assert %{"action" => "install", "unit_path" => path, "ok" => true} = Jason.decode!(out)
-      assert path == Path.join(agents, "com.wardmast.server.plist")
+      assert path == Path.join(agents, "com.archeto.server.plist")
     end
 
     test "re-running is idempotent" do
@@ -140,7 +164,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       File.rm!(Path.join(root, "mix.exs"))
       make_release_bin(home)
       record_cmds()
-      plist = Path.join(agents, "com.wardmast.server.plist")
+      plist = Path.join(agents, "com.archeto.server.plist")
 
       {_out, _err, code} = capture(fn -> InstallService.run([]) end)
 
@@ -151,7 +175,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       refute xml =~ root
 
       wrapper = File.read!(Path.join(home, "launchd-run.sh"))
-      assert wrapper =~ "exec '#{home}/current/bin/wardmast' start"
+      assert wrapper =~ "exec '#{home}/current/bin/archeto' start"
       refute wrapper =~ ".run-server.sh"
       refute File.exists?(Path.join(root, ".run-server.sh"))
 
@@ -160,7 +184,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       refute Enum.any?(cmds, fn {c, _} -> c in ["systemctl", "loginctl"] end)
     end
 
-    test "a release install fails without loading a job when current/bin/wardmast is missing", %{
+    test "a release install fails without loading a job when current/bin/archeto is missing", %{
       root: root,
       arbiter_home: home,
       agents: agents
@@ -170,32 +194,32 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       record_cmds()
 
       assert {_, err, 1} = capture(fn -> InstallService.run([]) end)
-      assert err =~ "#{home}/current/bin/wardmast"
-      refute File.exists?(Path.join(agents, "com.wardmast.server.plist"))
+      assert err =~ "#{home}/current/bin/archeto"
+      refute File.exists?(Path.join(agents, "com.archeto.server.plist"))
       refute File.exists?(Path.join(home, "launchd-run.sh"))
       assert cmds() == []
     end
 
-    test "a release install honours ARB_HOME's .wardmast data home", %{
+    test "a release install honours ARB_HOME's .archeto data home", %{
       root: root,
       agents: agents
     } do
       File.rm_rf!(Path.join(root, "apps"))
       File.rm!(Path.join(root, "mix.exs"))
       Process.delete(:bd2_arbiter_home)
-      data = Path.join(root, ".wardmast")
+      data = Path.join(root, ".archeto")
       make_release_bin(data)
-      File.write!(Path.join(data, "wardmast.env"), "SECRET_KEY_BASE=abc\n")
+      File.write!(Path.join(data, "archeto.env"), "SECRET_KEY_BASE=abc\n")
       record_cmds()
 
       {_out, _err, code} = capture(fn -> InstallService.run([]) end)
 
       assert code == 0
-      xml = File.read!(Path.join(agents, "com.wardmast.server.plist"))
+      xml = File.read!(Path.join(agents, "com.archeto.server.plist"))
       assert xml =~ "<key>WorkingDirectory</key>\n  <string>#{data}</string>"
       wrapper = File.read!(Path.join(data, "launchd-run.sh"))
-      assert wrapper =~ "exec '#{data}/current/bin/wardmast' start"
-      assert wrapper =~ "'#{data}/wardmast.env'"
+      assert wrapper =~ "exec '#{data}/current/bin/archeto' start"
+      assert wrapper =~ "'#{data}/archeto.env'"
     end
 
     test "the release plist pins the ARB_HOME-derived data home, not the real HOME's (bd-56wi24)",
@@ -203,38 +227,38 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       File.rm_rf!(Path.join(root, "apps"))
       File.rm!(Path.join(root, "mix.exs"))
       Process.delete(:bd2_arbiter_home)
-      data = Path.join(root, ".wardmast")
+      data = Path.join(root, ".archeto")
       make_release_bin(data)
-      real_default = Path.join(System.user_home!(), ".wardmast/launchd-run.sh")
+      real_default = Path.join(System.user_home!(), ".archeto/launchd-run.sh")
       existed? = File.exists?(real_default)
       record_cmds()
 
       {_out, _err, 0} = capture(fn -> InstallService.run([]) end)
 
-      xml = File.read!(Path.join(agents, "com.wardmast.server.plist"))
+      xml = File.read!(Path.join(agents, "com.archeto.server.plist"))
+      assert xml =~ "<key>ARCHETO_DATA_HOME</key>\n    <string>#{data}</string>"
       assert xml =~ "<key>WARDMAST_DATA_HOME</key>\n    <string>#{data}</string>"
-      assert xml =~ "<key>ARB_DATA_HOME</key>\n    <string>#{data}</string>"
       refute xml =~ "<key>HOME</key>"
       assert File.exists?(Path.join(data, "launchd-run.sh"))
       # the real user's data home is not touched (the wrapper lands under ARB_HOME)
       assert File.exists?(real_default) == existed?
     end
 
-    test "an explicit WARDMAST_DATA_HOME wins over ARB_HOME and is reported as such",
+    test "an explicit ARCHETO_DATA_HOME wins over ARB_HOME and is reported as such",
          %{root: root, agents: agents} do
       File.rm_rf!(Path.join(root, "apps"))
       File.rm!(Path.join(root, "mix.exs"))
       Process.delete(:bd2_arbiter_home)
       explicit = Path.join(Path.dirname(root), "explicit-data")
       make_release_bin(explicit)
-      System.put_env("WARDMAST_DATA_HOME", explicit)
-      on_exit(fn -> System.delete_env("WARDMAST_DATA_HOME") end)
+      System.put_env("ARCHETO_DATA_HOME", explicit)
+      on_exit(fn -> System.delete_env("ARCHETO_DATA_HOME") end)
       record_cmds()
 
       {out, _err, 0} = capture(fn -> InstallService.run(["--json"]) end)
 
-      xml = File.read!(Path.join(agents, "com.wardmast.server.plist"))
-      assert xml =~ "<key>WARDMAST_DATA_HOME</key>\n    <string>#{explicit}</string>"
+      xml = File.read!(Path.join(agents, "com.archeto.server.plist"))
+      assert xml =~ "<key>ARCHETO_DATA_HOME</key>\n    <string>#{explicit}</string>"
 
       assert %{"data_home" => ^explicit, "data_home_source" => "explicit_env"} =
                Jason.decode!(out)
@@ -245,7 +269,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       File.rm_rf!(Path.join(root, "apps"))
       File.rm!(Path.join(root, "mix.exs"))
       Process.delete(:bd2_arbiter_home)
-      data = Path.join(root, ".wardmast")
+      data = Path.join(root, ".archeto")
       make_release_bin(data)
       record_cmds()
 
@@ -264,7 +288,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
 
       {out, _err, 0} = capture(fn -> InstallService.run(["--json"]) end)
 
-      xml = File.read!(Path.join(agents, "com.wardmast.server.plist"))
+      xml = File.read!(Path.join(agents, "com.archeto.server.plist"))
       refute xml =~ "DATA_HOME"
       assert xml =~ "<key>ARB_HOME</key>\n    <string>#{root}</string>"
       assert %{"data_home" => ^home, "data_home_source" => "default"} = Jason.decode!(out)
@@ -276,7 +300,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       File.rm!(Path.join(root, "mix.exs"))
       make_release_bin(home)
       real_home = Path.join(Path.dirname(root), "real-home")
-      real_plist = Path.join([real_home, "Library", "LaunchAgents", "com.wardmast.server.plist"])
+      real_plist = Path.join([real_home, "Library", "LaunchAgents", "com.archeto.server.plist"])
       File.mkdir_p!(Path.dirname(real_plist))
       File.write!(real_plist, "<plist/>")
 
@@ -295,7 +319,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
 
       assert err =~ "warning: the data home #{home} differs from the real default"
       assert err =~ real_plist
-      assert err =~ "com.wardmast.server"
+      assert err =~ "com.archeto.server"
     end
 
     test "no warning when the data home is the real user's default",
@@ -303,10 +327,10 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       File.rm_rf!(Path.join(root, "apps"))
       File.rm!(Path.join(root, "mix.exs"))
       real_home = Path.join(Path.dirname(root), "real-home")
-      data = Path.join(real_home, ".wardmast")
+      data = Path.join(real_home, ".archeto")
       Process.put(:bd2_arbiter_home, data)
       make_release_bin(data)
-      real_plist = Path.join([real_home, "Library", "LaunchAgents", "com.wardmast.server.plist"])
+      real_plist = Path.join([real_home, "Library", "LaunchAgents", "com.archeto.server.plist"])
       File.mkdir_p!(Path.dirname(real_plist))
       File.write!(real_plist, "<plist/>")
 
@@ -337,13 +361,13 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       record_cmds()
       assert {_, _, 0} = capture(fn -> InstallService.run([]) end)
       _ = cmds()
-      plist = Path.join(agents, "com.wardmast.server.plist")
+      plist = Path.join(agents, "com.archeto.server.plist")
       assert File.exists?(plist)
 
       {out, _err, code} = capture(fn -> InstallService.run(["--uninstall"]) end)
 
       assert code == 0
-      assert out =~ "com.wardmast.server"
+      assert out =~ "com.archeto.server"
       refute File.exists?(plist)
       assert {"launchctl", ["bootout", @target]} in cmds()
     end
@@ -378,10 +402,10 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       })
 
       File.mkdir_p!(agents)
-      plist = Path.join(agents, "com.wardmast.server.plist")
+      plist = Path.join(agents, "com.archeto.server.plist")
       File.write!(plist, "<plist/>")
 
-      not_loaded = "Could not find service \"com.wardmast.server\" in domain"
+      not_loaded = "Could not find service \"com.archeto.server\" in domain"
       loaded = :counters.new(1, [])
 
       record_cmds(fn

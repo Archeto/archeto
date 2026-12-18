@@ -206,14 +206,14 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       case {cmd, args} do
         # systemd unit present → restart delegates to systemctl.
-        {"systemctl", ["--user", "cat", "wardmast.service"]} ->
-          if systemd?, do: {"", 0}, else: {"Unit wardmast.service could not be found.", 1}
+        {"systemctl", ["--user", "cat", "archeto.service"]} ->
+          if systemd?, do: {"", 0}, else: {"Unit archeto.service could not be found.", 1}
 
-        {"systemctl", ["--user", "restart", "--no-block", "wardmast.service"]} ->
+        {"systemctl", ["--user", "restart", "--no-block", "archeto.service"]} ->
           on_restart.()
           {"", 0}
 
-        {"systemctl", ["--user", "show", "wardmast.service" | _]} ->
+        {"systemctl", ["--user", "show", "archeto.service" | _]} ->
           case Keyword.get(opts, :active_state) do
             nil -> {"", 0}
             state -> {"ActiveState=#{state}\n", 0}
@@ -454,7 +454,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       # Migrations are the new release's boot-time job (Archeto.Boot.Migrator),
       # never a pre-swap eval against the still-running old server.
       refute_received {:cmd, _bin, ["eval", "Archeto.Release.migrate"]}
-      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
 
     test "exits 1 with the DOWN report and skips the CLI install when the unit stays down",
@@ -557,7 +557,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert out =~ "Already on release #{@vsn}"
       # Never touched migrate or restart.
       refute_received {:cmd, _bin, ["eval", "Archeto.Release.migrate"]}
-      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
   end
 
@@ -584,7 +584,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert File.exists?(Path.join(link_target, "bin/archeto"))
 
       # Shares the install machinery with the GitHub flow — no separate swap.
-      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
 
     test "retains a local tarball too, so a node can fetch exactly what was deployed (RW4)",
@@ -788,7 +788,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       # Nothing was migrated, swapped, or restarted.
       refute File.exists?(Path.join(home, "current"))
       refute_received {:cmd, _bin, ["eval", "Archeto.Release.migrate"]}
-      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
   end
 
@@ -952,7 +952,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       # current still points at the new release — nothing was rolled back.
       assert {:ok, link_target} = File.read_link(Path.join(home, "current"))
       assert Path.basename(link_target) == @vsn
-      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
 
     test "a prior release exists (planned-downtime deploy, e.g. a DB move): still does not roll back",
@@ -1191,7 +1191,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
                match?(["eval", "Archeto.Release.migrate"], args)
              end)
 
-      assert {"systemctl", ["--user", "restart", "--no-block", "wardmast.service"]} in cmds
+      assert {"systemctl", ["--user", "restart", "--no-block", "archeto.service"]} in cmds
     end
 
     test "non-systemd path orders stop → start with no migrate in between", %{home: home} do
@@ -1586,8 +1586,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
   # ---- PATH refresh -------------------------------------------------------
 
-  describe "PATH refresh in wardmast.env" do
-    test "deploy writes the deploying shell's PATH into wardmast.env", %{home: home} do
+  describe "PATH refresh in archeto.env" do
+    test "deploy writes the deploying shell's PATH into archeto.env", %{home: home} do
       tarball = release_tarball(@vsn)
       sha = "#{sha256_hex(tarball)}  arbiter-#{@vsn}-linux.tar.gz\n"
       stub_release(@vsn, tarball, sha)
@@ -1604,7 +1604,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert code == 0
 
-      env_file = Path.join(home, "wardmast.env")
+      env_file = Path.join(home, "archeto.env")
       assert File.exists?(env_file)
       contents = File.read!(env_file)
       assert contents =~ "PATH=/deploy/shell/bin:/usr/bin"
@@ -1872,7 +1872,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       # Nothing swapped, nothing restarted, the database untouched.
       assert {:ok, link} = File.read_link(Path.join(home, "current"))
       assert link == prior
-      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
       assert read_db(home) == @magic <> "live-data"
 
       assert %{"state" => "failed", "tag" => @vsn, "message" => msg} = Status.read()
@@ -1900,7 +1900,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert err =~ "database backup failed"
       assert {:ok, link} = File.read_link(Path.join(home, "current"))
       assert link == prior
-      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      refute_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
 
     test "a failed health check of a release with migrations restores the backup and the " <>
@@ -1937,12 +1937,12 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       # Order: stop (database safe to touch) → restore → swap/restart.
       cmds = drain_cmds()
-      assert Enum.member?(cmds, {"systemctl", ["--user", "stop", "wardmast.service"]})
+      assert Enum.member?(cmds, {"systemctl", ["--user", "stop", "archeto.service"]})
 
       restarts =
         Enum.filter(
           cmds,
-          &(&1 == {"systemctl", ["--user", "restart", "--no-block", "wardmast.service"]})
+          &(&1 == {"systemctl", ["--user", "restart", "--no-block", "archeto.service"]})
         )
 
       assert length(restarts) == 2
@@ -1991,7 +1991,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       refute out =~ "Restored the database"
       # Restoring would throw those writes away for no schema benefit.
       assert read_db(home) == @magic <> "written-while-new-release-ran"
-      refute_received {:ran, "systemctl", ["--user", "stop", "wardmast.service"]}
+      refute_received {:ran, "systemctl", ["--user", "stop", "archeto.service"]}
       assert %{"state" => "rolled_back", "restored_database" => false} = Status.read()
     end
 
@@ -2031,7 +2031,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert out =~ "Refused to roll back"
       assert read_db(home) == @magic <> "old-release-still-writing"
-      refute_received {:ran, "systemctl", ["--user", "stop", "wardmast.service"]}
+      refute_received {:ran, "systemctl", ["--user", "stop", "archeto.service"]}
     end
 
     test "a stop that fails leaves the database alone and refuses", %{home: home} do
@@ -2044,7 +2044,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       base = Process.get(:bd2_cmd_runner)
 
       Process.put(:bd2_cmd_runner, fn cmd, args, opts ->
-        if {cmd, args} == {"systemctl", ["--user", "stop", "wardmast.service"]},
+        if {cmd, args} == {"systemctl", ["--user", "stop", "archeto.service"]},
           do: {"Failed to stop", 1},
           else: base.(cmd, args, opts)
       end)
@@ -2351,7 +2351,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       {out, err, 0} = capture(fn -> ReleaseDeploy.run(["--json"]) end)
 
-      assert err =~ "Release source: #{@repo} (from ARB_RELEASE_REPO)"
+      assert err =~
+               "Release source: #{@repo} (from ARCHETO_RELEASE_REPO (or WARDMAST_/ARB_RELEASE_REPO))"
+
       assert {:ok, payload} = Jason.decode(String.trim(out))
       assert payload["release_repo"] == @repo
       assert payload["release_repo_source"] == "env"

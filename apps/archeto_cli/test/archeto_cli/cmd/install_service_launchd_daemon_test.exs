@@ -6,7 +6,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
   alias ArchetoCli.Cmd.InstallService
   alias ArchetoCli.Supervisor.Launchd
 
-  @target "system/com.wardmast.server"
+  @target "system/com.archeto.server"
 
   setup do
     prior_backend = Application.get_env(:archeto_cli, :supervisor)
@@ -19,7 +19,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
     service_home = Path.join(tmp, "Users/_wardmast")
     agents = Path.join(tmp, "LaunchAgents")
     daemons = Path.join(tmp, "LaunchDaemons")
-    logs = Path.join(tmp, "Logs/Wardmast")
+    logs = Path.join(tmp, "Logs/Archeto")
     File.mkdir_p!(service_home)
     File.mkdir_p!(agents)
     File.mkdir_p!(daemons)
@@ -41,7 +41,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
 
     {:ok,
      service_home: service_home,
-     data_home: Path.join(service_home, ".wardmast"),
+     data_home: Path.join(service_home, ".archeto"),
      agents: agents,
      daemons: daemons,
      logs: logs}
@@ -85,7 +85,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
     end
   end
 
-  defp plist_path(ctx), do: Path.join(ctx.daemons, "com.wardmast.server.plist")
+  defp plist_path(ctx), do: Path.join(ctx.daemons, "com.archeto.server.plist")
 
   describe "archeto install service --system (darwin backend)" do
     test "writes a LaunchDaemon plist whose UserName is the service account", ctx do
@@ -99,14 +99,51 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
       xml = File.read!(plist_path(ctx))
       assert xml =~ "<key>UserName</key>\n  <string>_wardmast</string>"
       assert xml =~ "<key>GroupName</key>\n  <string>staff</string>"
-      assert xml =~ "<string>com.wardmast.server</string>"
+      assert xml =~ "<string>com.archeto.server</string>"
       assert xml =~ "<string>#{ctx.data_home}/launchd-run.sh</string>"
       assert xml =~ "<key>HOME</key>\n    <string>#{ctx.service_home}</string>"
       # the data home is pinned explicitly, next to (not instead of) the HOME pin
+      assert xml =~ "<key>ARCHETO_DATA_HOME</key>\n    <string>#{ctx.data_home}</string>"
       assert xml =~ "<key>WARDMAST_DATA_HOME</key>\n    <string>#{ctx.data_home}</string>"
-      assert xml =~ "<key>ARB_DATA_HOME</key>\n    <string>#{ctx.data_home}</string>"
-      assert xml =~ "/Library/Logs/Wardmast/wardmast.log"
+      assert xml =~ "/Library/Logs/Archeto/archeto.log"
       assert xml =~ "<key>RunAtLoad</key>"
+      assert xml =~ "<key>ARCHETO_SERVER_LOG</key>"
+      refute xml =~ "ARB_DATA_HOME"
+    end
+
+    test "an existing _wardmast account home keeps _wardmast as the default user", ctx do
+      record_cmds(ctx)
+      assert File.dir?(ctx.service_home)
+
+      assert {_, _, 0} = capture(fn -> InstallService.run(["--system"]) end)
+
+      assert File.read!(plist_path(ctx)) =~ "<key>UserName</key>\n  <string>_wardmast</string>"
+    end
+
+    test "a fresh host (no _wardmast account) defaults to the _archeto service user", ctx do
+      Process.put(:bd2_cmd_runner, fn
+        "id", ["-u"], _ ->
+          {"0\n", 0}
+
+        "id", ["-u", _], _ ->
+          {"399\n", 0}
+
+        "id", ["-gn", _], _ ->
+          {"staff\n", 0}
+
+        "dscl", [".", "-read", "/Users/_archeto", _], _ ->
+          {"NFSHomeDirectory: #{ctx.service_home}\n", 0}
+
+        "dscl", [".", "-read", "/Users/" <> _, _], _ ->
+          {"<dscl_cmd> DS Error: -14136 (eDSRecordNotFound)\n", 56}
+
+        _, _, _ ->
+          {"", 0}
+      end)
+
+      assert {_, _, 0} = capture(fn -> InstallService.run(["--system"]) end)
+
+      assert File.read!(plist_path(ctx)) =~ "<key>UserName</key>\n  <string>_archeto</string>"
     end
 
     test "the plist is mode 0644, and chowned to root:wheel", ctx do
@@ -131,7 +168,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
 
       wrapper = Path.join(ctx.data_home, "launchd-run.sh")
       script = File.read!(wrapper)
-      assert script =~ "exec '#{ctx.data_home}/current/bin/wardmast' start"
+      assert script =~ "exec '#{ctx.data_home}/current/bin/archeto' start"
       assert File.stat!(wrapper).mode |> Bitwise.band(0o111) != 0
     end
 
@@ -249,7 +286,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdDaemonTest do
 
     test "is refused while a per-user LaunchAgent is installed (two servers, one port)", ctx do
       record_cmds(ctx)
-      File.write!(Path.join(ctx.agents, "com.wardmast.server.plist"), "<plist/>")
+      File.write!(Path.join(ctx.agents, "com.archeto.server.plist"), "<plist/>")
 
       assert {_, err, 1} = capture(fn -> InstallService.run(["--system"]) end)
       assert err =~ "LaunchAgent"
