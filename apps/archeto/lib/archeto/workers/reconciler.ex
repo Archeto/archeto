@@ -609,27 +609,29 @@ defmodule Archeto.Workers.Reconciler do
         )
 
         ReviewPass.put(task_id, nil)
-
-        # bd-3fbj83: a held round's run was not cut off, so the resume sweep skips
-        # the ticket (it has a PR, its last run ended on its own terms). Left
-        # alone it is an In-progress ticket nobody works: tell the coordinator.
-        # bd-6pv63n: the same holds for a pass whose own run was cut off while the
-        # author's ended cleanly — the resume sweep skips that ticket too.
-        cond do
-          marker["held"] == true ->
-            escalate_stuck_issue(issue, {:held_round_unrestartable, reason})
-
-          pass_cut_off? and not author_cut_off? ->
-            escalate_stuck_issue(
-              issue,
-              {:pass_unrestartable, marker["phase"], marker["pass_id"], reason}
-            )
-
-          true ->
-            :ok
-        end
-
+        escalate_unrestartable_pass(issue, marker, reason, pass_cut_off? and not author_cut_off?)
         not_restarted(report, task_id, reason)
+    end
+  end
+
+  # bd-3fbj83: a held round's run was not cut off, so the resume sweep skips the
+  # ticket (it has a PR, its last run ended on its own terms). Left alone it is an
+  # In-progress ticket nobody works: tell the coordinator.
+  # bd-6pv63n: the same holds for a pass whose own run was cut off while the
+  # author's ended cleanly — the resume sweep skips that ticket too.
+  defp escalate_unrestartable_pass(issue, marker, reason, pass_only_cut_off?) do
+    cond do
+      marker["held"] == true ->
+        escalate_stuck_issue(issue, {:held_round_unrestartable, reason})
+
+      pass_only_cut_off? ->
+        escalate_stuck_issue(
+          issue,
+          {:pass_unrestartable, marker["phase"], marker["pass_id"], reason}
+        )
+
+      true ->
+        :ok
     end
   end
 
