@@ -234,4 +234,73 @@ defmodule Archeto.ApplicationTest do
       end
     end
   end
+
+  # K8S-13 (bd-2qfxlc): in the Postgres flavour the boot recovery and every
+  # leader-only child sit behind the lease (`Archeto.Leader`).
+  describe "leader_gated/2 (the single-writer fence)" do
+    defp gated(flavour, auto_start? \\ true) do
+      [auto_start?: auto_start?] |> Application.children() |> Application.leader_gated(flavour)
+    end
+
+    defp ids(children), do: Enum.map(children, &child_id/1)
+
+    defp leader_children(top) do
+      Enum.find_value(top, fn
+        {Archeto.Leader.Supervisor, opts} -> Keyword.fetch!(opts, :children)
+        _ -> nil
+      end)
+    end
+
+    test "the SQLite flavour keeps the flat tree and its pid-file guard" do
+      flat = Application.children(auto_start?: true)
+      assert gated(:sqlite) == flat
+      assert Archeto.SingleInstance in ids(flat)
+    end
+
+    test "Postgres: the lease replaces the pid-file guard and nothing leader-only is outside it" do
+      top_ids = ids(gated(:postgres))
+
+      assert Archeto.Leader.Supervisor in top_ids
+      refute Archeto.SingleInstance in top_ids
+
+      for leader_only <- [
+            Archeto.Boot.Migrator,
+            :reconcile_boot_task,
+            :session_adoption_boot_task,
+            :merge_queue_boot_task,
+            Archeto.Board.Autopilot,
+            Archeto.Worker.Supervisor
+          ] do
+        refute leader_only in top_ids, "#{inspect(leader_only)} must wait for the lease"
+      end
+    end
+
+    test "Postgres: the infrastructure and the drain stay outside the fence" do
+      top = gated(:postgres)
+
+      for always <- [Archeto.Repo, Archeto.Vault, Archeto.Shutdown, Archeto.TaskSupervisor] do
+        assert always in ids(top)
+      end
+
+      refute Archeto.Shutdown in ids(leader_children(top))
+    end
+
+    test "Postgres: boot recovery and the sweep run inside the subtree, in the flat order" do
+      flat_ids = ids(Application.children(auto_start?: true))
+      inside = ids(leader_children(gated(:postgres)))
+
+      assert :reconcile_boot_task in inside
+
+      assert Enum.find_index(inside, &(&1 == Archeto.Boot.Migrator)) <
+               Enum.find_index(inside, &(&1 == :reconcile_boot_task))
+
+      # Nothing after the guard was dropped or reordered: only the drain moved out.
+      after_guard = flat_ids |> Enum.drop_while(&(&1 != Archeto.SingleInstance)) |> tl()
+      assert inside == after_guard -- [Archeto.Shutdown]
+    end
+
+    test "without boot tasks (the test env) there is no guard to replace" do
+      assert gated(:postgres, false) == Application.children(auto_start?: false)
+    end
+  end
 end

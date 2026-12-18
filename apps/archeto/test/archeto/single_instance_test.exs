@@ -55,4 +55,22 @@ defmodule Archeto.SingleInstanceTest do
     # Fail safe: a missing guard must never green-light the destructive sweep.
     refute SingleInstance.primary?(:single_instance_absent)
   end
+
+  # K8S-13: the Postgres flavour's verdict is the leader lease, not the pid file.
+  describe "verdict/2 on the Postgres flavour" do
+    test "is false when no leader runs (fail safe)" do
+      refute SingleInstance.verdict(:postgres, SingleInstance)
+    end
+
+    test "is the lease verdict of the leader, ignoring the pid-file guard" do
+      name = Archeto.Leader
+      :ets.new(name, [:named_table, :public])
+      :ets.insert(name, {:lease, 7, System.monotonic_time(:millisecond) + 60_000})
+      assert SingleInstance.verdict(:postgres, :single_instance_absent)
+
+      :ets.insert(name, {:lease, 7, System.monotonic_time(:millisecond) - 1})
+      refute SingleInstance.verdict(:postgres, :single_instance_absent)
+      :ets.delete(name)
+    end
+  end
 end

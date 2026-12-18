@@ -59,6 +59,29 @@ defmodule Archeto.Quota.GrantRefresher do
   after it (2026-11-27 02:07Z, `{:cli_exit, 1}`). Any new `claude` run against this config dir must go
   through `refresh/3`'s lock or not exist.
 
+  ## A grant stored in the database (bd-832hdm)
+
+  A pod has no portable disk for `.credentials.json`, and the grant *rotates*,
+  so a `:cli_credentials_grant` credential keeps its content encrypted in
+  `provider_credentials` (`Archeto.Quota.GrantStore`; ref `"db:<account_id>"`).
+  To refresh it, the refresher
+
+    1. takes a database lease for the grant (`quota-grant:<account_id>`) —
+       the loser of a race stands down without running the CLI, and sees the
+       winner's grant on its next read;
+    2. re-reads the grant under the lease and, if it is no longer near expiry,
+       stops;
+    3. writes the payload into a private (0700) tmp `CLAUDE_CONFIG_DIR`, runs
+       the CLI there, and reads the rotated file back;
+    4. stores it with compare-and-swap (`Archeto.Accounts.rotate_grant_payload/3`:
+       the active row must still be the one step 2 read, else nothing is
+       written and the newer grant is kept), then removes the tmp dir.
+
+  Nothing is left on disk. The rotated refresh token exists only in that tmp
+  dir until step 4, so a write that fails is retried, and past that held in
+  memory and retried first thing next tick rather than dropped. The path mode
+  above is unchanged for host installs.
+
   ## Neutral cwd
 
   The CLI runs from `:cwd` (default `<scratch_root>/quota-grant-refresh`) —
@@ -96,6 +119,7 @@ defmodule Archeto.Quota.GrantRefresher do
   alias Archeto.Config.Paths
   alias Archeto.Messages.CoordinatorNotifier
   alias Archeto.Quota.GrantFile
+  alias Archeto.Quota.GrantStore
   alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.SpawnEnv
   alias Archeto.Worker.Timeout
@@ -249,11 +273,14 @@ defmodule Archeto.Quota.GrantRefresher do
       last_failure_at: nil,
       escalated_failure?: false,
       warned_refresh_token_expiry: nil,
-      account_id: nil
+      account_id: nil,
+      unpersisted: nil
     }
   end
 
   defp check(path, entry, state) do
+    entry = retry_unpersisted(entry, path, state)
+
     case GrantFile.read(path) do
       {:ok, grant} ->
         entry
@@ -306,7 +333,13 @@ defmodule Archeto.Quota.GrantRefresher do
 
   defp backing_off?(_entry, _state), do: false
 
-  defp refresh(entry, %GrantFile{path: path}, state) do
+  defp refresh(entry, %GrantFile{path: path} = grant, state) do
+    if GrantStore.db_ref?(path),
+      do: refresh_db(entry, grant, state),
+      else: refresh_path(entry, grant, state)
+  end
+
+  defp refresh_path(entry, %GrantFile{path: path}, state) do
     case acquire_lock(path, state) do
       :ok ->
         try do
@@ -348,7 +381,7 @@ defmodule Archeto.Quota.GrantRefresher do
 
   defp run_refresh(entry, %GrantFile{path: path} = grant, state) do
     with {:ok, cwd} <- neutral_cwd(state),
-         :ok <- run_cli(path, cwd, state),
+         :ok <- run_cli(GrantFile.config_dir(path), cwd, state),
          {:ok, renewed} <- reread(path),
          :ok <- expiry_moved(grant, renewed) do
       Logger.info(
@@ -364,6 +397,179 @@ defmodule Archeto.Quota.GrantRefresher do
       }
     else
       {:error, reason} -> fail(entry, path, reason)
+    end
+  end
+
+  # ---- a grant stored in the database ------------------------------------
+
+  # bd-832hdm. The lease (`GrantStore.acquire_lease/2`) is what keeps two
+  # refreshers from both running the CLI on one refresh token; the
+  # compare-and-swap on the write (`persist_rotation/4`) is what keeps a stale
+  # result from overwriting a newer grant. The lease's TTL covers the CLI's
+  # hard timeout, its kill grace and the persist, so a crashed holder's lease
+  # expires by itself.
+  defp refresh_db(entry, %GrantFile{path: path}, state) do
+    ttl_ms = state.cli_timeout_ms + 90_000
+
+    case GrantStore.acquire_lease(path, ttl_ms) do
+      {:ok, lease} ->
+        try do
+          refresh_db_locked(entry, path, state)
+        after
+          GrantStore.release_lease(lease)
+        end
+
+      :held ->
+        Logger.debug("Archeto.Quota.GrantRefresher: #{path} is being refreshed elsewhere")
+        entry
+    end
+  end
+
+  # Under the lease: the grant may have been renewed by whoever held it before
+  # us, so read it again — the loser of a race sees the winner's fresh grant
+  # and spends no CLI run.
+  defp refresh_db_locked(entry, path, state) do
+    case GrantStore.read_raw(path) do
+      {:ok, %GrantFile{expires_at: %DateTime{} = at} = grant, json} ->
+        if ms_until(at) > state.refresh_window_ms do
+          %{
+            recovered(entry)
+            | expires_at: at,
+              refresh_token_expires_at: grant.refresh_token_expires_at
+          }
+        else
+          run_db_refresh(entry, grant, json, state)
+        end
+
+      {:ok, grant, json} ->
+        run_db_refresh(entry, grant, json, state)
+
+      {:error, reason} ->
+        fail(entry, path, {:unreadable, reason})
+    end
+  end
+
+  # The stored payload is written to a private (0700) tmp `CLAUDE_CONFIG_DIR`,
+  # the CLI refreshes it there, and the rotated payload goes back to the row
+  # before the dir is removed. Nothing is left on disk.
+  defp run_db_refresh(entry, %GrantFile{path: path} = grant, json, state) do
+    with {:ok, cwd} <- neutral_cwd(state),
+         {:ok, dir} <- private_config_dir(json) do
+      try do
+        with :ok <- run_cli(dir, cwd, state),
+             {:ok, renewed_json, renewed} <- read_private(dir, path),
+             :ok <- expiry_moved(grant, renewed) do
+          persist_rotation(entry, grant, renewed_json, renewed)
+        else
+          {:error, reason} -> fail(entry, path, reason)
+        end
+      after
+        File.rm_rf(dir)
+      end
+    else
+      {:error, reason} -> fail(entry, path, reason)
+    end
+  end
+
+  defp private_config_dir(json) do
+    dir = Path.join(System.tmp_dir!(), "arb-grant-refresh-#{System.unique_integer([:positive])}")
+    file = Path.join(dir, ".credentials.json")
+
+    with :ok <- File.mkdir_p(dir),
+         :ok <- File.chmod(dir, 0o700),
+         :ok <- File.write(file, json),
+         :ok <- File.chmod(file, 0o600) do
+      {:ok, dir}
+    else
+      {:error, reason} ->
+        File.rm_rf(dir)
+        {:error, {:private_config_dir, reason}}
+    end
+  end
+
+  defp read_private(dir, ref) do
+    with {:ok, content} <- File.read(Path.join(dir, ".credentials.json")),
+         {:ok, grant} <- GrantFile.parse(content, ref, nil) do
+      {:ok, content, grant}
+    else
+      {:error, reason} -> {:error, {:unreadable_after_refresh, reason}}
+    end
+  end
+
+  # The CLI has rotated the refresh token, so the old row is now useless: this
+  # write is what keeps the grant alive. Transient database errors are retried;
+  # if it still cannot be stored, the rotated payload is kept in memory and
+  # retried first thing next tick (`retry_unpersisted/3`) rather than lost.
+  @persist_attempts 3
+
+  defp persist_rotation(entry, %GrantFile{path: path} = grant, renewed_json, renewed) do
+    case persist_with_retry(path, grant.credential_id, renewed_json, @persist_attempts) do
+      {:ok, _stored} ->
+        Logger.info(
+          "Archeto.Quota.GrantRefresher: renewed #{path}; access token now expires " <>
+            "#{DateTime.to_iso8601(renewed.expires_at)}"
+        )
+
+        %{
+          recovered(entry)
+          | expires_at: renewed.expires_at,
+            refresh_token_expires_at: renewed.refresh_token_expires_at,
+            last_refresh_at: DateTime.utc_now(),
+            unpersisted: nil
+        }
+
+      {:error, :stale} ->
+        # The row changed under the refresh (an operator logged in again): that
+        # grant is newer than this result, which is dropped. Not a failure; the
+        # next tick judges the grant that is there.
+        Logger.info(
+          "Archeto.Quota.GrantRefresher: #{path} was replaced during its refresh; " <>
+            "keeping the newer grant"
+        )
+
+        entry
+
+      {:error, reason} ->
+        entry = %{entry | unpersisted: %{credential_id: grant.credential_id, json: renewed_json}}
+        fail(entry, path, {:persist_failed, reason})
+    end
+  end
+
+  defp persist_with_retry(ref, credential_id, json, attempts) do
+    case safe_persist(ref, credential_id, json) do
+      {:error, reason} when reason != :stale and attempts > 1 ->
+        persist_with_retry(ref, credential_id, json, attempts - 1)
+
+      result ->
+        result
+    end
+  end
+
+  defp safe_persist(ref, credential_id, json) do
+    GrantStore.persist(ref, credential_id, json)
+  rescue
+    e -> {:error, Exception.message(e)}
+  end
+
+  # A rotated payload the last tick could not store. Under the lease and the
+  # same compare-and-swap as any rotation.
+  defp retry_unpersisted(%{unpersisted: nil} = entry, _path, _state), do: entry
+
+  defp retry_unpersisted(%{unpersisted: pending} = entry, path, state) do
+    case GrantStore.acquire_lease(path, state.cli_timeout_ms + 90_000) do
+      {:ok, lease} ->
+        try do
+          case persist_with_retry(path, pending.credential_id, pending.json, @persist_attempts) do
+            {:ok, _} -> %{entry | unpersisted: nil}
+            {:error, :stale} -> %{entry | unpersisted: nil}
+            {:error, _} -> entry
+          end
+        after
+          GrantStore.release_lease(lease)
+        end
+
+      :held ->
+        entry
     end
   end
 
@@ -473,7 +679,7 @@ defmodule Archeto.Quota.GrantRefresher do
   # output goes to /dev/null at the shell level so a lingering grandchild
   # holding the pipe can't wedge the port. Only the exit status matters: the
   # refresh is judged by re-reading the grant file.
-  defp run_cli(path, cwd, state) do
+  defp run_cli(config_dir, cwd, state) do
     case System.find_executable(state.claude_cmd) do
       nil ->
         {:error, {:executable_not_found, state.claude_cmd}}
@@ -485,7 +691,7 @@ defmodule Archeto.Quota.GrantRefresher do
         # way than the grant file in `CLAUDE_CONFIG_DIR` (an inherited
         # CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_* / Bedrock / Vertex var) skips the
         # refresh; the allowlist drops all of those, so only the dir is added.
-        env = SpawnEnv.cmd_env([{"CLAUDE_CONFIG_DIR", GrantFile.config_dir(path)}], "claude")
+        env = SpawnEnv.cmd_env([{"CLAUDE_CONFIG_DIR", config_dir}], "claude")
 
         task =
           Task.async(fn ->
