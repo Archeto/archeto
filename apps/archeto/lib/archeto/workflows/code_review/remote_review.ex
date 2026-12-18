@@ -41,11 +41,14 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
   module with `Executor.Node`'s `prepare/3` and `open/1`) and `:timeout_ms`.
   """
 
+  alias Archeto.Agents.SecurityPolicy
   alias Archeto.NodeAgent.RunSpec
+  alias Archeto.Nodes.Allowlist
   alias Archeto.Nodes.Placement
   alias Archeto.Tasks.Workspace
   alias Archeto.Worker.ContainerSpawn
   alias Archeto.Worker.Executor.Node, as: NodeExecutor
+  alias Archeto.Worker.GitLayout
   alias Archeto.Worker.RunTmp
 
   # A Tier-2 review is the long pole of a PR: the same ceiling a reviewer pass gets.
@@ -63,7 +66,8 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
   @doc """
   Decide where a Tier-2 review of `workspace` runs. `key` names the slot a node
   placement reserves for the calling process (`release/1` gives it back).
-  `opts` are `Placement.place/2`'s (`:nodes`, `:remote_available?`, ...).
+  `opts` are `Placement.place/2`'s (`:nodes`, `:remote_available?`, ...) plus `:repo`,
+  the `repo_paths` key the sandbox policy and registry are scoped to.
 
   A `local_only` or `prefer_local` workspace is `:local` without a node being
   looked at.
@@ -73,16 +77,8 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
     mode = Placement.mode(workspace)
 
     if mode in [:prefer_remote, :remote_only] do
-      request = %{
-        task_id: key,
-        workspace_id: workspace && Map.get(workspace, :id),
-        kind: :review,
-        provider: :claude,
-        layout: :private_clone,
-        no_pr?: false,
-        mode: mode
-      }
-
+      {repo, opts} = Keyword.pop(opts, :repo)
+      request = request(workspace, key, repo, mode)
       placement_opts = Keyword.merge(config(:placement, []), opts)
 
       case Placement.place(request, placement_opts) do
@@ -93,6 +89,37 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
     else
       :local
     end
+  end
+
+  # The placement request, built the way `PassPlacement.place/2` builds a pass's: the
+  # workspace's node allowlist (`worker.placement_nodes`) and image registry bound which
+  # node may take the untrusted PR head, and the sandbox policy decides whether a node can
+  # run it at all. A node runs podman on a private clone; a workspace whose backend is
+  # bwrap (the review checkout would be a linked worktree) is `:not_podman` and stays on
+  # the server (`prefer_remote`) or is held (`remote_only`). Under `sandbox.backend: auto`
+  # placement picks the backend, so the layout asked about is a private clone.
+  defp request(workspace, key, repo, mode) do
+    policy =
+      workspace
+      |> SecurityPolicy.resolve(%{}, repo)
+      |> SecurityPolicy.for_subject("claude", nil)
+
+    auto? = SecurityPolicy.auto?(policy)
+
+    %{
+      task_id: key,
+      workspace_id: workspace && Map.get(workspace, :id),
+      kind: :review,
+      provider: :claude,
+      layout: if(auto?, do: :private_clone, else: GitLayout.for_policy(policy)),
+      auto?: auto?,
+      local_backend: SecurityPolicy.local_backend(policy),
+      no_pr?: false,
+      git_credential: Placement.git_credential(workspace, repo),
+      registry: Placement.image_registry(workspace, repo),
+      mode: mode,
+      allowed_nodes: Allowlist.selectors(workspace)
+    }
   end
 
   defp config(key, default),
@@ -307,25 +334,30 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
     collect(handle, deadline, [], %{})
   end
 
+  # A whole line (`:eol`) ends in a newline; a `:noeol` fragment (a line longer than the
+  # Port's line buffer) is continued by the next chunk, so no newline goes inside it.
+  defp chunk(:noeol, line), do: line
+  defp chunk(_eol, line), do: [line, ?\n]
+
   defp collect(handle, deadline, lines, outcome) do
     wait = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
-      {^handle, {:data, {_kind, line}}} ->
-        collect(handle, deadline, [line | lines], outcome)
+      {^handle, {:data, {kind, line}}} ->
+        collect(handle, deadline, [chunk(kind, line) | lines], outcome)
 
       {^handle, {:outcome, info}} ->
         collect(handle, deadline, lines, info)
 
       {^handle, {:exit_status, code}} ->
-        raw = lines |> Enum.reverse() |> Enum.join("\n")
+        raw = lines |> Enum.reverse() |> IO.iodata_to_binary()
 
         if Map.get(outcome, :node_lost?, false),
           do: {:error, :node_lost, raw},
           else: {:ok, code, raw}
     after
       wait ->
-        {:error, :timeout, lines |> Enum.reverse() |> Enum.join("\n")}
+        {:error, :timeout, lines |> Enum.reverse() |> IO.iodata_to_binary()}
     end
   end
 end

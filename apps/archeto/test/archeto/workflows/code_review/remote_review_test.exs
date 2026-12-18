@@ -11,7 +11,15 @@ defmodule Archeto.Workflows.CodeReview.RemoteReviewTest do
   alias Archeto.Tasks.Workspace
   alias Archeto.Workflows.CodeReview.RemoteReview
 
-  defp ws(mode), do: %Workspace{id: "ws-1", config: %{"worker" => %{"placement" => mode}}}
+  defp ws(mode, worker \\ %{}, sandbox \\ %{"backend" => "podman"}) do
+    %Workspace{
+      id: "ws-1",
+      config: %{
+        "worker" => Map.put(worker, "placement", mode),
+        "agent" => %{"security" => %{"sandbox" => sandbox}}
+      }
+    }
+  end
 
   defp row(name, attrs \\ []) do
     Map.merge(
@@ -64,6 +72,32 @@ defmodule Archeto.Workflows.CodeReview.RemoteReviewTest do
       assert {:held, info} = place(ws("remote_only"), [row("full", live: 2)])
       assert info.mode == :remote_only
       assert is_binary(info.message)
+    end
+
+    test "the workspace's node allowlist bounds which node takes the untrusted PR head" do
+      # `placement_nodes` names node b; only a is free.
+      workspace = &ws(&1, %{"placement_nodes" => ["name:b"]})
+
+      assert :local == place(workspace.("prefer_remote"), [row("a")])
+      assert {:held, info} = place(workspace.("remote_only"), [row("a")])
+      assert info.mode == :remote_only
+
+      # the allowed node, when free, takes it
+      for mode <- ["prefer_remote", "remote_only"] do
+        assert {:node, %{name: "b"}} = place(workspace.(mode), [row("a"), row("b")])
+      end
+    end
+
+    test "a bwrap workspace cannot run its review on a node: server (prefer_remote) or held" do
+      bwrap = fn mode -> ws(mode, %{}, %{"backend" => "bwrap"}) end
+
+      assert :local == place(bwrap.("prefer_remote"), [row("a")])
+      assert {:held, %{mode: :remote_only}} = place(bwrap.("remote_only"), [row("a")])
+    end
+
+    test "sandbox.backend: auto lets a node take it" do
+      auto = ws("prefer_remote", %{}, %{"backend" => "auto"})
+      assert {:node, %{name: "a"}} = place(auto, [row("a")])
     end
 
     test "an unknown placement value is local_only, not remote" do
@@ -179,6 +213,17 @@ defmodule Archeto.Workflows.CodeReview.RemoteReviewTest do
       send(self(), {handle, {:exit_status, 0}})
 
       assert {:ok, 0, "{\"type\":\"a\"}\ntail"} = RemoteReview.collect(handle, 1_000)
+    end
+
+    test "a line the port split into :noeol fragments is rejoined without a newline inside it" do
+      handle = {:remote, {"n", "r", make_ref()}}
+      send(self(), {handle, {:data, {:noeol, "{\"type\":\"res"}}})
+      send(self(), {handle, {:data, {:eol, "ult\"}"}}})
+      send(self(), {handle, {:data, {:eol, "{\"type\":\"b\"}"}}})
+      send(self(), {handle, {:exit_status, 0}})
+
+      assert {:ok, 0, "{\"type\":\"result\"}\n{\"type\":\"b\"}\n"} =
+               RemoteReview.collect(handle, 1_000)
     end
 
     test "a lost node is an error, not an empty review" do

@@ -716,7 +716,7 @@ defmodule Archeto.Reviews.ExternalReview do
     slot = review_slot(record, mr_ref)
 
     {checkout_path, base_ref, review_node} =
-      provision_checkout(adapter, mr_ref, workspace, repo_path, slot)
+      provision_checkout(adapter, mr_ref, workspace, repo_path, slot, Map.get(opts, :repo))
 
     state =
       %{
@@ -747,6 +747,7 @@ defmodule Archeto.Reviews.ExternalReview do
       }
       |> maybe_put(:review_cwd, checkout_path)
       |> maybe_put(:review_node, review_node)
+      |> maybe_put(:repo, Map.get(opts, :repo))
       # bd-5yp6yn: when a checkout was provisioned, route :read_diff through
       # it (`git diff base_ref..HEAD`) instead of the REST diff endpoint,
       # which 406s once a PR's diff exceeds GitHub's 20k-line cap.
@@ -868,15 +869,15 @@ defmodule Archeto.Reviews.ExternalReview do
   # success, `{nil, nil}` on any failure (missing repo_path, adapter can't
   # answer `get/1`, git failure) — never raises, and never blocks the review
   # on a checkout problem.
-  defp provision_checkout(_adapter, _mr_ref, _workspace, nil, _slot), do: {nil, nil, nil}
-  defp provision_checkout(_adapter, _mr_ref, _workspace, "", _slot), do: {nil, nil, nil}
+  defp provision_checkout(_adapter, _mr_ref, _workspace, nil, _slot, _repo), do: {nil, nil, nil}
+  defp provision_checkout(_adapter, _mr_ref, _workspace, "", _slot, _repo), do: {nil, nil, nil}
 
-  defp provision_checkout(adapter, mr_ref, workspace, repo_path, slot) do
+  defp provision_checkout(adapter, mr_ref, workspace, repo_path, slot, repo) do
     Mergers.prepare(workspace)
 
     case pr_baseline_for(adapter, mr_ref) do
       {sha, base_ref} when is_binary(sha) and sha != "" ->
-        case RemoteReview.place(workspace, slot) do
+        case RemoteReview.place(workspace, slot, repo: repo) do
           :local -> provision_local(repo_path, sha, base_ref, mr_ref)
           {:node, row} -> provision_for_node(repo_path, sha, base_ref, mr_ref, row, slot)
           {:held, info} -> tier1_only(mr_ref, slot, "held: #{inspect(info[:message] || info)}")
