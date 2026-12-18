@@ -76,9 +76,7 @@ defmodule Archeto.Worker.PromptLog do
   """
   @spec append(String.t(), binary()) :: :ok | {:error, term()}
   def append(run_id, content) when is_binary(run_id) and run_id != "" and is_binary(content) do
-    path = path_for(run_id)
-
-    case File.read(path) do
+    case read(run_id) do
       {:ok, existing} -> write(run_id, existing <> "\n\n--- continued ---\n\n" <> content)
       {:error, :enoent} -> write(run_id, content)
       {:error, _} = err -> err

@@ -176,7 +176,7 @@ defmodule Archeto.Worker.OutputLog do
     File.regular?(path_for(run_id)) or
       (RunLogStore.enabled?() and
          (RunLogStore.durable?(:transcript, run_id) or
-            match?({:ok, _, _}, RunLogStore.fetch_transcript(run_id))))
+            match?({:ok, off} when off > 0, RunLogStore.store_offset(run_id))))
   end
 
   def exists?(_), do: false

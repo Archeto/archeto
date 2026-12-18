@@ -213,6 +213,38 @@ defmodule Archeto.Worker.RunLogStoreTest do
       assert File.regular?(SessionArchive.path_for(run_id))
     end
 
+    test "exists?/1 and the serializer agree with read_lines on an empty local cache", %{
+      run_id: run_id,
+      log_root: log_root
+    } do
+      {:ok, h} = OutputLog.open(run_id)
+      OutputLog.append(h, "a")
+      OutputLog.append(h, "b")
+      OutputLog.close(h)
+      :ok = RunLogStore.finalize(run_id)
+      File.rm_rf!(log_root)
+
+      assert OutputLog.exists?(run_id)
+      refute OutputLog.exists?("never-#{run_id}")
+
+      entry = Archeto.Workers.Serializer.run_log_entry(%Archeto.Workers.Run{id: run_id})
+      assert entry.transcript_exists
+      assert entry.line_count == 2
+    end
+
+    test "PromptLog.append/2 extends the stored prompt when the local file is gone", %{
+      run_id: run_id,
+      log_root: log_root
+    } do
+      :ok = PromptLog.write(run_id, "first")
+      :ok = RunLogStore.finalize(run_id)
+      File.rm_rf!(log_root)
+
+      assert :ok = PromptLog.append(run_id, "nudge")
+      assert {:ok, text} = PromptLog.read(run_id)
+      assert text == "first\n\n--- continued ---\n\nnudge"
+    end
+
     test "a run that was never stored is still :enoent", %{run_id: run_id} do
       assert {:error, :enoent} = OutputLog.read_lines(run_id)
       assert {:error, :enoent} = PromptLog.read(run_id)
