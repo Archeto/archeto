@@ -7,10 +7,10 @@ defmodule Archeto.Boot.ReconcileSweep do
        a home clone the restart lost with the cache root (a pod's) is rebuilt from
        the object store, once `Archeto.Repos.Provisioner` has cloned the main repos
        again. First, because both steps below work in home clones: recovery collects
-       a node's retained work into one (`Nodes.Recovery.context/1` refuses a run
-       whose clone is gone, `:no_home_clone`) and the Reconciler resumes from one.
-       Bounded, a no-op when mirroring is off, and like recovery it never stops the
-       sweep: a clone not rebuilt here is rebuilt by its ticket's next resume.
+       a node's retained work into one (`Nodes.Recovery.context/1`, which without
+       one answers `:no_home_clone`) and the Reconciler resumes from one. Bounded, a
+       no-op when mirroring is off, and like recovery it never stops the sweep: a
+       clone not rebuilt here is rebuilt lazily, by recovery or its ticket's resume.
     1. **`Archeto.Nodes.Recovery.await/1`** (RW12, `docs/design/remote-workers.md`
        §10.5): hand each run a node kept across the restart to a new Worker when it
        can (adoption, bd-4p1vui, §10.4.3), else pull what the node retained into the
