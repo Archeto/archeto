@@ -36,8 +36,10 @@ defmodule Archeto.Application do
   # K8S-14 (bd-7n30mb): pod-mode boot work on the primary, before any run. Nothing outside
   # pod mode.
   defp pod_mode_boot(:primary) do
-    _ = Archeto.PodMode.Boot.run()
-    :ok
+    case Archeto.PodMode.Boot.run() do
+      {:error, _} = error -> error
+      _ -> :ok
+    end
   end
 
   defp pod_mode_boot(_role), do: :ok

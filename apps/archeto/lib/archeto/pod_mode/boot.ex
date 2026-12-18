@@ -14,13 +14,26 @@ defmodule Archeto.PodMode.Boot do
 
   alias Archeto.Nodes.Checkout
 
-  @doc "Sweep when running in pod mode: `:ok`, or `:skipped` outside it."
-  @spec run(Path.t()) :: :ok | :skipped
+  @doc """
+  The pod-mode boot work: `:skipped` outside pod mode; in it, `{:error, {:invalid_install_id,
+  message}}` when the configured install id is malformed or unreadable (the boot stops: a
+  fresh id would orphan the node containers), else the sweep and `:ok`.
+  """
+  @spec run(Path.t()) :: :ok | :skipped | {:error, {:invalid_install_id, String.t()}}
   def run(home \\ Archeto.Env.data_home()) do
     if Archeto.PodMode.enabled?() do
-      {:ok, removed} = sweep_node_checkout(home)
-      if removed > 0, do: Logger.info("pod mode: swept #{removed} stale node-checkout entries")
-      :ok
+      case Archeto.PodMode.install_id() do
+        {:error, message} ->
+          {:error, {:invalid_install_id, message}}
+
+        _ ->
+          {:ok, removed} = sweep_node_checkout(home)
+
+          if removed > 0,
+            do: Logger.info("pod mode: swept #{removed} stale node-checkout entries")
+
+          :ok
+      end
     else
       :skipped
     end

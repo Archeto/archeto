@@ -63,12 +63,16 @@ defmodule Archeto.PodMode.MemoryMirror do
     store = store(opts)
 
     with {:ok, objects} <- store.list(@prefix, store_opts(opts)) do
-      pulled =
-        Enum.count(objects, fn object ->
-          pull_one(store, root, object, opts) == :pulled
-        end)
-
-      {:ok, %{pulled: pulled}}
+      # Any object that cannot be fetched or written fails the whole pull: a root that is
+      # missing a file the store has must never count as pulled, or the next push would
+      # delete that object.
+      Enum.reduce_while(objects, {:ok, %{pulled: 0}}, fn object, {:ok, %{pulled: n}} ->
+        case pull_one(store, root, object, opts) do
+          :pulled -> {:cont, {:ok, %{pulled: n + 1}}}
+          :skipped -> {:cont, {:ok, %{pulled: n}}}
+          {:error, reason} -> {:halt, {:error, {object.key, reason}}}
+        end
+      end)
     end
   end
 
@@ -195,15 +199,17 @@ defmodule Archeto.PodMode.MemoryMirror do
     rel = String.replace_prefix(object.key, @prefix, "")
     path = Path.join(root, rel)
 
-    with true <- safe_rel?(rel),
-         true <- needs_pull?(path, object),
-         {:ok, body} <- store.get(object.key, store_opts(opts)),
-         :ok <- File.mkdir_p(Path.dirname(path)),
-         :ok <- write_atomic(path, body) do
-      if object.last_modified, do: File.touch(path, DateTime.to_unix(object.last_modified))
-      :pulled
+    if safe_rel?(rel) and needs_pull?(path, object) do
+      with {:ok, body} <- store.get(object.key, store_opts(opts)),
+           :ok <- File.mkdir_p(Path.dirname(path)),
+           :ok <- write_atomic(path, body) do
+        if object.last_modified, do: File.touch(path, DateTime.to_unix(object.last_modified))
+        :pulled
+      else
+        {:error, reason} -> {:error, reason}
+      end
     else
-      _ -> :skipped
+      :skipped
     end
   end
 

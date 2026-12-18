@@ -77,7 +77,6 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       {"last_deploy", :core, nil, :always, plain(&check_last_deploy/0)},
       {"migrations", :core, nil, :always, plain(&check_migrations/0)},
       {"object_store", :core, nil, :always, plain(&check_object_store/0)},
-      {"pod_mode", :core, nil, :always, plain(&check_pod_mode/0)},
       {"restart_safety", :core, nil, :always, plain(&check_restart_safety/0)},
       {"merge_routing", :core, nil, :always, plain(&check_merge_routing/0)},
       {"nodes", :core, nil, :always, plain(&check_nodes/0)},
@@ -181,6 +180,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     |> Kernel.++(if darwin?, do: Darwin.checks(darwin_opts(opts, platform)), else: [])
     |> Kernel.++(ProviderClis.checks(platform["clis"], platform["path_source"]))
     |> Kernel.++(CaptureRunner.checks(platform["capture_runner"]))
+    |> Kernel.++(pod_mode_checks())
     |> Enum.sort_by(&group_rank(&1.group))
     |> collapse_skipped()
   end
@@ -1699,6 +1699,13 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       other ->
         unknown_result("object store", other)
     end
+  end
+
+  # Emitted outside `registry/1`: outside pod mode (or against a server that predates the
+  # endpoint) there are no rows at all, so it has no fixed id to count.
+  defp pod_mode_checks do
+    check_pod_mode()
+    |> Enum.map(fn r -> tag_one(r, "pod_mode." <> slug(r.name), :core, nil) end)
   end
 
   # K8S-14 (bd-7n30mb): in pod mode the server reports its pod-specific rows (screenshot

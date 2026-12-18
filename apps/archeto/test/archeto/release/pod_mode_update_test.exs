@@ -34,6 +34,19 @@ defmodule Archeto.Release.PodModeUpdateTest do
     assert InstallKind.update_instructions("v1.2.3") == PodMode.update_refusal()
   end
 
+  test "resolve_tag/2 refuses first, so no update-check state can turn it into a no-update answer" do
+    Application.put_env(:archeto, PodMode, enabled: true)
+
+    for requested <- [nil, "", "v1.2.3", "main"],
+        update <- [
+          %{update_available?: false, latest: nil},
+          %{update_available?: true, latest: "v9.9.9"}
+        ] do
+      assert {:error, {:managed_elsewhere, message}} = SelfDeploy.resolve_tag(requested, update)
+      assert message == PodMode.update_refusal()
+    end
+  end
+
   test "outside pod mode neither refuses" do
     Application.put_env(:archeto, PodMode, enabled: false)
     refute match?({:error, {:managed_elsewhere, _}}, SelfDeploy.start("not-a-tag"))

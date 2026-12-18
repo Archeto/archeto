@@ -115,19 +115,25 @@ defmodule Archeto.Release.SelfDeploy do
   `Archeto.Release.UpdateCheck.state/0` map) says one is available.
   """
   @spec resolve_tag(String.t() | nil, map()) ::
-          {:ok, String.t()} | {:error, :invalid_tag | :no_update}
-  def resolve_tag(requested, update) when requested in [nil, ""] do
+          {:ok, String.t()}
+          | {:error, :invalid_tag | :no_update | {:managed_elsewhere, String.t()}}
+  def resolve_tag(requested, update) do
+    # Pod mode refuses every deploy request first, whatever the update check says.
+    with :ok <- ensure_not_pod_mode(), do: do_resolve_tag(requested, update)
+  end
+
+  defp do_resolve_tag(requested, update) when requested in [nil, ""] do
     case update do
       %{update_available?: true, latest: tag} when is_binary(tag) -> {:ok, tag}
       _ -> {:error, :no_update}
     end
   end
 
-  def resolve_tag(requested, _update) when is_binary(requested) do
+  defp do_resolve_tag(requested, _update) when is_binary(requested) do
     if Regex.match?(@tag_re, requested), do: {:ok, requested}, else: {:error, :invalid_tag}
   end
 
-  def resolve_tag(_requested, _update), do: {:error, :invalid_tag}
+  defp do_resolve_tag(_requested, _update), do: {:error, :invalid_tag}
 
   @doc "The deploy-unit name for `tag`."
   @spec unit_name(String.t()) :: String.t()

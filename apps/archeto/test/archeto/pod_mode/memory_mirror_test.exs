@@ -6,12 +6,30 @@ defmodule Archeto.PodMode.MemoryMirrorTest.UnreachableStore do
   def delete(_key, _opts), do: raise("a push must never run before a successful pull")
 end
 
+defmodule Archeto.PodMode.MemoryMirrorTest.PartialStore do
+  @moduledoc false
+  # The listing works, one object cannot be fetched.
+  def list(_prefix, _opts) do
+    {:ok,
+     [
+       %{key: "memory/a.md", size: 1, last_modified: DateTime.utc_now(), etag: nil},
+       %{key: "memory/b.md", size: 1, last_modified: DateTime.utc_now(), etag: nil}
+     ]}
+  end
+
+  def get("memory/a.md", _opts), do: {:ok, "a"}
+  def get(_key, _opts), do: {:error, {:http, 500, "InternalError"}}
+  def put(_key, _body, _opts), do: raise("a push must never run before a successful pull")
+  def delete(_key, _opts), do: raise("a push must never run before a successful pull")
+end
+
 defmodule Archeto.PodMode.MemoryMirrorTest do
   use ExUnit.Case, async: false
 
   alias Archeto.ObjectStore
   alias Archeto.ObjectStore.Config
   alias Archeto.PodMode.MemoryMirror
+  alias Archeto.PodMode.MemoryMirrorTest.PartialStore
   alias Archeto.PodMode.MemoryMirrorTest.UnreachableStore
 
   @moduletag :tmp_dir
@@ -78,6 +96,12 @@ defmodule Archeto.PodMode.MemoryMirrorTest do
     assert Map.keys(remote(config)) == ["memory/a.md"]
   end
 
+  test "pull/2 fails when any object cannot be fetched, so it never counts as pulled",
+       %{root: root, config: config} do
+    assert {:error, {"memory/b.md", {:http, 500, _}}} =
+             MemoryMirror.pull(root, config: config, object_store: PartialStore)
+  end
+
   describe "the server" do
     test "pulls on start, then writes through on changed/1", %{root: root, config: config} do
       :ok = ObjectStore.put("memory/seed.md", "seeded", config: config)
@@ -116,6 +140,23 @@ defmodule Archeto.PodMode.MemoryMirrorTest do
       assert %{pulled?: false} = MemoryMirror.state(pid)
       assert %{pushes: 0} = MemoryMirror.flush(pid)
       assert {:ok, "keep me"} = ObjectStore.get("memory/precious.md", config: config)
+    end
+
+    test "a partial pull leaves pulled? false and never pushes or deletes",
+         %{root: root, config: config} do
+      pid =
+        start_supervised!(
+          {MemoryMirror,
+           name: :mm_partial,
+           root: root,
+           config: config,
+           object_store: PartialStore,
+           interval_ms: 3_600_000,
+           debounce_ms: 0}
+        )
+
+      assert %{pulled?: false} = MemoryMirror.state(pid)
+      assert %{pulled?: false, pushes: 0} = MemoryMirror.flush(pid)
     end
 
     test "changed/0 with no server running is a no-op" do

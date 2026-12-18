@@ -50,4 +50,49 @@ defmodule Archeto.PodMode.BootTest do
     assert Boot.run(home) == :ok
     refute File.exists?(Path.join(scratch, "a.bundle"))
   end
+
+  describe "a configured install id that cannot be used stops the boot" do
+    setup do
+      prior = Application.get_env(:archeto, Archeto.PodMode)
+
+      on_exit(fn ->
+        if prior,
+          do: Application.put_env(:archeto, Archeto.PodMode, prior),
+          else: Application.delete_env(:archeto, Archeto.PodMode)
+      end)
+    end
+
+    test "a malformed id is an error and nothing is swept", %{tmp_dir: home} do
+      scratch = Path.join(home, "node-checkout")
+      File.mkdir_p!(scratch)
+      File.write!(Path.join(scratch, "a.bundle"), "x")
+
+      Application.put_env(:archeto, Archeto.PodMode,
+        enabled: true,
+        env: %{"WARDMAST_INSTALL_ID" => "BAD ID"}
+      )
+
+      assert {:error, {:invalid_install_id, message}} = Boot.run(home)
+      assert message =~ "WARDMAST_INSTALL_ID"
+      assert File.exists?(Path.join(scratch, "a.bundle"))
+    end
+
+    test "an unreadable id file is an error", %{tmp_dir: home} do
+      Application.put_env(:archeto, Archeto.PodMode,
+        enabled: true,
+        env: %{"WARDMAST_INSTALL_ID_FILE" => Path.join(home, "missing")}
+      )
+
+      assert {:error, {:invalid_install_id, _}} = Boot.run(home)
+    end
+
+    test "a valid id boots", %{tmp_dir: home} do
+      Application.put_env(:archeto, Archeto.PodMode,
+        enabled: true,
+        env: %{"WARDMAST_INSTALL_ID" => "abcdefghij0123456789"}
+      )
+
+      assert Boot.run(home) == :ok
+    end
+  end
 end
