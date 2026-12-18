@@ -142,7 +142,7 @@ defmodule Archeto.Worker.WorkerEnvTest do
       # ticket is about. Direct SQL bypasses Ash's write-only `worker_env`
       # argument, which has no update path for the raw encrypted column.
       Archeto.Repo.update_all(
-        from(w in "workspaces", where: w.id == ^ws.id),
+        from(w in "workspaces", where: w.id == type(^ws.id, Ecto.UUID)),
         set: [encrypted_worker_env: nil]
       )
 
@@ -185,7 +185,7 @@ defmodule Archeto.Worker.WorkerEnvTest do
         |> Base.encode64()
 
       Archeto.Repo.update_all(
-        from(w in "workspaces", where: w.id == ^ws.id),
+        from(w in "workspaces", where: w.id == type(^ws.id, Ecto.UUID)),
         set: [encrypted_worker_env: partial]
       )
 

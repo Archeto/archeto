@@ -36,17 +36,16 @@ defmodule Archeto.Events do
   next step — but it adds a window where a `broadcast/3` caller returns
   before its event is durable.
 
-  `persist/3` also runs on whatever connection/transaction its caller is in.
-  Most call sites (see below) call `broadcast/3` from inside an Ash
-  `after_action` hook, which runs inside the enclosing action's transaction.
-  If that transaction later rolls back, the `events` row it wrote
-  disappears — but the PubSub broadcast, which already fired, reached
-  subscribers before the rollback could happen. This narrowly violates "every
-  broadcast that reaches a subscriber is also persisted" for that one row.
-  It's harmless for cursor monotonicity (SQLite's `AUTOINCREMENT` just
-  leaves a gap, and every consumer already tolerates gaps in `seq`), so it's
-  left as a known, accepted caveat rather than moved to an
-  `after_transaction` hook.
+  Called inside a transaction, `broadcast/3` does neither yet: the insert and
+  both sends run once the outermost transaction commits
+  (`Archeto.Repo.after_commit/1`, in call order) and are dropped if it rolls
+  back (PG-5, bd-5isz7d). Most call sites call it from an Ash `after_action`
+  hook, which on Postgres runs inside the action's own transaction (AshSqlite
+  opens none); sending there reached subscribers before the write they announce
+  was visible, and a rolled-back write still announced itself. Each row is now
+  its own short insert after the commit, so `seq` follows commit order
+  closely, though two committers racing to insert can still land a cursor
+  out of order on Postgres.
 
   Retention is enforced by `Archeto.Events.Retention`.
 
@@ -136,6 +135,9 @@ defmodule Archeto.Events do
   Also fans out to the global topic so workspace-agnostic coordinator connections
   receive all events.
 
+  Inside a transaction, all of this waits for the commit (and is dropped on a
+  rollback); `:at` is still the time of the call.
+
   Before broadcasting, the event is persisted as an `Archeto.Events.Record`
   and the row's `seq` merged in as `:cursor` — this is what `replay/3` uses
   to fill a reconnect gap. A persist failure is logged at `:error` (visible,
@@ -164,6 +166,15 @@ defmodule Archeto.Events do
       |> Map.put(:topic, event_topic)
       |> Map.put(:at, DateTime.to_iso8601(now))
 
+    # PG-5: inside a transaction, persist and fan out once it commits.
+    Archeto.Repo.after_commit(fn -> publish(workspace_id, event, now) end)
+  rescue
+    e -> swallowed(e)
+  end
+
+  def broadcast(_workspace_id, _event_topic, _payload), do: :ok
+
+  defp publish(workspace_id, event, now) do
     event =
       case persist(workspace_id, event, now) do
         nil -> event
@@ -173,19 +184,20 @@ defmodule Archeto.Events do
     :telemetry.execute(
       [:archeto, :events, :broadcast],
       %{system_time: System.system_time()},
-      %{workspace_id: workspace_id, topic: event_topic, event: event}
+      %{workspace_id: workspace_id, topic: event.topic, event: event}
     )
 
     Phoenix.PubSub.broadcast(Archeto.PubSub, pubsub_topic(workspace_id), {:event, event})
     Phoenix.PubSub.broadcast(Archeto.PubSub, @global_topic, {:event, event})
     :ok
   rescue
-    e ->
-      Logger.debug("Archeto.Events.broadcast/3 swallowed: #{Exception.message(e)}")
-      :ok
+    e -> swallowed(e)
   end
 
-  def broadcast(_workspace_id, _event_topic, _payload), do: :ok
+  defp swallowed(e) do
+    Logger.debug("Archeto.Events.broadcast/3 swallowed: #{Exception.message(e)}")
+    :ok
+  end
 
   # bd-6i7yzq: who caused the event. A payload that already names an `:actor`
   # (gate_resolved, the cap-override events, ...) keeps it; otherwise the

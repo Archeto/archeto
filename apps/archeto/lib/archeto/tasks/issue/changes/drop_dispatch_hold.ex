@@ -7,6 +7,9 @@ defmodule Archeto.Tasks.Issue.Changes.DropDispatchHold do
 
   Best-effort: the queue may not be running for this workspace at all — the
   common case, since most tasks never hold — and that is not a failure.
+
+  Once the close commits (`Archeto.Repo.after_commit/1`, PG-5): a close that
+  rolls back keeps its hold.
   """
 
   use Ash.Resource.Change
@@ -16,7 +19,7 @@ defmodule Archeto.Tasks.Issue.Changes.DropDispatchHold do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _cs, issue ->
-      DispatchQueue.drop(issue.workspace_id, issue.id)
+      Archeto.Repo.after_commit(fn -> DispatchQueue.drop(issue.workspace_id, issue.id) end)
       {:ok, issue}
     end)
   end

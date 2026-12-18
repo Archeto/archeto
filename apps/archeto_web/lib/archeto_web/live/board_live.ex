@@ -538,10 +538,14 @@ defmodule ArchetoWeb.BoardLive do
   # One transaction: the cards above are pinned (and, where their rank
   # disagrees with the order shown, re-ranked) together with the dragged card's
   # own move, so a refused move leaves none of it behind. Listeners hear about
-  # the new order only once it is committed.
+  # the new order only once it is committed. It holds the rank lock of every
+  # workspace it touches from the start (PG-5, `Rank.transaction/2`), so the
+  # ranks it compares are not being renumbered underneath it.
   defp rerank(socket, card, band, rank_args, prefix) do
+    workspace_ids = Enum.uniq([card.workspace_id | Enum.map(prefix, & &1.workspace_id)])
+
     result =
-      Archeto.Repo.transaction(fn ->
+      Rank.transaction(workspace_ids, fn ->
         with {:ok, issue} <- Ash.get(Issue, card.id),
              {:ok, issue} <- reprioritise(issue, band_change(card, band)),
              :ok <- settle_prefix(prefix),

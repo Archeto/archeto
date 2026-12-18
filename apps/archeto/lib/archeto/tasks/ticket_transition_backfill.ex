@@ -38,16 +38,19 @@ defmodule Archeto.Tasks.TicketTransitionBackfill do
 
   ## Writes
 
-  One `BEGIN IMMEDIATE` transaction per ticket that re-checks the ticket is
-  still pending as planned before it inserts, so a concurrent run (a manual
-  eval beside a booting node) or a live transition in between skips it
-  (`raced`) instead of duplicating; the next run picks it up.
+  One transaction per ticket, under the backfill's writer lock
+  (`Archeto.Repo.WriterLock`: `BEGIN IMMEDIATE` on SQLite, an advisory lock on
+  Postgres), that re-checks the ticket is still pending as planned before it
+  inserts, so a concurrent run (a manual eval beside a booting node) or a live
+  transition in between skips it (`raced`) instead of duplicating; the next run
+  picks it up.
   """
 
   require Logger
 
   alias Archeto.Repo
   alias Archeto.Repo.Dialect
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.Lifecycle
   alias Archeto.Tasks.Lifecycle.History
   alias Archeto.Tasks.TicketTransition
@@ -312,41 +315,28 @@ defmodule Archeto.Tasks.TicketTransitionBackfill do
     end)
   end
 
-  # What makes the recheck and the insert one step against a concurrent writer:
-  # SQLite takes the write lock when the transaction begins (`mode: :immediate`).
-  # Postgres has no such mode (and rejects the option), so it takes a
-  # transaction-scoped advisory lock first; once held, the recheck reads
-  # whatever the previous holder committed.
+  # What makes the recheck and the insert one step against another run: the
+  # backfill's writer lock (`IMMEDIATE` on SQLite, an advisory lock on
+  # Postgres; once held, the recheck reads what the previous holder committed).
+  # A live transition takes no such lock on Postgres, and needs none: one that
+  # commits before the recheck moves the first row, so the ticket is `raced`;
+  # one after it appends its row after the history, as if the backfill had run
+  # first.
   defp write_ticket(%{ticket: ticket, rows: rows}) do
-    Repo.transaction(
-      fn ->
-        lock_writers!()
-
-        if still_pending?(ticket) do
-          {n, _} = Repo.insert_all(TicketTransition, rows)
-          {:ok, n}
-        else
-          :raced
-        end
-      end,
-      Dialect.pick(%{sqlite: [mode: :immediate], postgres: []})
-    )
+    WriterLock.transaction("ticket_transition_backfill", fn ->
+      if still_pending?(ticket) do
+        {n, _} = Repo.insert_all(TicketTransition, rows)
+        {:ok, n}
+      else
+        :raced
+      end
+    end)
     |> case do
       {:ok, outcome} -> outcome
       {:error, reason} -> {:error, reason}
     end
   rescue
     e -> {:error, e}
-  end
-
-  defp lock_writers! do
-    Dialect.pick(%{
-      sqlite: fn -> :ok end,
-      postgres: fn ->
-        Repo.query!("SELECT pg_advisory_xact_lock(hashtext('ticket_transition_backfill'))")
-        :ok
-      end
-    }).()
   end
 
   defp still_pending?(ticket) do

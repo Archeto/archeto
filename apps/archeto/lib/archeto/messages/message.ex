@@ -197,8 +197,13 @@ defmodule Archeto.Messages.Message do
                {:ok, message}
              end)
 
+      # Once the create commits (PG-5): an INBOX line for a message the worker
+      # cannot read back yet, or one that rolls back, misleads it.
       change after_action(fn _changeset, message, _context ->
-               Archeto.Messages.WorktreeDelivery.maybe_deliver(message)
+               Archeto.Repo.after_commit(fn ->
+                 Archeto.Messages.WorktreeDelivery.maybe_deliver(message)
+               end)
+
                {:ok, message}
              end)
     end
@@ -524,9 +529,14 @@ defmodule Archeto.Messages.Message do
   """
   def all_topic, do: "messages:*"
 
+  # Called from the actions' `after_action` hooks, which on Postgres run inside
+  # the action's transaction: send once it commits, so a subscriber reading the
+  # message back finds it, and never for a write that rolls back (PG-5).
   defp broadcast_both(workspace_id, payload) do
-    Phoenix.PubSub.broadcast(Archeto.PubSub, topic(workspace_id), payload)
-    Phoenix.PubSub.broadcast(Archeto.PubSub, all_topic(), payload)
+    Archeto.Repo.after_commit(fn ->
+      Phoenix.PubSub.broadcast(Archeto.PubSub, topic(workspace_id), payload)
+      Phoenix.PubSub.broadcast(Archeto.PubSub, all_topic(), payload)
+    end)
   end
 
   @doc """

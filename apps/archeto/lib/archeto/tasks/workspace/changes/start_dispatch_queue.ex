@@ -20,27 +20,32 @@ defmodule Archeto.Tasks.Workspace.Changes.StartDispatchQueue do
   def change(changeset, _opts, _context) do
     if DispatchQueueSupervisor.auto_start?() do
       Ash.Changeset.after_action(changeset, fn _cs, workspace ->
-        case DispatchQueueSupervisor.start_dispatch_queue(workspace.id) do
-          {:ok, _pid} ->
-            :ok
-
-          {:error, {:already_started, _pid}} ->
-            :ok
-
-          :ignore ->
-            :ok
-
-          {:error, reason} ->
-            Logger.warning(
-              "StartDispatchQueue: failed to start dispatch queue for workspace " <>
-                "#{workspace.id}: #{inspect(reason)}"
-            )
-        end
-
+        # After the commit (PG-5): the process reads the workspace from its own
+        # connection, which on Postgres cannot see the row before then.
+        Archeto.Repo.after_commit(fn -> start(workspace) end)
         {:ok, workspace}
       end)
     else
       changeset
+    end
+  end
+
+  defp start(workspace) do
+    case DispatchQueueSupervisor.start_dispatch_queue(workspace.id) do
+      {:ok, _pid} ->
+        :ok
+
+      {:error, {:already_started, _pid}} ->
+        :ok
+
+      :ignore ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "StartDispatchQueue: failed to start dispatch queue for workspace " <>
+            "#{workspace.id}: #{inspect(reason)}"
+        )
     end
   end
 end

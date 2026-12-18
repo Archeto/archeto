@@ -30,6 +30,7 @@ defmodule Archeto.Tasks.Permissions do
   alias Archeto.Guardrails.Config
   alias Archeto.Guardrails.Permissions, as: Vocabulary
   alias Archeto.Repo
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.PermissionEvent
   alias Archeto.Tasks.Workspace
@@ -148,27 +149,35 @@ defmodule Archeto.Tasks.Permissions do
     block = workspace_block(issue.workspace_id)
 
     with {:ok, %{canonical: canonical}} <- Vocabulary.parse(permission),
-         :ok <- Vocabulary.authorize_decision(canonical, authority, block),
-         :ok <- decidable(issue, canonical) do
-      # The permission change and its audit event commit together or not at all.
-      Repo.transaction(fn ->
-        result =
-          issue
-          |> Ash.Changeset.for_update(:set_permissions, %{
-            permissions: update_fun.(issue.permissions, canonical)
-          })
-          |> Ash.update()
-          |> wrap_error()
-
-        case result do
-          {:ok, updated} ->
-            record!([%{permission: canonical, event: event}], issue.id, :system, opts)
-            updated
-
-          {:error, msg} ->
-            Repo.rollback(msg)
+         :ok <- Vocabulary.authorize_decision(canonical, authority, block) do
+      # The permission change and its audit event commit together or not at
+      # all, under the ticket's permissions lock (PG-5). The list is
+      # recomputed from the ticket as it is under the lock, not from the
+      # caller's copy: two decisions on one ticket at once (a grant and a
+      # denial) each wrote a list computed from the same read, and the second
+      # undid the first.
+      WriterLock.transaction({"issue_permissions", issue.id}, fn ->
+        case decide_locked(issue.id, canonical, event, update_fun, opts) do
+          {:ok, updated} -> updated
+          {:error, msg} -> Repo.rollback(msg)
         end
       end)
+      |> wrap_error()
+    end
+  end
+
+  defp decide_locked(issue_id, canonical, event, update_fun, opts) do
+    with {:ok, issue} <- Issue |> Ash.get(issue_id) |> wrap_error(),
+         :ok <- decidable(issue, canonical),
+         {:ok, updated} <-
+           issue
+           |> Ash.Changeset.for_update(:set_permissions, %{
+             permissions: update_fun.(issue.permissions, canonical)
+           })
+           |> Ash.update()
+           |> wrap_error() do
+      record!([%{permission: canonical, event: event}], issue.id, :system, opts)
+      {:ok, updated}
     end
   end
 
@@ -185,7 +194,9 @@ defmodule Archeto.Tasks.Permissions do
   end
 
   defp wrap_error({:ok, _} = ok), do: ok
-  defp wrap_error({:error, err}), do: {:error, Exception.message(err)}
+  defp wrap_error({:error, message}) when is_binary(message), do: {:error, message}
+  defp wrap_error({:error, %{__exception__: true} = err}), do: {:error, Exception.message(err)}
+  defp wrap_error({:error, other}), do: {:error, inspect(other)}
 
   # ---- add / remove edits -----------------------------------------------------------
 

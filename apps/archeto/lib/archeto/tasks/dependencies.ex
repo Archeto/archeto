@@ -38,17 +38,26 @@ defmodule Archeto.Tasks.Dependencies do
       `TaskDetailLive` already refreshes its relationship panel on any task
       lifecycle event, so this is what makes a second tab repaint.
 
-  ## Transactions and the cycle race
+  ## Transactions and the cycle race (PG-5)
 
-  `add/4` and `remove/3` each run their resolution, guards and writes inside one
-  `Ash.transaction/2`. The cycle check is read-then-write and therefore racy
-  across two simultaneous adds; under SQLite's single writer, running it inside
-  the transaction is sufficient serialisation and no explicit lock is needed.
+  The cycle check is read-then-write: two simultaneous adds of the two halves of
+  a cycle each read a graph without the other's edge and both pass. SQLite's
+  single writer hid that; Postgres does not. So the check and the edge it admits
+  run in one `Archeto.Repo.WriterLock.transaction/3` holding the workspace's
+  graph lock (`{"dependency_graph", workspace_id}` — an edge's endpoints share a
+  workspace): on Postgres an advisory lock the second adder waits on, after which
+  its check reads the first's committed edge; on SQLite an `IMMEDIATE`
+  transaction. `remove/3` takes the same lock, so two removes of one edge cannot
+  both try to delete it. Called inside a caller's transaction (`Tasks.Create`,
+  `Tasks.BatchCreate`), the lock is held until that transaction ends.
 
-  Every guard runs *before* any write, so a guard failure has nothing to roll
-  back — it simply returns without writing. A failure of the write itself
-  (`Ash.create`, a raising `Ash.destroy!`) is rolled back by Ash. Broadcasts are
-  sent *after* the transaction, so a failed write never announces itself.
+  A guard or write failure rolls the transaction back and is returned as is.
+  Nothing else happens inside it: the parent's auto-close re-evaluation (a whole
+  `:close`, with its worker teardown and tracker sync), the broadcasts and the
+  upstream re-parenting all run after the commit — the caller's commit, when
+  there is an enclosing transaction (`Archeto.Repo.after_commit/1`) — so a
+  failed or rolled-back write never announces itself and no close runs under
+  the graph lock.
 
   ## Error shape
 
@@ -62,6 +71,8 @@ defmodule Archeto.Tasks.Dependencies do
 
   require Ash.Query
 
+  alias Archeto.Repo
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.Dependency
   alias Archeto.Tasks.DependencyGraph
   alias Archeto.Tasks.Issue
@@ -116,19 +127,17 @@ defmodule Archeto.Tasks.Dependencies do
   @spec add(String.t(), String.t(), atom() | String.t(), keyword()) ::
           {:ok, Dependency.t()} | {:error, error()}
   def add(from_id, to_id, type, opts \\ []) when is_binary(from_id) and is_binary(to_id) do
-    with {:ok, type} <- cast_type(type) do
-      transaction(fn ->
-        with {:ok, from} <- fetch_issue(from_id),
-             {:ok, to} <- fetch_issue(to_id),
-             :ok <- same_workspace(from, to),
-             :ok <- acyclic(from_id, to_id, type),
-             {:ok, dep} <- create_edge(from_id, to_id, type, opts) do
-          _ = reevaluate_auto_close(type, from)
-          {:ok, dep}
-        end
-      end)
-      |> after_commit(from_id, to_id)
-      |> sync_upstream_parent(:link, type, from_id, to_id, opts)
+    with {:ok, type} <- cast_type(type),
+         {:ok, from} <- fetch_issue(from_id),
+         {:ok, to} <- fetch_issue(to_id),
+         :ok <- same_workspace(from, to),
+         {:ok, dep} <-
+           write(from.workspace_id, fn ->
+             with :ok <- acyclic(from_id, to_id, type),
+                  do: create_edge(from_id, to_id, type, opts)
+           end) do
+      after_edge_write(:link, type, from_id, to_id, opts)
+      {:ok, dep}
     end
   end
 
@@ -152,43 +161,28 @@ defmodule Archeto.Tasks.Dependencies do
           {:ok, non_neg_integer()} | {:error, error()}
   def remove(from_id, to_id, type \\ nil, opts \\ [])
       when is_binary(from_id) and is_binary(to_id) do
-    with {:ok, type} <- cast_optional_type(type) do
-      transaction(fn ->
-        case edges_between(from_id, to_id, type) do
-          [] -> {:ok, {0, false}}
-          edges -> destroy_edges_and_reevaluate(edges, from_id)
-        end
-      end)
-      |> case do
-        {:ok, {0, _}} ->
-          {:ok, 0}
-
-        {:ok, {count, parent_of?}} ->
-          {:ok, count}
-          |> after_commit(from_id, to_id)
-          |> sync_upstream_parent(:unlink, if(parent_of?, do: :parent_of), from_id, to_id, opts)
-
-        {:error, reason} ->
-          {:error, reason}
+    with {:ok, type} <- cast_optional_type(type),
+         {:ok, edges} <-
+           write(workspace_of(from_id), fn ->
+             edges = edges_between(from_id, to_id, type)
+             Enum.each(edges, &Ash.destroy!/1)
+             {:ok, edges}
+           end) do
+      if edges != [] do
+        parent_of = if Enum.any?(edges, &(&1.type == :parent_of)), do: :parent_of
+        after_edge_write(:unlink, parent_of, from_id, to_id, opts)
       end
+
+      {:ok, length(edges)}
     end
   end
 
-  defp destroy_edges_and_reevaluate(edges, from_id) do
-    Enum.each(edges, &Ash.destroy!/1)
-    parent_of? = Enum.any?(edges, &(&1.type == :parent_of))
-
-    if parent_of? do
-      reevaluate_parent_auto_close(from_id)
-    end
-
-    {:ok, {length(edges), parent_of?}}
-  end
-
-  defp reevaluate_parent_auto_close(from_id) do
-    case fetch_issue(from_id) do
-      {:ok, parent} -> reevaluate_auto_close(:parent_of, parent)
-      _ -> :ok
+  # The lock scope of a remove: its `from` endpoint's workspace. An unknown
+  # endpoint has no edges to remove, so any scope will do.
+  defp workspace_of(issue_id) do
+    case Ash.get(Issue, issue_id) do
+      {:ok, %Issue{workspace_id: ws}} -> ws
+      _ -> nil
     end
   end
 
@@ -533,43 +527,55 @@ defmodule Archeto.Tasks.Dependencies do
   end
 
   # A `:parent_of` write changes the parent's child rollup, which is what
-  # `auto_close` keys off. Every other type leaves it untouched.
-  defp reevaluate_auto_close(:parent_of, %Issue{} = parent), do: Issue.maybe_auto_close(parent)
-  defp reevaluate_auto_close(_type, _from), do: :ok
+  # `auto_close` keys off. Every other type leaves it untouched. Reads the
+  # parent afresh: it runs after the commit.
+  defp reevaluate_auto_close(:parent_of, parent_id) do
+    case fetch_issue(parent_id) do
+      {:ok, parent} -> Issue.maybe_auto_close(parent)
+      _ -> :ok
+    end
+  end
+
+  defp reevaluate_auto_close(_type, _from_id), do: :ok
 
   # ---- transaction --------------------------------------------------------
 
-  # `Ash.transaction/2` returns `{:ok, whatever_the_function_returned}`, and
-  # short-circuits to exactly that when already inside a transaction (which is
-  # the normal case under the test sandbox, and the case when the facade is
-  # called from inside another action). Flatten it so callers see one shape.
-  defp transaction(fun) do
-    case Ash.transaction([Dependency, Issue], fun) do
-      {:ok, {:ok, _} = ok} -> ok
-      {:ok, {:error, _} = error} -> error
-      {:error, reason} -> {:error, reason}
-    end
+  # One write section under the workspace's graph lock (PG-5, see the
+  # moduledoc): `{:ok, result}`, or `{:error, reason}` with everything the
+  # section wrote rolled back.
+  defp write(workspace_id, fun) do
+    WriterLock.transaction({"dependency_graph", workspace_id}, fn ->
+      case fun.() do
+        {:ok, result} -> result
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   # ---- post-commit --------------------------------------------------------
 
-  defp after_commit({:ok, result}, from_id, to_id) do
-    broadcast_endpoints(from_id, to_id)
-    {:ok, result}
+  # What a committed edge write sets off, in order: the parent's auto-close
+  # rollup, then both endpoints' broadcasts (reloaded, so a parent that just
+  # auto-closed is announced closed), then the upstream re-parenting. After the
+  # enclosing transaction's commit when there is one (`Repo.after_commit/1`).
+  defp after_edge_write(mode, type, from_id, to_id, opts) do
+    Repo.after_commit(fn ->
+      reevaluate_auto_close(type, from_id)
+      broadcast_endpoints(from_id, to_id)
+      sync_upstream_parent(mode, type, from_id, to_id, opts)
+    end)
   end
-
-  defp after_commit({:error, reason}, _from_id, _to_id), do: {:error, reason}
 
   # Re-parent the child upstream for a `:parent_of` edge (native-epic mirroring).
   # Runs after the edge committed and never changes the result: a tracker
   # failure is logged, not rolled back. Both endpoints must live in one
   # workspace, share a tracker, and carry a `tracker_ref`.
-  defp sync_upstream_parent({:ok, _} = result, mode, :parent_of, parent_id, child_id, opts) do
+  defp sync_upstream_parent(mode, :parent_of, parent_id, child_id, opts) do
     if Keyword.get(opts, :sync_upstream, true), do: sync_parent_link(mode, parent_id, child_id)
-    result
+    :ok
   end
 
-  defp sync_upstream_parent(result, _mode, _type, _parent_id, _child_id, _opts), do: result
+  defp sync_upstream_parent(_mode, _type, _parent_id, _child_id, _opts), do: :ok
 
   defp sync_parent_link(mode, parent_id, child_id) do
     with {:ok, %Issue{} = parent} <- Ash.get(Issue, parent_id),

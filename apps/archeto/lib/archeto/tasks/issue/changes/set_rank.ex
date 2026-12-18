@@ -23,6 +23,10 @@ defmodule Archeto.Tasks.Issue.Changes.SetRank do
   through `Archeto.Tasks.Rank.move/2`, which wraps the call in an explicit
   `Archeto.Repo.transaction/1` so a renumber and the moved ticket's own
   write either both land or neither does.
+
+  The move reads the workspace's order before it writes, so it takes the
+  workspace's rank lock first (`Archeto.Tasks.Rank.lock_workspaces!/1`, PG-5):
+  a second move in the workspace reads the order the first one committed.
   """
 
   use Ash.Resource.Change
@@ -32,6 +36,7 @@ defmodule Archeto.Tasks.Issue.Changes.SetRank do
   alias Archeto.Repo.Dialect
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Issue.Changes.AssignRank
+  alias Archeto.Tasks.Rank
   alias Ash.Changeset
 
   @impl true
@@ -40,6 +45,8 @@ defmodule Archeto.Tasks.Issue.Changes.SetRank do
   end
 
   defp move(changeset) do
+    :ok = Rank.lock_workspaces!(changeset.data.workspace_id)
+
     with {:ok, spec} <- move_spec(changeset),
          :ok <- reject_self(spec, changeset.data.id),
          {:ok, target} <- resolve_target(spec, changeset.data.workspace_id) do

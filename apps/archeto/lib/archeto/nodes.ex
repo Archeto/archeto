@@ -200,13 +200,16 @@ defmodule Archeto.Nodes do
 
   # THE single-use guard (design §5.1.2, U15): one conditional UPDATE. SQLite
   # serialises writers, so of N racers exactly one sees `used_at IS NULL`; the
-  # rest affect zero rows. Not `Ash.transact`: that does not roll back under
-  # the test sandbox, so the guard is the conditional update itself.
+  # rest affect zero rows. Postgres holds too: a racer's UPDATE waits on the
+  # row lock and re-checks `used_at IS NULL` against the committed row. Not
+  # `Ash.transact`: that does not roll back under the test sandbox, so the
+  # guard is the conditional update itself. The id binds as a uuid (Postgres'
+  # column type; on SQLite it stays the text).
   defp claim(%JoinToken{id: id}, node_id, now) do
     query =
       from(t in "join_tokens",
         where:
-          t.id == type(^id, :string) and is_nil(t.used_at) and
+          t.id == type(^id, Ecto.UUID) and is_nil(t.used_at) and
             t.expires_at > type(^now, :utc_datetime_usec)
       )
 
@@ -223,7 +226,7 @@ defmodule Archeto.Nodes do
   # is still the claim we made.
   defp unclaim(%JoinToken{id: id}, node_id) do
     query =
-      from(t in "join_tokens", where: t.id == type(^id, :string) and t.used_by_node == ^node_id)
+      from(t in "join_tokens", where: t.id == type(^id, Ecto.UUID) and t.used_by_node == ^node_id)
 
     Repo.update_all(query, set: [used_at: nil, used_by_node: nil])
     :ok

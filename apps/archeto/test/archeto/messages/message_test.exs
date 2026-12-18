@@ -39,6 +39,37 @@ defmodule Archeto.Messages.MessageTest do
       assert received.id == m.id
       assert received.kind == :notification
     end
+
+    # PG-5: on Postgres the create action runs in its own transaction, and a
+    # caller's transaction can wrap it; the broadcast waits for the outermost
+    # commit, so a subscriber that reads the message back finds it.
+    test "inside a transaction, broadcasts once it commits" do
+      Phoenix.PubSub.subscribe(Archeto.PubSub, Message.topic(@ws))
+
+      {:ok, m} =
+        Repo.transaction(fn ->
+          {:ok, m} = Message.notify(%{workspace_id: @ws, subject: "tx", body: "committed"})
+          refute_received {:new_message, _}
+          m
+        end)
+
+      assert_receive {:new_message, %{id: id}}
+      assert id == m.id
+    end
+
+    test "a create that rolls back is never broadcast" do
+      Phoenix.PubSub.subscribe(Archeto.PubSub, Message.topic(@ws))
+
+      assert {:error, :boom} =
+               Repo.transaction(fn ->
+                 {:ok, _} =
+                   Message.notify(%{workspace_id: @ws, subject: "tx", body: "rolled back"})
+
+                 Repo.rollback(:boom)
+               end)
+
+      refute_received {:new_message, _}
+    end
   end
 
   describe "PubSub broadcast on mark_read" do

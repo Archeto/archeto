@@ -6,7 +6,9 @@ defmodule Archeto.Tasks.Issue.Changes.CancelDeferredPasses do
   closed), so replaying the round would spawn a worker on a finished ticket
   and hold a scarce slot.
 
-  Best-effort: no scheduler running is not a failure.
+  Best-effort: no scheduler running is not a failure. Once the transition
+  commits (`Archeto.Repo.after_commit/1`, PG-5): one that rolls back keeps its
+  rounds.
   """
 
   use Ash.Resource.Change
@@ -15,7 +17,7 @@ defmodule Archeto.Tasks.Issue.Changes.CancelDeferredPasses do
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _cs, issue ->
       module = Application.get_env(:archeto, :resume_deferrer, Archeto.Board.Autopilot)
-      module.cancel_deferred(issue.id)
+      Archeto.Repo.after_commit(fn -> module.cancel_deferred(issue.id) end)
       {:ok, issue}
     end)
   end

@@ -19,30 +19,35 @@ defmodule Archeto.Tasks.Workspace.Changes.StartReviewPatrol do
   def change(changeset, _opts, _context) do
     if ReviewPatrolSupervisor.auto_start?() do
       Ash.Changeset.after_action(changeset, fn _cs, workspace ->
-        case ReviewPatrolSupervisor.start_patrol(workspace) do
-          {:ok, _pid} ->
-            :ok
-
-          {:error, {:already_started, _pid}} ->
-            :ok
-
-          :skip ->
-            :ok
-
-          :ignore ->
-            :ok
-
-          {:error, reason} ->
-            Logger.warning(
-              "StartReviewPatrol: failed to start patrol for workspace #{workspace.id}: " <>
-                inspect(reason)
-            )
-        end
-
+        # After the commit (PG-5): the process reads the workspace from its own
+        # connection, which on Postgres cannot see the row before then.
+        Archeto.Repo.after_commit(fn -> start(workspace) end)
         {:ok, workspace}
       end)
     else
       changeset
+    end
+  end
+
+  defp start(workspace) do
+    case ReviewPatrolSupervisor.start_patrol(workspace) do
+      {:ok, _pid} ->
+        :ok
+
+      {:error, {:already_started, _pid}} ->
+        :ok
+
+      :skip ->
+        :ok
+
+      :ignore ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "StartReviewPatrol: failed to start patrol for workspace #{workspace.id}: " <>
+            inspect(reason)
+        )
     end
   end
 end

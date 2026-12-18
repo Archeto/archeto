@@ -228,6 +228,19 @@ defmodule Archeto.Worker.JailHideTest do
       refute (db <> "-shm") in files
     end
 
+    @tag :postgres_flavour
+    test "on Postgres the Repo's :database names a server database: no file to hide, no raise",
+         %{fx: fx} do
+      # PG-2's DbConfig sets `database:` to the database name on Postgres.
+      repo = Application.get_env(:archeto, Archeto.Repo)
+      Application.put_env(:archeto, Archeto.Repo, Keyword.put(repo, :database, "archeto"))
+      on_exit(fn -> Application.put_env(:archeto, Archeto.Repo, repo) end)
+
+      %{files: files} = Hide.paths(Keyword.delete(fx.opts, :database))
+      refute Enum.any?(files, &String.contains?(&1, "archeto-"))
+      refute Enum.any?(files, &(Path.basename(&1) == "archeto"))
+    end
+
     test "G16: a scoped git credential binds back no operator identity at all", %{fx: fx} do
       %{keep: keep} = Hide.paths([scoped_git: true] ++ fx.opts)
       ssh = Path.join(fx.home, ".ssh")
@@ -688,6 +701,8 @@ defmodule Archeto.Worker.JailHideTest do
       refute out =~ "SECRET-.ssh/ci.id_ed25519"
     end
 
+    # The install DB is a file only on SQLite; on Postgres there is none to hide.
+    @tag :sqlite_flavour
     test "Jail.wrap/2 with hide_reads: true hides the configured install DB inside a real jail",
          %{base: base} do
       # Not under /tmp (the jail already blanks that); put the DB next to the

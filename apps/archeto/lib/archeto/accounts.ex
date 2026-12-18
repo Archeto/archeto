@@ -48,6 +48,7 @@ defmodule Archeto.Accounts do
 
   alias Archeto.Accounts.{Endpoint, Fields}
   alias Archeto.Quota.GrantFile
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.Usage.Event
 
@@ -472,25 +473,50 @@ defmodule Archeto.Accounts do
          :ok <- ensure_kind_supported(kind, account),
          {:ok, secret} <- normalize_secret(kind, raw_secret),
          {:ok, env_var} <- fetch_env_var(kind, attrs) do
-      Archeto.Repo.transaction(fn ->
-        # Retire the current active credential of this kind *first* — the
-        # partial unique index allows only one active row per
-        # (account, kind), so the new insert would otherwise collide with it.
-        retire_previous(account.id, kind)
-
-        case Ash.create(ProviderCredential, %{
-               provider_account_id: account.id,
-               kind: kind,
-               env_var: env_var,
-               secret: secret,
-               fingerprint: Census.fingerprint(secret),
-               scopes: Map.get(attrs, :scopes) || Map.get(attrs, "scopes")
-             }) do
-          {:ok, credential} -> credential
-          {:error, error} -> Archeto.Repo.rollback(error)
-        end
-      end)
+      replace_credential(account.id, kind, &still_live/1, %{
+        env_var: env_var,
+        secret: secret,
+        fingerprint: Census.fingerprint(secret),
+        scopes: Map.get(attrs, :scopes) || Map.get(attrs, "scopes")
+      })
     end
+  end
+
+  @doc """
+  The `Archeto.Repo.WriterLock` scope of one provider account (PG-5). Every
+  section that checks an account's state and then writes from it — a
+  credential rotation, a delete, a merge (both sides), attaching it to a
+  workspace (`Archeto.Accounts.ProviderSettings.add/3`) — holds it, so two of
+  them on one account run one after the other and each re-reads what the
+  other committed.
+  """
+  @spec writer_scope(String.t()) :: WriterLock.scope()
+  def writer_scope(account_id) when is_binary(account_id), do: {"provider_account", account_id}
+
+  # The account's active `kind` credential, replaced, under its writer lock:
+  # `guard` re-checks the account there (a merge or delete may have landed
+  # since the caller read it), then the current active row is retired *first*
+  # — the partial unique index allows one active row per (account, kind), so
+  # the insert would otherwise collide with it. Two rotations at once both
+  # land, the second retiring the first's row.
+  defp replace_credential(account_id, kind, guard, attrs) do
+    WriterLock.transaction(writer_scope(account_id), fn ->
+      with :ok <- guard.(account_id),
+           :ok <- retire_previous(account_id, kind),
+           {:ok, credential} <-
+             Ash.create(
+               ProviderCredential,
+               Map.merge(attrs, %{provider_account_id: account_id, kind: kind})
+             ) do
+        credential
+      else
+        {:error, reason} -> Archeto.Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp still_live(account_id) do
+    with {:ok, account} <- fetch_by_id(account_id), do: ensure_not_merged_away(account)
   end
 
   @credential_kinds ~w(oauth_token api_key cli_credentials_file cli_credentials_path service_account)
@@ -520,20 +546,11 @@ defmodule Archeto.Accounts do
   @spec reference_credential_path(ProviderAccount.t(), String.t()) ::
           {:ok, ProviderCredential.t()} | {:error, term()}
   def reference_credential_path(%ProviderAccount{id: account_id}, path) when is_binary(path) do
-    Archeto.Repo.transaction(fn ->
-      retire_previous(account_id, :cli_credentials_path)
-
-      case Ash.create(ProviderCredential, %{
-             provider_account_id: account_id,
-             kind: :cli_credentials_path,
-             env_var: @grant_path_env_var,
-             secret: path,
-             fingerprint: Census.fingerprint(path)
-           }) do
-        {:ok, credential} -> credential
-        {:error, error} -> Archeto.Repo.rollback(error)
-      end
-    end)
+    replace_credential(account_id, :cli_credentials_path, fn _account_id -> :ok end, %{
+      env_var: @grant_path_env_var,
+      secret: path,
+      fingerprint: Census.fingerprint(path)
+    })
   end
 
   defp parse_kind(kind)
@@ -643,7 +660,21 @@ defmodule Archeto.Accounts do
     hard? = Keyword.get(opts, :hard, false)
     detach? = Keyword.get(opts, :detach, false)
 
-    with {:ok, account} <- get_account(ref),
+    # The checks and the delete are one section under the account's writer
+    # lock (PG-5): a rotation, merge or attach of the account landing between
+    # them would write to a row these checks had already cleared.
+    with {:ok, account} <- get_account(ref) do
+      WriterLock.transaction(writer_scope(account.id), fn ->
+        case checked_delete(account.id, hard?, detach?) do
+          {:ok, deleted} -> deleted
+          {:error, reason} -> Archeto.Repo.rollback(reason)
+        end
+      end)
+    end
+  end
+
+  defp checked_delete(account_id, hard?, detach?) do
+    with {:ok, account} <- fetch_by_id(account_id),
          :ok <- ensure_not_already_gone(account),
          :ok <- ensure_not_pinned(account),
          :ok <- ensure_no_required_links(account),
@@ -737,12 +768,12 @@ defmodule Archeto.Accounts do
     |> Ash.read!()
   end
 
+  # `soft_delete/2` and `hard_delete/2` run inside `delete_account/2`'s
+  # transaction: an error rolls all of it back.
   defp soft_delete(account, links) do
-    Archeto.Repo.transaction(fn ->
-      Enum.each(links, &Ash.destroy!/1)
-      retire_active_credentials(account.id)
-      account |> Ash.Changeset.for_update(:soft_delete, %{}) |> Ash.update!()
-    end)
+    Enum.each(links, &Ash.destroy!/1)
+    retire_active_credentials(account.id)
+    {:ok, account |> Ash.Changeset.for_update(:soft_delete, %{}) |> Ash.update!()}
   rescue
     error -> {:error, error}
   end
@@ -756,11 +787,9 @@ defmodule Archeto.Accounts do
 
   defp hard_delete(account, links) do
     with :ok <- ensure_hard_deletable(account) do
-      Archeto.Repo.transaction(fn ->
-        Enum.each(links, &Ash.destroy!/1)
-        Ash.destroy!(account)
-        account
-      end)
+      Enum.each(links, &Ash.destroy!/1)
+      Ash.destroy!(account)
+      {:ok, account}
     end
   rescue
     error -> {:error, error}

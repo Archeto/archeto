@@ -264,7 +264,7 @@ defmodule Archeto.Nodes.Pairing do
 
   defp revert(id, node_id) do
     from(r in "pairing_requests",
-      where: r.id == type(^id, :string) and r.node_id == ^node_id and r.state == "redeemed"
+      where: r.id == type(^id, Ecto.UUID) and r.node_id == ^node_id and r.state == "redeemed"
     )
     |> Repo.update_all(set: [state: "approved", node_id: nil, resolved_at: nil])
 
@@ -429,7 +429,7 @@ defmodule Archeto.Nodes.Pairing do
   defp transition(id, from_state, to_state, now, set, opts \\ []) do
     base =
       from(r in "pairing_requests",
-        where: r.id == type(^id, :string) and r.state == ^Atom.to_string(from_state)
+        where: r.id == type(^id, Ecto.UUID) and r.state == ^Atom.to_string(from_state)
       )
 
     query =

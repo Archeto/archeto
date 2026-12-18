@@ -109,7 +109,7 @@ defmodule Archeto.Tasks.BulkReadTest do
 
       row = fn from, to, type, n ->
         %{
-          id: Ash.UUIDv7.generate(),
+          id: Archeto.Test.FlavourSql.uuid(Ash.UUIDv7.generate()),
           from_issue_id: from,
           to_issue_id: to,
           type: type,

@@ -5,6 +5,10 @@ defmodule ArchetoWeb.ReportsLiveTest do
 
   alias Archeto.Tasks.{Issue, Workspace}
 
+  # The page's loaders run several reads; on a loaded host (and on Postgres)
+  # they can outlast render_async's 100 ms default.
+  @async_timeout ArchetoWeb.Test.Timing.scale(5_000)
+
   setup do
     {:ok, ws} =
       Ash.create(Workspace, %{name: "rep-#{System.unique_integer([:positive])}", prefix: "rep"})
@@ -24,7 +28,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
 
   test "renders the shell with filters and the empty state when nothing matches", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/reports?difficulty=5")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
 
     assert has_element?(view, "#reports-page")
     assert has_element?(view, "#reports-filters select[name='filters[workspace]']")
@@ -43,7 +47,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
     issue!(ws, %{difficulty: 3})
 
     {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
 
     assert has_element?(view, "#reports-tile-total [data-role=value]", "2")
     assert has_element?(view, "#reports-created-chart rect[data-value='2']")
@@ -56,7 +60,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
     issue!(ws, %{difficulty: 1})
 
     {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
     assert has_element?(view, "#reports-tile-total [data-role=value]", "2")
 
     view
@@ -64,13 +68,13 @@ defmodule ArchetoWeb.ReportsLiveTest do
     |> render_change()
 
     assert_patch(view, ~p"/reports?#{%{workspace: ws.id, difficulty: "3", range: "30d"}}")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
     assert has_element?(view, "#reports-tile-total [data-role=value]", "1")
   end
 
   test "an unknown range or type in the URL falls back instead of crashing", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/reports?range=bogus&type=nope&difficulty=99")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
     assert has_element?(view, "#reports-page")
   end
 
@@ -86,7 +90,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       end
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-throughput-chart rect[data-series='1'][data-value='2']")
 
@@ -123,7 +127,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
     end
 
     {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-    _ = render_async(view)
+    _ = render_async(view, @async_timeout)
 
     assert has_element?(view, "#reports-cost-d-2")
     assert has_element?(view, "#reports-cost-d-2", "$4.00")
@@ -149,7 +153,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       ws |> issue!(%{difficulty: 3}) |> promote!() |> start!()
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-flow")
       assert has_element?(view, "#reports-flow-chart rect[data-role=column][data-total='3']")
@@ -167,7 +171,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       end
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-dwell-n [data-role=value]", "2")
       assert has_element?(view, "#reports-dwell-queued-closed-p50")
@@ -186,7 +190,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{difficulty: 1})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-dwell-empty")
       refute has_element?(view, "#reports-dwell-chart")
@@ -205,7 +209,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       })
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
       assert has_element?(view, "#reports-flow-chart rect[data-total='3']")
 
       assert has_element?(
@@ -223,7 +227,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
         ~p"/reports?#{%{workspace: ws.id, epic: epic.id, range: "30d"}}"
       )
 
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
       assert has_element?(view, "#reports-flow-chart rect[data-total='1']")
       refute has_element?(view, "#reports-flow-chart rect[data-total='3']")
       assert has_element?(view, "#reports-tile-total [data-role=value]", "1")
@@ -233,7 +237,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{difficulty: 2})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}&epic=bd-nope")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-flow-chart rect[data-total='1']")
     end
@@ -252,11 +256,11 @@ defmodule ArchetoWeb.ReportsLiveTest do
       })
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
       refute has_element?(view, "#reports-burn-up")
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}&epic=#{epic.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-burn-up")
       assert has_element?(view, "#reports-burn-up-chart path[data-role=scope]")
@@ -280,7 +284,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{difficulty: 2})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}&epic=#{epic.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-burn-up-empty")
     end
@@ -288,7 +292,10 @@ defmodule ArchetoWeb.ReportsLiveTest do
 
   describe "ReviewGate health" do
     defp stamp!(table, id, at) do
-      Archeto.Repo.query!("UPDATE #{table} SET inserted_at = ? WHERE id = ?", [at, id])
+      Archeto.Repo.Dialect.query!("UPDATE #{table} SET inserted_at = ? WHERE id = ?", [
+        at,
+        Archeto.Repo.Dialect.uuid(id)
+      ])
     end
 
     defp round!(task_id, at, attrs) do
@@ -304,7 +311,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
     test "renders first-pass rate, rounds, outcomes, providers, resolutions and the start note",
          %{conn: conn, ws: ws} do
       now = DateTime.utc_now()
-      recent = now |> DateTime.add(-86_400) |> DateTime.to_iso8601()
+      recent = DateTime.add(now, -86_400)
       a = issue!(ws, %{}).id
       b = issue!(ws, %{}).id
 
@@ -316,7 +323,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
         Archeto.ReviewGate.Resolutions.record(%{task_id: b, decision: :amend, reasoning: "ok"})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-reviewgate")
       assert has_element?(view, "#reports-rg-first-pass", "50%")
@@ -332,7 +339,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-rg-empty")
       refute has_element?(view, "#reports-rg-rounds-chart")
@@ -345,7 +352,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-epic-waits")
       assert has_element?(view, "#reports-ew-guard", "—")
@@ -362,7 +369,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       issue!(ws, %{})
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-attention")
       assert has_element?(view, "#reports-attention-empty")
@@ -371,30 +378,30 @@ defmodule ArchetoWeb.ReportsLiveTest do
     test "renders per-cause rows and flags a still-open span", %{conn: conn, ws: ws} do
       issue = issue!(ws, %{})
       now = DateTime.utc_now()
-      stamp = fn at -> DateTime.to_iso8601(%{at | microsecond: {elem(at.microsecond, 0), 6}}) end
 
       for {opened, cleared} <- [{3, 2}, {2, nil}] do
-        Archeto.Repo.query!(
+        Archeto.Repo.Dialect.query!(
           """
           INSERT INTO ticket_attention_spans
             (id, ticket_id, workspace_id, cause, owner, opened_at, cleared_at, derived, source,
              inserted_at, updated_at)
-          VALUES (?, ?, ?, 'pr_closed', 'operator', ?, ?, 0, 'live', ?, ?)
+          VALUES (?, ?, ?, 'pr_closed', 'operator', ?, ?, ?, 'live', ?, ?)
           """,
           [
-            Ecto.UUID.generate(),
+            Archeto.Repo.Dialect.uuid(Ecto.UUID.generate()),
             issue.id,
             ws.id,
-            stamp.(DateTime.add(now, -opened * 3600)),
-            cleared && stamp.(DateTime.add(now, -cleared * 3600)),
-            stamp.(now),
-            stamp.(now)
+            DateTime.add(now, -opened * 3600),
+            cleared && DateTime.add(now, -cleared * 3600),
+            false,
+            now,
+            now
           ]
         )
       end
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       refute has_element?(view, "#reports-attention-empty")
       assert has_element?(view, "#reports-attention-row-pr_closed")
@@ -425,7 +432,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
       end
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-quota-account-#{account_id}")
       five = "#reports-quota-chart-#{account_id}-5h"
@@ -452,18 +459,19 @@ defmodule ArchetoWeb.ReportsLiveTest do
           captured_at: now
         })
 
-      # SQLite is dynamically typed: a text value in the REAL column makes the
-      # loader's arithmetic raise.
+      # A value the loader's arithmetic cannot take: SQLite is dynamically typed,
+      # so text fits in the REAL column; Postgres' float column holds NaN, which
+      # Postgrex reads as the atom :NaN.
+      bad = Archeto.Repo.Dialect.pick(%{sqlite: "'garbage'", postgres: "'NaN'"})
+
       assert %{num_rows: 1} =
-               Archeto.Repo.query!(
-                 "UPDATE quota_snapshots SET utilization = 'garbage' WHERE id = ?",
-                 [
-                   snap.id
-                 ]
+               Archeto.Repo.Dialect.query!(
+                 "UPDATE quota_snapshots SET utilization = #{bad} WHERE id = ?",
+                 [Archeto.Repo.Dialect.uuid(snap.id)]
                )
 
       {:ok, view, _html} = live(conn, ~p"/reports?workspace=#{ws.id}")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
 
       assert has_element?(view, "#reports-section-error-quota-pacing")
       refute has_element?(view, "#reports-failed")
@@ -473,7 +481,7 @@ defmodule ArchetoWeb.ReportsLiveTest do
 
     test "shows the empty state with no history", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/reports")
-      _ = render_async(view)
+      _ = render_async(view, @async_timeout)
       assert has_element?(view, "#reports-quota-pacing-empty")
     end
   end

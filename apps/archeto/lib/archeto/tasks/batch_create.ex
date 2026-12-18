@@ -31,7 +31,14 @@ defmodule Archeto.Tasks.BatchCreate do
   written in a single transaction; a cycle (including one through existing
   tickets), a bad repo, an Ash validation failure — anything — rolls the whole
   batch back. The error names the failing entry (`tickets[i]`, its `ref` and
-  title) and is `{kind, message, %{index:, ref:, title:}}`.
+  title) and is `{kind, message, %{index:, ref:, title:}}`. The one exception is
+  a database error, which aborts a Postgres transaction under whatever entry
+  hit it: `{:invalid, "the batch was rolled back: ...", %{}}`.
+
+  The transaction is `Archeto.Repo.WriterLock.transaction/3` (PG-5): `IMMEDIATE`
+  on SQLite, so the batch's reads and writes are one writer's; on Postgres each
+  edge's cycle check takes its workspace's dependency-graph lock
+  (`Archeto.Tasks.Dependencies`) and holds it until the batch commits.
 
   The tracker mirror (`CreateUpstream`) is deliberately **not** inside the
   transaction: tickets are created with `skip_upstream_create: true` and
@@ -64,6 +71,7 @@ defmodule Archeto.Tasks.BatchCreate do
   """
 
   alias Archeto.Repo
+  alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.BulkResult
   alias Archeto.Tasks.Create
   alias Archeto.Tasks.Dependencies
@@ -468,7 +476,7 @@ defmodule Archeto.Tasks.BatchCreate do
   # `created` is `%{by_index: %{index => Issue}, by_ref: %{ref => id}}`.
   defp write(entries, ordered, ws_id, opts) do
     result =
-      Repo.transaction(fn ->
+      WriterLock.transaction([], fn ->
         created =
           Enum.reduce(ordered, %{by_index: %{}, by_ref: %{}}, &create_one(&1, &2, ws_id, opts))
 
@@ -477,8 +485,16 @@ defmodule Archeto.Tasks.BatchCreate do
       end)
 
     case result do
-      {:ok, created} -> {:ok, created}
-      {:error, {:entry_failed, e, kind, message}} -> error(kind, e, message)
+      {:ok, created} ->
+        {:ok, created}
+
+      {:error, {:entry_failed, e, kind, message}} ->
+        error(kind, e, message)
+
+      # A database error rolls the transaction back from inside the data layer
+      # (Postgres), past the entry that hit it.
+      {:error, reason} ->
+        {:error, {:invalid, "the batch was rolled back: #{describe(reason)}", %{}}}
     end
   end
 
@@ -489,7 +505,8 @@ defmodule Archeto.Tasks.BatchCreate do
       |> Map.put("skip_upstream_create", true)
       |> put_parent(e.parent, created)
 
-    case Ash.create(Issue, attrs, context: Keyword.get(opts, :context, %{})) do
+    # Not rolled back by the action itself (Postgres), so this entry is named.
+    case Ash.create(Issue, attrs, Create.in_transaction(opts)) do
       {:ok, issue} ->
         %{
           by_index: Map.put(created.by_index, e.index, issue),
@@ -576,8 +593,8 @@ defmodule Archeto.Tasks.BatchCreate do
             do: {issue, nil},
             else: CreateUpstream.mirror(issue)
 
-        # The in-transaction `:created` broadcast fired before the commit; tell the
-        # board again now that the ticket is really there.
+        # The `:created` broadcast waited for the commit (`Repo.after_commit/1`);
+        # this one carries what the mirror added.
         Issue.broadcast_lifecycle(:updated, issue)
 
         {e.index,

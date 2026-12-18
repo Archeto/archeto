@@ -15,6 +15,12 @@ defmodule Archeto.Tasks.Issue.Changes.StopWorker do
 
   Pairs with `Archeto.Tasks.Issue.Changes.CleanupWorktree`, which handles
   the on-disk side of teardown.
+
+  The stop waits for the close's commit (`Archeto.Repo.after_commit/1`, PG-5):
+  on Postgres this hook runs inside the action's transaction, where a stopping
+  worker that reads its ticket back would still find it open, and a close that
+  then rolled back would leave its ticket without a worker. It still runs
+  before `CleanupWorktree`'s `after_transaction` hook.
   """
 
   use Ash.Resource.Change
@@ -27,7 +33,7 @@ defmodule Archeto.Tasks.Issue.Changes.StopWorker do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn _cs, issue ->
-      stop_all(issue.id)
+      Archeto.Repo.after_commit(fn -> stop_all(issue.id) end)
       {:ok, issue}
     end)
   end

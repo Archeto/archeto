@@ -97,6 +97,33 @@ defmodule Archeto.Quota.SpendCacheTest do
     assert_in_delta SpendCache.account_totals()[account.id]["claude"], 5.0, 0.0001
   end
 
+  # PG-5 (bd-5isz7d): on Postgres the create runs in a transaction. Dropping
+  # the cache inside it let a read in between recompute from the ledger as it
+  # was and cache that until the TTL ran out; the drop now follows the commit.
+  test "a usage event written inside a transaction invalidates the cache once it commits" do
+    account =
+      Ash.create!(Archeto.Accounts.ProviderAccount, %{provider: :claude, slug: "cache-tx"})
+
+    assert SpendCache.account_totals()[account.id] == nil
+
+    {:ok, :written} =
+      Archeto.Repo.transaction(fn ->
+        Ash.create!(Event, %{
+          step: :work,
+          provider: "claude",
+          provider_account_id: account.id,
+          cost_usd: 5.0,
+          occurred_at: DateTime.utc_now()
+        })
+
+        # Not dropped yet: the cached totals still answer.
+        assert SpendCache.account_totals()[account.id] == nil
+        :written
+      end)
+
+    assert_in_delta SpendCache.account_totals()[account.id]["claude"], 5.0, 0.0001
+  end
+
   test "Quota.provider_spend/1 and workspace_spend/1 issue no query on a warm cache (bd-4p6pw7)" do
     ws = Ash.create!(Archeto.Tasks.Workspace, %{name: "spend-cache-hook"})
     {:ok, account_id} = Quota.ensure_account_id(ws.id, "claude")

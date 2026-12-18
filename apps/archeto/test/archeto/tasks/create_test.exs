@@ -72,6 +72,21 @@ defmodule Archeto.Tasks.CreateTest do
       assert {:error, %Ash.Error.Invalid{}} =
                Create.run(%{"title" => "bad", "priority" => 99, "workspace_id" => ws.id}, [])
     end
+
+    # PG-5: a refusal from inside the action (a `before_action` hook) used to
+    # come back as the action's changeset on Postgres, which rolled the
+    # create's own transaction back itself.
+    test "a refusal from inside the action is passed through too", %{ws: ws} do
+      attrs = %{
+        "title" => "bad permission",
+        "permissions" => ["no-such-permission"],
+        "workspace_id" => ws.id
+      }
+
+      assert {:error, %Ash.Error.Invalid{} = err} = Create.run(attrs, [])
+      assert Exception.message(err) =~ "no-such-permission"
+      assert Ash.read!(Issue) |> Enum.filter(&(&1.title == "bad permission")) == []
+    end
   end
 
   describe "run/2 — dedup" do

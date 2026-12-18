@@ -13,14 +13,19 @@ defmodule Archeto.Tasks.Issue.Changes.AssignRank do
 
   Promotion to Ready re-ranks the same way (`Changes.RankOnPromote`).
 
-  Two creates racing in one workspace can draw the same rank. That is harmless:
-  a tie falls back to creation order.
+  Reading the highest rank and writing the next one is read-then-write, so the
+  hook takes the workspace's rank lock first (`Archeto.Tasks.Rank.lock_workspaces!/1`,
+  PG-5): two creates at once in one workspace draw distinct ranks, and a create
+  never lands inside a renumber's order. On Postgres the lock is held until
+  the create commits; on SQLite, which has one writer, it is a no-op, and two
+  creates there can still tie — harmless, a tie falls back to creation order.
   """
 
   use Ash.Resource.Change
 
   require Ash.Query
 
+  alias Archeto.Tasks.Rank
   alias Ash.Changeset
 
   @step 1024
@@ -33,8 +38,12 @@ defmodule Archeto.Tasks.Issue.Changes.AssignRank do
   def change(changeset, _opts, _context) do
     Changeset.before_action(changeset, fn cs ->
       case Changeset.get_attribute(cs, :workspace_id) do
-        nil -> cs
-        workspace_id -> Changeset.force_change_attribute(cs, :rank, next_rank(workspace_id))
+        nil ->
+          cs
+
+        workspace_id ->
+          :ok = Rank.lock_workspaces!(workspace_id)
+          Changeset.force_change_attribute(cs, :rank, next_rank(workspace_id))
       end
     end)
   end

@@ -130,9 +130,10 @@ defmodule Archeto.Usage.Event do
                )
              end)
 
+      # After the commit (PG-5): dropped inside the action's transaction
+      # (Postgres), a read in between re-caches the ledger as it was.
       change after_action(fn _changeset, record, _context ->
-               Archeto.Quota.SpendCache.invalidate()
-               Archeto.Usage.EstimateCache.invalidate()
+               Archeto.Repo.after_commit(&Archeto.Usage.Event.invalidate_caches/0)
                {:ok, record}
              end)
 
@@ -194,8 +195,7 @@ defmodule Archeto.Usage.Event do
       require_atomic? false
 
       change after_action(fn _changeset, record, _context ->
-               Archeto.Quota.SpendCache.invalidate()
-               Archeto.Usage.EstimateCache.invalidate()
+               Archeto.Repo.after_commit(&Archeto.Usage.Event.invalidate_caches/0)
                {:ok, record}
              end)
 
@@ -405,4 +405,15 @@ defmodule Archeto.Usage.Event do
   `Archeto.Usage.summarize/1`.
   """
   def task_sources, do: [:task]
+
+  @doc """
+  Drops the caches computed from the ledger (`Archeto.Quota.SpendCache`,
+  `Archeto.Usage.EstimateCache`): what `:create` and `:refresh_snapshot` run
+  once their write commits.
+  """
+  @spec invalidate_caches() :: :ok
+  def invalidate_caches do
+    Archeto.Quota.SpendCache.invalidate()
+    Archeto.Usage.EstimateCache.invalidate()
+  end
 end

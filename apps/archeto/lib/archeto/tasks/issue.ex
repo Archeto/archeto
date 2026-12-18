@@ -350,12 +350,15 @@ defmodule Archeto.Tasks.Issue do
                # An epic retyped away from `:epic` no longer matches the
                # `:epic` check in `broadcast_lifecycle/2`, but the epic
                # badge still has to drop it (bd-cixhhs).
+               # After the commit, like the lifecycle broadcast above (PG-5).
                if Map.get(changeset.data, :issue_type) == :epic and issue.issue_type != :epic do
-                 Phoenix.PubSub.broadcast(
-                   Archeto.PubSub,
-                   Archeto.Tasks.Issue.epics_topic(),
-                   {:epic_lifecycle, :updated, issue}
-                 )
+                 Archeto.Repo.after_commit(fn ->
+                   Phoenix.PubSub.broadcast(
+                     Archeto.PubSub,
+                     Archeto.Tasks.Issue.epics_topic(),
+                     {:epic_lifecycle, :updated, issue}
+                   )
+                 end)
                end
 
                {:ok, issue}
@@ -1223,8 +1226,19 @@ defmodule Archeto.Tasks.Issue do
   def epics_topic, do: @epics_topic
 
   @doc false
+  # PG-5: the announcement waits for the write's commit
+  # (`Archeto.Repo.after_commit/1`). Every action's broadcast hook calls this,
+  # whether `after_action` (inside the action's transaction on Postgres) or
+  # `after_transaction` (inside a caller's `Repo.transaction/2`, e.g.
+  # `Tasks.Create`), so a subscriber that re-reads the ticket from its own
+  # connection always reads the committed row, and a rolled-back write is never
+  # announced.
   def broadcast_lifecycle(event, issue)
       when event in [:created, :updated, :closed, :reopened, :awaiting_verification] do
+    Archeto.Repo.after_commit(fn -> announce_lifecycle(event, issue) end)
+  end
+
+  defp announce_lifecycle(event, issue) do
     Phoenix.PubSub.broadcast(Archeto.PubSub, "tasks", {:task_lifecycle, event, issue})
 
     if Map.get(issue, :issue_type) == :epic do
@@ -1257,9 +1271,9 @@ defmodule Archeto.Tasks.Issue do
   defp close_reason_string(reason), do: to_string(reason)
 
   # bd-6fkgvo: the ticket's column and attention, as every other surface reads
-  # them. Projected from the row and its blockers only: this runs inside the
-  # write, whose caller may be a worker, and reading the live runs would call
-  # that worker back.
+  # them. Projected from the row and its blockers only: this runs on the
+  # writer's process (right after its commit), whose caller may be a worker,
+  # and reading the live runs would call that worker back.
   defp event_lifecycle(issue) do
     view = Projection.view(issue, workers: [])
 

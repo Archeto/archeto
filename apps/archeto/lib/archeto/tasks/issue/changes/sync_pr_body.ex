@@ -9,7 +9,10 @@ defmodule Archeto.Tasks.Issue.Changes.SyncPrBody do
   own credential is the only one ever used; there is no fallback.
 
   The call is synchronous inside the update, so a review round that starts
-  after a successful `pr_body` update reads the updated description. A failure
+  after a successful `pr_body` update reads the updated description. It runs
+  once the update commits (`Archeto.Repo.after_commit/1`, PG-5) — before the
+  update returns, but never from inside the action's transaction (Postgres),
+  where it would hold the ticket's row lock for the round trip. A failure
   is logged and raised as the ticket's `:tracker_sync_failed` attention cause
   (detail names `pr_body` and the error); the local update still succeeds.
   """
@@ -26,7 +29,9 @@ defmodule Archeto.Tasks.Issue.Changes.SyncPrBody do
   @impl true
   def change(changeset, _opts, _context) do
     Ash.Changeset.after_action(changeset, fn cs, issue ->
-      if cs.data.pr_body != issue.pr_body, do: maybe_sync(issue)
+      if cs.data.pr_body != issue.pr_body,
+        do: Archeto.Repo.after_commit(fn -> maybe_sync(issue) end)
+
       {:ok, issue}
     end)
   end

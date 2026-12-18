@@ -82,6 +82,55 @@ defmodule Archeto.Tasks.Issue.Changes.SyncTrackerTest do
     end)
   end
 
+  # PG-5 (bd-5isz7d): on Postgres the close runs in a transaction and its
+  # `after_action` hooks inside it, so the upstream call went out (holding the
+  # ticket's row lock for the round trip) before the close committed, and for
+  # a close that then rolled back. It waits for the commit — here a caller's.
+  describe ":close on a github-tracked task inside a transaction" do
+    test "closes the upstream issue once the transaction commits" do
+      forwarding_stub()
+      issue = tracked_issue(github_workspace())
+
+      {:ok, closed} =
+        Archeto.Repo.transaction(fn ->
+          {:ok, closed} = Ash.update(issue, %{close_upstream: true}, action: :close)
+          refute_received {:github, _, _, _}
+          refute_received {:github, _, _}
+          closed
+        end)
+
+      assert closed.state == :closed
+      expected_path = "/repos/#{@owner}/#{@repo}/issues/#{@ref}"
+      assert_receive {:github, :patch, ^expected_path, %{"state" => "closed"}}
+    end
+
+    test "leaves the upstream issue alone when the transaction rolls back" do
+      forwarding_stub()
+      issue = tracked_issue(github_workspace())
+
+      assert {:error, :rolled_back} =
+               Archeto.Repo.transaction(fn ->
+                 {:ok, _closed} = Ash.update(issue, %{close_upstream: true}, action: :close)
+                 Archeto.Repo.rollback(:rolled_back)
+               end)
+
+      refute_receive {:github, :patch, _, _}, 200
+      refute_received {:github, :get, _}
+    end
+  end
+
+  defp tracked_issue(ws) do
+    {:ok, issue} =
+      Ash.create(Issue, %{
+        title: "tracked",
+        tracker_type: :github,
+        tracker_ref: @ref,
+        workspace_id: ws.id
+      })
+
+    issue
+  end
+
   describe ":close on a github-tracked task" do
     test "closes the upstream issue BY DEFAULT (bd-2wilou)" do
       forwarding_stub()

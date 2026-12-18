@@ -47,6 +47,14 @@ defmodule Archeto.Tasks.Issue.Changes.SyncTracker do
   would otherwise always skip a state-unchanged sync) and, when
   the task is closed with a tracker ref, transitions + verifies the upstream
   close unconditionally.
+
+  ## After the commit (PG-5)
+
+  The upstream call waits for the transition's commit
+  (`Archeto.Repo.after_commit/1`). On Postgres this hook runs inside the
+  action's transaction: calling out from there held the ticket's row lock for
+  the round trip and moved the tracker for a transition that could still roll
+  back.
   """
 
   use Ash.Resource.Change
@@ -63,15 +71,16 @@ defmodule Archeto.Tasks.Issue.Changes.SyncTracker do
     force? = Keyword.get(opts, :force, false)
 
     Ash.Changeset.after_action(changeset, fn cs, issue ->
-      if force? do
-        maybe_force_sync(issue)
-      else
-        close_upstream = Ash.Changeset.get_argument(cs, :close_upstream)
-        maybe_sync(Tracker.status_for_state(cs.data.state), issue, cs.action.name, close_upstream)
-      end
-
+      Archeto.Repo.after_commit(fn -> sync(cs, issue, force?) end)
       {:ok, issue}
     end)
+  end
+
+  defp sync(_cs, issue, true = _force?), do: maybe_force_sync(issue)
+
+  defp sync(cs, issue, false) do
+    close_upstream = Ash.Changeset.get_argument(cs, :close_upstream)
+    maybe_sync(Tracker.status_for_state(cs.data.state), issue, cs.action.name, close_upstream)
   end
 
   defp maybe_force_sync(issue) do

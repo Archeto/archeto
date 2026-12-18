@@ -12,8 +12,10 @@ defmodule Archeto.Tasks.Issue.Changes.TeardownTest do
 
   use Archeto.DataCase, async: false
 
+  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.StubResumeDeferrer
   alias Archeto.Worker
   alias Archeto.Worker.BranchNamer
   alias Archeto.Worker.ClaudeSession
@@ -102,6 +104,48 @@ defmodule Archeto.Tasks.Issue.Changes.TeardownTest do
       assert Process.alive?(unrelated_pid)
 
       Worker.stop(unrelated_pid)
+    end
+  end
+
+  # PG-5 (bd-5isz7d): on Postgres a close runs in a transaction and its
+  # `after_action` hooks run inside it. The hooks that reach outside the
+  # database (stop the worker, drop its dispatch hold, cancel its deferred
+  # passes) wait for the commit — here a caller's transaction, which holds on
+  # both flavours — so a close that rolls back leaves them alone.
+  describe "process hooks of :close inside a transaction" do
+    test "stop the worker and cancel its deferred passes once the close commits", %{ws: ws} do
+      {:ok, task} = Ash.create(Issue, %{title: "tx close", workspace_id: ws.id})
+      _ = put_state!(task, :active)
+      {:ok, worker_pid} = Worker.start(task_id: task.id, repo: "test/repo")
+
+      {:ok, _closed} =
+        Repo.transaction(fn ->
+          {:ok, closed} = Ash.update(task, %{}, action: :close)
+          assert Worker.whereis(task.id) == worker_pid
+          refute task.id in StubResumeDeferrer.cancellations()
+          closed
+        end)
+
+      assert Worker.whereis(task.id) == nil
+      refute Process.alive?(worker_pid)
+      assert task.id in StubResumeDeferrer.cancellations()
+    end
+
+    test "leave the worker running when the close rolls back", %{ws: ws} do
+      {:ok, task} = Ash.create(Issue, %{title: "tx rollback", workspace_id: ws.id})
+      _ = put_state!(task, :active)
+      {:ok, worker_pid} = Worker.start(task_id: task.id, repo: "test/repo")
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(worker_pid, :normal) end)
+
+      assert {:error, :rolled_back} =
+               Repo.transaction(fn ->
+                 {:ok, _closed} = Ash.update(task, %{}, action: :close)
+                 Repo.rollback(:rolled_back)
+               end)
+
+      assert Worker.whereis(task.id) == worker_pid
+      refute task.id in StubResumeDeferrer.cancellations()
+      assert Ash.get!(Issue, task.id).state == :active
     end
   end
 
