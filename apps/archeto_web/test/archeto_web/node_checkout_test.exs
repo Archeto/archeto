@@ -11,7 +11,8 @@ defmodule ArchetoWeb.NodeCheckoutTest do
 
   alias Archeto.NodeAgent.Checkout, as: Shadow
   alias Archeto.Nodes
-  alias Archeto.Nodes.{RateLimit, Registry, Session}
+  alias Archeto.Nodes.{HomeBundles, RateLimit, Registry, Session}
+  alias Archeto.Test.HomeBundleFixture
 
   @moduletag :tmp_dir
   @branch "arbiter/run"
@@ -81,6 +82,20 @@ defmodule ArchetoWeb.NodeCheckoutTest do
   end
 
   defp auth(credential), do: [{"authorization", "Bearer #{credential}"}]
+
+  # K8S-12: the context `ContainerSpawn.remote_checkout/3` builds for a run whose
+  # home clone is mirrored to the object store names the ticket and the repo.
+  defp mirror_ctx(c) do
+    %{
+      home: c.home,
+      branch: @branch,
+      base: "main",
+      seeded_paths: [],
+      config_dir: c.config_dir,
+      ticket: "bd-webmir",
+      repo: "web/repo"
+    }
+  end
 
   defp request(method, path, headers, body \\ nil) do
     headers
@@ -166,6 +181,26 @@ defmodule ArchetoWeb.NodeCheckoutTest do
       assert thin.resp_body != full.resp_body
     end
 
+    test "a seed that checkpoints uncommitted work mirrors it when the context names a ticket",
+         c do
+      HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(c.tmp, "store")))
+      File.write!(Path.join(c.home, "lib/a.txt"), "edited on the primary\n")
+      run = "run-mirror"
+      place!(c.pid, run, mirror_ctx(c))
+
+      assert request(:get, "/nodes/runs/#{run}/seed.bundle", c.auth).status == 200
+
+      assert {:ok, manifest} = HomeBundles.latest("web/repo", "bd-webmir")
+      assert manifest.run == run
+      assert manifest.event == "checkpoint"
+
+      assert manifest.refs == %{
+               "refs/heads/#{@branch}" => c.base,
+               "refs/arbiter/checkpoint/#{run}" =>
+                 git!(c.home, ["rev-parse", "refs/arbiter/checkpoint/#{run}"])
+             }
+    end
+
     test "needs a node credential, and a run assigned to the caller", c do
       assert request(:get, "/nodes/runs/#{@run}/seed.bundle", []).status == 401
       assert request(:get, "/nodes/runs/#{@run}/seed.bundle", c.other_auth).status == 404
@@ -219,6 +254,35 @@ defmodule ArchetoWeb.NodeCheckoutTest do
       refute File.exists?(Path.join(c.home, ".mcp.json"))
 
       assert {:ok, %{head: ^head}} = Task.await(waiter)
+    end
+
+    # K8S-12: the work a node hands back is mirrored before the ingest is answered.
+    test "mirrors the ingested branch and checkpoint when the context names a ticket", c do
+      HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(c.tmp, "store")))
+      run = "run-mirror"
+      place!(c.pid, run, mirror_ctx(c))
+      {shadow, info} = seed!(c, c.auth, run)
+      assert {:error, :not_found} = HomeBundles.latest("web/repo", "bd-webmir")
+
+      File.write!(Path.join(shadow, "lib/new.txt"), "from the node\n")
+      body = package!(c, shadow, info, run: run)
+
+      waiter = Task.async(fn -> Session.collect(c.pid, run, :checkout, 10_000) end)
+      assert_receive {:node_session, {:push, "collect", _}}
+
+      conn = upload("/nodes/runs/#{run}/checkout", c.auth, body)
+      assert %{"head" => head, "snapshot" => snapshot} = json_response(conn, 200)
+      assert is_binary(snapshot)
+      assert {:ok, _} = Task.await(waiter)
+
+      assert {:ok, manifest} = HomeBundles.latest("web/repo", "bd-webmir")
+      assert manifest.run == run
+      assert manifest.event == "ingest"
+
+      assert manifest.refs == %{
+               "refs/heads/#{@branch}" => head,
+               "refs/arbiter/checkpoint/#{run}" => snapshot
+             }
     end
 
     # bd-cgdhlu: a reviewer's clone is seeded like any, but is never written back.
