@@ -81,6 +81,10 @@ defmodule Archeto.Leader do
 
   @doc "The name of the `DynamicSupervisor` that holds `name`'s leader-only children."
   @spec children_supervisor(atom()) :: atom()
+  # `name` is the leader's own registered name: a module atom in the
+  # application tree (or a fixed atom in tests), never request input, and one
+  # atom is derived per leader.
+  # sobelow_skip ["DOS.BinToAtom"]
   def children_supervisor(name \\ __MODULE__), do: :"#{name}.Children"
 
   @doc "Child spec of `children_supervisor/1`."

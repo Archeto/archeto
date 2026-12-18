@@ -14,6 +14,9 @@ defmodule Archeto.Leader.Supervisor do
 
   alias Archeto.Leader
 
+  # The name derives from the leader's own registered name (a module atom in the
+  # application tree), never from request input.
+  # sobelow_skip ["DOS.BinToAtom"]
   def start_link(opts) do
     Supervisor.start_link(__MODULE__, opts,
       name: :"#{Keyword.get(opts, :name, Leader)}.Supervisor"
