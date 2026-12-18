@@ -218,6 +218,15 @@ defmodule ArchetoWeb.Api.AccountController do
         "no readable Claude grant at that path (#{reason}); log the config dir in first " <>
           "with `CLAUDE_CONFIG_DIR=<dir> claude auth login`"}}
 
+  # bd-832hdm: the reason names what is wrong with the payload, never a value of it.
+  defp friendly({:error, {:invalid_credentials_grant, reason}}),
+    do:
+      {:error,
+       {:invalid_request,
+        "that is not a Claude `.credentials.json` with an access token (#{reason}); log a " <>
+          "config dir in with `CLAUDE_CONFIG_DIR=<dir> claude auth login` and pass its " <>
+          "`.credentials.json`"}}
+
   # bd-b2t0kw: the reason names what is wrong with the key, never a value of it.
   defp friendly({:error, {:invalid_service_account_key, reason}}),
     do:
