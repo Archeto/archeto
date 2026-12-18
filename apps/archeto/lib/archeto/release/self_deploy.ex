@@ -430,8 +430,10 @@ defmodule Archeto.Release.SelfDeploy do
     if File.exists?(archeto), do: archeto, else: Path.join(bin, "arb")
   end
 
+  # `ARCHETO_INSTALL_BIN` (what scripts/migrate-to-archeto.sh writes), else the
+  # `WARDMAST_` / legacy `ARB_INSTALL_BIN` spellings.
   defp default_cli_path do
-    case System.get_env("ARB_INSTALL_BIN") do
+    case Archeto.Env.get("WARDMAST_INSTALL_BIN") do
       path when is_binary(path) and path != "" -> Path.expand(path)
       _ -> installed_cli_path()
     end
