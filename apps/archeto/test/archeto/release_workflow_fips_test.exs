@@ -39,12 +39,12 @@ defmodule Archeto.ReleaseWorkflowFipsTest do
     assert cache["with"]["key"] =~ "hashFiles('scripts/build-release-otp.sh')"
   end
 
-  test "build-fips packages wardmast-<tag>-fips.tar.gz, checks portability, and smoke-boots with WARDMAST_FIPS=1",
+  test "build-fips packages archeto-<tag>-fips.tar.gz, checks portability, and smoke-boots with WARDMAST_FIPS=1",
        %{jobs: jobs} do
     job = jobs["build-fips"]
     text = run_text(job)
 
-    assert text =~ "wardmast-${TAG}-fips.tar.gz"
+    assert text =~ "archeto-${TAG}-fips.tar.gz"
     assert text =~ "scripts/check-release-no-symlinks.sh"
     assert text =~ "scripts/check-release-glibc.sh --baseline 2.28"
     assert text =~ "scripts/check-release-shared-libs.sh"
@@ -76,7 +76,7 @@ defmodule Archeto.ReleaseWorkflowFipsTest do
 
   test "standard build and publish-oci jobs remain unchanged", %{jobs: jobs} do
     assert jobs["build"]["env"]["WARDMAST_FIPS_BUILD"] == nil
-    assert run_text(jobs["build"]) =~ "arbiter-${TAG}-linux.tar.gz"
+    assert run_text(jobs["build"]) =~ "archeto-${TAG}-linux.tar.gz"
     refute run_text(jobs["build"]) =~ "--fips"
     assert jobs["publish-oci"]["needs"] == "build"
   end

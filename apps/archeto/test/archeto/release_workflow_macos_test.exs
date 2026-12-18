@@ -41,7 +41,7 @@ defmodule Archeto.ReleaseWorkflowMacosTest do
   test "build-macos packages a hygienic darwin-arm64 tarball with a checksum", %{jobs: jobs} do
     text = run_text(jobs["build-macos"])
 
-    assert text =~ ~s(arbiter-${TAG}-darwin-arm64.tar.gz)
+    assert text =~ ~s(archeto-${TAG}-darwin-arm64.tar.gz)
     assert text =~ "COPYFILE_DISABLE=1"
     assert text =~ "shasum -a 256"
     refute text =~ "sha256sum"
@@ -87,7 +87,7 @@ defmodule Archeto.ReleaseWorkflowMacosTest do
     assert job["env"]["RUSTLER_PRECOMPILED_FORCE_BUILD_ALL"] == "1"
 
     text = run_text(job)
-    assert text =~ ~s(arbiter-${TAG}-darwin-x86_64.tar.gz)
+    assert text =~ ~s(archeto-${TAG}-darwin-x86_64.tar.gz)
     assert text =~ "check-release-macho-libs.sh"
     refute text =~ "darwin-arm64"
 
@@ -105,7 +105,7 @@ defmodule Archeto.ReleaseWorkflowMacosTest do
     assert build["runs-on"] == "ubuntu-latest"
     assert build["container"] == %{"image" => "redhat/ubi8"}
     text = run_text(build)
-    assert text =~ "arbiter-${TAG}-linux.tar.gz"
+    assert text =~ "archeto-${TAG}-linux.tar.gz"
     refute text =~ "darwin"
     assert jobs["publish-oci"]["needs"] == "build"
   end
