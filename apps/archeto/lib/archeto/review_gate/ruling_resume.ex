@@ -197,8 +197,8 @@ defmodule Archeto.ReviewGate.RulingResume do
   revise resume of a Merging ticket does (`Dispatch`): the Watchdog stops (so
   the ticket leaves the merge train), the pending merge is dropped, the ticket
   goes back In progress, the stamped head stops counting as reviewed and the
-  "ready to merge" attention clears. Nothing is dispatched — the coordinator
-  resumes the worker with the usual verbs.
+  "ready to merge" attention clears. This revokes only; `SendBackDispatch` (run by
+  `Resolutions` right after, for a `send_back`) is what starts the implementer.
 
   Does nothing for a ticket no earlier ruling had permitted. Never raises;
   returns `{:ok, :revoked}` or `{:skipped, why}`.
@@ -306,6 +306,16 @@ defmodule Archeto.ReviewGate.RulingResume do
       {:ok, %Issue{} = task} -> {:ok, task}
       _ -> {:skip, :no_ticket}
     end
+  end
+
+  @doc """
+  Where `task_id` is on the merge path right now, so whether a merge-permitting
+  ruling can resume it: `{:ok, :parked | :merging}` or `{:skip, why}`. The check
+  `resume/2` makes, exposed so `Resolutions` can tell the caller (bd-6pv63n).
+  """
+  @spec resume_path(String.t()) :: {:ok, :parked | :merging} | {:skip, term()}
+  def resume_path(task_id) when is_binary(task_id) do
+    with {:ok, task} <- fetch(task_id), do: path_for(task)
   end
 
   # Where the ticket is on the merge path, and so how to re-enter it.

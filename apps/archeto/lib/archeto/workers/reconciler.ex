@@ -584,8 +584,13 @@ defmodule Archeto.Workers.Reconciler do
   defp rearm_review_pass(%Issue{id: task_id} = issue, report, rearm_fun) do
     marker = ReviewPass.stored(issue)
 
+    # A pass is a run of its own (`<task>#review#impl<N>`): the author's runs say
+    # nothing about whether a fix round was cut off (bd-6pv63n).
+    pass_cut_off? = ResumeSlot.pass_cut_off_by_restart?(marker["pass_id"])
+    author_cut_off? = ResumeSlot.cut_off_by_restart?(task_id)
+
     result =
-      if marker["held"] == true or ResumeSlot.cut_off_by_restart?(task_id),
+      if marker["held"] == true or pass_cut_off? or author_cut_off?,
         do: rearm_fun.(issue),
         else: {:error, :not_interrupted}
 
@@ -608,8 +613,21 @@ defmodule Archeto.Workers.Reconciler do
         # bd-3fbj83: a held round's run was not cut off, so the resume sweep skips
         # the ticket (it has a PR, its last run ended on its own terms). Left
         # alone it is an In-progress ticket nobody works: tell the coordinator.
-        if marker["held"] == true,
-          do: escalate_stuck_issue(issue, {:held_round_unrestartable, reason})
+        # bd-6pv63n: the same holds for a pass whose own run was cut off while the
+        # author's ended cleanly — the resume sweep skips that ticket too.
+        cond do
+          marker["held"] == true ->
+            escalate_stuck_issue(issue, {:held_round_unrestartable, reason})
+
+          pass_cut_off? and not author_cut_off? ->
+            escalate_stuck_issue(
+              issue,
+              {:pass_unrestartable, marker["phase"], marker["pass_id"], reason}
+            )
+
+          true ->
+            :ok
+        end
 
         not_restarted(report, task_id, reason)
     end
@@ -1235,6 +1253,30 @@ defmodule Archeto.Workers.Reconciler do
         "auto-resumed (#{inspect(reason)} — e.g. the worktree was cleaned up or the repo is " <>
         "unresolvable).\n" <>
         "Action: inspect the task state, then run `arb ticket dispatch #{task_id}` to re-drive from scratch."
+
+    {subject, body}
+  end
+
+  defp escalation_copy(task_id, _pr_ref, {:pass_unrestartable, phase, pass_id, reason}) do
+    subject = "#{task_id} stuck — its #{phase} pass was cut off and cannot be re-armed"
+
+    body =
+      "Task #{task_id}'s ReviewGate #{phase} pass (#{pass_id}) was interrupted by a server " <>
+        "restart and the gate could not be re-armed (#{inspect(reason)}). The ticket has no " <>
+        "live run and holds its slot.\n" <>
+        "Action: `arb worker resume #{task_id}` to put an implementer back on it; a review " <>
+        "round follows its next completion."
+
+    {subject, body}
+  end
+
+  defp escalation_copy(task_id, _pr_ref, {:held_round_unrestartable, reason}) do
+    subject = "#{task_id} stuck — a held fix round could not be restarted"
+
+    body =
+      "Task #{task_id} had a ReviewGate round held for capacity, and the gate could not be " <>
+        "re-armed after the restart (#{inspect(reason)}).\n" <>
+        "Action: `arb worker resume #{task_id}`."
 
     {subject, body}
   end
