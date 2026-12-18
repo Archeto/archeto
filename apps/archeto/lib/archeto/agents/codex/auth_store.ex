@@ -115,8 +115,10 @@ defmodule Archeto.Agents.Codex.AuthStore do
   @spec source_for(String.t() | nil) :: source() | nil
   def source_for(workspace_id) do
     case linked_account_id(workspace_id) do
-      nil -> install_source()
-      account_id -> if stored_login?(account_id), do: source(account_id)
+      :unlinked -> install_source()
+      # Parked: the account is out of service; never borrow another account's login.
+      :parked -> nil
+      {:ok, account_id} -> if stored_login?(account_id), do: source(account_id)
     end
   rescue
     # No database to ask (a caller outside the app's data layer): the file path stays.
@@ -153,15 +155,15 @@ defmodule Archeto.Agents.Codex.AuthStore do
            |> Ash.Query.load(:provider_account)
            |> Ash.read() do
       case link.provider_account do
-        %ProviderAccount{enabled: true, id: id} -> id
-        _parked -> nil
+        %ProviderAccount{enabled: true, id: id} -> {:ok, id}
+        _parked -> :parked
       end
     else
-      _ -> nil
+      _ -> :unlinked
     end
   end
 
-  defp linked_account_id(_workspace_id), do: nil
+  defp linked_account_id(_workspace_id), do: :unlinked
 
   defp current(account_id) do
     with {:ok, _uuid} <- Ash.Type.UUID.cast_input(account_id, []),

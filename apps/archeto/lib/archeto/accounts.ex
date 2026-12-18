@@ -629,7 +629,7 @@ defmodule Archeto.Accounts do
 
   defp normalize_secret(:service_account, json), do: ServiceAccountKey.validate(json)
 
-  defp normalize_secret(:codex_auth_json, json) when is_binary(json) do
+  defp normalize_secret(:codex_auth_json, json) do
     if AuthSync.login?(json),
       do: {:ok, json},
       else: {:error, {:invalid_codex_auth, :not_a_usable_login}}

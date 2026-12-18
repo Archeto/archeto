@@ -159,6 +159,55 @@ defmodule Archeto.Quota.CodexStoredTest do
     assert persisted["tokens"]["refresh_token"] == "rt-worker"
   end
 
+  test "a CAS conflict at persist time re-reads the winner's login and uses it", ctx do
+    Req.Test.stub(@stub_name, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"GET", "/backend-api/wham/usage"} ->
+          case Plug.Conn.get_req_header(conn, "authorization") do
+            ["Bearer stale-access"] ->
+              Plug.Conn.send_resp(conn, 401, "")
+
+            ["Bearer worker-access"] ->
+              Req.Test.json(conn, @usage_body)
+          end
+
+        {"POST", "/oauth/token"} ->
+          Req.Test.json(conn, %{"access_token" => "poll-access", "refresh_token" => "rt-poll"})
+      end
+    end)
+
+    # Another writer stores its login in the window between the poll's read and its swap:
+    # the first swap attempt finds the row already replaced.
+    worker = encode_auth("worker-access", "rt-worker", "acct-123", "2026-11-14T12:00:00Z")
+    intercepted = :counters.new(1, [])
+
+    :meck.new(AuthStore, [:passthrough, :no_link])
+    on_exit(fn -> :meck.unload(AuthStore) end)
+
+    :meck.expect(AuthStore, :compare_and_swap, fn id, expected, new ->
+      if :counters.get(intercepted, 1) == 0 do
+        :counters.add(intercepted, 1, 1)
+        :ok = :meck.passthrough([id, expected, worker])
+      end
+
+      :meck.passthrough([id, expected, new])
+    end)
+
+    result = Codex.fetch(ctx.ws.id)
+
+    assert :counters.get(intercepted, 1) == 1
+    assert result.auth_expired == false
+    assert result.codex.session.used == 42.5
+
+    # The loser's tokens were never stored: exactly the winner's login remains.
+    assert {:ok, ^worker} = AuthStore.read(ctx.account.id)
+
+    assert [_one] =
+             Archeto.Accounts.ProviderCredential
+             |> Ash.read!()
+             |> Enum.filter(&(&1.provider_account_id == ctx.account.id and &1.active))
+  end
+
   test "a refresh token rejected for good is auth_expired and stores nothing", ctx do
     Req.Test.stub(@stub_name, fn conn ->
       case {conn.method, conn.request_path} do

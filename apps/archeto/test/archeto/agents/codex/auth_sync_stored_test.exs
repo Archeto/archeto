@@ -101,6 +101,63 @@ defmodule Archeto.Agents.Codex.AuthSyncStoredTest do
     assert {:ok, ^stored} = AuthStore.read(a.id)
   end
 
+  # Another writer (a quota poll, a carry-back on another node) stores `competitor` in the
+  # window between this carry-back's read of the stored login and its swap: the first swap
+  # finds the row already replaced.
+  defp lose_first_swap_to(competitor) do
+    seen = :counters.new(1, [])
+    :meck.new(AuthStore, [:passthrough, :no_link])
+    on_exit(fn -> :meck.unload(AuthStore) end)
+
+    :meck.expect(AuthStore, :compare_and_swap, fn id, expected, new ->
+      if :counters.get(seen, 1) == 0 do
+        :counters.add(seen, 1, 1)
+        :ok = :meck.passthrough([id, expected, competitor])
+      end
+
+      :meck.passthrough([id, expected, new])
+    end)
+
+    seen
+  end
+
+  test "a CAS conflict re-reads and still adopts a carry-back newer than the winner", %{
+    account: a,
+    source: s,
+    run: r
+  } do
+    competitor = auth("rt-competitor", ago(1800))
+    ours = auth("rt-ours", ago(60))
+    seen = lose_first_swap_to(competitor)
+    File.write!(r, ours)
+
+    assert :adopted = AuthSync.sync(s, r)
+    assert :counters.get(seen, 1) == 1
+    assert {:ok, ^ours} = AuthStore.read(a.id)
+    assert length(active_rows(a)) == 1
+  end
+
+  test "a CAS conflict re-reads and drops a carry-back older than the winner", %{
+    account: a,
+    source: s,
+    run: r
+  } do
+    competitor = auth("rt-competitor", ago(10))
+    seen = lose_first_swap_to(competitor)
+    File.write!(r, auth("rt-ours", ago(60)))
+
+    assert :superseded = AuthSync.sync(s, r)
+    assert :counters.get(seen, 1) == 1
+    assert {:ok, ^competitor} = AuthStore.read(a.id)
+    assert length(active_rows(a)) == 1
+  end
+
+  defp active_rows(account) do
+    Archeto.Accounts.ProviderCredential
+    |> Ash.read!()
+    |> Enum.filter(&(&1.provider_account_id == account.id and &1.active))
+  end
+
   test "two run copies carried back at once leave exactly the newest stored", %{
     account: a,
     source: s,

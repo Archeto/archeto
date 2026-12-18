@@ -68,6 +68,17 @@ defmodule Archeto.Agents.Codex.AuthStoreTest do
                })
     end
 
+    test "refuses a non-string secret instead of crashing" do
+      account = account!()
+
+      for secret <- [%{"tokens" => %{"refresh_token" => "rt"}}, 42, ["x"]] do
+        assert {:error, {:invalid_codex_auth, :not_a_usable_login}} =
+                 Accounts.rotate_credential(account.id, %{kind: :codex_auth_json, secret: secret})
+      end
+
+      assert AuthStore.read(account.id) == :none
+    end
+
     test "is a codex account's credential only" do
       claude = account!(:claude, "not-codex")
 
@@ -185,6 +196,24 @@ defmodule Archeto.Agents.Codex.AuthStoreTest do
       assert AuthStore.source_for(ws.id) == "codex-account://" <> account.id
       # No workspace in hand: the install's only stored login.
       assert AuthStore.source_for(nil) == "codex-account://" <> account.id
+    end
+
+    test "a workspace attached to a parked account never borrows another account's login" do
+      parked = account!(:codex, "parked")
+      other = account!(:codex, "other")
+      store!(parked, auth("rt-1"))
+      store!(other, auth("rt-2", "2026-10-01T00:00:00Z", "other"))
+      {:ok, ws} = Ash.create(Archeto.Tasks.Workspace, %{name: "ws", prefix: "cs"})
+      {:ok, _} = Accounts.attach_workspace(ws.id, :codex, parked.id)
+
+      assert AuthStore.source_for(ws.id) == "codex-account://" <> parked.id
+
+      {:ok, _} = Accounts.update_account(parked.id, %{enabled: false})
+
+      assert AuthStore.source_for(ws.id) == nil
+      # A workspace with no codex link still gets the install's lone enabled login.
+      {:ok, free} = Ash.create(Archeto.Tasks.Workspace, %{name: "free", prefix: "cf"})
+      assert AuthStore.source_for(free.id) == "codex-account://" <> other.id
     end
 
     test "a workspace-less lookup is ambiguous across two logins" do

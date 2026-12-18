@@ -853,6 +853,15 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
       assert message =~ "auth.json"
       refute message =~ "at-secret"
 
+      # A JSON object (not its text) as the secret is refused the same way, not a 500.
+      object =
+        post(conn, ~p"/api/accounts/codex-auth-bad-rest/rotate", %{
+          "kind" => "codex_auth_json",
+          "secret" => %{"tokens" => %{"refresh_token" => "rt"}}
+        })
+
+      assert %{"error" => %{"type" => "invalid_request"}} = json_response(object, 400)
+
       wrong =
         post(conn, ~p"/api/accounts/claude-codex-auth-rest/rotate", %{
           "kind" => "codex_auth_json",
