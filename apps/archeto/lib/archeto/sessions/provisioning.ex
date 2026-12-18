@@ -295,8 +295,10 @@ defmodule Archeto.Sessions.Provisioning do
   defp check_not_quota_grant_dir(config_dir) do
     expanded = Path.expand(config_dir)
 
+    # A grant stored in the database has no config dir a session could land in.
     if Enum.any?(Credentials.quota_grants(), fn %{path: path} ->
-         Path.expand(GrantFile.config_dir(path)) == expanded
+         dir = GrantFile.config_dir(path)
+         dir != nil and Path.expand(dir) == expanded
        end) do
       {:error,
        {:config_dir_is_quota_grant,

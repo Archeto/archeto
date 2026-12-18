@@ -454,6 +454,14 @@ defmodule Archeto.Accounts do
   grant's tokens are never read into the row; see
   `Archeto.Quota.GrantFile`.
 
+  `kind: :cli_credentials_grant` (bd-832hdm) is the same dedicated grant stored
+  **by content**: `secret` is the `.credentials.json` itself (it must hold an
+  access token, else `{:error, {:invalid_credentials_grant, reason}}`),
+  encrypted at rest, for a server with no persistent disk to point a path at.
+  `Archeto.Quota.GrantRefresher` rotates it in place (`rotate_grant_payload/3`).
+  Storing either quota-grant kind retires the other's active row, so an
+  account has one grant source.
+
   `kind: :service_account` (bd-b2t0kw) is an `antigravity` account's Google Cloud
   service-account JSON key, what agy signs in with under `AGY_ADC_AUTH`
   (`Archeto.Accounts.ServiceAccountKey`). `secret` is the key file's content,
@@ -473,12 +481,63 @@ defmodule Archeto.Accounts do
          :ok <- ensure_kind_supported(kind, account),
          {:ok, secret} <- normalize_secret(kind, raw_secret),
          {:ok, env_var} <- fetch_env_var(kind, attrs) do
-      replace_credential(account.id, kind, &still_live/1, %{
-        env_var: env_var,
-        secret: secret,
-        fingerprint: Census.fingerprint(secret),
-        scopes: Map.get(attrs, :scopes) || Map.get(attrs, "scopes")
-      })
+      replace_credential(
+        account.id,
+        kind,
+        &still_live/1,
+        %{
+          env_var: env_var,
+          secret: secret,
+          fingerprint: Census.fingerprint(secret),
+          scopes: Map.get(attrs, :scopes) || Map.get(attrs, "scopes")
+        },
+        superseded_kinds(kind)
+      )
+    end
+  end
+
+  # An account has one quota-grant source: a path reference or a stored grant.
+  defp superseded_kinds(:cli_credentials_grant), do: [:cli_credentials_path]
+  defp superseded_kinds(:cli_credentials_path), do: [:cli_credentials_grant]
+  defp superseded_kinds(_kind), do: []
+
+  @doc """
+  Compare-and-swap the account's stored quota grant (bd-832hdm): replace the
+  active `:cli_credentials_grant` row with a new one holding `payload` **only if**
+  the active row is still `expected_credential_id`, under the account's writer
+  lock. `{:error, :stale}` when it is not — an operator re-login or another
+  rotation landed since the caller read it — and nothing is written.
+
+  This is the one place a refresh's rotated `.credentials.json` reaches the
+  database; `Archeto.Quota.GrantStore.persist/3` wraps it.
+  """
+  @spec rotate_grant_payload(String.t(), String.t(), String.t()) ::
+          {:ok, ProviderCredential.t()} | {:error, term()}
+  def rotate_grant_payload(account_id, expected_credential_id, payload)
+      when is_binary(account_id) and is_binary(expected_credential_id) and is_binary(payload) do
+    guard = fn account_id ->
+      with :ok <- still_live(account_id) do
+        if active_credential_id(account_id, :cli_credentials_grant) == expected_credential_id,
+          do: :ok,
+          else: {:error, :stale}
+      end
+    end
+
+    replace_credential(account_id, :cli_credentials_grant, guard, %{
+      env_var: "CLAUDE_CONFIG_DIR",
+      secret: payload,
+      fingerprint: Census.fingerprint(payload)
+    })
+  end
+
+  defp active_credential_id(account_id, kind) do
+    ProviderCredential
+    |> Ash.Query.filter(provider_account_id == ^account_id and kind == ^kind and active == true)
+    |> Ash.read!()
+    |> Enum.max_by(& &1.created_at, DateTime, fn -> nil end)
+    |> case do
+      nil -> nil
+      credential -> credential.id
     end
   end
 
@@ -499,10 +558,11 @@ defmodule Archeto.Accounts do
   # — the partial unique index allows one active row per (account, kind), so
   # the insert would otherwise collide with it. Two rotations at once both
   # land, the second retiring the first's row.
-  defp replace_credential(account_id, kind, guard, attrs) do
+  defp replace_credential(account_id, kind, guard, attrs, also_retire \\ []) do
     WriterLock.transaction(writer_scope(account_id), fn ->
       with :ok <- guard.(account_id),
            :ok <- retire_previous(account_id, kind),
+           :ok <- Enum.each(also_retire, &retire_previous(account_id, &1)),
            {:ok, credential} <-
              Ash.create(
                ProviderCredential,
@@ -519,7 +579,7 @@ defmodule Archeto.Accounts do
     with {:ok, account} <- fetch_by_id(account_id), do: ensure_not_merged_away(account)
   end
 
-  @credential_kinds ~w(oauth_token api_key cli_credentials_file cli_credentials_path service_account)
+  @credential_kinds ~w(oauth_token api_key cli_credentials_file cli_credentials_path cli_credentials_grant service_account)
 
   # bd-b2t0kw: the env var a `:service_account` row is filed under. It names where agy
   # finds the key *file*; the row is never projected into a spawn env as a value
@@ -560,6 +620,7 @@ defmodule Archeto.Accounts do
                 :api_key,
                 :cli_credentials_file,
                 :cli_credentials_path,
+                :cli_credentials_grant,
                 :service_account
               ],
        do: {:ok, kind}
@@ -571,6 +632,13 @@ defmodule Archeto.Accounts do
     case GrantFile.normalize_path(location) do
       {:ok, path} -> {:ok, path}
       {:error, reason} -> {:error, {:invalid_credentials_path, reason}}
+    end
+  end
+
+  defp normalize_secret(:cli_credentials_grant, json) when is_binary(json) do
+    case GrantFile.parse(json, "validate", nil) do
+      {:ok, _grant} -> {:ok, json}
+      {:error, reason} -> {:error, {:invalid_credentials_grant, reason}}
     end
   end
 
@@ -588,7 +656,7 @@ defmodule Archeto.Accounts do
 
   defp ensure_kind_supported(_kind, _account), do: :ok
 
-  defp fetch_env_var(:cli_credentials_path, attrs) do
+  defp fetch_env_var(kind, attrs) when kind in [:cli_credentials_path, :cli_credentials_grant] do
     case fetch_required(attrs, :env_var) do
       {:ok, env_var} when is_binary(env_var) and env_var != "" -> {:ok, env_var}
       _missing_or_blank -> {:ok, @grant_path_env_var}
