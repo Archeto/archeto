@@ -176,6 +176,7 @@ defmodule Archeto.Worker.ContainerSpawn do
   alias Archeto.Worker.Jail
   alias Archeto.Worker.PrivateClone
   alias Archeto.Worker.ResearchGrant
+  alias Archeto.Worker.ReviewGate
   alias Archeto.Worker.Sandbox
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.SessionHistory
@@ -1260,6 +1261,8 @@ defmodule Archeto.Worker.ContainerSpawn do
   # back as bundles. The placement veto runs here, so a repo with submodules or LFS
   # is refused as a placement error rather than by the agent mid-seed. A worktree
   # that is not a private clone has nothing to sync and is placed as before.
+  # K8S-12: the context also names the ticket and repo the home clone is mirrored
+  # under (`mirror_owner/2`).
   @doc false
   @spec remote_checkout(keyword(), Path.t(), Path.t()) :: {:ok, map() | nil} | {:error, term()}
   def remote_checkout(opts, worktree, config_dir) do
@@ -1269,15 +1272,18 @@ defmodule Archeto.Worker.ContainerSpawn do
 
         case NodeCheckout.veto(worktree, branch) do
           :ok ->
-            {:ok,
-             %{
-               home: worktree,
-               branch: branch,
-               base: base,
-               seeded_paths: Worktree.seeded_paths(worktree),
-               config_dir: config_dir,
-               read_only?: PrivateClone.read_only?(worktree)
-             }}
+            read_only? = PrivateClone.read_only?(worktree)
+
+            checkout = %{
+              home: worktree,
+              branch: branch,
+              base: base,
+              seeded_paths: Worktree.seeded_paths(worktree),
+              config_dir: config_dir,
+              read_only?: read_only?
+            }
+
+            {:ok, Map.merge(checkout, mirror_owner(opts, read_only?))}
 
           {:error, reason} ->
             {:error, {:checkout_vetoed, reason}}
@@ -1285,6 +1291,21 @@ defmodule Archeto.Worker.ContainerSpawn do
 
       _ ->
         {:ok, nil}
+    end
+  end
+
+  # K8S-12: who the home clone is mirrored under (`Archeto.Nodes.HomeBundles`) after
+  # the node's ingest: the ticket (a pass's synthetic `<ticket>#review...` id is its
+  # base's) and the repo. A reviewer's read-only clone writes nothing back, and a
+  # spawn with no task or repo has no owner: neither is mirrored.
+  defp mirror_owner(_opts, true), do: %{}
+
+  defp mirror_owner(opts, false) do
+    with task_id when is_binary(task_id) and task_id != "" <- Keyword.get(opts, :task_id),
+         repo when is_binary(repo) and repo != "" <- Keyword.get(opts, :repo) do
+      %{ticket: ReviewGate.base_task_id(task_id), repo: repo}
+    else
+      _ -> %{}
     end
   end
 
