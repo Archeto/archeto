@@ -16,8 +16,10 @@ defmodule Archeto.Sessions.Readiness do
       merged away or parked.
     * `:workspace` — a workspace exists (`Archeto.FirstRun.workspace_exists?/0`).
     * `:boot_start` — Archeto starts without a login: on Linux the
-      `wardmast.service` user unit is installed **and** `loginctl` linger is on;
-      on macOS the `com.wardmast.server` LaunchAgent is installed. This is
+      `archeto.service` user unit is installed **and** `loginctl` linger is on;
+      on macOS the `com.archeto.server` LaunchAgent is installed (either
+      counts under its Wardmast name on a host the R5 move has not reached,
+      `InstallKind.service_managed?/0`). This is
       advisory (`:warn`, never `:fail`): a server started by hand works, it just
       stops when you log out.
 
@@ -179,7 +181,7 @@ defmodule Archeto.Sessions.Readiness do
             :boot_start,
             label,
             :pass,
-            "The wardmast.service user unit is installed and linger is on."
+            "The Archeto user unit is installed and linger is on."
           )
 
         :disabled ->
@@ -205,7 +207,7 @@ defmodule Archeto.Sessions.Readiness do
         :boot_start,
         label,
         :warn,
-        "No wardmast.service user unit is installed: Archeto stops when you log out.",
+        "No archeto.service user unit is installed: Archeto stops when you log out.",
         "Run `arb install service` to install the unit and enable linger."
       )
     end

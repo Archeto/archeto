@@ -174,8 +174,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
           v0.0.2/bin/archeto
           …
 
-  The systemd unit / launchd plist is expected to exec `<data-home>/current/bin/wardmast start`,
-  so swapping the symlink + restarting is all that's needed to change versions.
+  The systemd unit / launchd plist is expected to exec `<data-home>/current/bin/archeto start`
+  (`current/bin/wardmast`, the shim, on a host the R5 move has not reached), so swapping the symlink + restarting is all that's needed to change versions.
 
   ## Configuration
 
