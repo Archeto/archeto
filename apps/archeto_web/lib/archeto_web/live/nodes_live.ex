@@ -1109,7 +1109,7 @@ defmodule ArchetoWeb.NodesLive do
       aria-labelledby="add-node-title"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:pt-[12vh]"
     >
-      <div class="w-full max-w-xl rounded-[var(--radius-card,8px)] border border-solid border-[var(--border-strong)] bg-[var(--surface-card)] p-5 shadow-xl space-y-4">
+      <div class="w-full max-w-xl rounded-[var(--radius-panel)] border border-solid border-[var(--border-default)] bg-[var(--surface-card)] p-5 shadow-[var(--shadow-float)] space-y-4">
         <div class="flex items-center justify-between gap-3">
           <h2 id="add-node-title" class="m-0 text-[16px] font-semibold text-[var(--text-title)]">
             Add node

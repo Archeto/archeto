@@ -129,6 +129,13 @@ defmodule ArchetoWeb.MessagesLiveTest do
       assert html =~ "1 unread"
       assert html =~ ~s(id="coordinator-inbox-trigger")
       assert html =~ ~s(id="coordinator-inbox-unread-badge")
+
+      # a solid shape that holds text: yellow fill under dark ink, so it never
+      # reads as the copper primary
+      assert has_element?(
+               view,
+               "#coordinator-inbox-unread-badge.bg-\\[var\\(--arb-attention-fill\\)\\]"
+             )
     end
 
     test "renders unread mailbox-family mail addressed to the coordinator", %{conn: conn, ws: ws} do

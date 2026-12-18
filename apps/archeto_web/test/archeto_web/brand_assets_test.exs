@@ -22,12 +22,12 @@ defmodule ArchetoWeb.BrandAssetsTest do
     end
   end
 
-  test "favicon.ico holds 16/32/48 images" do
+  test "favicon.ico holds 16/32/48/64 images" do
     <<0::16-little, 1::16-little, n::16-little, entries::binary>> =
       File.read!(Path.join(@brand, "favicon.ico"))
 
     sizes = for <<w, _h, _::binary-size(14) <- binary_part(entries, 0, n * 16)>>, do: w
-    assert sizes == [16, 32, 48]
+    assert sizes == [16, 32, 48, 64]
   end
 
   test "static paths serve the brand directory" do

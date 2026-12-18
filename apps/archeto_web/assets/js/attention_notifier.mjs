@@ -51,9 +51,14 @@ function canvasFavicon(doc) {
         canvas.width = canvas.height = 32
         const ctx = canvas.getContext("2d")
         ctx.drawImage(img, 0, 0, 32, 32)
-        ctx.fillStyle = "#d93025"
+        // A 2px ivory ring keeps the red dot visible on the copper tile.
+        ctx.fillStyle = "#FAF5EF"
         ctx.beginPath()
         ctx.arc(22, 10, 10, 0, 2 * Math.PI)
+        ctx.fill()
+        ctx.fillStyle = "#A92E34"
+        ctx.beginPath()
+        ctx.arc(22, 10, 8, 0, 2 * Math.PI)
         ctx.fill()
         link.type = "image/png"
         link.href = canvas.toDataURL("image/png")

@@ -414,7 +414,7 @@ defmodule ArchetoWeb.UsageLive do
             <div id="usage-loading" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div
                 :for={_ <- 1..4}
-                class="h-[74px] rounded-[var(--radius-md)] bg-[var(--arb-done-wash)] animate-pulse"
+                class="h-[74px] rounded-[var(--radius-panel)] bg-[var(--arb-done-wash)] animate-pulse"
               />
             </div>
           </:loading>

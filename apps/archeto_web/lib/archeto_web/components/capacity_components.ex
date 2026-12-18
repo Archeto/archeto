@@ -50,7 +50,7 @@ defmodule ArchetoWeb.CapacityComponents do
       <p class="m-0 font-medium text-[var(--text-title)]">
         {@pool.label}: {@pool.seats} of {budget_text(@pool.budget)} seats
       </p>
-      <p class="m-0 text-[var(--text-primary)]" data-budget-reason>{@pool.reason}</p>
+      <p class="m-0 text-[var(--text-title)]" data-budget-reason>{@pool.reason}</p>
       <ul
         :if={@pool.windows != []}
         class="m-0 p-0 list-none flex flex-col gap-[6px]"
@@ -114,7 +114,7 @@ defmodule ArchetoWeb.CapacityComponents do
 
   defp window_numbers(assigns) do
     ~H"""
-    <span class={@binding? && "text-[var(--text-primary)]"}>
+    <span class={@binding? && "text-[var(--text-title)]"}>
       <span class="font-medium">{@window.window}</span>
       <span
         :if={@binding?}
@@ -246,7 +246,7 @@ defmodule ArchetoWeb.CapacityComponents do
       </p>
       <ul class="m-0 p-0 list-none flex flex-col gap-[4px]">
         <li :for={line <- @budget.pools} data-budget-pool data-state={line.state}>
-          <span class="text-[var(--text-primary)]">{line.text}</span>
+          <span class="text-[var(--text-title)]">{line.text}</span>
           <span class="block text-[10.5px] text-[var(--text-label)]">{line.reason}</span>
         </li>
         <li :for={line <- @budget.machines} data-budget-machine data-state={line.state}>
