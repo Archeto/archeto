@@ -121,6 +121,11 @@ transcript on 2026-09-12.
    weaker access control than the host account. If you copy an archive out for
    analysis, the copy inherits that status.
 
+   With the S3 object store on (K8S-10, `docs/object-store.md`), the archive is
+   also uploaded to the bucket under `runs/<run_id>/`, byte-for-byte what is
+   written here (same ingest redaction). That bucket is secret-bearing storage
+   too: no public access, encryption at rest, least-privilege credentials.
+
 Redaction on the **backfill** path is strictly weaker than on the live path: it
 scrubs against the workspace's secrets *as they stand today*, not the ones the
 run actually held, so a since-rotated credential is no longer in the list. That

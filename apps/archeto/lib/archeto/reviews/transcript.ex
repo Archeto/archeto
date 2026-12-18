@@ -122,7 +122,7 @@ defmodule Archeto.Reviews.Transcript do
   @doc "True when a transcript file exists on disk for `record_id`."
   @spec exists?(String.t()) :: boolean()
   def exists?(record_id) when is_binary(record_id) and record_id != "",
-    do: File.regular?(path_for(record_id))
+    do: OutputLog.exists?(record_id)
 
   def exists?(_record_id), do: false
 
