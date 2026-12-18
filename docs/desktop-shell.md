@@ -468,7 +468,7 @@ this is how the shell takes part.
 
 1. ~~Build and run the `src-tauri` layer; OS quit through `request_quit`;
    app-runtime-dir socket.~~ Done (bd-4xp7zx). Linux `.deb` and `AppImage`
-   packaging added (bd-a8ygv2); `.rpm` remains open.
+   packaging added (bd-a8ygv2); `.rpm` added (bd-5qafz1).
 2. ~~Run against a real release.~~ Done: SIGTERM reaches the BEAM. Still worth
    checking that shutdown fits the 15 s worker grace on a loaded box.
 3. **Credentials (PKG 9):** SECRET_KEY_BASE and the Cloak key are generated on

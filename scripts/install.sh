@@ -12,7 +12,7 @@
 #
 # Components (--component, default chosen per platform):
 #   desktop  the desktop app: macOS arm64/x86_64 .dmg; Linux x86_64 .deb (when dpkg
-#            exists) or .AppImage
+#            exists), .rpm (when only rpm exists) or .AppImage
 #   server   the self-contained server tarball (Linux x86_64, macOS arm64/x86_64)
 #   cli      only the `archeto` CLI escript (needs Erlang/OTP on PATH)
 # Default: desktop on every supported platform.
@@ -109,6 +109,7 @@ VERSION="${TAG#v}"
 # (The .dmg name carries -unsigned / -unnotarised until signing lands.)
 
 use_deb=0
+use_rpm=0
 case "$COMPONENT" in
   desktop)
     if [ "$OS" = macos ]; then
@@ -116,6 +117,9 @@ case "$COMPONENT" in
     elif command -v dpkg >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
       use_deb=1
       CANDIDATES="Wardmast-${VERSION}-linux-x86_64.deb"
+    elif command -v rpm >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
+      use_rpm=1
+      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.rpm"
     else
       CANDIDATES="Wardmast-${VERSION}-linux-x86_64.AppImage"
     fi
@@ -202,7 +206,11 @@ mkdir -p "$DEST"
 DEST="$(cd "$DEST" && pwd)"
 case "$COMPONENT" in
   desktop)
-    if [ "$use_deb" = 1 ]; then
+    if [ "$use_rpm" = 1 ]; then
+      out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
+      say "Verified. To install (needs sudo, so it is not run for you):"
+      say "  sudo dnf install ${out}/${ASSET}"
+    elif [ "$use_deb" = 1 ]; then
       out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
       say "Verified. To install (needs sudo, so it is not run for you):"
       say "  sudo apt install ${out}/${ASSET}"

@@ -13,7 +13,8 @@ defmodule SiteBuild do
     {:mac_arm, "macOS · Apple Silicon", ~r/-macos-arm64[A-Za-z-]*\.dmg$/},
     {:mac_intel, "macOS · Intel", ~r/-macos-x86_64[A-Za-z-]*\.dmg$/},
     {:linux_appimage, "Linux · AppImage", ~r/-linux-x86_64\.AppImage$/},
-    {:linux_deb, "Linux · .deb (Debian/Ubuntu)", ~r/-linux-x86_64\.deb$/}
+    {:linux_deb, "Linux · .deb (Debian/Ubuntu)", ~r/-linux-x86_64\.deb$/},
+    {:linux_rpm, "Linux · .rpm (Fedora/RHEL)", ~r/-linux-x86_64\.rpm$/}
   ]
 
   def load_config(path) do

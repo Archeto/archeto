@@ -5,7 +5,7 @@ Pick the shape that fits:
 | You have | Use | Notes |
 | --- | --- | --- |
 | A Mac (macOS 13+, Apple silicon) | [macOS app](#macos-app) | A window, a menu-bar icon, and the server inside |
-| A Linux desktop (x86_64) | [Linux desktop app](#linux-desktop-app) | `.deb` or `.AppImage` |
+| A Linux desktop (x86_64) | [Linux desktop app](#linux-desktop-app) | `.deb`, `.rpm` or `.AppImage` |
 | A Linux box with no screen | [Server tarball](#server-tarball-linux) | Runs as a service; you use the browser or `archeto` |
 
 All builds are published on the project's GitHub Releases page. Every file has
@@ -31,7 +31,7 @@ bash install.sh                       # or: bash install.sh --version vX.Y.Z
 | --- | --- | --- |
 | Mac, Apple silicon | desktop `.dmg` (saved to `~/.archeto/downloads`) | `server`, `cli` |
 | Mac, Intel | desktop `.dmg` (saved to `~/.archeto/downloads`) | `server`, `cli` |
-| Linux x86_64 | desktop `.deb` when `dpkg` exists, otherwise the `.AppImage` | `server`, `cli` |
+| Linux x86_64 | desktop `.deb` when `dpkg` exists, `.rpm` when only `rpm` exists, otherwise the `.AppImage` | `server`, `cli` |
 
 What it does and does not do:
 
@@ -40,8 +40,8 @@ What it does and does not do:
 - If `cosign` is on `PATH` and the release has a `.sigstore.json` bundle for the
   asset, it verifies it; if either is missing it says that the signature check
   was skipped and relies on the checksum alone.
-- It never runs `sudo`. For a `.deb` it downloads and verifies the file, then
-  prints the `sudo apt install` line for you to run.
+- It never runs `sudo`. For a `.deb` or `.rpm` it downloads and verifies the file, then
+  prints the `sudo apt install` (or `sudo dnf install`) line for you to run.
 - The `.dmg` is not opened for you. An unsigned `.dmg` (name ends `-unsigned`
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
@@ -117,6 +117,17 @@ sha256sum -c <file>.deb.sha256
 sudo apt install ./<file>.deb
 ```
 
+**Fedora or RHEL-family (`.rpm`):**
+
+```sh
+sha256sum -c <file>.rpm.sha256
+sudo dnf install ./<file>.rpm
+```
+
+`dnf` pulls in `webkit2gtk4.1`, `gtk3`, `libayatana-appindicator-gtk3` and
+`libsecret` (which provides `secret-tool`). If `dnf` cannot find the tray library on
+a RHEL-family distro, enable EPEL first (`sudo dnf install epel-release`).
+
 **Any supported distro (`.AppImage`):**
 
 ```sh
@@ -133,7 +144,7 @@ data in `~/.wardmast`, encryption key in the Secret Service keyring. It refuses
 to start while a systemd `wardmast.service` is running on the same data home —
 stop that service first (`systemctl --user stop wardmast.service`).
 
-To uninstall: `sudo apt remove` the package (or delete the AppImage). Your data
+To uninstall: `sudo apt remove` (or `sudo dnf remove`) the package (or delete the AppImage). Your data
 and keyring entries are kept.
 
 ## Server tarball (Linux)

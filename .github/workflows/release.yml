@@ -1366,6 +1366,7 @@ jobs:
   # Linux x86_64 desktop packages (bd-a8ygv2, PKG 22, docs/desktop-shell.md):
   # the Tauri shell with the Linux x86_64 OTP release from `build` bundled
   # inside, packaged as Wardmast-<version>-linux-x86_64.deb and
+  # Wardmast-<version>-linux-x86_64.rpm and
   # Wardmast-<version>-linux-x86_64.AppImage (each with a .sha256) and attached
   # to the same GitHub Release.
   #
@@ -1376,7 +1377,7 @@ jobs:
   # Like desktop-macos, nothing needs this job: a failure turns the run red but
   # never blocks or removes the server tarball, container images or macOS builds.
   desktop-linux:
-    name: Desktop app (Linux x86_64 .deb & AppImage)
+    name: Desktop app (Linux x86_64 .deb, .rpm & AppImage)
     needs: build
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -1423,7 +1424,7 @@ jobs:
       - name: Stage the release for bundling
         run: desktop/scripts/stage-release.sh "${RELEASE_TARBALL}"
 
-      - name: Build the .deb and AppImage
+      - name: Build the .deb, .rpm and AppImage
         working-directory: desktop/src-tauri
         env:
           NO_STRIP: "true"
@@ -1434,10 +1435,10 @@ jobs:
           conf["version"] = sys.argv[1]
           json.dump(conf, open("tauri.release.version.conf.json", "w"))
           PY
-          npx --yes @tauri-apps/cli@2 build --ci --bundles deb,appimage \
+          npx --yes @tauri-apps/cli@2 build --ci --bundles deb,rpm,appimage \
             --config tauri.release.version.conf.json
 
-      - name: Package and checksum .deb and AppImage
+      - name: Package and checksum .deb, .rpm and AppImage
         run: |
           desktop/scripts/package-linux.sh \
             desktop/src-tauri/target/release/bundle \
@@ -1473,6 +1474,11 @@ jobs:
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
             desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.AppImage"
+
+      - name: Smoke test the .rpm in fedora:latest (dnf install, start, dashboard, Quit)
+        run: |
+          desktop/scripts/smoke-rpm-fedora.sh \
+            "${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.rpm"
 
       - name: Upload the Linux desktop packages as a workflow artifact
         uses: actions/upload-artifact@v4

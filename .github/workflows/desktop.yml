@@ -194,14 +194,14 @@ jobs:
       - name: Stage the release for bundling
         run: desktop/scripts/stage-release.sh "${RUNNER_TEMP}/release/wardmast-release.tar.gz"
 
-      - name: Build the app, .deb and AppImage
+      - name: Build the app, .deb, .rpm and AppImage
         working-directory: desktop/src-tauri
         env:
           # Avoid linuxdeploy strip failures on .relr.dyn sections in modern distros.
           NO_STRIP: "true"
-        run: npx --yes @tauri-apps/cli@2 build --ci --config tauri.release.conf.json --bundles deb,appimage
+        run: npx --yes @tauri-apps/cli@2 build --ci --config tauri.release.conf.json --bundles deb,rpm,appimage
 
-      - name: Package and checksum .deb and AppImage
+      - name: Package and checksum .deb, .rpm and AppImage
         run: |
           desktop/scripts/package-linux.sh \
             desktop/src-tauri/target/release/bundle \
@@ -244,7 +244,12 @@ jobs:
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
             desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Wardmast-0.0.0-linux-x86_64.AppImage"
 
-      - name: Upload the Linux desktop packages (.deb, AppImage, sha256)
+      - name: Smoke test .rpm in a fedora:latest container (dnf install, start, dashboard, Quit)
+        run: |
+          desktop/scripts/smoke-rpm-fedora.sh \
+            "${RUNNER_TEMP}/linux-desktop/Wardmast-0.0.0-linux-x86_64.rpm"
+
+      - name: Upload the Linux desktop packages (.deb, .rpm, AppImage, sha256)
         uses: actions/upload-artifact@v4
         with:
           name: wardmast-desktop-linux

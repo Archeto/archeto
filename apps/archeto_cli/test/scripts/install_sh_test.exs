@@ -54,7 +54,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         ])
 
       assert out =~ "platform=linux-x86_64"
-      assert out =~ ~r/asset=Wardmast-1\.2\.3-linux-x86_64\.(deb|AppImage)/
+      assert out =~ ~r/asset=Wardmast-1\.2\.3-linux-x86_64\.(deb|rpm|AppImage)/
     end
 
     test "linux x86_64 server component picks the linux tarball" do
@@ -233,6 +233,32 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       {out, 0} = run(["--version", @tag_name], with_dpkg(root))
       assert out =~ "sha256 OK"
       assert out =~ "sudo apt install #{root}/home/.archeto/downloads/#{name}"
+      assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
+    end
+
+    defp with_rpm(root) do
+      # PATH holds a stub `rpm` plus symlinks to the tools install.sh needs, so a
+      # Debian host's dpkg is invisible and the rpm branch is taken.
+      bin = Path.join(root, "rpmbin")
+      File.mkdir_p!(bin)
+      File.write!(Path.join(bin, "rpm"), "#!/bin/sh\nexit 0\n")
+      File.chmod!(Path.join(bin, "rpm"), 0o755)
+
+      tools = ~w(sh bash curl sha256sum shasum uname mkdir cp chmod cat tr awk sed grep mktemp
+                 rm dirname basename head cut date env tar od printf id mv ln wc sort tail)
+
+      for tool <- tools, src = System.find_executable(tool), do: File.ln_s(src, Path.join(bin, tool))
+
+      List.keyreplace(env(root, "Linux", "x86_64"), "PATH", 0, {"PATH", bin})
+    end
+
+    test "linux desktop with rpm but no dpkg saves the .rpm and prints sudo dnf install without running it" do
+      name = "Wardmast-1.2.3-linux-x86_64.rpm"
+      root = release!([{name, "rpmbytes", nil}])
+
+      {out, 0} = run(["--version", @tag_name], with_rpm(root))
+      assert out =~ "sha256 OK"
+      assert out =~ "sudo dnf install #{root}/home/.archeto/downloads/#{name}"
       assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
     end
 

@@ -9,6 +9,14 @@
           "libayatana-appindicator3-1",
           "libsecret-tools"
         ]
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "libayatana-appindicator-gtk3",
+          "libsecret"
+        ]
       }
     }
   }
