@@ -546,6 +546,9 @@ defmodule ArchetoWeb.TaskDetailLive do
   # source "operator". A folder goes through `archeto ticket attach`.
   def handle_event("validate_attachments", _params, socket), do: {:noreply, socket}
 
+  # `path` is the LiveView upload's own temp file (never a client-supplied path);
+  # the client's name is only kept as the display `filename`.
+  # sobelow_skip ["Traversal.FileModule"]
   def handle_event("upload_attachments", _params, socket) do
     entries =
       consume_uploaded_entries(socket, :attachments, fn %{path: path}, entry ->
