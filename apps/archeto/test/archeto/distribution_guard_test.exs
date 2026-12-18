@@ -46,6 +46,8 @@ defmodule Archeto.DistributionGuardTest do
     "docs/user/install.md" => "tells users of the old tap how to move",
     "docs/remote-workers-k8s-runbook.md" =>
       "names the legacy chart/image pre-rename installs pull",
+    "charts/archeto-node/README.md" =>
+      "names the legacy chart/images and the pre-transfer identity",
     "packaging/homebrew/" => "the old tap's tap_migrations.json and its explanation",
     "apps/archeto/test/archeto/distribution_guard_test.exs" => "this file"
   }

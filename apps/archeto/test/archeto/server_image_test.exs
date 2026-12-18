@@ -220,7 +220,9 @@ defmodule Archeto.ServerImageTest do
       assert "scripts/server-image-smoke.sh" in paths
     end
 
-    test "the controller and worker-base publishing takes its names from the names script", %{wf: wf} do
+    test "the controller and worker-base publishing takes its names from the names script", %{
+      wf: wf
+    } do
       text = steps_text(wf["jobs"]["publish-oci"])
       assert text =~ "release-ghcr-names.sh"
       refute text =~ "archeto-server"
