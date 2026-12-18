@@ -162,12 +162,10 @@ pub fn spawn_fake(log: &Path, env: &[(&str, &str)]) -> Orphan {
             }
             // The fake logs `start` only once it owns the port, and answers
             // from the same process, so this reply is its own.
-            let started = std::fs::read_to_string(log)
-                .map(|s| s.contains(&format!("start port={port}")))
-                .unwrap_or(false);
-            if started
-                && http::get(port, "/api/version", None, Duration::from_millis(200)).is_ok()
-            {
+            let log_text = std::fs::read_to_string(log).unwrap_or_default();
+            let started = log_text.contains(&format!("start port={port}"));
+            let answered = http::get(port, "/api/version", None, Duration::from_millis(200));
+            if started && answered.is_ok() {
                 break;
             }
             assert!(Instant::now() < deadline, "fake release never answered");
