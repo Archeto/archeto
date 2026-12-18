@@ -72,6 +72,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   alias Archeto.CircuitBreaker
   alias Archeto.Messages.Escalation
   alias Archeto.Messages.Message
+  alias Archeto.Quota.GrantStore
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
   alias Archeto.Worker.StopReason
@@ -1610,7 +1611,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   @spec quota_grant_failing(map(), String.t(), term()) :: :ok
   def quota_grant_failing(%{workspace_id: ws_id} = snapshot, path, cause)
       when is_binary(ws_id) and is_binary(path) do
-    config_dir = Path.dirname(path)
+    config_dir = grant_location(path, snapshot)
 
     escalate_event(:quota_grant_failing, snapshot, [task_ref: "system"], fn _task_id ->
       subject = quota_grant_subject(cause, config_dir)
@@ -1631,6 +1632,16 @@ defmodule Archeto.Messages.CoordinatorNotifier do
 
   def quota_grant_failing(_snapshot, _path, _cause), do: :ok
 
+  # A path grant is identified by its config dir; a grant stored in the database
+  # (bd-832hdm, `Archeto.Quota.GrantStore`) has none, so it is the account.
+  defp grant_location(path, snapshot) do
+    if GrantStore.db_ref?(path) do
+      "stored grant of " <> (Map.get(snapshot, :account) || GrantStore.account_id(path))
+    else
+      Path.dirname(path)
+    end
+  end
+
   defp quota_grant_subject({:refresh_token_expiring, _at}, config_dir),
     do: "Anthropic quota grant expires soon — re-login #{config_dir}"
 
@@ -1641,15 +1652,31 @@ defmodule Archeto.Messages.CoordinatorNotifier do
     [
       account && "Account: #{account} (first failure; one notice per episode).",
       quota_grant_cause(cause, path),
-      "Fix: on the Archeto host, from a neutral directory (e.g. `cd /tmp` — never the " <>
-        "coordinator dir or a repo), run `CLAUDE_CONFIG_DIR=#{config_dir} claude auth login` " <>
-        "and complete the browser login. Use this dedicated config dir only: logging in " <>
-        "there does not touch the operator's own `~/.claude` session. The next poll " <>
-        "picks the new grant up; nothing needs restarting.",
+      quota_grant_fix(path, config_dir, account),
       quota_grant_impact(cause)
     ]
     |> Enum.reject(&is_nil/1)
     |> Enum.join("\n")
+  end
+
+  defp quota_grant_fix(path, config_dir, account) do
+    if GrantStore.db_ref?(path) do
+      ref = account || GrantStore.account_id(path)
+
+      "Fix: from a neutral directory (e.g. `cd /tmp` — never the coordinator dir or a repo), " <>
+        "log a throwaway config dir in with `export CLAUDE_CONFIG_DIR=$(mktemp -d); " <>
+        "claude auth login`, then store that grant with `arb account rotate #{ref} " <>
+        "--kind cli_credentials_grant --secret-file $CLAUDE_CONFIG_DIR/.credentials.json` " <>
+        "and delete the throwaway dir. Use a dedicated login only: it does not touch the " <>
+        "operator's own `~/.claude` session. The next poll picks the new grant up; " <>
+        "nothing needs restarting."
+    else
+      "Fix: on the Archeto host, from a neutral directory (e.g. `cd /tmp` — never the " <>
+        "coordinator dir or a repo), run `CLAUDE_CONFIG_DIR=#{config_dir} claude auth login` " <>
+        "and complete the browser login. Use this dedicated config dir only: logging in " <>
+        "there does not touch the operator's own `~/.claude` session. The next poll " <>
+        "picks the new grant up; nothing needs restarting."
+    end
   end
 
   defp quota_grant_cause({:poll_failing, failures, reason}, path),

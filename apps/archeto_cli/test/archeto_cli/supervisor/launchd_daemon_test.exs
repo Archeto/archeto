@@ -5,7 +5,7 @@ defmodule ArchetoCli.Supervisor.LaunchdDaemonTest do
   alias ArchetoCli.Supervisor.Launchd
   alias ArchetoCli.Supervisor.Launchd.Plist
 
-  @system_target "system/com.wardmast.server"
+  @system_target "system/com.archeto.server"
 
   setup do
     tmp = Path.join(System.tmp_dir!(), "arb-launchd-daemon-#{System.unique_integer([:positive])}")
@@ -145,7 +145,7 @@ defmodule ArchetoCli.Supervisor.LaunchdDaemonTest do
       assert Launchd.start_cmd() == "sudo launchctl kickstart #{@system_target}"
       assert Launchd.stop_cmd() == "sudo launchctl bootout #{@system_target}"
       assert Launchd.status_cmd(:system) == "sudo launchctl print #{@system_target}"
-      assert Launchd.logs_cmd(:system) == "tail -f /Library/Logs/Wardmast/wardmast.log"
+      assert Launchd.logs_cmd(:system) == "tail -f /Library/Logs/Archeto/archeto.log"
       assert Enum.any?(Launchd.recover_cmds(), &(&1 =~ ~r/^sudo launchctl bootstrap system /))
     end
 

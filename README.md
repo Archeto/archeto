@@ -178,7 +178,7 @@ To run Archeto as a self-contained OTP release under a systemd user unit, instal
 archeto install service
 ```
 
-This writes `~/.config/systemd/user/wardmast.service` (`ExecStart=~/.wardmast/current/bin/wardmast start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status wardmast.service` and view logs with `journalctl --user -u wardmast.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.wardmast/wardmast.env`. Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
+This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. A host installed before R5 keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
 
 `archeto install service` only writes the release-shaped unit above. There is no
 CLI command yet for a dev-mode unit (one whose `ExecStart` runs
@@ -205,7 +205,7 @@ them:
   `archeto server deploy --git-pull`; a bare `archeto server deploy` is always the
   release path and never falls back to it.
 - **OTP release install** — a built release artifact unpacked under
-  `~/.wardmast/releases/<tag>/`, installed via `archeto install service`. No
+  `~/.archeto/releases/<tag>/`, installed via `archeto install service`. No
   source checkout or Elixir/Mix toolchain on the box.
 
 If you're on a source checkout, use the sequence below. If you have a release
@@ -250,8 +250,8 @@ the environment says.
 
 This subsection only applies once you have a built release artifact
 installed (`archeto install service`, or manually under
-`~/.wardmast/releases/<tag>/`) — **not** to a source checkout; use
-[the sequence above](#source-checkout-dev-mode) for that. `~/.wardmast/current`
+`~/.archeto/releases/<tag>/`) — **not** to a source checkout; use
+[the sequence above](#source-checkout-dev-mode) for that. `~/.archeto/current`
 is symlinked atomically to the active release. Deploy a specific version (or
 `latest`) with:
 
@@ -261,7 +261,7 @@ archeto server deploy --version v1.2.3
 
 This is the primary path, and the **"Update to vX.Y.Z"** button in the dashboard's update banner runs the same command. The full runbook is [docs/self-update.md](docs/self-update.md).
 
-It resolves the release repo (`WARDMAST_RELEASE_REPO`, else the running server's own release metadata, else the repo your `archeto` was built from — and says which), downloads the release tarball + checksum from GitHub Releases, verifies the SHA-256, unpacks it, takes an **integrity-checked online backup of the database** into `~/.wardmast/snapshots/` (aborting if that fails), atomically swaps `current`, restarts the service, and health-checks it. If it doesn't come back green it rolls back to the last-known-good release — and when the new release had migrations, **restores the backup first**. After a green deploy it installs the matching `archeto` escript. `archeto doctor` reports the last deploy (tag, time, outcome, backup path).
+It resolves the release repo (`WARDMAST_RELEASE_REPO`, else the running server's own release metadata, else the repo your `archeto` was built from — and says which), downloads the release tarball + checksum from GitHub Releases, verifies the SHA-256, unpacks it, takes an **integrity-checked online backup of the database** into `<data-home>/snapshots/` (aborting if that fails), atomically swaps `current`, restarts the service, and health-checks it. If it doesn't come back green it rolls back to the last-known-good release — and when the new release had migrations, **restores the backup first**. After a green deploy it installs the matching `archeto` escript. `archeto doctor` reports the last deploy (tag, time, outcome, backup path).
 
 #### Migration ordering, and rollback across a migration
 
@@ -315,11 +315,11 @@ a release that never booted never ran its boot migrator.
 ### Worker jail unmask (`WARDMAST_WORKER_JAIL_UNMASK`)
 
 The worker jail hides credential directories such as `~/.config/glab-cli`. To
-re-expose one, set `WARDMAST_WORKER_JAIL_UNMASK` (e.g. in `~/.wardmast/wardmast.env`)
+re-expose one, set `WARDMAST_WORKER_JAIL_UNMASK` (e.g. in `~/.archeto/archeto.env`)
 to colon- or comma-separated absolute paths; `~` expands against `HOME`:
 
 ```sh
-echo "WARDMAST_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.wardmast/wardmast.env
+echo "WARDMAST_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.archeto/archeto.env
 ```
 
 Malformed (non-absolute) entries are skipped with a warning and never block
@@ -348,7 +348,7 @@ To bind elsewhere, set `WARDMAST_BIND_ADDRESS` to any address `:inet.parse_addre
 accepts (e.g. `0.0.0.0`, `::`, a specific interface IP):
 
 ```sh
-echo "WARDMAST_BIND_ADDRESS=0.0.0.0" >> ~/.wardmast/wardmast.env
+echo "WARDMAST_BIND_ADDRESS=0.0.0.0" >> ~/.archeto/archeto.env
 ```
 
 Any non-loopback value logs a boot `WARNING` naming the exposure, and
@@ -454,12 +454,12 @@ refuses to start without an encryption key.** Generate a 32-byte Base64 key and
 add it to your environment before deploying:
 
 ```sh
-echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> ~/.wardmast/wardmast.env
-# (for a non-service run, put it in the project-root .wardmast.env or export it)
+echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> ~/.archeto/archeto.env
+# (for a non-service run, put it in the project-root .archeto.env or export it)
 ```
 
 `archeto install service` forwards `WARDMAST_CLOAK_KEY` from the installing shell
-into `~/.wardmast/wardmast.env` automatically if it is set. Treat this key like a
+into `~/.archeto/archeto.env` automatically if it is set. Treat this key like a
 database password: back it up and keep it stable — rotating it (re-encrypting
 existing secrets) is a separate runbook and is not yet automated. Losing it
 makes existing encrypted secrets unrecoverable.

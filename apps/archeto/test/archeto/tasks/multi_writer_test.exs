@@ -19,6 +19,7 @@ defmodule Archeto.Tasks.MultiWriterTest do
   alias Archeto.Accounts.ProviderCredential
   alias Archeto.Accounts.ProviderSettings
   alias Archeto.Accounts.WorkspaceProviderAccount
+  alias Archeto.Agents.Codex.AuthStore
   alias Archeto.Repo
   alias Archeto.Tasks.Create
   alias Archeto.Tasks.Dependencies
@@ -204,6 +205,39 @@ defmodule Archeto.Tasks.MultiWriterTest do
     end
   end
 
+  # bd-d6gt2i: a ChatGPT login stored in provider_credentials is rotated by compare-and-swap;
+  # two writers holding the same expected login must not both win (one refresh token each).
+  describe "two simultaneous compare-and-swaps of one stored codex login" do
+    test "exactly one wins, the loser is a conflict, one valid token remains" do
+      for_rounds(fn _ws ->
+        with_accounts([:codex], fn [account] ->
+          old = codex_auth("rt-0", "2026-10-01T00:00:00Z")
+
+          candidates = [
+            codex_auth("rt-a", "2026-10-02T00:00:00Z"),
+            codex_auth("rt-b", "2026-10-03T00:00:00Z")
+          ]
+
+          {:ok, _} =
+            Unboxed.run(fn ->
+              Accounts.rotate_credential(account.id, %{kind: :codex_auth_json, secret: old})
+            end)
+
+          results =
+            Unboxed.race(
+              for new <- candidates,
+                  do: fn -> AuthStore.compare_and_swap(account.id, old, new) end
+            )
+
+          assert Enum.sort(results) == [:ok, {:error, :conflict}], inspect(results)
+          assert [_one] = active_credentials(account)
+          assert {:ok, stored} = Unboxed.run(fn -> AuthStore.read(account.id) end)
+          assert stored in candidates
+        end)
+      end)
+    end
+  end
+
   describe "two opposite account merges at once" do
     test "one lands and the other is refused: no merge cycle" do
       for_rounds(fn _ws ->
@@ -291,6 +325,20 @@ defmodule Archeto.Tasks.MultiWriterTest do
         ])
       end)
     end
+  end
+
+  defp codex_auth(refresh, last_refresh) do
+    Jason.encode!(%{
+      "auth_mode" => "chatgpt",
+      "OPENAI_API_KEY" => nil,
+      "tokens" => %{
+        "id_token" => "id",
+        "access_token" => "access-" <> refresh,
+        "refresh_token" => refresh,
+        "account_id" => "acct"
+      },
+      "last_refresh" => last_refresh
+    })
   end
 
   defp active_credentials(account) do

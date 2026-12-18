@@ -73,6 +73,7 @@ defmodule Archeto.Reviews.ExternalReview do
   alias Archeto.Worker.{ReviewAutomation, ReviewScope}
   alias Archeto.Workflows.CodeReview
   alias Archeto.Workflows.CodeReview.DiffScope
+  alias Archeto.Workflows.CodeReview.RemoteReview
   alias Archeto.Workflows.PatrolRepoScope
   alias Archeto.Workflows.ReviewPatrolSupervisor
 
@@ -707,7 +708,15 @@ defmodule Archeto.Reviews.ExternalReview do
     # nil when a checkout can't be provisioned (no repo_path, no head_sha, or
     # the git operations themselves fail) — the Tier-1 diff-only path (the
     # original `repo_path`) is then unchanged.
-    {checkout_path, base_ref} = provision_checkout(adapter, mr_ref, workspace, repo_path)
+    #
+    # bd-cb9yxg (K8S-4d): the reviewer is agentic and the head is untrusted, so
+    # `worker.placement` first decides where it runs. On a node the checkout is a
+    # read-only private clone (what the node is seeded with) and `review_node` is
+    # the slot held for it; `remote_only` with no node free gets no checkout at all.
+    slot = review_slot(record, mr_ref)
+
+    {checkout_path, base_ref, review_node} =
+      provision_checkout(adapter, mr_ref, workspace, repo_path, slot, Map.get(opts, :repo))
 
     state =
       %{
@@ -737,6 +746,8 @@ defmodule Archeto.Reviews.ExternalReview do
         review_record_id: record && record.id
       }
       |> maybe_put(:review_cwd, checkout_path)
+      |> maybe_put(:review_node, review_node)
+      |> maybe_put(:repo, Map.get(opts, :repo))
       # bd-5yp6yn: when a checkout was provisioned, route :read_diff through
       # it (`git diff base_ref..HEAD`) instead of the REST diff endpoint,
       # which 406s once a PR's diff exceeds GitHub's 20k-line cap.
@@ -778,6 +789,7 @@ defmodule Archeto.Reviews.ExternalReview do
       # Clean teardown on both the normal and crash paths — a raise inside
       # `Archeto.Workflow.run/2` must not leak the PR-head worktree.
       Checkout.teardown(checkout_path)
+      RemoteReview.release(slot)
     end
   end
 
@@ -857,30 +869,67 @@ defmodule Archeto.Reviews.ExternalReview do
   # success, `{nil, nil}` on any failure (missing repo_path, adapter can't
   # answer `get/1`, git failure) — never raises, and never blocks the review
   # on a checkout problem.
-  defp provision_checkout(_adapter, _mr_ref, _workspace, nil), do: {nil, nil}
-  defp provision_checkout(_adapter, _mr_ref, _workspace, ""), do: {nil, nil}
+  defp provision_checkout(_adapter, _mr_ref, _workspace, nil, _slot, _repo), do: {nil, nil, nil}
+  defp provision_checkout(_adapter, _mr_ref, _workspace, "", _slot, _repo), do: {nil, nil, nil}
 
-  defp provision_checkout(adapter, mr_ref, workspace, repo_path) do
+  defp provision_checkout(adapter, mr_ref, workspace, repo_path, slot, repo) do
     Mergers.prepare(workspace)
 
     case pr_baseline_for(adapter, mr_ref) do
       {sha, base_ref} when is_binary(sha) and sha != "" ->
-        case Checkout.provision(repo_path, sha) do
-          {:ok, path} ->
-            {path, base_ref}
-
-          {:error, reason} ->
-            Logger.warning(
-              "ExternalReview: checkout provisioning failed for #{mr_ref}: #{inspect(reason)}"
-            )
-
-            {nil, nil}
+        case RemoteReview.place(workspace, slot, repo: repo) do
+          :local -> provision_local(repo_path, sha, base_ref, mr_ref)
+          {:node, row} -> provision_for_node(repo_path, sha, base_ref, mr_ref, row, slot)
+          {:held, info} -> tier1_only(mr_ref, slot, "held: #{inspect(info[:message] || info)}")
         end
 
       _ ->
-        {nil, nil}
+        {nil, nil, nil}
     end
   end
+
+  defp provision_local(repo_path, sha, base_ref, mr_ref) do
+    case Checkout.provision(repo_path, sha) do
+      {:ok, path} ->
+        {path, base_ref, nil}
+
+      {:error, reason} ->
+        Logger.warning(
+          "ExternalReview: checkout provisioning failed for #{mr_ref}: #{inspect(reason)}"
+        )
+
+        {nil, nil, nil}
+    end
+  end
+
+  # A node is seeded from a private clone, and the clone is read-only: nothing the
+  # reviewer does comes back (`RemoteReview.build_spec/5`).
+  defp provision_for_node(repo_path, sha, base_ref, mr_ref, row, slot) do
+    case Checkout.provision(repo_path, sha, layout: :private_clone, base: base_ref) do
+      {:ok, path} ->
+        {path, base_ref, row}
+
+      {:error, reason} ->
+        tier1_only(mr_ref, slot, "its read-only clone failed: #{inspect(reason)}")
+    end
+  end
+
+  # The agentic review is not run: the diff-only (Tier-1) review has no checkout to
+  # protect, so it may stay on the server under any placement.
+  defp tier1_only(mr_ref, slot, why) do
+    RemoteReview.release(slot)
+
+    Logger.warning(
+      "ExternalReview: #{mr_ref} reviewed from the diff only (no Tier-2 checkout): #{why}"
+    )
+
+    {nil, nil, nil}
+  end
+
+  defp review_slot(%{id: id}, _mr_ref) when is_binary(id), do: "review-" <> id
+
+  defp review_slot(_record, mr_ref),
+    do: "review-#{:erlang.phash2(mr_ref)}-#{System.unique_integer([:positive])}"
 
   defp pr_baseline_for(adapter, mr_ref) do
     case safe_adapter_call(adapter, :get, [mr_ref]) do

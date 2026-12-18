@@ -259,7 +259,7 @@ defmodule Archeto.Accounts.Resolver do
   def credential_id(account_id) when is_binary(account_id) do
     account_id
     |> active_credentials()
-    |> Enum.reject(&(&1.kind == :cli_credentials_path))
+    |> Enum.reject(&(&1.kind in [:cli_credentials_path, :cli_credentials_grant]))
     |> case do
       [%ProviderCredential{id: id}] -> id
       _ -> nil

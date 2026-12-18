@@ -6,7 +6,7 @@ defmodule Archeto.Quota.GrantFile do
   account references by path through a `:cli_credentials_path`
   `Archeto.Accounts.ProviderCredential`.
 
-  Archeto never stores this grant's tokens. `read/1` opens the file fresh on
+  In path mode Archeto never stores this grant's tokens. `read/1` opens the file fresh on
   every call — `Archeto.Quota` authenticates each `/api/oauth/usage` poll with
   whatever access token the file holds *now*, and
   `Archeto.Quota.GrantRefresher` reads the expiries to decide when to let the
@@ -16,17 +16,32 @@ defmodule Archeto.Quota.GrantFile do
 
   The struct hides both tokens from `inspect/1`, so a grant that ends up in
   a log line or a crash report never leaks them.
+
+  ## Two storage modes
+
+  The grant is addressed by a ref. A **path** ref is the `.credentials.json`
+  path above (host installs). A **DB** ref (`"db:<account_id>"`,
+  `Archeto.Quota.GrantStore`, bd-832hdm) names a `:cli_credentials_grant`
+  `provider_credentials` row holding the file's content encrypted, for a pod with
+  no portable disk; `read/1` dispatches on the ref, so a consumer of either
+  mode sees the same struct.
   """
+
+  alias Archeto.Quota.GrantStore
 
   @derive {Inspect, only: [:path, :expires_at, :refresh_token_expires_at]}
   @enforce_keys [:path, :access_token]
-  defstruct [:path, :access_token, :expires_at, :refresh_token_expires_at]
+  defstruct [:path, :access_token, :expires_at, :refresh_token_expires_at, :credential_id]
 
+  # `path` is the grant's ref: a `.credentials.json` path, or a DB ref
+  # (`GrantStore.db_ref/1`). `credential_id` is the row a DB grant was read
+  # from — what a rotation's compare-and-swap checks.
   @type t :: %__MODULE__{
           path: String.t(),
           access_token: String.t(),
           expires_at: DateTime.t() | nil,
-          refresh_token_expires_at: DateTime.t() | nil
+          refresh_token_expires_at: DateTime.t() | nil,
+          credential_id: String.t() | nil
         }
 
   @filename ".credentials.json"
@@ -38,16 +53,29 @@ defmodule Archeto.Quota.GrantFile do
   reason (`:enoent`, `:eacces`, …).
   """
   @spec read(String.t()) :: {:ok, t()} | {:error, atom()}
-  def read(path) when is_binary(path) do
-    with {:ok, content} <- File.read(path),
-         {:ok, oauth} <- decode(content),
+  def read(ref) when is_binary(ref) do
+    if GrantStore.db_ref?(ref) do
+      GrantStore.read(ref)
+    else
+      with {:ok, content} <- File.read(ref), do: parse(content, ref, nil)
+    end
+  end
+
+  @doc """
+  Parse a `.credentials.json` payload read from `ref` (the same errors as
+  `read/1`, minus the file ones).
+  """
+  @spec parse(String.t(), String.t(), String.t() | nil) :: {:ok, t()} | {:error, atom()}
+  def parse(content, ref, credential_id) when is_binary(content) do
+    with {:ok, oauth} <- decode(content),
          {:ok, token} <- access_token(oauth) do
       {:ok,
        %__MODULE__{
-         path: path,
+         path: ref,
          access_token: token,
          expires_at: from_ms(oauth["expiresAt"]),
-         refresh_token_expires_at: from_ms(oauth["refreshTokenExpiresAt"])
+         refresh_token_expires_at: from_ms(oauth["refreshTokenExpiresAt"]),
+         credential_id: credential_id
        }}
     end
   end
@@ -73,9 +101,14 @@ defmodule Archeto.Quota.GrantFile do
     end
   end
 
-  @doc "The `CLAUDE_CONFIG_DIR` the CLI reads and refreshes `path` under."
-  @spec config_dir(String.t()) :: String.t()
-  def config_dir(path) when is_binary(path), do: Path.dirname(path)
+  @doc """
+  The `CLAUDE_CONFIG_DIR` the CLI reads and refreshes `path` under. A DB grant
+  has none (it is only ever put in a private tmp dir for a refresh), so `nil`.
+  """
+  @spec config_dir(String.t()) :: String.t() | nil
+  def config_dir(path) when is_binary(path) do
+    if GrantStore.db_ref?(path), do: nil, else: Path.dirname(path)
+  end
 
   defp decode(content) do
     case Jason.decode(content) do

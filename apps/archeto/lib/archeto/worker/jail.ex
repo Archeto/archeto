@@ -802,12 +802,15 @@ defmodule Archeto.Worker.Jail do
   otherwise, and each of these lets a worker skip the operator proof
   entirely:
 
-    * `<data_dir>/wardmast.env`, the release's `EnvironmentFile`. It carries
-      `SECRET_KEY_BASE`, the MCP token signing key, so a worker that reads it
-      can sign its own coordinator token.
+    * the release's `EnvironmentFile`, `<data_dir>/archeto.env` (before the
+      R5 install-footprint move, `wardmast.env`), and every copy the migrate
+      scripts leave next to it (`*.env.pre-migrate`, `*.env.rolled-back`;
+      `Archeto.Footprint.env_files/1`). It carries `SECRET_KEY_BASE`, the
+      MCP token signing key, so a worker that reads it can sign its own
+      coordinator token; and the cloak key.
     * `<data-home>/release.cookie`, the per-install Erlang distribution
       cookie the release's `env.sh` creates (the data home is
-      `Archeto.Env.data_home/0`, default `~/.wardmast`). The jail
+      `Archeto.Env.data_home/0`, default `~/.archeto`). The jail
       shares the host's network, so with the cookie a worker could reach
       epmd on loopback and `bin/archeto rpc` straight into the server.
     * `$RELEASE_ROOT/releases/COOKIE`, the build-time cookie, for a release
@@ -827,8 +830,9 @@ defmodule Archeto.Worker.Jail do
         _ -> nil
       end
 
-    [Path.join(data_home, "wardmast.env"), release_cookie]
+    [release_cookie]
     |> Enum.filter(&(is_binary(&1) and File.regular?(&1)))
+    |> Enum.concat(Archeto.Footprint.env_files(data_home))
     |> Enum.concat(secret_files(data_home))
     |> Enum.map(&Path.expand/1)
     |> Enum.uniq()

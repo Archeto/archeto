@@ -68,7 +68,10 @@ defmodule ArchetoCli.DataHomeResolutionTest do
     assert Paths.preview_root() == Path.join(tmp, "previews")
     assert Paths.image_root() == Path.join(tmp, "images")
     assert Paths.memory_root() == Path.join(tmp, "memory")
-    assert Paths.server_log_path() == Path.join([tmp, "log", "wardmast.log"])
+
+    assert Paths.server_log_path() ==
+             Path.join([tmp, "log", Archeto.Footprint.log_file_name(:archeto)])
+
     assert runtime_db() == Path.join(tmp, "arbiter.sqlite3")
     assert SingleInstance.lock_path() == Path.join(tmp, "wardmast.pid")
     assert ReleaseFiles.data_home() == tmp
@@ -91,10 +94,13 @@ defmodule ArchetoCli.DataHomeResolutionTest do
   test "ARB_HOME and WARDMAST_HOME never move the data home", %{tmp: tmp} do
     System.put_env("ARB_HOME", tmp)
     System.put_env("WARDMAST_HOME", tmp)
-    home = Path.join(System.user_home!(), ".wardmast")
+    home = Archeto.Env.default_data_home(System.user_home!())
 
     assert Paths.accounts_root() == Path.join(home, "accounts")
-    assert Paths.server_log_path() == Path.join([home, "log", "wardmast.log"])
+
+    assert Paths.server_log_path() ==
+             Path.join([home, "log", Path.basename(Archeto.Footprint.server_log(home))])
+
     assert ReleaseFiles.data_home() == home
     assert OperatorSocket.run_dir() == Path.join(home, "run")
   end
