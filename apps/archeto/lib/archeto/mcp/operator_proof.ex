@@ -188,9 +188,10 @@ defmodule Archeto.MCP.OperatorProof do
   @doc """
   Directory the operator socket lives in: `/run/user/<uid>/arbiter` when the
   host has a per-user runtime dir (systemd hosts; the agy jail blanks it),
-  else `<data home>/run` (see `run_dir/0`; default `~/.wardmast/run`), which
-  `Archeto.Worker.Jail.mask_paths/0` masks explicitly through this function. `ARB_OPERATOR_SOCKET` overrides the whole path, see
-  `socket_path/1`.
+  else `<data home>/run` (see `run_dir/0`; default `~/.archeto/run`, or
+  `~/.wardmast/run` on a host `scripts/migrate-to-archeto.sh` has not moved
+  yet), which `Archeto.Worker.Jail.mask_paths/0` masks explicitly through this
+  function. `ARB_OPERATOR_SOCKET` overrides the whole path, see `socket_path/1`.
 
   Both the server and the `arb` CLI derive the path the same way from the
   uid, never from `XDG_RUNTIME_DIR`, so a shell that lacks the variable

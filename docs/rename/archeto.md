@@ -376,7 +376,9 @@ split-brain check). Decisions that differ from the playbook above:
   because the old one is now a link into the new one.
 - **Step 6:** `$XDG_RUNTIME_DIR/arbiter` (session tmux sockets) and the
   `wardmast-session-*` scope prefix stay: live sessions are found by them. The
-  operator socket is under `<data-home>/run` and moves with the home. The one thing a running session depends on is its heartbeat
+  operator socket stays in `/run/user/<uid>/arbiter` on a host with a
+  per-user runtime dir; elsewhere it is under `<data-home>/run` and moves with
+  the home. The one thing a running session depends on is its heartbeat
   file, named after the data-home path: the script hard-links the new name to
   the old file.
 - **Also frozen:** `wardmast.pid`, `release.cookie`, the `wardmast-deploy-*`
@@ -392,8 +394,8 @@ split-brain check). Decisions that differ from the playbook above:
     the server's own order (`ARCHETO_` -> `WARDMAST_` -> `ARB_` -> `ARBITER_`,
     empty is unset), applies drop-ins and `%h`, and fails on any disagreement.
     The same directory through the `~/.wardmast` symlink only warns.
-  - The operator socket (#1515) and the LogRotator path (#1603) follow the
-    resolved data home and `Footprint.server_log/1`.
+  - The operator socket's fallback dir (#1515) and the LogRotator path (#1603)
+    follow the resolved data home and `Footprint.server_log/1`.
   - The restart and unit hints (#1516, #1774) name the installed generation's
     unit or label and `archeto install service`.
   - The worker jail masks every env file of either generation and the migrate

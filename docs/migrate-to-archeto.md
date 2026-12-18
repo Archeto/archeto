@@ -92,8 +92,10 @@ script says so. It also leaves alone:
 - `wardmast.pid` (the single-instance lock) and `release.cookie`.
 - `$XDG_RUNTIME_DIR/arbiter` (the session tmux sockets and heartbeats) and the
   `wardmast-session-*` / `arb-session-*` scope prefixes: live sessions are found
-  by them. The operator socket is under `<data-home>/run`, so it moves with the
-  home; the server recreates it when it starts (#1515).
+  by them. The operator socket stays in `/run/user/<uid>/arbiter` where the
+  host has a per-user runtime dir; elsewhere (macOS) it is under
+  `<data-home>/run` and moves with the home. Either way the server recreates it
+  when it starts and the CLI derives the same path (#1515).
 - `~/.cache/arbiter/scratch` (run sandboxes), `jail-*` caches, and the dev roots
   (`~/dev/arbiter-worktrees`, `~/dev/arbiter-sessions`, ...): live git worktrees
   and running workers name these paths.
