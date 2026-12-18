@@ -182,15 +182,16 @@ defmodule SiteBuild do
                   <li>Dashboard, desktop app and CLI</li>
                   <li>MCP tools for your coordinator agent</li>
                 </ul>
+                <p class="fine">Elixir repos today.</p>
                 <a class="btn" href="/download/">Download</a>
               </article>
     """
 
     pro =
-      paid_card("pro", "Pro", "Details to be announced.", [], pricing)
+      paid_card("pro", "Pro", "For one developer beyond one box.", ["Remote execution (Kubernetes worker nodes)", "Account pools", "More tracker workspaces"], pricing)
 
     team =
-      paid_card("team", "Team", "Details to be announced.", [], pricing)
+      paid_card("team", "Team", "Per seat.", ["Users and SSO", "Merge policy", "Audit export", "Review engagements"], pricing)
 
     Enum.join([free, pro, team], "\n")
   end

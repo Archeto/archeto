@@ -195,10 +195,23 @@ defmodule Archeto.MarketingSiteTest do
     assert html =~ ~s(data-waitlist="team" href="https://example.org/wl")
     refute html =~ "data-checkout"
 
-    refute html =~ ~r/Elixir (repos|only)/i
+    assert html =~ ~r/Elixir repos today/i
+
+    [before_pro, pro_on] = String.split(html, ~s(id="plan-pro"), parts: 2)
+    refute String.downcase(before_pro) =~ "kubernetes"
+    assert String.downcase(pro_on) =~ "kubernetes"
+    assert html =~ "For one developer beyond one box"
+    assert html =~ "Per seat"
+    assert html =~ "Audit export"
     refute html =~ ~r/formerly|renamed/i
     refute html =~ ~r/\$\d/
     assert html =~ "source-available"
+  end
+
+  test "default build shows no price amounts" do
+    config = SiteBuild.load_config(Path.join(@site, "site.json"))
+    template = File.read!(Path.join(@site, "marketing.html.tmpl"))
+    refute SiteBuild.render_marketing(config, template) =~ ~r/\$\s?\d/
   end
 
   test "null waitlist: no waitlist button" do
