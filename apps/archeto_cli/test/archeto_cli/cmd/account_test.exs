@@ -1042,6 +1042,78 @@ defmodule ArchetoCli.Cmd.AccountTest do
     refute err =~ "sk-argv"
   end
 
+  # bd-d6gt2i (K8S-4c): the one-shot import of an existing ChatGPT `auth.json` into
+  # `provider_credentials` (`ArchetoWeb.Api.AccountControllerTest` is the same body).
+  @tag :tmp_dir
+  test "account rotate --kind codex_auth_json sends the auth.json file under CODEX_HOME and never prints it",
+       %{tmp_dir: tmp_dir} do
+    parent = self()
+
+    login =
+      Jason.encode!(%{
+        "auth_mode" => "chatgpt",
+        "tokens" => %{"refresh_token" => "rt-CLI-secret", "account_id" => "acct"}
+      })
+
+    path = Path.join(tmp_dir, "auth.json")
+    File.write!(path, login)
+
+    stub_routes([
+      {{"post", "/api/accounts/codex:team/rotate"},
+       fn conn ->
+         {:ok, body, conn} = Plug.Conn.read_body(conn)
+         send(parent, {:posted_body, Jason.decode!(body)})
+
+         conn
+         |> Plug.Conn.put_status(201)
+         |> Req.Test.json(%{
+           "id" => "cred-codex",
+           "kind" => "codex_auth_json",
+           "env_var" => "CODEX_HOME",
+           "fingerprint" => "0a1b2c3d4e5f",
+           "active" => true
+         })
+       end}
+    ])
+
+    {out, err, exit_code} =
+      capture(fn ->
+        Account.run([
+          "rotate",
+          "codex:team",
+          "--kind",
+          "codex_auth_json",
+          "--secret-file",
+          path
+        ])
+      end)
+
+    assert exit_code == 0
+    assert out =~ "rotated codex_auth_json credential (fingerprint=0a1b2c3d4e5f)"
+    refute out <> err =~ "rt-CLI-secret"
+
+    assert_received {:posted_body,
+                     %{"kind" => "codex_auth_json", "env_var" => "CODEX_HOME", "secret" => ^login}}
+  end
+
+  test "account rotate --kind codex_auth_json refuses a login on the command line" do
+    {_out, err, exit_code} =
+      capture(fn ->
+        Account.run([
+          "rotate",
+          "codex:team",
+          "--kind",
+          "codex_auth_json",
+          "--secret",
+          ~s({"tokens":{"refresh_token":"rt-argv"}})
+        ])
+      end)
+
+    assert exit_code != 0
+    assert err =~ "--secret-file"
+    refute err =~ "rt-argv"
+  end
+
   test "account rotate requires a secret source" do
     {_out, err, exit_code} =
       capture(fn ->

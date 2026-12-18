@@ -47,6 +47,7 @@ defmodule Archeto.Accounts do
   }
 
   alias Archeto.Accounts.{Endpoint, Fields}
+  alias Archeto.Agents.Codex.AuthSync
   alias Archeto.Quota.GrantFile
   alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.{Issue, Workspace}
@@ -515,17 +516,68 @@ defmodule Archeto.Accounts do
     end)
   end
 
+  @doc """
+  Compare-and-swap the account's active `kind` credential (bd-d6gt2i): replace it with
+  `secret` only if its stored fingerprint is still `expected_fingerprint`, in one section
+  under the account's writer lock, so two refreshers that both read the same login cannot
+  both store a successor. `{:error, :conflict}` (the loser re-reads) when another writer
+  got there first, `{:error, :no_credential}` when there is no active row.
+  """
+  @spec swap_credential(String.t(), atom(), String.t(), String.t()) ::
+          {:ok, ProviderCredential.t()} | {:error, :conflict | :no_credential | term()}
+  def swap_credential(account_id, kind, expected_fingerprint, secret)
+      when is_binary(account_id) and is_atom(kind) and is_binary(expected_fingerprint) and
+             is_binary(secret) do
+    WriterLock.transaction(writer_scope(account_id), fn ->
+      with {:ok, current} <- current_credential(account_id, kind),
+           :ok <- match_fingerprint(current, expected_fingerprint),
+           :ok <- retire_previous(account_id, kind),
+           {:ok, credential} <-
+             Ash.create(ProviderCredential, %{
+               provider_account_id: account_id,
+               kind: kind,
+               env_var: current.env_var,
+               secret: secret,
+               fingerprint: Census.fingerprint(secret),
+               scopes: current.scopes
+             }) do
+        credential
+      else
+        {:error, reason} -> Archeto.Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp current_credential(account_id, kind) do
+    ProviderCredential
+    |> Ash.Query.filter(provider_account_id == ^account_id and kind == ^kind and active == true)
+    |> Ash.read!()
+    |> Enum.max_by(& &1.created_at, DateTime, fn -> nil end)
+    |> case do
+      nil -> {:error, :no_credential}
+      credential -> {:ok, credential}
+    end
+  end
+
+  defp match_fingerprint(%{fingerprint: fingerprint}, fingerprint), do: :ok
+  defp match_fingerprint(_current, _expected), do: {:error, :conflict}
+
   defp still_live(account_id) do
     with {:ok, account} <- fetch_by_id(account_id), do: ensure_not_merged_away(account)
   end
 
-  @credential_kinds ~w(oauth_token api_key cli_credentials_file cli_credentials_path service_account)
+  @credential_kinds ~w(oauth_token api_key cli_credentials_file cli_credentials_path service_account codex_auth_json)
 
   # bd-b2t0kw: the env var a `:service_account` row is filed under. It names where agy
   # finds the key *file*; the row is never projected into a spawn env as a value
   # (`Archeto.Accounts.Credentials` skips the kind), the container spawn writes the key
   # to a file and points this variable at it.
   @service_account_env_var "GOOGLE_APPLICATION_CREDENTIALS"
+
+  # bd-d6gt2i: the env var a `:codex_auth_json` row is filed under. It names where the
+  # `codex` CLI finds its login (`$CODEX_HOME/auth.json`); the row is never projected into a
+  # spawn env as a value (`Archeto.Accounts.Credentials` skips the kind).
+  @codex_auth_env_var "CODEX_HOME"
 
   # The env var a `:cli_credentials_path` row is filed under. It names what
   # the path is for — the `claude` CLI's config dir — but the row is never
@@ -560,7 +612,8 @@ defmodule Archeto.Accounts do
                 :api_key,
                 :cli_credentials_file,
                 :cli_credentials_path,
-                :service_account
+                :service_account,
+                :codex_auth_json
               ],
        do: {:ok, kind}
 
@@ -576,6 +629,12 @@ defmodule Archeto.Accounts do
 
   defp normalize_secret(:service_account, json), do: ServiceAccountKey.validate(json)
 
+  defp normalize_secret(:codex_auth_json, json) do
+    if AuthSync.login?(json),
+      do: {:ok, json},
+      else: {:error, {:invalid_codex_auth, :not_a_usable_login}}
+  end
+
   defp normalize_secret(_kind, secret), do: {:ok, secret}
 
   # A service-account key is what agy signs in with (`AGY_ADC_AUTH`); no other
@@ -585,6 +644,13 @@ defmodule Archeto.Accounts do
 
   defp ensure_kind_supported(:service_account, %{provider: provider}),
     do: {:error, {:kind_not_supported, :service_account, provider}}
+
+  # bd-d6gt2i: a ChatGPT `auth.json` is what the `codex` CLI signs in with; no other
+  # provider's CLI reads one.
+  defp ensure_kind_supported(:codex_auth_json, %{provider: :codex}), do: :ok
+
+  defp ensure_kind_supported(:codex_auth_json, %{provider: provider}),
+    do: {:error, {:kind_not_supported, :codex_auth_json, provider}}
 
   defp ensure_kind_supported(_kind, _account), do: :ok
 
@@ -599,6 +665,13 @@ defmodule Archeto.Accounts do
     case fetch_required(attrs, :env_var) do
       {:ok, env_var} when is_binary(env_var) and env_var != "" -> {:ok, env_var}
       _missing_or_blank -> {:ok, @service_account_env_var}
+    end
+  end
+
+  defp fetch_env_var(:codex_auth_json, attrs) do
+    case fetch_required(attrs, :env_var) do
+      {:ok, env_var} when is_binary(env_var) and env_var != "" -> {:ok, env_var}
+      _missing_or_blank -> {:ok, @codex_auth_env_var}
     end
   end
 

@@ -94,10 +94,11 @@ defmodule Archeto.Accounts.ProviderCredential do
                     :api_key,
                     :cli_credentials_file,
                     :cli_credentials_path,
-                    :service_account
+                    :service_account,
+                    :codex_auth_json
                   ]
 
-      description "The credential shape: oauth_token / api_key / cli_credentials_file / cli_credentials_path (bd-b632tz: the secret is a `.credentials.json` *location*, never a token) / service_account (bd-b2t0kw: an antigravity account's Google Cloud service-account JSON key, delivered to agy as a file, never as an env value)."
+      description "The credential shape: oauth_token / api_key / cli_credentials_file / cli_credentials_path (bd-b632tz: the secret is a `.credentials.json` *location*, never a token) / service_account (bd-b2t0kw: an antigravity account's Google Cloud service-account JSON key, delivered to agy as a file, never as an env value) / codex_auth_json (bd-d6gt2i: a codex account's ChatGPT `auth.json`, delivered to codex as a file and rotated by compare-and-swap, never as an env value)."
     end
 
     attribute :env_var, :string do

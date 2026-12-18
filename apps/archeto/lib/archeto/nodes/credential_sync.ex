@@ -34,6 +34,7 @@ defmodule Archeto.Nodes.CredentialSync do
   matter whether a late upload lands before or after a reaper's or a re-open's sync.
   """
 
+  alias Archeto.Agents.Codex.AuthStore
   alias Archeto.Agents.Codex.AuthSync
   alias Archeto.Agents.Codex.ConfigDir, as: CodexConfigDir
 
@@ -45,12 +46,16 @@ defmodule Archeto.Nodes.CredentialSync do
   def max_bytes, do: @max_bytes
 
   @doc """
-  The operator's real login a run of `provider` carries a copy of: Codex's
-  `<source home>/auth.json` (`Archeto.Agents.Codex.ConfigDir.source_home/0`, one per
-  install). `nil` for a provider whose login a run never rotates.
+  The operator's real login a run of `provider` carries a copy of: Codex's login stored in
+  `provider_credentials` when the install holds one (`AuthStore.source/1`'s string,
+  bd-d6gt2i), else `<source home>/auth.json`
+  (`Archeto.Agents.Codex.ConfigDir.source_home/0`, one per install) for a host that has not
+  migrated. `nil` for a provider whose login a run never rotates.
   """
-  @spec source(String.t()) :: Path.t() | nil
-  def source("codex"), do: Path.join(CodexConfigDir.source_home(), "auth.json")
+  @spec source(String.t()) :: String.t() | nil
+  def source("codex"),
+    do: AuthStore.source_for(nil) || Path.join(CodexConfigDir.source_home(), "auth.json")
+
   def source(_provider), do: nil
 
   @doc """

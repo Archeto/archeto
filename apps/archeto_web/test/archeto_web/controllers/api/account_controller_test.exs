@@ -5,6 +5,7 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
 
   alias Archeto.Accounts
   alias Archeto.Accounts.ProviderAccount
+  alias Archeto.Agents.Codex.AuthStore
   alias Archeto.Tasks.Workspace
 
   setup %{conn: conn} do
@@ -804,6 +805,70 @@ defmodule ArchetoWeb.Api.AccountControllerTest do
       assert Archeto.Accounts.ProviderCredential.secret(credential) == key
       refute credential.encrypted_secret =~ "PRIVATE KEY"
       refute Base.decode64!(credential.encrypted_secret) =~ "PRIVATE KEY"
+    end
+
+    # bd-d6gt2i: `arb account rotate codex:<slug> --kind codex_auth_json --secret-file auth.json`
+    test "a Codex login is stored encrypted under CODEX_HOME, never echoed", %{conn: conn} do
+      account = create_account!(%{provider: :codex, slug: "codex-auth-rest"})
+
+      login =
+        Jason.encode!(%{
+          "auth_mode" => "chatgpt",
+          "tokens" => %{"refresh_token" => "rt-REST-secret", "account_id" => "acct"}
+        })
+
+      log =
+        capture_log([level: :debug], fn ->
+          conn =
+            post(conn, ~p"/api/accounts/codex-auth-rest/rotate", %{
+              "kind" => "codex_auth_json",
+              "secret" => login
+            })
+
+          body = json_response(conn, 201)
+          assert body["kind"] == "codex_auth_json"
+          assert body["env_var"] == "CODEX_HOME"
+          refute inspect(body) =~ "rt-REST-secret"
+        end)
+
+      refute log =~ "rt-REST-secret"
+
+      assert {:ok, ^login} = AuthStore.read(account.id)
+    end
+
+    test "a Codex login that is not a login is a 400 naming no value, and a non-codex account is refused",
+         %{conn: conn} do
+      _codex = create_account!(%{provider: :codex, slug: "codex-auth-bad-rest"})
+      _claude = create_account!(%{provider: :claude, slug: "claude-codex-auth-rest"})
+
+      bad =
+        post(conn, ~p"/api/accounts/codex-auth-bad-rest/rotate", %{
+          "kind" => "codex_auth_json",
+          "secret" => ~s({"tokens":{"access_token":"at-secret"}})
+        })
+
+      assert %{"error" => %{"type" => "invalid_request", "message" => message}} =
+               json_response(bad, 400)
+
+      assert message =~ "auth.json"
+      refute message =~ "at-secret"
+
+      # A JSON object (not its text) as the secret is refused the same way, not a 500.
+      object =
+        post(conn, ~p"/api/accounts/codex-auth-bad-rest/rotate", %{
+          "kind" => "codex_auth_json",
+          "secret" => %{"tokens" => %{"refresh_token" => "rt"}}
+        })
+
+      assert %{"error" => %{"type" => "invalid_request"}} = json_response(object, 400)
+
+      wrong =
+        post(conn, ~p"/api/accounts/claude-codex-auth-rest/rotate", %{
+          "kind" => "codex_auth_json",
+          "secret" => ~s({"tokens":{"refresh_token":"rt"}})
+        })
+
+      assert %{"error" => %{"type" => "invalid_request"}} = json_response(wrong, 400)
     end
 
     test "a malformed service-account key is a 400 naming what is wrong, not the key", %{
