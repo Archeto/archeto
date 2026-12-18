@@ -1,0 +1,14 @@
+#!/bin/sh
+# Removes the wardmast-desktop compatibility link made by postinst (until R8).
+set -e
+
+case "$1" in
+  remove | purge)
+    if [ -L /usr/bin/wardmast-desktop ] &&
+      [ "$(readlink /usr/bin/wardmast-desktop)" = "archeto-desktop" ]; then
+      rm -f /usr/bin/wardmast-desktop
+    fi
+    ;;
+esac
+
+exit 0

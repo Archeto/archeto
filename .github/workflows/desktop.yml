@@ -214,6 +214,10 @@ jobs:
           dpkg -x "${deb}" "${RUNNER_TEMP}/pkg"
           test -x "${RUNNER_TEMP}/pkg/usr/bin/archeto-desktop"
           test -x "${RUNNER_TEMP}/pkg/usr/lib/Archeto/release/bin/wardmast"
+          # Maintainer scripts keep /usr/bin/wardmast-desktop alive for old autostart entries (until R8).
+          dpkg-deb -e "${deb}" "${RUNNER_TEMP}/deb-control"
+          grep -q "usr/bin/wardmast-desktop" "${RUNNER_TEMP}/deb-control/postinst"
+          grep -q "usr/bin/wardmast-desktop" "${RUNNER_TEMP}/deb-control/postrm"
           chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Archeto/release"
 
       - name: Smoke test .deb (start, dashboard, Quit stops the release)

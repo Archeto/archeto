@@ -53,6 +53,26 @@ defmodule Archeto.DesktopRenameTest do
       assert "wardmast" in deb["conflicts"]
     end
 
+    test "the .deb keeps /usr/bin/wardmast-desktop as a link so an old autostart entry still launches" do
+      deb =
+        "desktop/src-tauri/tauri.linux.conf.json"
+        |> read!()
+        |> JSON.decode!()
+        |> get_in(["bundle", "linux", "deb"])
+
+      assert deb["postInstallScript"] == "linux/postinst"
+      assert deb["postRemoveScript"] == "linux/postrm"
+
+      postinst = read!("desktop/src-tauri/linux/postinst")
+      assert postinst =~ "ln -s archeto-desktop /usr/bin/wardmast-desktop"
+
+      postrm = read!("desktop/src-tauri/linux/postrm")
+      assert postrm =~ "/usr/bin/wardmast-desktop"
+      assert postrm =~ "rm -f"
+
+      assert read!(".github/workflows/desktop.yml") =~ "usr/bin/wardmast-desktop"
+    end
+
     test "the packaging scripts publish Archeto-<version>-* installers" do
       assert read!("desktop/scripts/package-linux.sh") =~ ~s(deb_name="Archeto-${version})
       assert read!("desktop/scripts/package-linux.sh") =~ ~s(appimage_name="Archeto-${version})

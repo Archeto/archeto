@@ -531,7 +531,14 @@ this is how the shell takes part.
     old tap's `tap_migrations.json` moves cask users across.
   * Debian / Ubuntu: the `.deb` is the `archeto` package and declares
     `Conflicts: wardmast` / `Replaces: wardmast`, so `apt install` removes the
-    old package instead of installing beside it.
+    old package instead of installing beside it. The binary moves from
+    `/usr/bin/wardmast-desktop` to `/usr/bin/archeto-desktop`, and an
+    autostart entry written by the old app (`dev.arbiter.desktop.desktop`,
+    `Exec=/usr/bin/wardmast-desktop`) is only rewritten when the app next
+    starts, so the package's `postinst` leaves `/usr/bin/wardmast-desktop` as a
+    link to `archeto-desktop` (`postrm` removes it; both go in R8). "Start at
+    login" therefore keeps working across the upgrade; open Archeto once to
+    re-point the entry at the new path.
   * AppImage via `install.sh`: `~/.local/bin/Archeto.AppImage` is installed and
     an existing `~/.local/bin/Wardmast.AppImage` becomes a symlink to it, so an
     autostart entry written by the old app (`Exec=` that path) still launches

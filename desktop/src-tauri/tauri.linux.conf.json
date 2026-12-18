@@ -10,7 +10,9 @@
           "libsecret-tools"
         ],
         "conflicts": ["wardmast"],
-        "replaces": ["wardmast"]
+        "replaces": ["wardmast"],
+        "postInstallScript": "linux/postinst",
+        "postRemoveScript": "linux/postrm"
       }
     }
   }

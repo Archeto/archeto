@@ -416,7 +416,10 @@ env, rename logs. The DB is untouched, so it is a pure path move.
   `Wardmast-` (so it also reads a pre-rename release); the Homebrew renderer and the
   download page (`site.json` `asset_prefix`) take `Archeto-`. The in-app updater reads the
   tarball and signed manifest, already dual-published by R4. The `.deb` is the `archeto`
-  package with `Conflicts` / `Replaces: wardmast`; `install.sh` installs
+  package with `Conflicts` / `Replaces: wardmast`; its `postinst` links
+  `/usr/bin/wardmast-desktop` to `archeto-desktop` (`postrm` removes it, both until R8) so
+  an old autostart `Exec=` still launches, and the app re-points it once Archeto is opened;
+  `install.sh` installs
   `Archeto.AppImage` and turns an existing `~/.local/bin/Wardmast.AppImage` into a symlink
   to it, so an old autostart entry still launches (the app re-points it on that first start).
   macOS: the login-item plist keeps naming `Wardmast.app` until Archeto is opened once, so
