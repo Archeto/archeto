@@ -101,6 +101,57 @@ defmodule Archeto.Nodes.HomeBundlesTest do
 
   defp rev(dir, ref), do: git!(dir, ["rev-parse", "--verify", "-q", ref])
 
+  # Unset an OS env var for the rest of the test, restoring it on exit.
+  defp unset_env!(name) do
+    prior = System.get_env(name)
+    System.delete_env(name)
+    on_exit(fn -> if prior, do: System.put_env(name, prior) end)
+  end
+
+  describe "enabled?/1 under the :auto default" do
+    setup c do
+      enable!(c.store, enabled: :auto)
+
+      for prefix <- ~w(ARCHETO_ WARDMAST_ ARB_ ARBITER_), name <- ~w(HOME_BUNDLES OBJECT_STORE),
+          do: unset_env!(prefix <> name)
+
+      :ok
+    end
+
+    test "is on with the S3 object store and off with the Local default" do
+      refute HomeBundles.enabled?()
+
+      put_system_env("WARDMAST_OBJECT_STORE", "s3")
+      assert HomeBundles.enabled?()
+
+      put_system_env("WARDMAST_OBJECT_STORE", "local")
+      refute HomeBundles.enabled?()
+    end
+
+    test "WARDMAST_HOME_BUNDLES forces it either way" do
+      put_system_env("WARDMAST_HOME_BUNDLES", "on")
+      assert HomeBundles.enabled?()
+
+      put_system_env("WARDMAST_OBJECT_STORE", "s3")
+      put_system_env("WARDMAST_HOME_BUNDLES", "off")
+      refute HomeBundles.enabled?()
+
+      put_system_env("WARDMAST_HOME_BUNDLES", " On ")
+      assert HomeBundles.enabled?()
+    end
+
+    test "an explicit setting or option wins over the environment", c do
+      put_system_env("WARDMAST_OBJECT_STORE", "s3")
+      refute HomeBundles.enabled?(enabled: false)
+
+      enable!(c.store, enabled: false)
+      refute HomeBundles.enabled?()
+
+      put_system_env("WARDMAST_HOME_BUNDLES", "off")
+      assert HomeBundles.enabled?(enabled: true)
+    end
+  end
+
   describe "mirror/2" do
     test "writes a thin bundle of the branch and the run's checkpoint, and a manifest naming them",
          c do
