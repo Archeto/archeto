@@ -277,7 +277,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
              ]
     end
 
-    test "installing the AppImage replaces the Wardmast.AppImage an earlier install left" do
+    test "installing the AppImage keeps the Wardmast.AppImage an earlier install left as a link to the new build" do
       name = "Archeto-1.2.3-linux-x86_64.AppImage"
       root = release!([{name, "newbytes", nil}])
       old = Path.join(root, "home/.local/bin/Wardmast.AppImage")
@@ -287,7 +287,9 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
       {out, 0} = run(["--version", @tag_name], e)
       assert out =~ "Archeto.AppImage"
-      refute File.exists?(old)
+      # An autostart entry written by the old app still names this path.
+      assert {:ok, _} = File.read_link(old)
+      assert File.read!(old) == "newbytes"
       assert File.read!(Path.join(root, "home/.local/bin/Archeto.AppImage")) == "newbytes"
     end
 

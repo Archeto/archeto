@@ -18,8 +18,12 @@
   `Wardmast-` (so it also reads a pre-rename release); the Homebrew renderer and the
   download page (`site.json` `asset_prefix`) take `Archeto-`. The in-app updater reads the
   tarball and signed manifest, already dual-published by R4. The `.deb` is the `archeto`
-  package with `Conflicts` / `Replaces: wardmast`; `install.sh` replaces
-  `~/.local/bin/Wardmast.AppImage` with `Archeto.AppImage`.
+  package with `Conflicts` / `Replaces: wardmast`; `install.sh` installs
+  `Archeto.AppImage` and turns an existing `~/.local/bin/Wardmast.AppImage` into a symlink
+  to it, so an old autostart entry still launches (the app re-points it on that first start).
+  macOS: the login-item plist keeps naming `Wardmast.app` until Archeto is opened once, so
+  remove the old app and open Archeto after upgrading (a Homebrew cask upgrade removes
+  `Wardmast.app` and otherwise leaves the plist pointing at a missing binary).
 - **R8** drops the `Wardmast-` twins and the `install.sh` fallback.
 
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:

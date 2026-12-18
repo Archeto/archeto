@@ -522,14 +522,20 @@ this is how the shell takes part.
   * macOS: install `Archeto.app` over the old `Wardmast.app` (drag it to
     Applications and remove the old one). Same bundle id, so the login item and
     the keychain entries are the ones the old app made; the app rewrites the
-    login-item plist to the new executable path on its next start. The Homebrew
-    cask is `archeto-desktop` (`app "Archeto.app"`); the old tap's
-    `tap_migrations.json` moves cask users across.
+    login-item plist to the new executable path on its next start, so **open
+    Archeto once** after upgrading. Until then the plist still names
+    `Wardmast.app/Contents/MacOS/wardmast-desktop`: a drag-and-drop install that
+    leaves the old app in place launches the old app at login, and a Homebrew
+    cask upgrade (which removes `Wardmast.app`) leaves it pointing at a missing
+    binary. The Homebrew cask is `archeto-desktop` (`app "Archeto.app"`); the
+    old tap's `tap_migrations.json` moves cask users across.
   * Debian / Ubuntu: the `.deb` is the `archeto` package and declares
     `Conflicts: wardmast` / `Replaces: wardmast`, so `apt install` removes the
     old package instead of installing beside it.
-  * AppImage via `install.sh`: `~/.local/bin/Archeto.AppImage` replaces
-    `~/.local/bin/Wardmast.AppImage`.
+  * AppImage via `install.sh`: `~/.local/bin/Archeto.AppImage` is installed and
+    an existing `~/.local/bin/Wardmast.AppImage` becomes a symlink to it, so an
+    autostart entry written by the old app (`Exec=` that path) still launches
+    the new build; the app rewrites the entry on that first start.
 * **Update continuity (the feed).** Releases publish every desktop installer
   under both names for the shim window (until R8): canonical `Archeto-<version>-…`
   plus a byte-identical `Wardmast-<version>-…` twin with a rewritten `.sha256`

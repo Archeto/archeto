@@ -209,6 +209,10 @@ case "$COMPONENT" in
     elif [ "$OS" = macos ]; then
       out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
       say "Verified. Open ${out}/${ASSET} and drag Archeto to Applications."
+      if [ -d /Applications/Wardmast.app ]; then
+        say "Upgrading? Remove /Applications/Wardmast.app, then open Archeto once: until you do, the"
+        say "login item still points at the old app, and it takes over the login item on that first start."
+      fi
       case "$ASSET" in
         *-unsigned.dmg | *-unnotarised.dmg)
           say "This .dmg is not notarised: on first launch right-click the app and choose Open." ;;
@@ -218,10 +222,13 @@ case "$COMPONENT" in
       cp "${WORK}/${ASSET}" "$HOME/.local/bin/Archeto.AppImage"; chmod +x "$HOME/.local/bin/Archeto.AppImage"
       say "Installed ~/.local/bin/Archeto.AppImage (needs FUSE 2; see the install docs)."
       # An install from before the rename left Wardmast.AppImage here (this script put
-      # it there); the new one replaces it, and the app re-points its login item.
-      if [ -f "$HOME/.local/bin/Wardmast.AppImage" ]; then
-        rm -f "$HOME/.local/bin/Wardmast.AppImage"
-        say "Replaced the earlier ~/.local/bin/Wardmast.AppImage."
+      # it there), and a "Start at login" autostart entry may name that path. The app
+      # only re-points that entry when it is launched, so keep the old path alive as a
+      # link to the new build: the next login still starts the app, and that first
+      # start rewrites the entry to Archeto.AppImage.
+      if [ -e "$HOME/.local/bin/Wardmast.AppImage" ] || [ -L "$HOME/.local/bin/Wardmast.AppImage" ]; then
+        ln -sf Archeto.AppImage "$HOME/.local/bin/Wardmast.AppImage"
+        say "Linked the earlier ~/.local/bin/Wardmast.AppImage to Archeto.AppImage (old login items keep working)."
       fi
     fi
     ;;
