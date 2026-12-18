@@ -245,6 +245,42 @@ defmodule Archeto.Quota.GrantDbTest do
     end
   end
 
+  describe "reporting" do
+    test "credential health reads the stored grant and names the arb re-login", %{
+      account: account
+    } do
+      store_grant!(account, payload("db-access", now_ms() + @hour_ms))
+
+      [entry] = Archeto.Accounts.CredentialHealth.for_account(account, refresher: nil)
+      assert entry.kind == :quota_grant
+      assert entry.access_expires_at
+
+      store_grant!(account, ~s({"claudeAiOauth":{"accessToken":"x","expiresAt":1}}))
+      [stale] = Archeto.Accounts.CredentialHealth.for_account(account, refresher: nil)
+      refute stale.health == :ok
+      assert stale.relogin =~ "arb account rotate claude:db-grant --kind cli_credentials_grant"
+    end
+
+    test "a failing stored grant pages with the arb command, not a config dir", %{
+      account: account
+    } do
+      ws = Ash.create!(Archeto.Tasks.Workspace, %{name: "grant-db-ws"})
+      ref = GrantStore.db_ref(account.id)
+
+      :ok =
+        Archeto.Messages.CoordinatorNotifier.quota_grant_failing(
+          %{workspace_id: ws.id, account: "claude:db-grant"},
+          ref,
+          {:refresh_failed, :cli_timeout}
+        )
+
+      [msg] = Archeto.Messages.Message.inbox(Archeto.Messages.Message.coordinator_ref())
+      assert msg.subject =~ "stored grant of claude:db-grant"
+      assert msg.body =~ "arb account rotate claude:db-grant --kind cli_credentials_grant"
+      refute msg.body =~ "CLAUDE_CONFIG_DIR=db"
+    end
+  end
+
   describe "single writer" do
     test "a rotation based on a superseded row is refused (compare-and-swap)", %{
       account: account
