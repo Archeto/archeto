@@ -110,7 +110,13 @@ defmodule ArchetoCli.Cmd.StartTest do
       assert compile_n < phoenix_n
     end
 
-    test "script sources .wardmast.env with set -a so all vars are exported" do
+    defp inline_launcher_script(root_files) do
+      root = Path.join(System.tmp_dir!(), "start-root-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(root)
+      on_exit(fn -> File.rm_rf!(root) end)
+      Enum.each(root_files, &File.write!(Path.join(root, &1), ""))
+      System.put_env("ARB_HOME", root)
+
       stub_transport_error(:get, "/api/workspaces", :econnrefused)
       Process.put(:bd2_sleep, fn _ms -> :ok end)
 
@@ -126,8 +132,22 @@ defmodule ArchetoCli.Cmd.StartTest do
 
       assert code == 0
       assert_received {:cmd, "sh", ["-c", script]}
+      script
+    end
+
+    test "script sources .archeto.env with set -a so all vars are exported" do
+      script = inline_launcher_script([])
       # Shell-level conditional so it's always present in the script string.
-      assert script =~ ".wardmast.env"
+      assert script =~ ".archeto.env"
+      refute script =~ ".wardmast.env"
+      assert script =~ "set -a"
+      assert script =~ "mix phx.server"
+    end
+
+    test "a checkout that still has .wardmast.env keeps sourcing it" do
+      script = inline_launcher_script([".wardmast.env"])
+      assert script =~ ". ./.wardmast.env"
+      refute script =~ ".archeto.env"
       assert script =~ "set -a"
       assert script =~ "mix phx.server"
     end

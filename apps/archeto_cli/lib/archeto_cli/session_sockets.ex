@@ -5,7 +5,8 @@ defmodule ArchetoCli.SessionSockets do
 
   `Archeto.Sessions.Naming` puts them in `<socket_root>/sessions` where
   `socket_root` is `Archeto.Config.Paths.socket_root/0`:
-  `WARDMAST_SOCKET_ROOT`, or `/tmp/arb-<hash of the scratch root>`. This escript
+  `ARCHETO_SOCKET_ROOT` / `WARDMAST_SOCKET_ROOT` (`Archeto.Env`), or
+  `/tmp/arb-<hash of the scratch root>`. This escript
   has no dependency on `:archeto` and the hash depends on server-side config
   it cannot see, so it searches instead: `$WARDMAST_SOCKET_ROOT/sessions` first,
   then every `/tmp/arb-*/sessions` (private `0700` directories, so only this
@@ -17,7 +18,7 @@ defmodule ArchetoCli.SessionSockets do
   @spec dirs() :: [String.t()]
   def dirs do
     explicit =
-      case System.get_env("WARDMAST_SOCKET_ROOT") do
+      case Archeto.Env.get("WARDMAST_SOCKET_ROOT") do
         root when is_binary(root) and root != "" -> [Path.join(root, "sessions")]
         _ -> []
       end

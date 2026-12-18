@@ -28,6 +28,13 @@ exclude	rename-tool	^scripts/rename/
 # The Arbiter -> Wardmast install migration and its test are history.
 exclude	legacy-migrator	^scripts/migrate-from-arbiter\.sh$
 exclude	legacy-migrator-test	^apps/archeto_cli/test/scripts/migrate_from_arbiter_test\.exs$
+# The Wardmast -> Archeto install-footprint move (R5) names the old install on
+# purpose: the script, its test, its runbook, and Archeto.Footprint, the compat
+# reader every footprint path goes through (it names both generations).
+exclude	footprint-migrator	^scripts/migrate-to-archeto\.sh$
+exclude	footprint-migrator-test	^apps/archeto_cli/test/scripts/migrate_to_archeto_test\.exs$
+exclude	footprint-migrator-doc	^docs/migrate-to-archeto\.md$
+exclude	footprint	^apps/archeto_release_env/(lib/archeto/footprint\.ex|test/archeto_footprint_test\.exs)$
 # The release's old-name shims name the old commands on purpose.
 exclude	release-shims	^rel/overlays/bin/(ward|wm|wardmast)$
 exclude	release-shim-tests	^apps/archeto_cli/test/scripts/(release_shim|legacy_cli_shim)_test\.exs$

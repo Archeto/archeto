@@ -97,7 +97,10 @@ defmodule Archeto.VaultTest do
       System.delete_env("WARDMAST_CLOAK_KEY")
       Application.put_env(:archeto, Vault, [])
 
-      assert_raise RuntimeError, ~r/WARDMAST_CLOAK_KEY is not set/, fn -> Vault.key!() end
+      error = assert_raise RuntimeError, ~r/WARDMAST_CLOAK_KEY is not set/, fn -> Vault.key!() end
+      # The env files of the R5 footprint, and their names on a host not yet moved.
+      assert error.message =~ "~/.archeto/archeto.env"
+      assert error.message =~ "wardmast.env"
     end
 
     test "raises when the key does not decode to 32 bytes" do

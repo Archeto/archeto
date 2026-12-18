@@ -212,9 +212,10 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
     * `:source_home` — the operator `$HOME` to pass through; defaults to
       `source_home/0`.
     * `:boundary` — the directory `dir` is created under (default: the worker
-      home root). It is never linked, and an operator-`$HOME` entry containing
-      it is mirrored rather than linked, so `dir` can never end up inside
-      itself.
+      home root, together with the other generation's root: after the R5 move
+      the old `<cache>/arbiter/worker-agy` is a link to the new one). It is
+      never linked, and an operator-`$HOME` entry containing it is mirrored
+      rather than linked, so `dir` can never end up inside itself.
     * `:interactive` — `true` also carries the operator's agy onboarding state
       (`antigravity-cli/cache/onboarding.json`) over. Observed live on agy
       1.2.12: with a fresh `.gemini`, `agy --prompt-interactive` opens on a
@@ -407,7 +408,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
 
   defp root do
     Application.get_env(:archeto, :worker_agy_home_root) ||
-      Path.join([cache_base(), "arbiter", "worker-agy"])
+      Archeto.Footprint.worker_cache_dir(cache_base(), "worker-agy")
   end
 
   defp cache_base do
@@ -496,7 +497,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   # shadow. Idempotent: an existing correct link is left alone, a stale one is
   # replaced, and anything we own (`.gemini`) is never touched.
   defp passthrough(dir, opts) do
-    boundary = Keyword.get(opts, :boundary) || root()
+    boundaries = boundaries(Keyword.get(opts, :boundary))
 
     case Keyword.get_lazy(opts, :source_home, &source_home/0) do
       nil ->
@@ -507,7 +508,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
           {:ok, entries} ->
             entries
             |> Enum.reject(&(&1 in @shadowed))
-            |> Enum.each(&link_one(src, dir, &1, boundary))
+            |> Enum.each(&link_one(src, dir, &1, boundaries))
 
           {:error, reason} ->
             Logger.warning(
@@ -518,7 +519,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
     end
   end
 
-  defp link_one(src, dir, name, boundary) do
+  defp link_one(src, dir, name, boundaries) do
     target = Path.join(src, name)
     link = Path.join(dir, name)
 
@@ -526,7 +527,7 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
       # The entry *is* the home root (`<cache>/arbiter/worker-agy`, or a
       # session's sessions root): linking it would put this HOME inside
       # itself. Drop it.
-      same_path?(target, boundary) ->
+      same_path?(target, boundaries) ->
         :ok
 
       # The entry *contains* the home root. The default root lives under
@@ -536,8 +537,8 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
       # the worker's own HOME that any `du -L` / `rg --follow` / `cp -rL` the
       # worker runs would walk until ELOOP. Mirror the directory instead and
       # link its children, so `~/.cache/mix` & friends stay reachable.
-      root_under?(target, boundary) ->
-        descend(target, link, boundary)
+      root_under?(target, boundaries) ->
+        descend(target, link, boundaries)
 
       true ->
         do_link(target, link)
@@ -547,14 +548,14 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
   # Recreate `target` as a real directory under the worker HOME and pass its
   # children through individually — recursing while the root is still below us,
   # and never linking the root itself (see `link_one/4`).
-  defp descend(target, link, boundary) do
+  defp descend(target, link, boundaries) do
     # A HOME seeded before this rule existed still carries the cycle as a plain
     # symlink; replace it with a real directory.
     if match?({:ok, %{type: :symlink}}, File.lstat(link)), do: File.rm(link)
 
     with :ok <- File.mkdir_p(link),
          {:ok, entries} <- File.ls(target) do
-      Enum.each(entries, &link_one(target, link, &1, boundary))
+      Enum.each(entries, &link_one(target, link, &1, boundaries))
     else
       _ -> :ok
     end
@@ -581,10 +582,21 @@ defmodule Archeto.Agents.Gemini.ConfigDir do
     end
   end
 
-  defp same_path?(a, b), do: Path.expand(a) == Path.expand(b)
+  # What `link_one/4` must never link (nor link an ancestor of): an explicit
+  # boundary, else the worker home root plus both generations' default roots
+  # (`Archeto.Footprint.worker_cache_dirs/2`). After the R5 move the old root is
+  # a link into the new one, so passing `~/.cache/arbiter` through flat would
+  # reach this HOME through it.
+  defp boundaries(nil),
+    do: Enum.uniq([root() | Archeto.Footprint.worker_cache_dirs(cache_base(), "worker-agy")])
 
-  defp root_under?(path, boundary),
-    do: String.starts_with?(Path.expand(boundary), Path.expand(path) <> "/")
+  defp boundaries(boundary), do: [boundary]
+
+  defp same_path?(a, boundaries), do: Enum.any?(boundaries, &(Path.expand(a) == Path.expand(&1)))
+
+  defp root_under?(path, boundaries) do
+    Enum.any?(boundaries, &String.starts_with?(Path.expand(&1), Path.expand(path) <> "/"))
+  end
 
   # The file itself is removed first and its directory is one of
   # `@owned_dirs`, so a link planted at either is never written through.

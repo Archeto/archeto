@@ -154,4 +154,108 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
     assert r.detail =~ "Postgres"
     assert r.detail =~ "no database file"
   end
+
+  describe "after the R5 move (scripts/migrate-to-archeto.sh)" do
+    defp write!(dir, name, body) do
+      path = Path.join(dir, name)
+      File.write!(path, body)
+      path
+    end
+
+    test "an ARCHETO_DATA_HOME pin is read, and wins over the WARDMAST_ spelling", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+
+      unit =
+        write!(dir, "archeto.service", """
+        [Service]
+        Environment=ARB_DATA_HOME=/old/arb
+        Environment=ARCHETO_DATA_HOME=#{home}
+        Environment=WARDMAST_DATA_HOME=/old/ward
+        ExecStart=/x
+        """)
+
+      assert %Result{status: :ok} = run(cli_home: home, unit_file: unit, server: server(home))
+
+      r = run(cli_home: "/old/ward", unit_file: unit, server: nil)
+      assert r.status == :fail
+      assert r.detail =~ "ARCHETO_DATA_HOME=#{home}"
+    end
+
+    test "a plist pin under ARCHETO_DATA_HOME is read", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+
+      plist =
+        write!(dir, "com.archeto.server.plist", """
+        <plist><dict><key>EnvironmentVariables</key><dict>
+          <key>ARCHETO_DATA_HOME</key>
+          <string>#{home}</string>
+        </dict></dict></plist>
+        """)
+
+      assert %Result{status: :ok} = run(cli_home: home, unit_file: plist, server: server(home))
+    end
+
+    test "an empty winning spelling falls through, as the server does", %{tmp_dir: dir} do
+      home = Path.join(dir, ".wardmast")
+
+      unit =
+        write!(dir, "wardmast.service", """
+        [Service]
+        Environment=ARCHETO_DATA_HOME=
+        Environment=WARDMAST_DATA_HOME=#{home}
+        """)
+
+      assert %Result{status: :ok} = run(cli_home: home, unit_file: unit, server: server(home))
+    end
+
+    test "multi-assignment Environment= lines, quoting and %h are understood", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+
+      unit =
+        write!(dir, "archeto.service", """
+        [Service]
+        Environment="ARCHETO_DATA_HOME=%h/.archeto" "WARDMAST_HOST=http://127.0.0.1:4848"
+        """)
+
+      assert %Result{status: :ok} =
+               run(cli_home: home, unit_file: unit, server: server(home), user_home: dir)
+    end
+
+    test "a later drop-in overrides the unit's pin, as systemd applies it", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+      unit = write!(dir, "archeto.service", "[Service]\nEnvironment=ARCHETO_DATA_HOME=/stale\n")
+      File.mkdir_p!(Path.join(dir, "archeto.service.d"))
+
+      write!(
+        dir,
+        "archeto.service.d/home.conf",
+        "[Service]\nEnvironment=ARCHETO_DATA_HOME=#{home}\n"
+      )
+
+      assert %Result{status: :ok} = run(cli_home: home, unit_file: unit, server: server(home))
+    end
+
+    # ~/.wardmast is left as a symlink to ~/.archeto: a shell that still exports
+    # WARDMAST_DATA_HOME=~/.wardmast reaches the same database. Not a split
+    # brain, but it must move before the symlink is retired (R8).
+    test "a home reached through the ~/.wardmast symlink warns, not fails", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+      File.mkdir_p!(home)
+      File.ln_s!(".archeto", Path.join(dir, ".wardmast"))
+      via_link = Path.join(dir, ".wardmast")
+
+      unit = write!(dir, "archeto.service", "[Service]\nEnvironment=ARCHETO_DATA_HOME=#{home}\n")
+
+      r = run(cli_home: via_link, unit_file: unit, server: server(home))
+      assert r.status == :warn
+      assert r.detail =~ via_link
+      assert r.detail =~ "symlink"
+      refute r.detail =~ "outside the data home"
+
+      # The server and the database are seen through the link too: still one home.
+      r = run(cli_home: home, unit_file: unit, server: server(via_link))
+      assert r.status == :warn
+      refute r.detail =~ "split-brain"
+    end
+  end
 end

@@ -5,7 +5,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
   alias ArchetoCli.Supervisor
   alias ArchetoCli.Supervisor.Launchd
 
-  @target "gui/501/com.wardmast.server"
+  @target "gui/501/com.archeto.server"
 
   setup do
     dir = Path.join(System.tmp_dir!(), "arb-launchd-#{System.unique_integer([:positive])}")
@@ -37,12 +37,22 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     end
   end
 
-  defp touch_plist(dir), do: File.write!(Path.join(dir, "com.wardmast.server.plist"), "<plist/>")
+  defp touch_plist(dir), do: File.write!(Path.join(dir, "com.archeto.server.plist"), "<plist/>")
 
   describe "Supervisor.impl_for/1" do
     test "darwin gets launchd, everything else systemd" do
       assert Supervisor.impl_for({:unix, :darwin}) == Launchd
       assert Supervisor.impl_for({:unix, :linux}) == Supervisor.Systemd
+    end
+  end
+
+  describe "installed footprint generation" do
+    test "a com.wardmast.server.plist in the agents dir targets the wardmast label", %{dir: dir} do
+      File.write!(Path.join(dir, "com.wardmast.server.plist"), "<plist/>")
+      stub(fn _, _, _ -> {"", 0} end)
+
+      assert Launchd.service_state() == :managed
+      assert_received {:cmd, "launchctl", ["print", "gui/501/com.wardmast.server"]}
     end
   end
 
@@ -54,13 +64,13 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     end
 
     test "'could not find service' (exit 113) is :not_found" do
-      stub(fn _, _, _ -> {"Could not find service \"com.wardmast.server\" in domain", 113} end)
+      stub(fn _, _, _ -> {"Could not find service \"com.archeto.server\" in domain", 113} end)
       assert Launchd.service_state() == :not_found
     end
 
     test "not loaded but the plist is on disk is still :managed", %{dir: dir} do
       touch_plist(dir)
-      stub(fn _, _, _ -> {"Could not find service \"com.wardmast.server\" in domain", 113} end)
+      stub(fn _, _, _ -> {"Could not find service \"com.archeto.server\" in domain", 113} end)
       assert Launchd.service_state() == :managed
     end
 
@@ -78,7 +88,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
   describe "unit_dirs/0 and unit_file_name/0" do
     test "point at the LaunchAgents and LaunchDaemons dirs and the plist", %{dir: dir} do
       assert Launchd.unit_dirs() == [dir, "/Library/LaunchDaemons"]
-      assert Launchd.unit_file_name() == "com.wardmast.server.plist"
+      assert Launchd.unit_file_name() == "com.archeto.server.plist"
     end
   end
 
@@ -113,7 +123,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
 
     test "an unloaded job is bootstrapped from its plist", %{dir: dir} do
       touch_plist(dir)
-      plist = Path.join(dir, "com.wardmast.server.plist")
+      plist = Path.join(dir, "com.archeto.server.plist")
 
       stub(fn
         _, ["kickstart" | _], _ -> {"Could not find service", 113}
@@ -129,7 +139,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
       stub(fn _, _, _ -> {"Could not find service", 113} end)
 
       assert {:error, title, detail} = Launchd.restart_service()
-      assert title =~ "com.wardmast.server"
+      assert title =~ "com.archeto.server"
       assert detail =~ "arb install service"
     end
 
@@ -143,7 +153,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
   describe "service_info/0" do
     test "a running job is active; there is no InvocationID" do
       stub(fn _, _, _ ->
-        {"com.wardmast.server = {\n\tstate = running\n\tpid = 4242\n\truns = 3\n}\n", 0}
+        {"com.archeto.server = {\n\tstate = running\n\tpid = 4242\n\truns = 3\n}\n", 0}
       end)
 
       assert %{state: "active", invocation_id: "", job: nil} = Launchd.service_info()
@@ -151,7 +161,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     end
 
     test "a loaded job that is not running is inactive" do
-      stub(fn _, _, _ -> {"com.wardmast.server = {\n\tstate = waiting\n\truns = 3\n}\n", 0} end)
+      stub(fn _, _, _ -> {"com.archeto.server = {\n\tstate = waiting\n\truns = 3\n}\n", 0} end)
       assert %{state: "inactive"} = Launchd.service_info()
     end
 
@@ -167,7 +177,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
   describe "recover_stuck_service/0" do
     test "boots out, bootstraps again and kickstarts", %{dir: dir} do
       touch_plist(dir)
-      plist = Path.join(dir, "com.wardmast.server.plist")
+      plist = Path.join(dir, "com.archeto.server.plist")
       stub(fn _, _, _ -> {"", 0} end)
 
       assert Launchd.recover_stuck_service() == :ok
@@ -246,7 +256,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     test "enable_now boots out any old copy, enables the job, then bootstraps the plist", %{
       dir: dir
     } do
-      plist = Path.join(dir, "com.wardmast.server.plist")
+      plist = Path.join(dir, "com.archeto.server.plist")
       stub(fn _, _, _ -> {"", 0} end)
 
       assert Launchd.enable_now(:user) == :ok
@@ -288,7 +298,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     end
 
     test "operator command hints name launchctl, never systemctl" do
-      target = "gui/$(id -u)/com.wardmast.server"
+      target = "gui/$(id -u)/com.archeto.server"
       assert Launchd.manager_name() == "launchd"
       assert Launchd.restart_cmd() == "launchctl kickstart -k #{target}"
       assert Launchd.start_cmd() == "launchctl kickstart #{target}"
@@ -299,7 +309,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
 
       assert Enum.any?(
                recover,
-               &(&1 =~ ~r/^launchctl bootstrap gui\/\$\(id -u\) .*com\.wardmast\.server\.plist$/)
+               &(&1 =~ ~r/^launchctl bootstrap gui\/\$\(id -u\) .*com\.archeto\.server\.plist$/)
              )
 
       assert Launchd.status_cmd(:user) in recover
@@ -307,8 +317,8 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
     end
 
     test "status_cmd and logs_cmd name launchctl and the log file" do
-      assert Launchd.status_cmd(:user) == "launchctl print gui/$(id -u)/com.wardmast.server"
-      assert Launchd.logs_cmd(:user) =~ ~r{^tail -f .*/log/wardmast\.log$}
+      assert Launchd.status_cmd(:user) == "launchctl print gui/$(id -u)/com.archeto.server"
+      assert Launchd.logs_cmd(:user) =~ ~r{^tail -f .*/log/archeto\.log$}
     end
   end
 end

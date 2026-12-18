@@ -66,11 +66,21 @@ defmodule Archeto.Release.SelfDeployTest do
       # Detached from the server's own cgroup, so the restart it causes can't kill it.
       assert "--collect" in args
       # The service's environment (GITHUB_TOKEN, DATABASE_PATH, PATH) comes from
-      # the file, never from argv.
-      assert ("--property=EnvironmentFile=-" <> Path.join(home, "wardmast.env")) in args
+      # the file, never from argv. A fresh home is the R5 footprint: archeto.env.
+      assert ("--property=EnvironmentFile=-" <> Path.join(home, "archeto.env")) in args
 
       assert Enum.take(args, -5) == ["server", "deploy", "--version", "v1.2.3", "--json"]
       assert Enum.at(args, -6) == arb
+    end
+
+    test "a home the R5 move has not reached keeps its wardmast.env", %{home: home, arb: arb} do
+      File.write!(Path.join(home, "wardmast.env"), "GITHUB_TOKEN=x\n")
+      stub_cmds(arb)
+
+      assert {:ok, _} = SelfDeploy.start("v1.2.3")
+      assert_received {:cmd, "systemd-run", args, _opts}
+      assert ("--property=EnvironmentFile=-" <> Path.join(home, "wardmast.env")) in args
+      refute Enum.any?(args, &(&1 =~ "archeto.env"))
     end
 
     test "live_worker_count/0 counts from the supervisor without probing workers" do
@@ -91,13 +101,15 @@ defmodule Archeto.Release.SelfDeployTest do
       refute "--force" in args
     end
 
-    test "passes WARDMAST_DATA_HOME to the unit so a non-default home is honoured", %{
+    test "passes the data home to the unit so a non-default home is honoured", %{
       home: home,
       arb: arb
     } do
       stub_cmds(arb)
       assert {:ok, _} = SelfDeploy.start("v1.2.3")
       assert_received {:cmd, "systemd-run", args, _}
+      # What an R5 CLI reads first, then what an older installed CLI reads.
+      assert "--setenv=ARCHETO_DATA_HOME=#{home}" in args
       assert "--setenv=WARDMAST_DATA_HOME=#{home}" in args
       # The not-yet-renamed `arb` CLI reads the pre-rename name.
       assert "--setenv=ARB_DATA_HOME=#{home}" in args
@@ -255,6 +267,7 @@ defmodule Archeto.Release.SelfDeployTest do
       assert body =~ "<string>#{arb}</string>"
       assert body =~ "<string>v1.2.3</string>"
       assert body =~ "<string>--json</string>"
+      assert body =~ "<key>ARCHETO_DATA_HOME</key>"
       assert body =~ "<key>WARDMAST_DATA_HOME</key>"
       assert body =~ "<key>ARB_DATA_HOME</key>"
       # Runs once; launchd must never respawn a finished deploy.
@@ -268,8 +281,19 @@ defmodule Archeto.Release.SelfDeployTest do
       assert {:ok, _} = SelfDeploy.start("v1.2.3")
 
       body = File.read!(Path.join(home, "wardmast-deploy-v1.2.3.plist"))
-      assert body =~ Path.join(home, "wardmast.env")
+      assert body =~ Path.join(home, "archeto.env")
       refute body =~ "ghp_supersecrettokenvalue123"
+    end
+
+    test "the job of a home the R5 move has not reached sources wardmast.env",
+         %{home: home, arb: arb} do
+      File.write!(Path.join(home, "wardmast.env"), "GITHUB_TOKEN=x\n")
+      stub_darwin(arb)
+      assert {:ok, _} = SelfDeploy.start("v1.2.3")
+
+      body = File.read!(Path.join(home, "wardmast-deploy-v1.2.3.plist"))
+      assert body =~ "<string>#{Path.join(home, "wardmast.env")}</string>"
+      refute body =~ "archeto.env"
     end
 
     test "refuses while a deploy job has a live process", %{arb: arb} do
