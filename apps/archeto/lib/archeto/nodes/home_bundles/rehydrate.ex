@@ -223,23 +223,34 @@ defmodule Archeto.Nodes.HomeBundles.Rehydrate do
 
   defp download(%{bundle: nil}, _store), do: {:ok, nil}
 
+  # Into a scratch file, which is removed again unless it is returned: a download cut
+  # short or one whose digest is not the manifest's leaves nothing behind.
   defp download(%{bundle: key, bundle_sha256: digest}, store) do
     path = HomeBundles.scratch_file("rehydrate", ".bundle")
 
-    with {:ok, stream} <- ObjectStore.stream(key, store) do
-      Enum.into(stream, File.stream!(path))
+    case save(key, path, store) do
+      :ok ->
+        if HomeBundles.file_sha256(path) == digest do
+          {:ok, path}
+        else
+          _ = File.rm(path)
+          {:error, {:bundle_digest_mismatch, key}}
+        end
 
-      if HomeBundles.file_sha256(path) == digest do
-        {:ok, path}
-      else
-        File.rm(path)
-        {:error, {:bundle_digest_mismatch, key}}
-      end
-    else
-      {:error, reason} -> {:error, {:store, reason}}
+      {:error, reason} ->
+        _ = File.rm(path)
+        {:error, {:store, reason}}
+    end
+  end
+
+  # A failure while enumerating the object raises (`ObjectStore.stream/2`).
+  defp save(key, path, store) do
+    with {:ok, stream} <- ObjectStore.stream(key, store) do
+      _ = Enum.into(stream, File.stream!(path))
+      :ok
     end
   rescue
-    e -> {:error, {:store, {:download_failed, Exception.message(e)}}}
+    e -> {:error, {:download_failed, Exception.message(e)}}
   end
 
   defp verify(_main_git, nil), do: :ok

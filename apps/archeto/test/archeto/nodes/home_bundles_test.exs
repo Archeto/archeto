@@ -13,6 +13,7 @@ defmodule Archeto.Nodes.HomeBundlesTest do
 
   import Archeto.Test.HomeBundleFixture
 
+  alias Archeto.Config.Paths
   alias Archeto.LifecycleFixtures
   alias Archeto.Nodes.HomeBundles
   alias Archeto.ObjectStore
@@ -100,6 +101,14 @@ defmodule Archeto.Nodes.HomeBundlesTest do
   end
 
   defp rev(dir, ref), do: git!(dir, ["rev-parse", "--verify", "-q", ref])
+
+  # The downloads of rebuilds that are on disk (each is removed once its rebuild ends).
+  defp scratch_bundles do
+    [Paths.scratch_root(), "home-bundles", "rehydrate-*.bundle"]
+    |> Path.join()
+    |> Path.wildcard()
+    |> Enum.sort()
+  end
 
   # Unset an OS env var for the rest of the test, restoring it on exit.
   defp unset_env!(name) do
@@ -402,6 +411,38 @@ defmodule Archeto.Nodes.HomeBundlesTest do
                HomeBundles.rehydrate(c.task, repo: @repo, repo_path: c.repo)
 
       refute File.exists?(c.clone)
+    end
+
+    test "a bundle that is not the one the manifest names is refused, and not kept", c do
+      node_work!(c.clone, @run)
+      {:ok, manifest} = mirror!(c)
+      :ok = ObjectStore.put(manifest.bundle, "not the mirrored bundle", config: c.store)
+      lose_cache_root!(c)
+      scratch = scratch_bundles()
+
+      assert {:error, {:bundle_digest_mismatch, key}} =
+               HomeBundles.rehydrate(c.task, repo: @repo, repo_path: c.repo)
+
+      assert key == manifest.bundle
+      refute File.exists?(c.clone)
+      assert scratch_bundles() == scratch
+    end
+
+    test "a download cut short is refused, and what it wrote is removed", c do
+      node_work!(c.clone, @run)
+      {:ok, manifest} = mirror!(c)
+      # Listed and sized, so the download starts, but reading it then fails.
+      object = Path.join(c.store.local_root, manifest.bundle)
+      File.chmod!(object, 0o000)
+      on_exit(fn -> File.chmod(object, 0o600) end)
+      lose_cache_root!(c)
+      scratch = scratch_bundles()
+
+      assert {:error, {:store, {:download_failed, _}}} =
+               HomeBundles.rehydrate(c.task, repo: @repo, repo_path: c.repo)
+
+      refute File.exists?(c.clone)
+      assert scratch_bundles() == scratch
     end
 
     test "a clone that is already there is returned untouched", c do
