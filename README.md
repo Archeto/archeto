@@ -39,7 +39,7 @@ archeto install cli
 ```
 
 `archeto install cli` builds the CLI escript from `apps/archeto_cli` and installs
-it to `~/.local/bin/archeto` (plus the `ato` alias and the `ward` / `wm` shims). If `~/.local/bin` isn't in your PATH yet, add this <!-- rename:keep -->
+it to `~/.local/bin/archeto` (plus the `ato` alias and the `ward` / `wm` shims). If `~/.local/bin` isn't in your PATH yet, add this <!-- rename:keep: the ward and wm shims are functional deprecated commands -->
 to your shell profile (`.bashrc`, `.zshrc`, etc.) and restart your terminal:
 
 ```sh
@@ -176,7 +176,7 @@ To run Archeto as a self-contained OTP release under a systemd user unit, instal
 archeto install service
 ```
 
-This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. A host installed before R5 keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
+This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. An older install keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` <!-- rename:keep: older installs keep these footprint names until migrated --> (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
 
 `archeto install service` only writes the release-shaped unit above. There is no
 CLI command yet for a dev-mode unit (one whose `ExecStart` runs
@@ -321,7 +321,7 @@ echo "WARDMAST_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.archeto/archeto.env
 ```
 
 Malformed (non-absolute) entries are skipped with a warning and never block
-boot. Don't use `ERL_FLAGS=-wardmast worker_jail_unmask ...`: systemd strips the
+boot. Don't use `ERL_FLAGS=-archeto worker_jail_unmask ...`: systemd strips the
 quotes and every release then refuses to boot. `archeto server doctor` lists the
 unmasked paths ("worker jail unmask").
 
@@ -684,7 +684,7 @@ or set `ARB_ALLOW_FANOUT=1`.
 
 The OTP apps, modules and release are `Archeto.*` (release binary
 `bin/archeto`, config `config :archeto`). Operator environment variables are
-read as `WARDMAST_*` first; the legacy `ARB_*` / `ARBITER_*` spelling still works
+read as `ARCHETO_*` first, then `WARDMAST_*`; the legacy `ARB_*` / `ARBITER_*` spelling still works
 and logs a one-time deprecation warning (`WARDMAST_CLOAK_KEY` for
 `ARBITER_CLOAK_KEY`, `WARDMAST_DATA_HOME` for `ARB_DATA_HOME`, ...). The
 variables the server exports to workers and the `archeto` CLI (`ARB_TOKEN`,

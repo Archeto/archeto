@@ -46,7 +46,7 @@ What it does and does not do:
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
 - `--component server` unpacks the tarball into `~/.archeto/releases/<tag>`
-  (or the existing `~/.wardmast` of a host installed before R5; `--dest` or
+  (or the existing `~/.wardmast` of a older install; `--dest` or
   `ARCHETO_INSTALL_DEST` picks another) and links `archeto`, as in
   [Server tarball](#server-tarball-linux).
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
@@ -144,7 +144,7 @@ enterprise distros.
 
 ```sh
 TAG=vX.Y.Z                         # the release you want
-D="$HOME/.archeto"                 # the data home (~/.wardmast before R5)
+D="$HOME/.archeto"                 # the data home (older installs use `~/.wardmast`)
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
 # download the asset ending -linux.tar.gz and its .sha256 from the release
@@ -167,7 +167,7 @@ archeto server doctor
 starts at boot, and starts the server. Use `sudo archeto install service --system`
 for a system-wide unit. Secrets and `PATH` are kept in `$D/archeto.env`
 (readable only by you). The unit logs to the journal:
-`journalctl --user -u archeto.service -f`. A host installed before R5 keeps
+`journalctl --user -u archeto.service -f`. An older install keeps
 `~/.wardmast`, `wardmast.env` and `wardmast.service` until it is moved:
 see [Moving to the Archeto install footprint](../migrate-to-archeto.md).
 

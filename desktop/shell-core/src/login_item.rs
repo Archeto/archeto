@@ -343,7 +343,11 @@ mod tests {
         assert!(body.contains("[Desktop Entry]\n"), "{body}");
         assert!(body.contains("Type=Application\n"), "{body}");
         assert!(body.contains("Name=Archeto\n"), "{body}");
+<<<<<<< HEAD
         assert!(body.contains("Exec=/usr/bin/archeto-desktop\n"), "{body}");
+=======
+        assert!(body.contains("Exec=/usr/bin/wardmast-desktop\n"), "{body}");
+>>>>>>> bad1edede (Copy: Archeto in desktop UI strings and server docs; fix README flag, marker reasons, env precedence)
         assert!(body.contains("X-GNOME-Autostart-enabled=true\n"), "{body}");
 
         // Atomic write leaves no temp files behind.
