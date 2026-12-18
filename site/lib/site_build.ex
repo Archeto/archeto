@@ -125,7 +125,117 @@ defmodule SiteBuild do
     """
   end
 
-  @doc "Writes index.html, assets and (when configured) CNAME into `out`."
+  @doc """
+  Renders the marketing front page. Pricing buttons and legal links come from
+  the optional `pricing` / `legal` objects in site.json; null hides or disables.
+  """
+  def render_marketing(config, template) do
+    repo_url = "https://github.com/#{config["repo"]}"
+    legal = config["legal"] || %{}
+    name = esc(config["product_name"])
+
+    vars = %{
+      "product_name" => name,
+      "site_url" => "https://#{String.trim(config["cname"])}/",
+      "repo_url" => esc(repo_url),
+      "docs_url" => esc("#{repo_url}/blob/main/docs/user/index.md"),
+      "release_notes_url" => esc("#{repo_url}/releases"),
+      "verify_url" => esc("#{repo_url}/blob/main/#{config["verify_docs_path"]}"),
+      "license_url" => esc("#{repo_url}/blob/main/LICENSE"),
+      "pricing_cards" => pricing_cards(config),
+      "legal_links" => legal_links(legal),
+      "copyright" => "© 2026 " <> esc(present(legal["entity"]) || config["product_name"])
+    }
+
+    Regex.replace(~r/\{\{(\w+)\}\}/, template, fn whole, key ->
+      Map.get(vars, key) || raise "unknown template variable #{whole}"
+    end)
+  end
+
+  defp present(v) when is_binary(v), do: if(String.trim(v) == "", do: nil, else: String.trim(v))
+  defp present(_), do: nil
+
+  defp legal_links(legal) do
+    [{"privacy_url", "legal-privacy", "Privacy"}, {"terms_url", "legal-terms", "Terms"}]
+    |> Enum.flat_map(fn {key, id, label} ->
+      case present(legal[key]) do
+        nil -> []
+        url -> [~s(            <li><a id="#{id}" href="#{esc(url)}">#{label}</a></li>)]
+      end
+    end)
+    |> Enum.join("\n")
+  end
+
+  defp pricing_cards(config) do
+    pricing = config["pricing"] || %{}
+
+    free = """
+              <article class="plan" id="plan-free">
+                <span class="tier">Free</span>
+                <h3>Archeto core</h3>
+                <p class="blurb">The full core on one machine, for one person, self-hosted.</p>
+                <ul>
+                  <li>Ticket board</li>
+                  <li>Workers on your own machine</li>
+                  <li>ReviewGate</li>
+                  <li>Merge queue</li>
+                  <li>Dashboard, desktop app and CLI</li>
+                  <li>MCP tools for your coordinator agent</li>
+                </ul>
+                <p class="fine">Elixir repos today.</p>
+                <a class="btn" href="/download/">Download</a>
+              </article>
+    """
+
+    pro =
+      paid_card("pro", "Pro", "For one developer beyond one box.", ["Remote execution (Kubernetes worker nodes)", "Account pools", "More tracker workspaces"], pricing)
+
+    team =
+      paid_card("team", "Team", "Per seat.", ["Users and SSO", "Merge policy", "Audit export", "Review engagements"], pricing)
+
+    Enum.join([free, pro, team], "\n")
+  end
+
+  defp paid_card(key, label, line, features, pricing) do
+    plan = pricing[key] || %{}
+    url = present(plan["checkout_url"])
+    price = present(plan["price"])
+    waitlist = present(plan["waitlist_url"]) || present(get_in(pricing, ["pro", "waitlist_url"]))
+    verb = if key == "team", do: "Subscribe", else: "Buy"
+
+    price_html = if price, do: ~s(<p class="price">#{esc(price)}</p>), else: ""
+
+    {status, button} =
+      cond do
+        url ->
+          {"", ~s(<a class="btn" data-checkout="#{key}" href="#{esc(url)}">#{verb}</a>)}
+
+        waitlist ->
+          {~s(<p class="fine">Coming soon</p>),
+           ~s(<a class="btn secondary" data-waitlist="#{key}" href="#{esc(waitlist)}">Join the waitlist</a>)}
+
+        true ->
+          {~s(<p class="fine">Coming soon</p>), ""}
+      end
+
+    items = Enum.map_join(features, "\n", &"                  <li>#{esc(&1)}</li>")
+
+    """
+              <article class="plan" id="plan-#{key}">
+                <span class="tier">#{label}</span>
+                <h3>#{label}</h3>
+                <p class="blurb">#{esc(line)}</p>
+                #{price_html}
+                <ul>
+    #{items}
+                </ul>
+                #{status}
+                #{button}
+              </article>
+    """
+  end
+
+  @doc "Writes index.html (marketing), download/index.html, assets, SEO files and (when configured) CNAME into `out`."
   def build(config_path, release_path, out) do
     dir = Path.dirname(config_path)
     config = load_config(config_path)
@@ -135,8 +245,17 @@ defmodule SiteBuild do
     case render(config, release, template) do
       {:ok, html} ->
         File.mkdir_p!(out)
-        File.write!(Path.join(out, "index.html"), html)
+        File.mkdir_p!(Path.join(out, "download/assets"))
+        File.write!(Path.join(out, "download/index.html"), html)
         File.cp_r!(Path.join(dir, "assets"), Path.join(out, "assets"))
+        # The download page links its assets relatively (assets/page.css).
+        for f <- ~w(page.css page.js) do
+          File.cp_r!(Path.join(dir, "assets/" <> f), Path.join(out, "download/assets/" <> f))
+        end
+
+        marketing = File.read!(Path.join(dir, "marketing.html.tmpl"))
+        File.write!(Path.join(out, "index.html"), render_marketing(config, marketing))
+        write_seo(config, out)
         File.write!(Path.join(out, ".nojekyll"), "")
 
         case String.trim(config["cname"]) do
@@ -149,5 +268,19 @@ defmodule SiteBuild do
       {:skip, reason} ->
         {:skip, reason}
     end
+  end
+
+  defp write_seo(config, out) do
+    site = "https://#{String.trim(config["cname"])}"
+
+    File.write!(Path.join(out, "robots.txt"), "User-agent: *\nAllow: /\n\nSitemap: #{site}/sitemap.xml\n")
+
+    File.write!(Path.join(out, "sitemap.xml"), """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>#{site}/</loc></url>
+      <url><loc>#{site}/download/</loc></url>
+    </urlset>
+    """)
   end
 end

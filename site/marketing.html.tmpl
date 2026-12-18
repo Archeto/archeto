@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{product_name}}: a ticket board for AI coding agents</title>
+  <meta name="description" content="Archeto dispatches tickets to coding agents in isolated worktrees, has a second model review the work, and merges through a queue. Self-hosted; your code stays on your machines.">
+  <link rel="canonical" href="{{site_url}}">
+  <meta name="theme-color" content="#9C4E2E">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{product_name}}">
+  <meta property="og:title" content="{{product_name}}: a ticket board for AI coding agents">
+  <meta property="og:description" content="Dispatch tickets to coding agents in isolated worktrees, review across models, merge through a queue. Self-hosted.">
+  <meta property="og:url" content="{{site_url}}">
+  <meta property="og:image" content="{{site_url}}assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{product_name}}: a ticket board for AI coding agents">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{product_name}}: a ticket board for AI coding agents">
+  <meta name="twitter:description" content="Dispatch tickets to coding agents in isolated worktrees, review across models, merge through a queue. Self-hosted.">
+  <meta name="twitter:image" content="{{site_url}}assets/og-image.png">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/favicon.ico" sizes="any">
+  <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/marketing.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header id="site-nav">
+    <nav class="wrap" aria-label="Primary">
+      <a class="logo" href="/" aria-label="{{product_name}} home">
+        <picture>
+          <source srcset="/assets/brand/archeto-wordmark-dark.svg" media="(prefers-color-scheme: dark)">
+          <img src="/assets/brand/archeto-wordmark-light.svg" alt="{{product_name}}" width="120" height="25">
+        </picture>
+      </a>
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#how-it-works">How it works</a></li>
+        <li><a href="#pricing">Pricing</a></li>
+        <li><a href="{{docs_url}}">Docs</a></li>
+        <li><a href="{{repo_url}}">GitHub</a></li>
+        <li class="nav-cta"><a class="btn sm" href="/download/">Download</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section id="hero">
+      <div class="wrap">
+        <p class="eyebrow">Self-hosted agent harness</p>
+        <h1>Turn your ticket board into shipped pull requests.</h1>
+        <p class="sub">{{product_name}} hands tickets to coding agents, each in its own isolated worktree. A second model reviews the work, and a merge queue lands it. It runs on your machines.</p>
+        <div class="cta-row">
+          <a class="btn" href="/download/">Download</a>
+          <a class="btn secondary" href="{{repo_url}}">View on GitHub</a>
+        </div>
+        <p class="fine">The free core ships today for Elixir repos. Desktop app for macOS and Linux, plus the <code>archeto</code> CLI and server.</p>
+      </div>
+    </section>
+
+    <section id="showcase" aria-label="Product illustration">
+      <div class="wrap">
+        <figure style="margin:0">
+          <div class="terminal" role="img" aria-label="Terminal illustration: creating a ticket, dispatching it to a worker, and the worker being reviewed and merged">
+            <div class="bar"><i></i><i></i><i></i><span style="margin-left:.6rem">archeto</span></div>
+<pre aria-hidden="true"><span class="p">$</span> archeto ticket create "Fix typo in README"
+<span class="p">$</span> archeto ticket dispatch &lt;id&gt; my-project
+<span class="m">worker started in an isolated git worktree</span>
+<span class="p">$</span> archeto worker log &lt;task-id&gt;
+<span class="m">...</span>
+<span class="ok">worker done</span> <span class="m">&rarr;</span> ReviewGate <span class="m">&rarr;</span> merge queue <span class="m">&rarr;</span> CI <span class="m">&rarr;</span> <span class="ok">merged</span></pre>
+          </div>
+          <figcaption class="caption">Illustration of the CLI flow from the quick-start. The dashboard shows the same board and workers in your browser or the desktop app.</figcaption>
+        </figure>
+        <!-- TODO: replace with a dashboard screenshot from a preview with seeded fake data. -->
+      </div>
+    </section>
+
+    <section id="features" class="band">
+      <div class="wrap">
+        <p class="eyebrow">Features</p>
+        <h2>The loop from ticket to merge, handled.</h2>
+        <div class="grid features-grid">
+          <article class="feature">
+            <h3>Many agents, one board</h3>
+            <p>Dispatch tickets to Claude, Codex, Antigravity or Grok workers from a single board. Work from your GitHub, Jira or Linear tracker, or keep tickets locally.</p>
+          </article>
+          <article class="feature">
+            <h3>Isolated by default</h3>
+            <p>Every worker gets its own git worktree and runs under a security policy you control. The full transcript is kept for audit.</p>
+          </article>
+          <article class="feature">
+            <h3>Cross-model review</h3>
+            <p>ReviewGate has a second agent review each change before it merges. It is optional and can be turned off per ticket.</p>
+          </article>
+          <article class="feature">
+            <h3>Merge queue and CI</h3>
+            <p>Approved changes are applied in sequence. The queue watches CI status, handles conflicts and rolls back on failure. PRPatrol sends follow-up workers when a review needs a response.</p>
+          </article>
+          <article class="feature">
+            <h3>Quota-aware routing</h3>
+            <p>Concurrency is bounded per machine, per provider account and per repo, so the scheduler works within the limits you set instead of burning through them.</p>
+          </article>
+          <article class="feature">
+            <h3>Run it where you work</h3>
+            <p>Use the desktop app, the <code>archeto</code> CLI, or let your own coordinator agent drive everything over MCP.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2>Four steps, no new process to learn.</h2>
+        <ol class="steps">
+          <li><h3>Install</h3><p>Download the desktop app, or install the server and CLI with the install script or Homebrew.</p></li>
+          <li><h3>Connect</h3><p>Add your repos, a provider account for each agent you use, and optionally a tracker.</p></li>
+          <li><h3>Dispatch</h3><p>Send a ticket to a worker. It works in an isolated worktree and reports back with a pull request.</p></li>
+          <li><h3>Review and merge</h3><p>ReviewGate reviews the change, then the merge queue lands it once CI is green.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="audience" class="band">
+      <div class="wrap">
+        <p class="eyebrow">Who it's for</p>
+        <h2>Built for people who already review code.</h2>
+        <ul>
+          <li>Developers and small teams who want agents to take on a backlog without giving up review.</li>
+          <li>Anyone who wants code, credentials and transcripts to stay on hardware they control.</li>
+          <li>Teams already driving a coding agent by hand who want it scheduled, isolated and gated.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <div class="wrap">
+        <p class="eyebrow">Pricing</p>
+        <h2>Start free, self-hosted.</h2>
+        <p class="lede">The free core launches first. Pro and Team are coming soon.</p>
+        <div class="grid plans">
+{{pricing_cards}}
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="band">
+      <div class="wrap">
+        <p class="eyebrow">FAQ</p>
+        <h2>Questions, answered.</h2>
+        <div class="faq">
+          <details><summary>Where does my code go?</summary><p>Nowhere new. {{product_name}} runs on your machines, workers check out your repos locally, and the agents you choose talk to their own providers as they normally would.</p></details>
+          <details><summary>Which coding agents does it support?</summary><p>Claude, Codex, Antigravity and Grok, each through its own provider account. You choose which accounts are attached to a workspace.</p></details>
+          <details><summary>Do I need a tracker?</summary><p>No. Tickets can be managed locally, or tracked in GitHub, Jira or Linear.</p></details>
+          <details><summary>Can the agent merge without a human?</summary><p>That is a policy you set. ReviewGate and the merge queue are there to gate changes, and escalations land in a mailbox for you or your coordinator agent.</p></details>
+          <details><summary>Which repos does it work with?</summary><p>The free core launches for Elixir repos. Other languages are not supported yet.</p></details>
+          <details><summary>What is the CLI?</summary><p>The <code>archeto</code> command (alias <code>ato</code>) controls the server, tickets and workers. A coordinator agent can do the same through MCP tools.</p></details>
+          <details><summary>How do I verify a download?</summary><p>Each installer has a published SHA-256 checksum, and the release docs explain how to check it. macOS builds may be unsigned, and the download page says so when they are.</p></details>
+          <details><summary>What licence is it under?</summary><p>Archeto is source-available under the Functional Source License (FSL-1.1-ALv2), not an open-source licence. Read the LICENSE file in the repository for the exact terms.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section id="final-cta">
+      <div class="wrap">
+        <h2>Put your backlog to work.</h2>
+        <p class="lede">Download {{product_name}} and dispatch your first ticket in a few minutes.</p>
+        <div class="cta-row">
+          <a class="btn" href="/download/">Download</a>
+          <a class="btn secondary" href="{{repo_url}}">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer">
+    <div class="wrap">
+      <div class="cols">
+        <div>
+          <h2>Product</h2>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#pricing">Pricing</a></li>
+            <li><a href="/download/">Download</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Resources</h2>
+          <ul>
+            <li><a href="{{docs_url}}">Docs</a></li>
+            <li><a href="{{repo_url}}">GitHub</a></li>
+            <li><a href="{{release_notes_url}}">Release notes</a></li>
+            <li><a id="verify-link" href="{{verify_url}}">Verify a download</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="{{license_url}}">Licence</a></li>
+{{legal_links}}
+          </ul>
+        </div>
+      </div>
+      <p class="copy">{{copyright}}</p>
+    </div>
+  </footer>
+</body>
+</html>
