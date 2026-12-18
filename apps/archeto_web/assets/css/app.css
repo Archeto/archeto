@@ -1,7 +1,7 @@
 /* See the Tailwind configuration guide for advanced usage
    https://tailwindcss.com/docs/configuration */
 
-/* Geist + Geist Mono, self-hosted from /fonts/*. */
+/* Inter + JetBrains Mono, self-hosted from /fonts/*. */
 @import "./fonts.css";
 
 @import "tailwindcss" source(none);
@@ -34,26 +34,26 @@
   default: false;
   prefersdark: true;
   color-scheme: "dark";
-  --color-base-100: oklch(20.5% 0.014 258);
-  --color-base-200: oklch(19% 0.014 258);
-  --color-base-300: oklch(30% 0.014 258);
-  --color-base-content: oklch(85% 0.010 258);
-  --color-primary: oklch(84% 0.19 130);
-  --color-primary-content: oklch(20% 0.05 130);
-  --color-secondary: oklch(45% 0.014 258);
-  --color-secondary-content: oklch(96% 0.006 258);
-  --color-accent: oklch(76% 0.11 295);
-  --color-accent-content: oklch(20% 0.04 295);
-  --color-neutral: oklch(24.5% 0.015 258);
-  --color-neutral-content: oklch(96% 0.006 258);
-  --color-info: oklch(80% 0.11 215);
-  --color-info-content: oklch(20% 0.04 215);
-  --color-success: oklch(84% 0.19 130);
-  --color-success-content: oklch(20% 0.05 130);
-  --color-warning: oklch(82% 0.15 78);
-  --color-warning-content: oklch(22% 0.05 78);
-  --color-error: oklch(70% 0.19 22);
-  --color-error-content: oklch(18% 0.04 22);
+  --color-base-100: #29201D;
+  --color-base-200: #251D1A;
+  --color-base-300: #4C3B32;
+  --color-base-content: #EFE8E0;
+  --color-primary: #D28A62;
+  --color-primary-content: #211A17;
+  --color-secondary: #B9A497;
+  --color-secondary-content: #211A17;
+  --color-accent: #B9A3EB;
+  --color-accent-content: #211A17;
+  --color-neutral: #352A25;
+  --color-neutral-content: #FAF5EF;
+  --color-info: #9BC6F3;
+  --color-info-content: #211A17;
+  --color-success: #81CBA1;
+  --color-success-content: #211A17;
+  --color-warning: #F1C36B;
+  --color-warning-content: #29201D;
+  --color-error: #F5A0A0;
+  --color-error-content: #211A17;
   --radius-selector: 0.125rem;
   --radius-field: 0.1875rem;
   --radius-box: 0.25rem;
@@ -69,26 +69,26 @@
   default: true;
   prefersdark: false;
   color-scheme: "light";
-  --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(93.5% 0.006 258);
-  --color-base-300: oklch(88% 0.008 258);
-  --color-base-content: oklch(28% 0.014 258);
-  --color-primary: oklch(58% 0.16 130);
-  --color-primary-content: oklch(100% 0 0);
-  --color-secondary: oklch(62% 0.012 258);
-  --color-secondary-content: oklch(22% 0.014 258);
-  --color-accent: oklch(50% 0.14 295);
-  --color-accent-content: oklch(100% 0 0);
-  --color-neutral: oklch(100% 0 0);
-  --color-neutral-content: oklch(22% 0.014 258);
-  --color-info: oklch(48% 0.12 240);
-  --color-info-content: oklch(100% 0 0);
-  --color-success: oklch(58% 0.16 130);
-  --color-success-content: oklch(100% 0 0);
-  --color-warning: oklch(62% 0.14 70);
-  --color-warning-content: oklch(100% 0 0);
-  --color-error: oklch(55% 0.20 22);
-  --color-error-content: oklch(100% 0 0);
+  --color-base-100: #FFFFFF;
+  --color-base-200: #F2E8DF;
+  --color-base-300: #D6C6B9;
+  --color-base-content: #362B28;
+  --color-primary: #9C4E2E;
+  --color-primary-content: #FFFFFF;
+  --color-secondary: #756359;
+  --color-secondary-content: #FFFFFF;
+  --color-accent: #6B4BA8;
+  --color-accent-content: #FFFFFF;
+  --color-neutral: #FFFFFF;
+  --color-neutral-content: #29201D;
+  --color-info: #265A8A;
+  --color-info-content: #FFFFFF;
+  --color-success: #216B45;
+  --color-success-content: #FFFFFF;
+  --color-warning: #F1C36B;
+  --color-warning-content: #29201D;
+  --color-error: #A92E34;
+  --color-error-content: #FFFFFF;
   --radius-selector: 0.125rem;
   --radius-field: 0.1875rem;
   --radius-box: 0.25rem;
@@ -100,69 +100,78 @@
 }
 
 /* Design tokens beyond daisyUI's slots — five-step surface ramp, four-step
-   text ramp, state hues, spacing/shape/motion. Carried verbatim (oklch) from
-   the design system fold; reference/tokens/*.css in the handoff bundle is
-   the source of truth. */
+   text ramp, state hues, spacing/shape/motion. The colour values are the
+   Archeto copper brand kit's (copper on warm ink and ivory), contrast-checked
+   as a set: change them together, not by eye. Primary/interactive is copper
+   (--arb-accent); live/running/success is green (--arb-live); they are
+   different colours on purpose. */
 :root {
   /* --- base ramp (light) --- */
-  --arb-canvas: oklch(96.5% 0.005 258);
-  --arb-canvas-sunken: oklch(97% 0.004 258);
-  --arb-chrome: oklch(93.5% 0.006 258);
-  --arb-panel: oklch(100% 0 0);
-  --arb-panel-alt: oklch(100% 0 0);
-  --arb-raised: oklch(100% 0 0);
-  --arb-raised-hover: oklch(95% 0.006 258);
-  --arb-line: oklch(88% 0.008 258);
-  --arb-line-soft: oklch(91% 0.007 258);
-  --arb-line-strong: oklch(84% 0.008 258);
+  --arb-canvas: #FAF5EF;
+  --arb-canvas-sunken: #FDFAF7;
+  --arb-chrome: #F2E8DF;
+  --arb-panel: #FFFFFF;
+  --arb-panel-alt: #FFFFFF;
+  --arb-raised: #FFFFFF;
+  --arb-raised-hover: #F6EFE7;
+  --arb-line: #D6C6B9;
+  --arb-line-soft: #E6DBD1;
+  --arb-line-strong: #917F73;
 
   /* --- text ramp (light) --- */
-  --arb-text-primary: oklch(22% 0.014 258);
-  --arb-text-body: oklch(28% 0.014 258);
-  --arb-text-muted: oklch(46% 0.012 258);
-  --arb-text-faint: oklch(56% 0.012 258);
-  --arb-text-ghost: oklch(62% 0.012 258);
+  --arb-text-primary: #29201D;
+  --arb-text-body: #362B28;
+  --arb-text-muted: #6E5E55;
+  --arb-text-faint: #756359;
+  --arb-text-ghost: #AEA299;
+
+  --arb-accent: #9C4E2E;
+  --arb-accent-hover: #824023;
+  --arb-accent-active: #72341D;
+  --arb-accent-ink: #FFFFFF;
+  --arb-accent-soft: #F4E2D6;
 
   /* --- state hues (light) --- */
-  --wm-accent: oklch(58% 0.16 130);
-  --wm-accent-ink: oklch(100% 0 0);
-  --arb-live: var(--wm-accent);
-  --arb-live-ink: var(--wm-accent-ink);
-  --arb-live-wash: oklch(58% 0.16 130 / 0.12);
-  --arb-live-edge: oklch(58% 0.16 130 / 0.35);
+  --arb-live: #216B45;
+  --arb-live-ink: #FFFFFF;
+  --arb-live-wash: #E3F1E7;
+  --arb-live-edge: #216B4566;
 
-  --arb-attention: oklch(62% 0.14 70);
-  --arb-attention-ink: oklch(100% 0 0);
-  --arb-attention-wash: oklch(62% 0.14 70 / 0.12);
-  --arb-attention-edge: oklch(62% 0.14 70 / 0.4);
+  --arb-attention: #805507;
+  --arb-attention-fill: #F1C36B;
+  --arb-attention-ink: #29201D;
+  --arb-attention-wash: #FFF0C8;
+  --arb-attention-edge: #80550766;
 
-  --arb-fail: oklch(55% 0.20 22);
-  --arb-fail-text: oklch(50% 0.20 22);
-  --arb-fail-ink: oklch(100% 0 0);
-  --arb-fail-wash: oklch(55% 0.20 22 / 0.1);
-  --arb-fail-edge: oklch(55% 0.20 22 / 0.35);
+  --arb-fail: #A92E34;
+  --arb-fail-text: #A92E34;
+  --arb-fail-ink: #FFFFFF;
+  --arb-fail-wash: #FBE5E4;
+  --arb-fail-edge: #A92E3466;
 
-  --arb-info: oklch(48% 0.12 240);
-  --arb-info-wash: oklch(52% 0.12 240 / 0.1);
-  --arb-info-edge: oklch(52% 0.12 240 / 0.3);
+  --arb-info: #265A8A;
+  --arb-info-wash: #E4EDF8;
+  --arb-info-edge: #265A8A66;
+  --arb-info-ink: #FFFFFF;
 
-  --arb-proposal: oklch(50% 0.14 295);
-  --arb-proposal-ink: oklch(100% 0 0);
-  --arb-proposal-wash: oklch(52% 0.14 295 / 0.1);
-  --arb-proposal-edge: oklch(52% 0.14 295 / 0.3);
+  --arb-proposal: #6B4BA8;
+  --arb-proposal-ink: #FFFFFF;
+  --arb-proposal-wash: #EDE9F5;
+  --arb-proposal-edge: #6B4BA866;
 
-  --arb-done: oklch(62% 0.012 258);
-  --arb-done-wash: oklch(94% 0.006 258);
-  --arb-done-edge: oklch(88% 0.008 258);
+  --arb-done: #756359;
+  --arb-done-wash: #F2E8DF;
+  --arb-done-edge: #D6C6B9;
 
   /* --- browser terminal (bd-c76fu9, RFC 6.3) --- */
   /* Spelled in hex rather than aliased to the --arb-* tokens: xterm parses its
      theme with its own colour reader, which understands hex and rgb() but not
-     the oklch() the design tokens are written in. */
-  --arb-term-bg: #ffffff;
-  --arb-term-fg: #1f2430;
-  --arb-term-cursor: #4d7c0f;
-  --arb-term-selection: #94a3b855;
+     every CSS colour syntax a design token might use. */
+  --arb-term-bg: #FFFFFF;
+  --arb-term-fg: #29201D;
+  --arb-term-cursor: #9C4E2E;
+  --arb-term-selection: #D6C6B999;
+  --brand-mark: #B56842;
 
   /* --- semantic aliases --- */
   --surface-page: var(--arb-canvas);
@@ -176,15 +185,15 @@
   --text-body: var(--arb-text-body);
   --text-secondary: var(--arb-text-muted);
   --text-label: var(--arb-text-faint);
-  --text-link: var(--arb-info);
-  --text-link-hover: oklch(40% 0.12 240);
-  --accent-primary: var(--arb-live);
-  --accent-primary-ink: var(--arb-live-ink);
-  --focus-ring: oklch(58% 0.16 130 / 0.3);
+  --text-link: var(--arb-accent);
+  --text-link-hover: var(--arb-accent-hover);
+  --accent-primary: var(--arb-accent);
+  --accent-primary-ink: var(--arb-accent-ink);
+  --focus-ring: #9C4E2E;
 
   /* --- fonts --- */
-  --font-sans: "Geist", system-ui, -apple-system, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -283,7 +292,7 @@
   --border-accent-width: 2px;
 
   --shadow-none: none;
-  --shadow-float: 0 8px 24px oklch(0% 0 0 / 0.45);
+  --shadow-float: 0 8px 24px rgba(41, 32, 29, 0.18);
   --ring-focus: 0 0 0 2px var(--focus-ring);
 
   /* --- motion --- */
@@ -481,120 +490,134 @@ html:not([data-nav-rail="pinned"]) .nav-rail [phx-click="toggle-nav-pin"] > span
    extension) that disturbs the cascade mid-page. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --arb-canvas: oklch(16.5% 0.014 258);
-    --arb-canvas-sunken: oklch(17.5% 0.014 258);
-    --arb-chrome: oklch(19% 0.014 258);
-    --arb-panel: oklch(20.5% 0.014 258);
-    --arb-panel-alt: oklch(22% 0.014 258);
-    --arb-raised: oklch(24.5% 0.015 258);
-    --arb-raised-hover: oklch(28% 0.015 258);
-    --arb-line: oklch(30% 0.014 258);
-    --arb-line-soft: oklch(26% 0.014 258);
-    --arb-line-strong: oklch(38% 0.014 258);
+    --arb-canvas: #211A17;
+    --arb-canvas-sunken: #231B18;
+    --arb-chrome: #251D1A;
+    --arb-panel: #29201D;
+    --arb-panel-alt: #2D231F;
+    --arb-raised: #352A25;
+    --arb-raised-hover: #3D302A;
+    --arb-line: #4C3B32;
+    --arb-line-soft: #40322B;
+    --arb-line-strong: #A08777;
 
-    --arb-text-primary: oklch(96% 0.006 258);
-    --arb-text-body: oklch(85% 0.010 258);
-    --arb-text-muted: oklch(68% 0.012 258);
-    --arb-text-faint: oklch(54% 0.014 258);
-    --arb-text-ghost: oklch(46% 0.014 258);
+    --arb-text-primary: #FAF5EF;
+    --arb-text-body: #EFE8E0;
+    --arb-text-muted: #C4B4A8;
+    --arb-text-faint: #B9A497;
+    --arb-text-ghost: #706159;
 
-    --wm-accent: oklch(84% 0.19 130);
-    --wm-accent-ink: oklch(20% 0.05 130);
-    --arb-live: var(--wm-accent);
-    --arb-live-ink: var(--wm-accent-ink);
-    --arb-live-wash: oklch(84% 0.19 130 / 0.14);
-    --arb-live-edge: oklch(84% 0.19 130 / 0.3);
+    --arb-accent: #D28A62;
+    --arb-accent-hover: #E6A77D;
+    --arb-accent-active: #C77B55;
+    --arb-accent-ink: #211A17;
+    --arb-accent-soft: #452C21;
 
-    --arb-attention: oklch(82% 0.15 78);
-    --arb-attention-ink: oklch(22% 0.05 78);
-    --arb-attention-wash: oklch(82% 0.15 78 / 0.14);
-    --arb-attention-edge: oklch(82% 0.15 78 / 0.3);
+    --arb-live: #81CBA1;
+    --arb-live-ink: #211A17;
+    --arb-live-wash: #233D2E;
+    --arb-live-edge: #81CBA166;
 
-    --arb-fail: oklch(70% 0.19 22);
-    --arb-fail-text: oklch(76% 0.19 22);
-    --arb-fail-ink: oklch(18% 0.04 22);
-    --arb-fail-wash: oklch(70% 0.19 22 / 0.14);
-    --arb-fail-edge: oklch(70% 0.19 22 / 0.4);
+    --arb-attention: #F1C36B;
+    --arb-attention-fill: #F1C36B;
+    --arb-attention-ink: #29201D;
+    --arb-attention-wash: #41341F;
+    --arb-attention-edge: #F1C36B66;
 
-    --arb-info: oklch(80% 0.11 215);
-    --arb-info-wash: oklch(80% 0.11 215 / 0.14);
-    --arb-info-edge: oklch(80% 0.11 215 / 0.3);
+    --arb-fail: #F5A0A0;
+    --arb-fail-text: #F5A0A0;
+    --arb-fail-ink: #211A17;
+    --arb-fail-wash: #48282A;
+    --arb-fail-edge: #F5A0A066;
 
-    --arb-proposal: oklch(76% 0.11 295);
-    --arb-proposal-ink: oklch(20% 0.04 295);
-    --arb-proposal-wash: oklch(76% 0.11 295 / 0.14);
-    --arb-proposal-edge: oklch(76% 0.11 295 / 0.3);
+    --arb-info: #9BC6F3;
+    --arb-info-wash: #233446;
+    --arb-info-edge: #9BC6F366;
+    --arb-info-ink: #211A17;
 
-    --arb-done: oklch(45% 0.014 258);
-    --arb-done-wash: oklch(30% 0.014 258);
-    --arb-done-edge: oklch(36% 0.014 258);
+    --arb-proposal: #B9A3EB;
+    --arb-proposal-ink: #211A17;
+    --arb-proposal-wash: #40353E;
+    --arb-proposal-edge: #B9A3EB66;
 
-    --arb-term-bg: #16181d;
-    --arb-term-fg: #d6dae2;
-    --arb-term-cursor: #a3e635;
-    --arb-term-selection: #33415580;
+    --arb-done: #B9A497;
+    --arb-done-wash: #352A25;
+    --arb-done-edge: #4C3B32;
 
-    --text-link-hover: oklch(88% 0.11 215);
-    --focus-ring: oklch(84% 0.19 130 / 0.25);
+    --arb-term-bg: #130E0C;
+    --arb-term-fg: #E9E1D9;
+    --arb-term-cursor: #D28A62;
+    --arb-term-selection: #4C3B3299;
+    --brand-mark: #D28A62;
+    --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+    --focus-ring: #E6A77D;
   }
 }
 
 [data-theme="dark"] {
-  --arb-canvas: oklch(16.5% 0.014 258);
-  --arb-canvas-sunken: oklch(17.5% 0.014 258);
-  --arb-chrome: oklch(19% 0.014 258);
-  --arb-panel: oklch(20.5% 0.014 258);
-  --arb-panel-alt: oklch(22% 0.014 258);
-  --arb-raised: oklch(24.5% 0.015 258);
-  --arb-raised-hover: oklch(28% 0.015 258);
-  --arb-line: oklch(30% 0.014 258);
-  --arb-line-soft: oklch(26% 0.014 258);
-  --arb-line-strong: oklch(38% 0.014 258);
+  --arb-canvas: #211A17;
+  --arb-canvas-sunken: #231B18;
+  --arb-chrome: #251D1A;
+  --arb-panel: #29201D;
+  --arb-panel-alt: #2D231F;
+  --arb-raised: #352A25;
+  --arb-raised-hover: #3D302A;
+  --arb-line: #4C3B32;
+  --arb-line-soft: #40322B;
+  --arb-line-strong: #A08777;
 
-  --arb-text-primary: oklch(96% 0.006 258);
-  --arb-text-body: oklch(85% 0.010 258);
-  --arb-text-muted: oklch(68% 0.012 258);
-  --arb-text-faint: oklch(54% 0.014 258);
-  --arb-text-ghost: oklch(46% 0.014 258);
+  --arb-text-primary: #FAF5EF;
+  --arb-text-body: #EFE8E0;
+  --arb-text-muted: #C4B4A8;
+  --arb-text-faint: #B9A497;
+  --arb-text-ghost: #706159;
 
-  --wm-accent: oklch(84% 0.19 130);
-  --wm-accent-ink: oklch(20% 0.05 130);
-  --arb-live: var(--wm-accent);
-  --arb-live-ink: var(--wm-accent-ink);
-  --arb-live-wash: oklch(84% 0.19 130 / 0.14);
-  --arb-live-edge: oklch(84% 0.19 130 / 0.3);
+  --arb-accent: #D28A62;
+  --arb-accent-hover: #E6A77D;
+  --arb-accent-active: #C77B55;
+  --arb-accent-ink: #211A17;
+  --arb-accent-soft: #452C21;
 
-  --arb-attention: oklch(82% 0.15 78);
-  --arb-attention-ink: oklch(22% 0.05 78);
-  --arb-attention-wash: oklch(82% 0.15 78 / 0.14);
-  --arb-attention-edge: oklch(82% 0.15 78 / 0.3);
+  --arb-live: #81CBA1;
+  --arb-live-ink: #211A17;
+  --arb-live-wash: #233D2E;
+  --arb-live-edge: #81CBA166;
 
-  --arb-fail: oklch(70% 0.19 22);
-  --arb-fail-text: oklch(76% 0.19 22);
-  --arb-fail-ink: oklch(18% 0.04 22);
-  --arb-fail-wash: oklch(70% 0.19 22 / 0.14);
-  --arb-fail-edge: oklch(70% 0.19 22 / 0.4);
+  --arb-attention: #F1C36B;
+  --arb-attention-fill: #F1C36B;
+  --arb-attention-ink: #29201D;
+  --arb-attention-wash: #41341F;
+  --arb-attention-edge: #F1C36B66;
 
-  --arb-info: oklch(80% 0.11 215);
-  --arb-info-wash: oklch(80% 0.11 215 / 0.14);
-  --arb-info-edge: oklch(80% 0.11 215 / 0.3);
+  --arb-fail: #F5A0A0;
+  --arb-fail-text: #F5A0A0;
+  --arb-fail-ink: #211A17;
+  --arb-fail-wash: #48282A;
+  --arb-fail-edge: #F5A0A066;
 
-  --arb-proposal: oklch(76% 0.11 295);
-  --arb-proposal-ink: oklch(20% 0.04 295);
-  --arb-proposal-wash: oklch(76% 0.11 295 / 0.14);
-  --arb-proposal-edge: oklch(76% 0.11 295 / 0.3);
+  --arb-info: #9BC6F3;
+  --arb-info-wash: #233446;
+  --arb-info-edge: #9BC6F366;
+  --arb-info-ink: #211A17;
 
-  --arb-done: oklch(45% 0.014 258);
-  --arb-done-wash: oklch(30% 0.014 258);
-  --arb-done-edge: oklch(36% 0.014 258);
+  --arb-proposal: #B9A3EB;
+  --arb-proposal-ink: #211A17;
+  --arb-proposal-wash: #40353E;
+  --arb-proposal-edge: #B9A3EB66;
 
-  --arb-term-bg: #16181d;
-  --arb-term-fg: #d6dae2;
-  --arb-term-cursor: #a3e635;
-  --arb-term-selection: #33415580;
+  --arb-done: #B9A497;
+  --arb-done-wash: #352A25;
+  --arb-done-edge: #4C3B32;
 
-  --text-link-hover: oklch(88% 0.11 215);
-  --focus-ring: oklch(84% 0.19 130 / 0.25);
+  --arb-term-bg: #130E0C;
+  --arb-term-fg: #E9E1D9;
+  --arb-term-cursor: #D28A62;
+  --arb-term-selection: #4C3B3299;
+  --brand-mark: #D28A62;
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  --focus-ring: #E6A77D;
 }
 
 /* Minimal element defaults so the console look applies without repeating
@@ -701,7 +724,7 @@ html:not([data-nav-rail="pinned"]) .nav-rail [phx-click="toggle-nav-pin"] > span
 }
 .markdown-body li > input[type="checkbox"] {
   margin-right: var(--space-1);
-  accent-color: var(--arb-live);
+  accent-color: var(--accent-primary);
   vertical-align: baseline;
 }
 

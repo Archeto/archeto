@@ -1236,7 +1236,7 @@ defmodule ArchetoWeb.WorkerDetailLive do
                   href={ref}
                   target="_blank"
                   rel="noopener"
-                  class="inline-flex items-center gap-[7px] mt-2 rounded-[var(--radius-field)] border border-solid font-medium h-[var(--control-sm)] px-[10px] text-[11.5px] bg-[var(--arb-attention)] border-[var(--arb-attention)] text-[var(--arb-attention-ink)] hover:brightness-[1.06] transition-[background,border-color] duration-[var(--dur-hover)] ease-[var(--arb-ease-out)]"
+                  class="inline-flex items-center gap-[7px] mt-2 rounded-[var(--radius-field)] border border-solid font-medium h-[var(--control-sm)] px-[10px] text-[11.5px] bg-[var(--arb-attention-fill)] border-[var(--arb-attention-fill)] text-[var(--arb-attention-ink)] hover:brightness-[1.06] transition-[background,border-color] duration-[var(--dur-hover)] ease-[var(--arb-ease-out)]"
                 >
                   <Core.icon name="hero-arrow-top-right-on-square" size={14} /> Open {@pr_label}
                   <code class="font-mono text-xs opacity-80">{ref}</code>
@@ -1771,7 +1771,7 @@ defmodule ArchetoWeb.WorkerDetailLive do
         class={[
           "h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-field)] px-3",
           "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-          "text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+          "text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-title)]"
         ]}
       >
         Retry

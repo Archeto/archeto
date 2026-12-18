@@ -95,7 +95,7 @@ defmodule Archeto.Workers.OutputOffload do
 
   alias Archeto.Repo.Dialect
   alias Archeto.SingleInstance
-  alias Archeto.Worker.{OutputLog, SessionArchive}
+  alias Archeto.Worker.{OutputLog, RunLogStore, SessionArchive}
 
   @default_interval_ms 24 * 60 * 60_000
   @default_initial_delay_ms 10 * 60_000
@@ -218,7 +218,7 @@ defmodule Archeto.Workers.OutputOffload do
     acc = %{acc | lines_scanned: acc.lines_scanned + 1}
     id = Dialect.load_uuid(raw_id)
 
-    if file_present?(OutputLog.path_for(id)) do
+    if durable?(:transcript, id, OutputLog.path_for(id)) do
       if apply? do
         Dialect.query!("UPDATE worker_runs SET output_lines = #{@lines_empty} WHERE id = ?1", [
           Dialect.uuid(id)
@@ -257,7 +257,7 @@ defmodule Archeto.Workers.OutputOffload do
             run_id = Dialect.load_uuid(raw_run_id)
             acc = %{acc | steps_runs_scanned: acc.steps_runs_scanned + 1}
 
-            if file_present?(SessionArchive.path_for(run_id)) do
+            if durable?(:session, run_id, SessionArchive.path_for(run_id)) do
               offload_run_steps(acc, run_id, cutoff, apply?)
             else
               %{acc | steps_runs_no_file: acc.steps_runs_no_file + 1}
@@ -296,6 +296,16 @@ defmodule Archeto.Workers.OutputOffload do
     end
 
     %{acc | steps_offloaded: acc.steps_offloaded + count, steps_bytes: acc.steps_bytes + bytes}
+  end
+
+  # The copy that makes clearing the database column safe. With the run-log
+  # object store on (K8S-10) that is the object in the store — a node-local
+  # file does not survive the node, and the local cache may be empty. Otherwise
+  # it is the non-empty local file, exactly as before.
+  defp durable?(kind, run_id, path) do
+    if RunLogStore.enabled?(),
+      do: RunLogStore.durable?(kind, run_id),
+      else: file_present?(path)
   end
 
   defp file_present?(path) do
@@ -346,6 +356,7 @@ defmodule Archeto.Workers.OutputOffload do
 
   defp run_sweep do
     report = sweep()
+    sweep_store_retention()
 
     Logger.info(
       "Archeto.Workers.OutputOffload: output_lines offloaded=#{report.lines_offloaded} " <>
@@ -355,6 +366,27 @@ defmodule Archeto.Workers.OutputOffload do
     )
   rescue
     e -> Logger.error("Archeto.Workers.OutputOffload sweep failed: #{Exception.message(e)}")
+  end
+
+  # K8S-10: optional retention of the run objects in the store (default: keep).
+  defp sweep_store_retention do
+    case RunLogStore.sweep_retention() do
+      {:ok, %{deleted: deleted}} when deleted > 0 ->
+        Logger.info("Archeto.Workers.OutputOffload: expired #{deleted} run-log store objects")
+
+      {:error, reason} ->
+        Logger.warning(
+          "Archeto.Workers.OutputOffload: store retention failed: #{inspect(reason)}"
+        )
+
+      _ ->
+        :ok
+    end
+  rescue
+    e ->
+      Logger.warning(
+        "Archeto.Workers.OutputOffload: store retention crashed: #{Exception.message(e)}"
+      )
   end
 
   defp cfg_opt(key, opts, default) do

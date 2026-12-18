@@ -123,11 +123,14 @@ defmodule ArchetoWeb.LayoutsTest do
       assert html =~ "var(--nav-height)"
     end
 
-    test "renders the accent wordmark brandmark, not the retired <img> logo" do
+    test "renders the accent lockup brandmark, not the retired <img> logo" do
       html = render_app()
 
-      assert html =~ "archeto"
+      # the outlined lockup (mark + ARCHETO), themed by the brand-mark token
+      assert html =~ ~s(viewBox="0 0 1225 250")
+      assert html =~ "var(--brand-mark)"
       refute html =~ "<img"
+      refute html =~ "<text"
     end
   end
 
@@ -163,7 +166,7 @@ defmodule ArchetoWeb.LayoutsTest do
       bar = status_bar(render_app(%{quotas: [quota, Archeto.Quota.blank_view("codex")]}))
 
       assert bar |> LazyHTML.query("svg, [aria-label]") |> Enum.count() > 0
-      assert bar |> LazyHTML.text() =~ "archeto"
+      assert bar |> LazyHTML.query(~s(svg[viewBox="0 0 1225 250"])) |> Enum.count() == 1
       assert bar |> LazyHTML.query("#appshell-live") |> Enum.count() == 1
       assert bar |> LazyHTML.query("#coordinator-inbox-trigger") |> Enum.count() == 1
       assert bar |> LazyHTML.query("[data-phx-theme], #theme-toggle") |> Enum.count() == 0

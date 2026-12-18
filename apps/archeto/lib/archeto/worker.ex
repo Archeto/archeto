@@ -1999,6 +1999,9 @@ defmodule Archeto.Worker do
       # full-fidelity record of this run — out of the CLI's self-pruning store
       # (~21 days) and into the durable log root, beside `<run_id>.log`.
       _ = archive_session_jsonl(state, updated)
+      # K8S-10 (bd-6847w4): with the object store on, upload the finished
+      # transcript, prompt and session archive. A no-op on the Local backend.
+      _ = finalize_run_logs(state, run_id)
       :ok
     else
       {:error, reason} -> log_run_warning("update", state.task_id, reason)
@@ -4502,6 +4505,16 @@ defmodule Archeto.Worker do
     :ok
   rescue
     e -> log_run_warning("archive_session_jsonl", state.task_id, e)
+  end
+
+  # Best-effort like the archive step: a store outage must never fail the run
+  # write. The local files stay put, `OutputOffload` will not clear the DB
+  # columns without the store copy, and the next finalize (the run can be
+  # written finished more than once) retries.
+  defp finalize_run_logs(%State{} = state, run_id) do
+    Archeto.Worker.RunLogStore.finalize(run_id)
+  rescue
+    e -> log_run_warning("finalize_run_logs", state.task_id, e)
   end
 
   # Generic best-effort field patch onto the run row: originally the on-disk

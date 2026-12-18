@@ -562,6 +562,8 @@ defmodule ArchetoWeb.WorkerDetailLiveTest do
 
       refute has_element?(view, "a button")
       assert has_element?(view, ~s(a[href="https://github.com/org/repo/pull/42"]))
+      # the solid attention button is the yellow fill, not the amber text colour
+      assert html =~ "bg-[var(--arb-attention-fill)]"
       assert html =~ "Open pull request"
       assert html =~ "Waiting on you"
       assert html =~ "has paused and is waiting for a human decision"

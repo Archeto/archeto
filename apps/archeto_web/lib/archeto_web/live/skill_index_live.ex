@@ -437,7 +437,7 @@ defmodule ArchetoWeb.SkillIndexLive do
           </:actions>
         </ArchetoWeb.CoreComponents.Domain.index_header>
 
-        <section :if={@editing != nil} class="card bg-base-200 border border-base-300 shadow-sm">
+        <section :if={@editing != nil} class="card bg-base-200 border border-base-300">
           <div class="card-body p-4 gap-3">
             <h2 class="font-semibold text-sm">
               {if @editing == :new, do: "Create a skill", else: "Edit skill"}
@@ -451,7 +451,10 @@ defmodule ArchetoWeb.SkillIndexLive do
                 placeholder="test-driven-development"
               />
 
-              <p :if={@name_warning} class="text-xs text-warning flex items-start gap-1">
+              <p
+                :if={@name_warning}
+                class="text-xs text-[var(--arb-attention)] flex items-start gap-1"
+              >
                 <ArchetoWeb.CoreComponents.Core.icon
                   name="hero-exclamation-triangle"
                   size={14}
@@ -541,7 +544,7 @@ defmodule ArchetoWeb.SkillIndexLive do
               class={[
                 "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
               ]}
             >
               Retry

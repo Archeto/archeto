@@ -39,10 +39,10 @@ const FIT_DEBOUNCE_MS = 100
 const SETTLE_DEADLINE_MS = 1000
 
 const FALLBACK_THEME = {
-  background: "#12151b",
-  foreground: "#d6dae2",
-  cursor: "#a3e635",
-  selectionBackground: "#33415580"
+  background: "#FFFFFF",
+  foreground: "#29201D",
+  cursor: "#9C4E2E",
+  selectionBackground: "#D6C6B999"
 }
 
 const DIM = "[2m"
@@ -435,8 +435,8 @@ export function createSessionTerminal(el, options = {}) {
     typeof ResizeObserver === "function" ? new ResizeObserver(() => scheduleFit()) : null
   if (observer) observer.observe(el)
 
-  // The dashboard's mono face is a **webfont** (Geist Mono, from Google
-  // Fonts), and xterm measures its cell exactly once — inside `open()`, with
+  // The dashboard's mono face is a **webfont** (JetBrains Mono, self-hosted
+  // under /fonts), and xterm measures its cell exactly once — inside `open()`, with
   // whatever fallback the browser had resolved at that instant. Nothing in
   // xterm watches `document.fonts`, so without this the pane keeps a cell size
   // the text no longer has and every fit computed from it is off, which is the

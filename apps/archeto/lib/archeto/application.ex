@@ -269,6 +269,10 @@ defmodule Archeto.Application do
         # for old runs once their on-disk transcript / session archive is
         # verified present (bd-6jcebm). See `Archeto.Workers.OutputOffload`.
         Archeto.Workers.OutputOffload,
+        # K8S-10 (bd-6847w4): ships live runs' transcript segments to the
+        # object store every ~60 s. Idle unless the store is on and a run
+        # registered. See `Archeto.Worker.RunLogStore`.
+        Archeto.Worker.RunLogStore.Flusher,
         # Meters the coordinator's OWN Claude Code sessions (bd-be804c) by
         # sweeping the session JSONLs the CLI writes to disk, and writing the
         # per-session delta as `source: :coordinator_session`. Inert until an

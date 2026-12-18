@@ -900,7 +900,7 @@ defmodule ArchetoWeb.SessionIndexLive do
               class={[
                 "shrink-0 px-3 h-[28px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-                "text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                "text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
               ]}
             >
               Retry
@@ -944,7 +944,7 @@ defmodule ArchetoWeb.SessionIndexLive do
                 id={"open-in-dock-#{session.id}"}
                 phx-click="open_in_dock"
                 phx-value-id={session.id}
-                class="text-[13px] font-medium text-[var(--text-primary)] text-left cursor-pointer bg-transparent border-0 hover:underline"
+                class="text-[13px] font-medium text-[var(--text-title)] text-left cursor-pointer bg-transparent border-0 hover:underline"
               >
                 {DisplayName.resolve(session)}
               </button>
@@ -1137,7 +1137,7 @@ defmodule ArchetoWeb.SessionIndexLive do
         <.link
           navigate={~p"/providers"}
           id={"#{@prefix}-providers-link"}
-          class="underline hover:text-[var(--text-primary)]"
+          class="underline hover:text-[var(--text-title)]"
         >
           configure providers
         </.link>
@@ -1180,7 +1180,7 @@ defmodule ArchetoWeb.SessionIndexLive do
         <.link
           navigate={~p"/providers"}
           id={"#{@prefix}-account-link"}
-          class="underline hover:text-[var(--text-primary)]"
+          class="underline hover:text-[var(--text-title)]"
         >
           connect one
         </.link>

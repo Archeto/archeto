@@ -345,7 +345,7 @@ defmodule ArchetoWeb.WorkspaceDetail.TrackerConfigComponent do
           :if={match?({:ok, _}, @connection)}
           id="tracker-connection-result"
           data-status="ok"
-          class="mt-2 mb-0 text-[11px] text-[var(--arb-ok-text)]"
+          class="mt-2 mb-0 text-[11px] text-[var(--arb-live)]"
         >
           Connected as {elem(@connection, 1).identity}.
         </p>
@@ -432,7 +432,7 @@ defmodule ArchetoWeb.WorkspaceDetail.TrackerConfigComponent do
                   Waiting for approval — this page checks automatically.
                 </p>
               </div>
-              <p :if={@device.status == :done} class="m-0 text-[var(--arb-ok-text)]">
+              <p :if={@device.status == :done} class="m-0 text-[var(--arb-live)]">
                 Authorized. Token stored as <code>{@device.secret}</code>.
               </p>
               <p :if={@device.status == :error} class="m-0 text-[var(--arb-fail-text)]">

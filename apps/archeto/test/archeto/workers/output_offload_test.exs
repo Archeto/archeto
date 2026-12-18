@@ -198,6 +198,60 @@ defmodule Archeto.Workers.OutputOffloadTest do
     end
   end
 
+  describe "with the run-log object store on (K8S-10)" do
+    alias Archeto.ObjectStore.Config
+    alias Archeto.Worker.RunLogStore
+
+    setup %{} do
+      store = Path.join(Application.get_env(:archeto, :output_log_root), "obj-store")
+      {:ok, config} = Config.from_env(%{"WARDMAST_OBJECT_STORE_PATH" => store})
+      prev = Application.get_env(:archeto, RunLogStore)
+      Application.put_env(:archeto, RunLogStore, enabled: true, object_store: config)
+
+      on_exit(fn ->
+        if prev,
+          do: Application.put_env(:archeto, RunLogStore, prev),
+          else: Application.delete_env(:archeto, RunLogStore)
+      end)
+
+      :ok
+    end
+
+    test "a local transcript not yet in the store is not a safe copy" do
+      run = run!(%{})
+      log!(run)
+
+      report = OutputOffload.sweep(now: @now)
+
+      assert reload(run).output_lines == ["a", "b"]
+      assert report.lines_no_file == 1
+    end
+
+    test "a transcript confirmed in the store is, even with an empty local cache" do
+      run = run!(%{})
+      File.write!(OutputLog.path_for(run.id), "a\nb\n")
+      assert :ok = RunLogStore.finalize(run.id)
+      File.rm!(OutputLog.path_for(run.id))
+
+      OutputOffload.sweep(now: @now)
+
+      assert reload(run).output_lines == []
+    end
+
+    test "step output waits for the session archive to be in the store" do
+      run = run!(%{})
+      step = step!(run)
+      archive!(run)
+
+      OutputOffload.sweep(now: @now)
+      assert reload(step).output_summary == "1 test, 0 failures"
+
+      assert :ok = RunLogStore.finalize(run.id)
+      OutputOffload.sweep(now: @now)
+      assert reload(step).output_summary == nil
+    end
+  end
+
   describe "supervised sweeper" do
     setup do
       on_exit(fn -> Archeto.Settings.set_output_offload_enabled(nil) end)
