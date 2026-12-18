@@ -542,6 +542,11 @@ defmodule Archeto.Worker.PrivateClone do
   def branch(path) when is_binary(path), do: marker(path, "branch")
   def branch(_), do: nil
 
+  @doc "The base (target) branch a private clone was cut against, or `nil`."
+  @spec base(term()) :: String.t() | nil
+  def base(path) when is_binary(path), do: marker(path, "base")
+  def base(_), do: nil
+
   # Read from the clone's `.git/config` as data. Every caller asks for one key
   # at a time and the worker path asks dozens of times (63 of the ~176 git
   # spawns of one clone completion), which on macOS — where each spawn costs
