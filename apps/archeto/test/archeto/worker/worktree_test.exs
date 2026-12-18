@@ -2025,6 +2025,23 @@ end
       {:ok, found} = Worktree.injected_config_paths_in_commits(wt, "main")
       assert Enum.sort(found) == Enum.sort(files)
     end
+
+    test "materialised ticket attachments (.arbiter/attachments/) are refused too (bd-0vq96f)", %{
+      repo: repo
+    } do
+      {:ok, wt} = Worktree.create(repo, "feature/att-leak", "main")
+      File.mkdir_p!(Path.join(wt, ".arbiter/attachments/kit"))
+      File.write!(Path.join(wt, ".arbiter/attachments/kit/a.txt"), "x\n")
+      {_, 0} = System.cmd("git", ["-C", wt, "add", "-f", ".arbiter/attachments/kit/a.txt"])
+      {_, 0} = System.cmd("git", ["-C", wt, "commit", "-q", "-m", "att"])
+
+      assert {:ok, true} = Worktree.has_injected_config_in_commits?(wt, "main")
+
+      assert {:ok, [".arbiter/attachments/kit/a.txt"]} =
+               Worktree.injected_config_paths_in_commits(wt, "main")
+
+      assert Worktree.excluded_checkout_path?(".arbiter/attachments/kit/a.txt")
+    end
   end
 
   describe "excluded_checkout_path?/1 (RW11, bd-1ejfc1)" do

@@ -1,6 +1,6 @@
 defmodule Archeto.Attachments.Attachment do
   @moduledoc """
-  One image attached to a ticket (`ticket_attachments`). The bytes are on disk
+  One file attached to a ticket (`ticket_attachments`): `kind` is `"image"` (a verified raster) or `"file"` (anything else, bd-0vq96f), `path` its optional relative path. The bytes are on disk
   (`Archeto.Attachments`); this row is the metadata and provenance.
 
   `source` says who wrote it: `"worker"`, `"coordinator"` or `"operator"` for a
@@ -21,6 +21,8 @@ defmodule Archeto.Attachments.Attachment do
     field :task_id, :string
     field :workspace_id, :string
     field :filename, :string
+    field :kind, :string, default: "image"
+    field :path, :string
     field :caption, :string
     field :content_type, :string
     field :byte_size, :integer

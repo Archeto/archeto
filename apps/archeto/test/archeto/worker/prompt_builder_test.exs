@@ -49,6 +49,52 @@ defmodule Archeto.Worker.PromptBuilderTest do
     end
   end
 
+  describe "TICKET ATTACHMENTS block (bd-0vq96f)" do
+    test "absent when the ticket has no attachments" do
+      refute PromptBuilder.prompt_for_task(task(%{}), worktree_path: "/tmp/wt") =~
+               "TICKET ATTACHMENTS"
+    end
+
+    test "not materialised: names the files and the MCP read path, not a directory" do
+      info = %{
+        count: 2,
+        more: 0,
+        materialized_dir: nil,
+        entries: [
+          %{id: "a1", path: "kit/fonts/Inter.woff2", kind: "file", byte_size: 2048},
+          %{id: "a2", path: "shot.png", kind: "image", byte_size: 10}
+        ]
+      }
+
+      prompt =
+        PromptBuilder.prompt_for_task(task(%{}), worktree_path: "/tmp/wt", attachments_info: info)
+
+      assert prompt =~ "TICKET ATTACHMENTS"
+      assert prompt =~ "kit/fonts/Inter.woff2"
+      assert prompt =~ "ticket_attachment_get"
+      assert prompt =~ "sha256"
+      refute prompt =~ ".arbiter/attachments/"
+    end
+
+    test "materialised: says where the files are and that they are git-ignored" do
+      info = %{
+        count: 1,
+        more: 3,
+        materialized_dir: ".arbiter/attachments",
+        entries: [%{id: "a1", path: "kit/a.css", kind: "file", byte_size: 9}]
+      }
+
+      prompt =
+        PromptBuilder.prompt_for_task(task(%{}), worktree_path: "/tmp/wt", attachments_info: info)
+
+      assert prompt =~ "`.arbiter/attachments/`"
+      assert prompt =~ ".arbiter/attachments/kit/a.css"
+      assert prompt =~ "git-ignored"
+      assert prompt =~ "and 3 more"
+      assert prompt =~ "ticket_attachment_get"
+    end
+  end
+
   describe "PERMISSIONS block (G14, bd-ld8qde)" do
     alias Archeto.Guardrails.Projection
 

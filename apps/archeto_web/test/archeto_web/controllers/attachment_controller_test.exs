@@ -123,4 +123,84 @@ defmodule ArchetoWeb.AttachmentControllerTest do
     assert conn.status == 404
     assert_locked_down(conn)
   end
+
+  describe "non-image attachments (bd-0vq96f)" do
+    setup %{att: att} do
+      {:ok, issue} = Ash.get(Issue, att.task_id)
+      {:ok, issue: issue}
+    end
+
+    @payloads [
+      {"svg", "logo.svg",
+       ~s|<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>|},
+      {"html", "page.html", "<html><script>alert(1)</script></html>"},
+      {"json", "data.json", ~s({"a": 1})},
+      {"woff2", "Inter.woff2", "wOF2" <> <<0, 1, 2, 3>>},
+      {"ico", "favicon.ico", <<0, 0, 1, 0, 1, 0, 16, 16>>},
+      {"zip", "kit.zip", "PK\x03\x04" <> <<0::64>>},
+      {"md", "README.md", "# hi\n<script>x</script>"}
+    ]
+
+    for {name, filename, body} <- @payloads do
+      test "#{name} is a download, never inline or html", %{conn: conn, issue: issue} do
+        body = unquote(Macro.escape(body))
+
+        {:ok, att} =
+          Attachments.create(issue, %{data: body, filename: unquote(filename)}, source: "worker")
+
+        conn = get(conn, ~p"/attachments/#{att.id}")
+
+        assert response(conn, 200) == body
+        assert get_resp_header(conn, "content-type") == ["application/octet-stream"]
+        assert [disposition] = get_resp_header(conn, "content-disposition")
+        assert disposition =~ ~r/^attachment; filename="#{Regex.escape(unquote(filename))}"/
+        refute disposition =~ "inline"
+        assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
+
+        assert get_resp_header(conn, "content-security-policy") ==
+                 ["default-src 'none'; img-src 'self'; sandbox"]
+      end
+    end
+
+    test "a record that claims an image type is still a download when it is a file", ctx do
+      %{conn: conn, issue: issue} = ctx
+      body = "<html><script>alert(1)</script></html>"
+      {:ok, att} = Attachments.create(issue, %{data: body, filename: "x.png"}, source: "worker")
+
+      for type <- ["image/png", "image/svg+xml", "text/html"] do
+        {1, _} =
+          Repo.update_all(from(a in Attachments.Attachment, where: a.id == ^att.id),
+            set: [content_type: type]
+          )
+
+        conn = get(conn, ~p"/attachments/#{att.id}")
+        assert response(conn, 200) == body
+        assert get_resp_header(conn, "content-type") == ["application/octet-stream"]
+        assert [<<"attachment", _::binary>>] = get_resp_header(conn, "content-disposition")
+      end
+    end
+
+    test "the download name cannot inject headers or paths", %{conn: conn, issue: issue} do
+      {:ok, att} =
+        Attachments.create(issue, %{data: "x", filename: "we\"ird;name\r.txt"}, source: "worker")
+
+      conn = get(conn, ~p"/attachments/#{att.id}")
+      assert [disposition] = get_resp_header(conn, "content-disposition")
+      refute disposition =~ ~r/[\r\n]/
+      assert disposition =~ ~r/^attachment; filename="[A-Za-z0-9._ -]+"$/
+    end
+
+    test "a file whose bytes were altered on disk is not served", ctx do
+      %{conn: conn, issue: issue, dir: dir} = ctx
+
+      {:ok, att} =
+        Attachments.create(issue, %{data: "original", filename: "a.txt"}, source: "worker")
+
+      File.write!(blob_path(dir, att), "tampered")
+
+      conn = get(conn, ~p"/attachments/#{att.id}")
+      assert conn.status == 410
+      refute conn.resp_body =~ "tampered"
+    end
+  end
 end

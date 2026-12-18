@@ -13,18 +13,72 @@ defmodule Archeto.MCP.Tools.Attachment do
   """
 
   alias Archeto.Attachments
+  alias Archeto.Attachments.Request
   alias Archeto.MCP.Scope
   alias Archeto.MCP.Tools
 
-  @doc "Attach an image (base64 `data`) to a ticket."
+  @doc "Attach a file (base64 `data`), or a batch (`files`), to a ticket."
   @spec ticket_attach(Scope.t(), map()) :: {:ok, map()} | {:error, {atom(), String.t()}}
   def ticket_attach(%Scope{} = scope, args) do
     with :ok <- reject_source(args),
          {:ok, task_id} <- Tools.resolve_task_id(scope, args, "id"),
+         {:ok, issue} <- Tools.fetch_task(scope, args, task_id) do
+      Request.attach(issue, args, source(scope))
+    end
+  end
+
+  @doc """
+  One attachment's bytes, base64, with the sha256 recorded when it was attached
+  (re-checked against the stored bytes before they are returned). A worker reads
+  its own ticket's attachments; a coordinator names the ticket.
+  """
+  @spec ticket_attachment_get(Scope.t(), map()) :: {:ok, map()} | {:error, {atom(), String.t()}}
+  def ticket_attachment_get(%Scope{} = scope, args) do
+    with {:ok, task_id} <- Tools.resolve_task_id(scope, args, "id"),
          {:ok, issue} <- Tools.fetch_task(scope, args, task_id),
-         {:ok, data} <- Attachments.decode_base64(args["data"]),
-         {:ok, att} <- attach(issue, data, args, source(scope)) do
-      {:ok, %{attachment: Attachments.serialize(att)}}
+         {:ok, att_id} <- attachment_id(args),
+         {:ok, att} <- own_attachment(issue, att_id),
+         {:ok, data, sha} <- fetch_bytes(att) do
+      {:ok,
+       %{
+         attachment: Attachments.serialize(att),
+         encoding: "base64",
+         sha256: sha,
+         data: Base.encode64(data)
+       }}
+    end
+  end
+
+  defp attachment_id(args) do
+    case args["attachment_id"] do
+      id when is_binary(id) and id != "" -> {:ok, id}
+      _ -> {:error, {:invalid, "`attachment_id` is required (see ticket_attachment_list)"}}
+    end
+  end
+
+  # Existence does not leak across tickets: another ticket's attachment is not-found.
+  defp own_attachment(issue, att_id) do
+    case Attachments.get(att_id) do
+      %{task_id: task_id} = att when task_id == issue.id -> {:ok, att}
+      _ -> {:error, {:not_found, "attachment #{att_id} not found on ticket #{issue.id}"}}
+    end
+  end
+
+  defp fetch_bytes(att) do
+    case Attachments.fetch(att) do
+      {:ok, data, sha} ->
+        {:ok, data, sha}
+
+      {:error, :pruned} ->
+        {:error, {:conflict, "this attachment's bytes were pruned by retention"}}
+
+      {:error, :missing} ->
+        {:error, {:conflict, "the attachment's file is gone from the store"}}
+
+      {:error, :integrity} ->
+        {:error,
+         {:conflict,
+          "the stored bytes no longer match the recorded sha256; refusing to return them"}}
     end
   end
 
@@ -52,15 +106,5 @@ defmodule Archeto.MCP.Tools.Attachment do
     if Map.has_key?(args, "source"),
       do: {:error, {:invalid, "`source` is set by the server, not by the caller"}},
       else: :ok
-  end
-
-  defp attach(issue, data, args, source) do
-    attrs =
-      for key <- ~w(filename caption role shot_id viewport theme),
-          Map.has_key?(args, key),
-          into: %{data: data},
-          do: {String.to_existing_atom(key), args[key]}
-
-    Attachments.create(issue, attrs, source: source)
   end
 end
