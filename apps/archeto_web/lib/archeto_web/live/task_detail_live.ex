@@ -2941,7 +2941,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                     <span class="tabular-nums">{entry.progress}%</span>
                     <span
                       :for={err <- upload_errors(@uploads.attachments, entry)}
-                      class="text-[var(--status-error,#c0392b)]"
+                      class="text-error"
                     >
                       {upload_error_label(err)}
                     </span>
@@ -2950,7 +2950,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                     type="submit"
                     id="attachment-upload-submit"
                     disabled={@uploads.attachments.entries == []}
-                    class="self-start rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] px-3 py-1 text-[12px] transition-colors hover:bg-[var(--surface-sunken)] disabled:opacity-50"
+                    class="self-start rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] px-3 py-1 text-[12px] transition-colors hover:bg-[var(--surface-field)] disabled:opacity-50"
                   >
                     Attach
                   </button>

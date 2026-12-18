@@ -75,7 +75,7 @@ defmodule ArchetoWeb.AttachmentsPanel do
       id={"attachment-#{@attachment.id}"}
       data-kind="file"
       data-pruned={if(@attachment.pruned_at, do: "")}
-      class="flex items-start gap-3 min-w-0 rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-2"
+      class="flex items-start gap-3 min-w-0 rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] bg-[var(--surface-field)] px-3 py-2"
     >
       <.icon name="hero-document" class="mt-0.5 size-4 shrink-0 text-[var(--text-label)]" />
       <div class="flex min-w-0 flex-col gap-0.5">
@@ -89,7 +89,7 @@ defmodule ArchetoWeb.AttachmentsPanel do
             href={~p"/attachments/#{@attachment.id}"}
             download={Path.basename(file_label(@attachment))}
             rel="noopener"
-            class="truncate text-[12px] font-medium text-[var(--text-primary)] underline-offset-2 hover:underline"
+            class="truncate text-[12px] font-medium text-[var(--text-title)] underline-offset-2 hover:underline"
           >
             {file_label(@attachment)}
           </a>
