@@ -218,9 +218,11 @@ config :archeto, Archeto.NodeAgent,
 # key is also configured so the resolver and this file agree even where the
 # two defaults could diverge (HOME unset).
 # This is the one env read outside `Archeto.Env` (uncallable here, see above), so it
-# spells the one-release `ARBITER_SCRATCH_ROOT` fallback itself. Drop it with the shim.
+# spells the chain itself: `ARCHETO_SCRATCH_ROOT` (what scripts/migrate-to-archeto.sh
+# writes) first, then the one-release `ARBITER_SCRATCH_ROOT` fallback. Drop it with the shim.
 scratch_root =
-  System.get_env("WARDMAST_SCRATCH_ROOT") || System.get_env("ARBITER_SCRATCH_ROOT") ||
+  System.get_env("ARCHETO_SCRATCH_ROOT") || System.get_env("WARDMAST_SCRATCH_ROOT") ||
+    System.get_env("ARBITER_SCRATCH_ROOT") ||
     Path.join(System.get_env("HOME") || System.tmp_dir!(), ".cache/arbiter/scratch")
 
 config :archeto, :scratch_root, scratch_root
@@ -312,6 +314,9 @@ config :archeto, :sessions_soft_budget, enabled: false
 
 # bd-9iv4qd: tests drive `Archeto.Worker.WorktreeSweeper.sweep_once/1` directly.
 config :archeto, :worktree_sweeper, enabled: false
+
+# K8S-12: tests drive `Archeto.Nodes.HomeBundles.expire/1` (or their own Expirer).
+config :archeto, :home_bundles_expirer, enabled: false
 
 # bd-9r5jdt: the weekly image refresh is driven by `Refresher.run_now/2` in tests.
 config :archeto, :worker_image_refresher, enabled: false

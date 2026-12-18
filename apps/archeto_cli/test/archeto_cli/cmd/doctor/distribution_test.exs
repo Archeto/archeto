@@ -76,6 +76,20 @@ defmodule ArchetoCli.Cmd.Doctor.DistributionTest do
     assert result.detail =~ "#{cookie} 0600"
   end
 
+  # R5 un-pins RELEASE_NODE: the node is named after the release (`archeto`)
+  # again; a server still on an R2-R4 release registers `wardmast`.
+  test "the release node is found under its Archeto name too", %{tmp_dir: dir} do
+    {epmd_port, serve} = fake_epmd!([{"archeto", 39_784}])
+    tcp = proc_net!(dir, "tcp", [row("0100007F:1111"), row("00000000:9B68")])
+
+    result = check(proc_net: [tcp], epmd_port: epmd_port, epmd_listen_port: 4369)
+
+    Task.await(serve)
+    assert result.status == :fail
+    assert result.detail =~ "archeto listens on 0.0.0.0:39784"
+    assert result.hint =~ "RELEASE_NODE=archeto@127.0.0.1"
+  end
+
   test "epmd bound to every IPv4 interface fails", %{tmp_dir: dir} do
     tcp = proc_net!(dir, "tcp", [row("00000000:1111")])
 

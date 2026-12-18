@@ -688,6 +688,35 @@ defmodule Archeto.Worker.JailTest do
       assert cookie in Jail.secret_files()
       assert Path.join(base, "wardmast.env") in Jail.secret_files()
     end
+
+    # R5 (scripts/migrate-to-archeto.sh) renames wardmast.env to archeto.env and
+    # leaves the pre-rewrite copy as archeto.env.pre-migrate (and, after a
+    # rollback, archeto.env.rolled-back); the Arbiter migration left
+    # wardmast.env.pre-migrate. Each holds SECRET_KEY_BASE and the cloak key.
+    test "secret_files/0 masks the env file of either generation and every migrate backup", %{
+      base: base
+    } do
+      old_dir = Application.fetch_env(:archeto, :data_dir)
+      Application.put_env(:archeto, :data_dir, base)
+
+      on_exit(fn ->
+        case old_dir do
+          {:ok, v} -> Application.put_env(:archeto, :data_dir, v)
+          :error -> Application.delete_env(:archeto, :data_dir)
+        end
+      end)
+
+      secrets =
+        for name <-
+              ~w(archeto.env archeto.env.pre-migrate archeto.env.rolled-back wardmast.env.pre-migrate) do
+          path = Path.join(base, name)
+          File.write!(path, "SECRET_KEY_BASE=x\nWARDMAST_CLOAK_KEY=k\n")
+          path
+        end
+
+      masked = Jail.secret_files()
+      for path <- secrets, do: assert(path in masked, "#{path} is not masked")
+    end
   end
 
   describe "writable_paths/1" do

@@ -15,7 +15,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
   @green %{"data" => [%{"id" => "ws-1", "name" => "default", "prefix" => "bd"}]}
   @empty %{"data" => []}
   @no_workers %{"data" => []}
-  @target "gui/501/com.wardmast.server"
+  @target "gui/501/com.archeto.server"
   @m_base "20250101000000_create_base"
   @m_old "20260101000000_create_things"
   @m_new "20260202000000_add_flag_to_things"
@@ -126,7 +126,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
   defp default_launchctl("id", ["-u"], _, _, _), do: {"501\n", 0}
 
   defp default_launchctl("launchctl", ["print", _], _, state, _),
-    do: {"com.wardmast.server = {\n\tstate = #{state}\n}\n", 0}
+    do: {"com.archeto.server = {\n\tstate = #{state}\n}\n", 0}
 
   defp default_launchctl("launchctl", ["kickstart" | _], _, _, on_restart) do
     on_restart.()
@@ -195,11 +195,11 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
       home: home,
       agents: agents
     } do
-      plist = Path.join(agents, "com.wardmast.server.plist")
+      plist = Path.join(agents, "com.archeto.server.plist")
       File.write!(plist, "<plist/>")
       stub_local_apis()
       loaded = :counters.new(1, [])
-      not_loaded = "Could not find service \"com.wardmast.server\" in domain"
+      not_loaded = "Could not find service \"com.archeto.server\" in domain"
 
       stub_launchctl(
         answer: fn
@@ -227,8 +227,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
     end
   end
 
-  describe "PATH refresh in wardmast.env (read by the launchd wrapper)" do
-    test "deploy writes the deploying shell's PATH into wardmast.env", %{home: home} do
+  describe "PATH refresh in archeto.env (read by the launchd wrapper)" do
+    test "deploy writes the deploying shell's PATH into archeto.env", %{home: home} do
       stub_local_apis()
       stub_launchctl()
 
@@ -243,7 +243,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
 
       # The env file lands in the data home — the file the release wrapper
       # (`Plist.wrapper_script/1`) exports from on every (re)start.
-      assert File.read!(Path.join(home, "wardmast.env")) =~ "PATH=/deploy/shell/bin:/usr/bin"
+      assert File.read!(Path.join(home, "archeto.env")) =~ "PATH=/deploy/shell/bin:/usr/bin"
     end
 
     test "the env is written before the kickstart, so the restarted job inherits it",
@@ -253,7 +253,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployLaunchdTest do
 
       stub_launchctl(
         on_restart: fn ->
-          send(test_pid, {:env_at_restart, File.exists?(Path.join(home, "wardmast.env"))})
+          send(test_pid, {:env_at_restart, File.exists?(Path.join(home, "archeto.env"))})
         end
       )
 

@@ -4,13 +4,15 @@ defmodule ArchetoCli.Supervisor.Launchd do
   one of only two modules in the CLI that spawn a service-manager executable
   (here `launchctl`).
 
-  It manages one launchd job (`com.wardmast.server`) in one of two shapes: the
+  It manages one launchd job (`com.archeto.server`, or `com.wardmast.server`
+  on a host the R5 migrate script has not moved: `generation/0`) in one of two
+  shapes: the
   free single-developer **LaunchAgent** (per-user, `gui/<uid>` domain) or, on a
   shared team Mac, a system-wide **LaunchDaemon** (`/Library/LaunchDaemons`,
   `system` domain, `UserName` = a dedicated service account, started at boot).
   `service_mode/0` tells them apart from which plist is on disk, and every call
   below targets the one that is installed. The job runs a dev checkout (agent
-  only) or a release install (`<data-home>/current/bin/wardmast start`) via an
+  only) or a release install (`<data-home>/current/bin/archeto start`) via an
   env-sourcing wrapper (see `Launchd.Plist`). It sits under the same restart/health state machine
   as systemd, with these mappings:
 
@@ -39,6 +41,21 @@ defmodule ArchetoCli.Supervisor.Launchd do
   alias ArchetoCli.Supervisor.Launchd.Plist
 
   @not_loaded ~r/Could not find service|No such process|not find specified service/i
+
+  @doc """
+  The footprint generation of the installed job (`Archeto.Footprint`):
+  `:archeto` when `com.archeto.server.plist` is in the LaunchAgents or
+  LaunchDaemons dir, or neither job is installed; `:legacy` when only
+  `com.wardmast.server.plist` is. Read per call: the R5 migrate script renames
+  the job between two CLI invocations.
+  """
+  @spec generation() :: Archeto.Footprint.generation()
+  def generation do
+    Archeto.Footprint.installed_generation(
+      [plist_dir(), daemon_dir()],
+      &Archeto.Footprint.plist_file_name/1
+    )
+  end
 
   # ---- service probe / lifecycle (arb restart) -------------------------------
 
@@ -355,7 +372,7 @@ defmodule ArchetoCli.Supervisor.Launchd do
         ]) ::
           Path.t()
   def write_service_files(root, arbiter_home, env) do
-    opts = [root: root, arbiter_home: arbiter_home, env: env]
+    opts = [root: root, arbiter_home: arbiter_home, env: env, generation: generation()]
     wrapper = Plist.wrapper_path(arbiter_home)
 
     Unit.write_unit(wrapper, Plist.wrapper_script(opts))

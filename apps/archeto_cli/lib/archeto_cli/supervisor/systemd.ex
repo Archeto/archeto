@@ -13,13 +13,16 @@ defmodule ArchetoCli.Supervisor.Systemd do
   alias ArchetoCli.Cmd.Start
   alias ArchetoCli.Output
 
-  @unit "wardmast.service"
+  # The installed unit: `archeto.service`, or `wardmast.service` on a host the
+  # R5 migrate script has not moved (`Unit.generation/0`). Read per call: a
+  # migration between two CLI invocations renames it.
+  defp unit, do: Unit.unit_name()
 
   # ---- service probe / lifecycle (arb restart) -------------------------------
 
   @impl true
   def service_state do
-    case run_cmd("systemctl", ["--user", "cat", @unit], stderr_to_stdout: true) do
+    case run_cmd("systemctl", ["--user", "cat", unit()], stderr_to_stdout: true) do
       {_out, 0} ->
         :managed
 
@@ -62,11 +65,11 @@ defmodule ArchetoCli.Supervisor.Systemd do
   end
 
   @impl true
-  def unit_file_name, do: @unit
+  def unit_file_name, do: unit()
 
   @impl true
   def stop_service do
-    case run_cmd("systemctl", ["--user", "stop", @unit], stderr_to_stdout: true) do
+    case run_cmd("systemctl", ["--user", "stop", unit()], stderr_to_stdout: true) do
       {_out, 0} -> :ok
       {out, code} -> {:error, "systemctl stop exited #{code}: #{String.trim(out)}"}
     end
@@ -79,12 +82,12 @@ defmodule ArchetoCli.Supervisor.Systemd do
   # caller enqueues the job and watches the unit itself, bounded.
   @impl true
   def restart_service do
-    case run_cmd("systemctl", ["--user", "restart", "--no-block", @unit], stderr_to_stdout: true) do
+    case run_cmd("systemctl", ["--user", "restart", "--no-block", unit()], stderr_to_stdout: true) do
       {_out, 0} ->
         :ok
 
       {out, code} ->
-        {:error, "systemctl --user restart #{@unit} failed (exit #{code})",
+        {:error, "systemctl --user restart #{unit()} failed (exit #{code})",
          "Output:\n" <> String.trim_trailing(out)}
     end
   rescue
@@ -99,7 +102,7 @@ defmodule ArchetoCli.Supervisor.Systemd do
     args = [
       "--user",
       "show",
-      @unit,
+      unit(),
       "-p",
       "ActiveState",
       "-p",
@@ -137,7 +140,7 @@ defmodule ArchetoCli.Supervisor.Systemd do
     _ = run_cmd("systemctl", ["--user", "daemon-reexec"], stderr_to_stdout: true)
 
     _ =
-      run_cmd("systemctl", ["--user", "start", "--no-block", @unit], stderr_to_stdout: true)
+      run_cmd("systemctl", ["--user", "start", "--no-block", unit()], stderr_to_stdout: true)
 
     :ok
   rescue
@@ -248,7 +251,7 @@ defmodule ArchetoCli.Supervisor.Systemd do
   # installs have root so journalctl works directly.
   @impl true
   def logs_cmd(:user) do
-    log_file = Path.join([Unit.arbiter_home_path(), "log", "wardmast.log"])
+    log_file = Archeto.Footprint.server_log(Unit.arbiter_home_path())
     "tail -f #{log_file}"
   end
 
@@ -260,17 +263,17 @@ defmodule ArchetoCli.Supervisor.Systemd do
   def manager_name, do: "systemd"
 
   @impl true
-  def restart_cmd, do: "systemctl --user restart #{@unit}"
+  def restart_cmd, do: "systemctl --user restart #{unit()}"
 
   @impl true
-  def start_cmd, do: "systemctl --user start #{@unit}"
+  def start_cmd, do: "systemctl --user start #{unit()}"
 
   @impl true
-  def stop_cmd, do: "systemctl --user stop #{@unit}"
+  def stop_cmd, do: "systemctl --user stop #{unit()}"
 
   @impl true
   def recover_cmds do
-    ["systemctl --user daemon-reexec", start_cmd(), "systemctl --user status #{@unit}"]
+    ["systemctl --user daemon-reexec", start_cmd(), "systemctl --user status #{unit()}"]
   end
 
   # ---- internals ------------------------------------------------------------

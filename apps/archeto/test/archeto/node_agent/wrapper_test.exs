@@ -296,7 +296,8 @@ defmodule Archeto.NodeAgent.WrapperTest do
       assert unit =~ "Environment=ARB_ROLE=agent"
       assert unit =~ "ARB_DATA_HOME=%h/.arbiter-node"
       assert unit =~ "RELEASE_NODE=arbiter_node@127.0.0.1"
-      assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/wardmast start"
+      # R5: the release's own script, not the current/bin/wardmast shim R2 kept.
+      assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/archeto start"
       assert unit =~ "ExecStartPre=%h/.arbiter-node/bin/arbiter-node pre-start"
       assert unit =~ "EnvironmentFile=%h/.config/arbiter-node/agent.env"
     end

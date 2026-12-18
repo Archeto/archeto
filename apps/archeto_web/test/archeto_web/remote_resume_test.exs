@@ -195,6 +195,10 @@ defmodule ArchetoWeb.RemoteResumeTest do
     stop_supervised!(Connection)
     connect_agent!(ctx, ctx.node_b, "home-b")
     write_agent_script!(ctx, node_b_resume())
+    # The stub's `removed` marker is r1's (its container went at the quiesce). Left in
+    # place, r2's `hang` container would exit as soon as its agent script is done, and
+    # the checkpoint taken below would race that exit instead of finding the run live.
+    File.rm(Path.join(ctx.stub, "removed"))
 
     assert {:ok, %{worker_pid: pid}} = Dispatch.resume_session(ctx.issue.id, resume_opts(ctx))
     stop_worker_first!(pid)

@@ -153,6 +153,39 @@ defmodule Archeto.Boot.ReconcileSweepTest do
     assert ResumeGate.open?()
   end
 
+  # K8S-12: home clones a lost cache root took are rebuilt from the object store first:
+  # recovery collects a node's retained work into them and the Reconciler resumes from
+  # them, and the gate stays closed until all of that is done.
+  test "the home-clone rebuild runs first, gate closed, before recovery and every reconcile step" do
+    test = self()
+
+    rehydrate = fn opts ->
+      send(test, {:step, {:rehydrate, Keyword.fetch!(opts, :primary?), ResumeGate.open?()}})
+      {:ok, %{"bd-x" => :rehydrated}}
+    end
+
+    recovery = fn _opts ->
+      send(test, {:step, {:recovery, ResumeGate.open?()}})
+      {:ok, %{}}
+    end
+
+    ResumeGate.close()
+    ReconcileSweep.run(sweep_opts(recovery) ++ [rehydrate: rehydrate])
+
+    assert [{:rehydrate, true, false}, {:recovery, false} | rest] = drain_steps()
+    assert rest == @reconcile_steps
+    assert ResumeGate.open?()
+  end
+
+  test "a home-clone rebuild that raises, exits or answers garbage does not stop the sweep" do
+    recovery = fn _ -> {:ok, %{}} end
+
+    for rehydrate <- [fn _ -> raise "boom" end, fn _ -> exit(:kaboom) end, fn _ -> :garbage end] do
+      ReconcileSweep.steps(sweep_opts(recovery) ++ [rehydrate: rehydrate])
+      assert drain_steps() == @reconcile_steps
+    end
+  end
+
   test "a recovery that raises or exits does not stop the sweep" do
     for recovery <- [fn _ -> raise "boom" end, fn _ -> exit(:kaboom) end, fn _ -> :garbage end] do
       ReconcileSweep.steps(sweep_opts(recovery))

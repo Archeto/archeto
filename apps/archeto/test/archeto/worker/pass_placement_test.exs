@@ -136,6 +136,35 @@ defmodule Archeto.Worker.PassPlacementTest do
     end
   end
 
+  # K8S-12: the context names the ticket (a pass's base task id) and the repo, so the
+  # node's ingest mirrors the home clone to the object store under them.
+  describe "the checkout context's mirror owner" do
+    test "is the base ticket and the repo of the spawn", ctx do
+      assert {:ok, %{ticket: "bd-pp1", repo: "acme"}} =
+               ContainerSpawn.remote_checkout(
+                 [task_id: "bd-pp1#review#impl1", repo: "acme"],
+                 ctx.clone,
+                 ctx.root
+               )
+    end
+
+    test "is left out without a task, and for a reviewer's read-only clone", ctx do
+      assert {:ok, checkout} = ContainerSpawn.remote_checkout([repo: "acme"], ctx.clone, ctx.root)
+      refute Map.has_key?(checkout, :ticket)
+
+      git!(ctx.clone, ["config", "arbiter.readOnly", "true"])
+
+      assert {:ok, %{read_only?: true} = checkout} =
+               ContainerSpawn.remote_checkout(
+                 [task_id: "bd-pp1#review", repo: "acme"],
+                 ctx.clone,
+                 ctx.root
+               )
+
+      refute Map.has_key?(checkout, :ticket)
+    end
+  end
+
   describe "a target that is not the workspace's merge base" do
     test "is what the node is seeded with as origin/<target>, at the forge's tip", ctx do
       target = "integration/x"

@@ -2,9 +2,11 @@
 
 A small blob store behind one behaviour, so attachments, run logs and
 home-clone bundles can outlive a node (K8S-8; the consumers are separate
-tickets). Run transcripts, prompts and the session-JSONL archive use it when it
-is S3 (K8S-10, [below](#run-transcripts-prompts-and-the-session-archive-k8s-10));
-the default `Local` backend changes no existing behaviour.
+tickets). Besides `arb doctor`'s probe it has two consumers, each on by default
+only with the `S3` backend, so the `Local` default changes no existing
+behaviour: run transcripts, prompts and the session-JSONL archive (K8S-10,
+[below](#run-transcripts-prompts-and-the-session-archive-k8s-10)), and the
+home-clone mirror (K8S-12, [home-clone-durability.md](home-clone-durability.md)).
 
 | Backend | When | Where the bytes live |
 | --- | --- | --- |

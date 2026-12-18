@@ -86,6 +86,16 @@ defmodule Archeto.Config.PathsTest do
       assert Paths.explicit_primary_checkout() == "/srv/example/recorded"
     end
 
+    # R5: scripts/migrate-to-archeto.sh moves ~/.config/wardmast to
+    # ~/.config/archeto; a fresh `install service` records it there.
+    test "prefers the recorded home under ~/.config/archeto", %{home: home} do
+      File.mkdir_p!(Path.join(home, ".config/wardmast"))
+      File.write!(Path.join(home, ".config/wardmast/home"), "/srv/example/old\n")
+      File.mkdir_p!(Path.join(home, ".config/archeto"))
+      File.write!(Path.join(home, ".config/archeto/home"), "/srv/example/new\n")
+      assert Paths.explicit_primary_checkout() == "/srv/example/new"
+    end
+
     test "agrees with primary_checkout/0 whenever something is explicit" do
       Application.put_env(:archeto, :primary_checkout, "/srv/example/cfg")
       assert Paths.explicit_primary_checkout() == Paths.primary_checkout()
@@ -108,17 +118,31 @@ defmodule Archeto.Config.PathsTest do
 
     test "follows WARDMAST_DATA_HOME" do
       System.put_env("WARDMAST_DATA_HOME", "/data/ward")
-      assert Paths.server_log_path() == "/data/ward/log/wardmast.log"
+      assert Paths.server_log_path() == "/data/ward/log/archeto.log"
+    end
+
+    # #1603 class: the rotator must watch the file the installed unit writes.
+    # An install scripts/migrate-to-archeto.sh has not moved yet still
+    # writes log/wardmast.log; a migrated or fresh one writes archeto.log.
+    @tag :tmp_dir
+    test "an un-migrated data home keeps its log/wardmast.log", %{tmp_dir: home} do
+      System.put_env("WARDMAST_DATA_HOME", home)
+      File.mkdir_p!(Path.join(home, "log"))
+      File.write!(Path.join(home, "log/wardmast.log"), "")
+      assert Paths.server_log_path() == Path.join(home, "log/wardmast.log")
+
+      File.rename!(Path.join(home, "log/wardmast.log"), Path.join(home, "log/archeto.log"))
+      assert Paths.server_log_path() == Path.join(home, "log/archeto.log")
     end
 
     test "WARDMAST_HOME is not a data home (bd-88syir)" do
       System.put_env("WARDMAST_HOME", "/data/ward")
-      assert Paths.server_log_path() == Path.expand("~/.wardmast/log/wardmast.log")
+      assert Paths.server_log_path() == default_server_log()
     end
 
     test "ARB_HOME (the checkout in dev mode) does not move the log path" do
       System.put_env("ARB_HOME", "/src/checkout")
-      assert Paths.server_log_path() == Path.expand("~/.wardmast/log/wardmast.log")
+      assert Paths.server_log_path() == default_server_log()
     end
 
     test "the plist's exported WARDMAST_SERVER_LOG is what the rotator watches" do
@@ -133,10 +157,18 @@ defmodule Archeto.Config.PathsTest do
       assert Paths.server_log_path() == "/x/y.log"
     end
 
-    test "defaults to ~/.wardmast when no data home is set" do
-      assert Paths.server_log_path() == Path.expand("~/.wardmast/log/wardmast.log")
+    test "defaults to the default data home's log when no data home is set" do
+      assert Paths.server_log_path() == default_server_log()
+
+      assert Path.dirname(default_server_log()) ==
+               Path.join(Archeto.Env.default_data_home(System.user_home!()), "log")
     end
   end
+
+  # Which home (and which generation's log name) depends on what exists under
+  # the VM's user home, so ask the resolvers rather than assume ~/.wardmast.
+  defp default_server_log,
+    do: Archeto.Footprint.server_log(Archeto.Env.default_data_home(System.user_home!()))
 
   describe "worktree_root/0" do
     test "env var wins over app config and default" do

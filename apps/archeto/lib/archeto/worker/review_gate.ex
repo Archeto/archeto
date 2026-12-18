@@ -3289,8 +3289,22 @@ defmodule Archeto.Worker.ReviewGate do
   # merges is then the head the reviewer sees. A no-op for a linked worktree
   # (its ref IS the primary's). A branch that cannot be synced is refused: the
   # merge would otherwise integrate a head no reviewer saw.
+  # K8S-12: the clone is mirrored to the object store too, in the background
+  # (`Archeto.Nodes.HomeBundles`), so a lost cache root can rebuild the head the
+  # review saw.
   defp sync_primary_branch(state, wt, branch) do
-    case Archeto.Worker.Worktree.sync_back(wt) do
+    result = Archeto.Worker.Worktree.sync_back(wt)
+
+    _ =
+      Archeto.Nodes.HomeBundles.mirror_after_sync(
+        wt,
+        state.task_id,
+        state.repo,
+        Map.get(state, :author_run_id),
+        :review_sync_back
+      )
+
+    case result do
       :ok ->
         :ok
 
