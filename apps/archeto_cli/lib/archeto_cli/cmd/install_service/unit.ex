@@ -81,7 +81,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
     """
     [Unit]
     Description=Archeto stack (Postgres + Phoenix)
-    Documentation=https://github.com/wardmast/wardmast
+    Documentation=https://github.com/Archeto/archeto
     #{ordering}
     [Service]
     Type=exec
@@ -116,7 +116,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
     """
     [Unit]
     Description=Archeto stack (Postgres + Phoenix) [dev-mode source checkout]
-    Documentation=https://github.com/wardmast/wardmast
+    Documentation=https://github.com/Archeto/archeto
     #{ordering}
     [Service]
     Type=exec

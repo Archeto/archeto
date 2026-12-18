@@ -12,7 +12,7 @@ defmodule Archeto.Release.UpdateCheck do
 
   `migrations_pending` answers the operator's "does this update migrate the
   database?" before they click Update: the release workflow publishes
-  `arbiter-<tag>-migrations.txt` (one migration name per line), and the names not
+  `archeto-<tag>-migrations.txt` (one migration name per line), and the names not
   yet in this database's `schema_migrations` are the pending ones. `nil` means
   unknown (older release without the manifest, or the lookup failed); `[]` means
   none.
@@ -345,11 +345,15 @@ defmodule Archeto.Release.UpdateCheck do
     end
   end
 
-  @default_feed_repo "Wardmast/wardmast"
+  @default_feed_repo "Archeto/archeto"
+
+  @doc false
+  @spec default_feed_repo() :: String.t()
+  def default_feed_repo, do: @default_feed_repo
 
   # Which feed to poll: the `:feed` option / `WARDMAST_UPDATE_FEED`
   # (`github:owner/repo` or an https URL), else the repo this build was stamped
-  # with, else — in the desktop app — the public `Wardmast/wardmast` releases. An
+  # with, else — in the desktop app — the public `Archeto/archeto` releases (GitHub redirects the old `Wardmast/wardmast`). An
   # explicit `:repo` / `:feed_url` option (tests) wins.
   defp resolve_feed(opts) do
     parsed = parse_feed(Keyword.get_lazy(opts, :feed, fn -> env("WARDMAST_UPDATE_FEED") end))
@@ -449,12 +453,12 @@ defmodule Archeto.Release.UpdateCheck do
     end
   end
 
-  # The `arbiter-<tag>-migrations.txt` asset's download URL, if the release has
-  # one. Also accepts the `wardmast-` and `archeto-` spellings (Archeto rename
-  # bridge, bd-nq9fkd): releases will dual-publish the new name.
+  # The `archeto-<tag>-migrations.txt` asset's download URL, if the release has one. A
+  # release dual-publishes the pre-rename `arbiter-` twin (ARC-R4) and an older one has
+  # only that, so the `arbiter-` and `wardmast-` spellings are accepted too, in that order.
   defp manifest_url(%{"assets" => assets}, tag) when is_list(assets) do
     names =
-      for prefix <- ["arbiter", "wardmast", "archeto"], do: "#{prefix}-#{tag}-migrations.txt"
+      for prefix <- ["archeto", "arbiter", "wardmast"], do: "#{prefix}-#{tag}-migrations.txt"
 
     Enum.find_value(names, fn name ->
       Enum.find_value(assets, fn

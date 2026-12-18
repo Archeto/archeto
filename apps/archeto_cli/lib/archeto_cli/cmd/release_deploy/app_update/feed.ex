@@ -5,9 +5,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
   The feed address is `WARDMAST_UPDATE_FEED`:
 
     * unset, or `github:owner/repo` — the public GitHub Releases of that repo
-      (default `Wardmast/wardmast`). The newest non-draft, non-prerelease release
-      is "latest"; its `wardmast-<tag>-update.json` asset
-      (releases before the rename carry `arbiter-<tag>-update.json`, still read) is the manifest and its
+      (default `Archeto/archeto`; GitHub redirects the old `Wardmast/wardmast`). The newest non-draft, non-prerelease release
+      is "latest"; its `archeto-<tag>-update.json` asset
+      (releases before the rename carry `wardmast-` or `arbiter-<tag>-update.json`, still read) is the manifest and its
       other assets carry the artifacts.
     * an `https://…` URL — a signed manifest (`AppUpdate.Manifest`) served from
       anywhere, e.g. our own site. Its artifacts must carry an absolute or
@@ -21,7 +21,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
 
   alias ArchetoCli.Output
 
-  @default_repo "Wardmast/wardmast"
+  @default_repo "Archeto/archeto"
   @github_api "https://api.github.com"
 
   @type source :: {:github, String.t()} | {:url, String.t()}
@@ -101,11 +101,11 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
   legacy one. The Archeto rename bridge (bd-nq9fkd) also recognises
   `archeto-<tag>-update.json`, so a release published under the new name is
   found by this build. All carry the same signed content; the first name is the
-  one an error message cites, so it stays `wardmast-` until the surface rename.
+  one an error message cites, so it is the canonical `archeto-` name.
   """
   @spec manifest_names(String.t()) :: [String.t()]
   def manifest_names(tag) do
-    for prefix <- ["wardmast", "archeto", "arbiter"], do: "#{prefix}-#{tag}-update.json"
+    for prefix <- ["archeto", "wardmast", "arbiter"], do: "#{prefix}-#{tag}-update.json"
   end
 
   defp release_tag!(release, repo) do

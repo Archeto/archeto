@@ -13,6 +13,36 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.SignatureTest do
   end
 
   describe "identity_regexp/1" do
+    test "Archeto/archeto accepts its own workflow and the pre-transfer Wardmast/wardmast one" do
+      # Releases cut before the repo transfer were signed by Wardmast/wardmast's workflow;
+      # `server deploy --verify-signature` of those tags must keep verifying (ARC-R4).
+      pattern = Signature.identity_regexp("Archeto/archeto")
+
+      for slug <- ["Archeto/archeto", "archeto/archeto", "Wardmast/wardmast", "wardmast/wardmast"] do
+        subject = "https://github.com/#{slug}/.github/workflows/release.yml@refs/tags/v0.7.0"
+        assert matches?(pattern, subject), "expected #{pattern} to match #{subject}"
+      end
+
+      refute matches?(
+               pattern,
+               "https://github.com/evil/archeto/.github/workflows/release.yml@refs/tags/v0.7.0"
+             )
+
+      refute matches?(
+               pattern,
+               "https://github.com/Archeto/archeto-fork/.github/workflows/release.yml@refs/tags/v0.7.0"
+             )
+    end
+
+    test "a fork's slug does not inherit the legacy identity" do
+      pattern = Signature.identity_regexp("acme/archeto")
+
+      refute matches?(
+               pattern,
+               "https://github.com/Wardmast/wardmast/.github/workflows/release.yml@refs/tags/v0.7.0"
+             )
+    end
+
     test "matches the release workflow identity regardless of owner/repo case" do
       for slug <- [
             "wardmast/wardmast",

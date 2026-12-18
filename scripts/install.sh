@@ -2,7 +2,7 @@
 #
 # Archeto installer for Linux and macOS (bd-dvonlz, PKG 30).
 #
-#   curl -fsSLO https://github.com/wardmast/wardmast/releases/latest/download/install.sh
+#   curl -fsSLO https://github.com/Archeto/archeto/releases/latest/download/install.sh
 #   less install.sh && bash install.sh
 #
 # Detects OS and architecture, downloads the matching asset from a GitHub
@@ -25,17 +25,22 @@
 #   --dry-run          alias of --print-asset
 #   -h, --help
 #
-# Environment: WARDMAST_REPO (owner/name, default wardmast/wardmast),
-# WARDMAST_BASE_URL (release download base; tests use file://),
-# WARDMAST_INSTALL_OS / WARDMAST_INSTALL_ARCH (override uname).
+# Environment: ARCHETO_REPO (owner/name, default Archeto/archeto),
+# ARCHETO_BASE_URL (release download base; tests use file://),
+# ARCHETO_INSTALL_OS / ARCHETO_INSTALL_ARCH (override uname), ARCHETO_INSTALL_DEST,
+# ARCHETO_INSTALL_FORMAT, ARCHETO_LATEST_TAG. The pre-rename WARDMAST_* spellings are
+# still read when the ARCHETO_* one is unset (shim window, docs/rename/archeto.md).
+#
+# Release assets: archeto-<tag>-* first; releases also carry the pre-rename arbiter-<tag>-*
+# twins (and a pre-rename release only those), which are tried next.
 #
 # Signatures: when `cosign` is on PATH and the release carries a
 # <asset>.sigstore.json bundle, it is verified against the release workflow's
 # identity. Otherwise the script says so and relies on the checksum alone.
 set -euo pipefail
 
-REPO="${WARDMAST_REPO:-wardmast/wardmast}"
-BASE_URL="${WARDMAST_BASE_URL:-https://github.com/${REPO}/releases/download}"
+REPO="${ARCHETO_REPO:-${WARDMAST_REPO:-Archeto/archeto}}"
+BASE_URL="${ARCHETO_BASE_URL:-${WARDMAST_BASE_URL:-https://github.com/${REPO}/releases/download}}"
 TAG=""
 COMPONENT=""
 DEST=""
@@ -59,8 +64,8 @@ done
 
 # ---- platform ---------------------------------------------------------------
 
-os_raw="${WARDMAST_INSTALL_OS:-$(uname -s)}"
-arch_raw="${WARDMAST_INSTALL_ARCH:-$(uname -m)}"
+os_raw="${ARCHETO_INSTALL_OS:-${WARDMAST_INSTALL_OS:-$(uname -s)}}"
+arch_raw="${ARCHETO_INSTALL_ARCH:-${WARDMAST_INSTALL_ARCH:-$(uname -m)}}"
 
 case "$os_raw" in
   Linux | linux) OS=linux ;;
@@ -84,8 +89,8 @@ case "$COMPONENT" in desktop | server | cli) ;; *) die "unknown component '$COMP
 # ---- release tag ------------------------------------------------------------
 
 if [ -z "$TAG" ]; then
-  if [ -n "${WARDMAST_LATEST_TAG:-}" ]; then
-    TAG="$WARDMAST_LATEST_TAG"
+  if [ -n "${ARCHETO_LATEST_TAG:-${WARDMAST_LATEST_TAG:-}}" ]; then
+    TAG="${ARCHETO_LATEST_TAG:-$WARDMAST_LATEST_TAG}"
   else
     final="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")" \
       || die "could not look up the latest release; pass --version vX.Y.Z"
@@ -104,7 +109,7 @@ case "$COMPONENT" in
   desktop)
     if [ "$OS" = macos ]; then
       CANDIDATES="Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
-    elif command -v dpkg >/dev/null 2>&1 && [ "${WARDMAST_INSTALL_FORMAT:-}" != appimage ]; then
+    elif command -v dpkg >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
       use_deb=1
       CANDIDATES="Wardmast-${VERSION}-linux-x86_64.deb"
     else
@@ -113,9 +118,9 @@ case "$COMPONENT" in
     ;;
   server)
     if [ "$OS" = linux ]; then
-      CANDIDATES="arbiter-${TAG}-linux.tar.gz wardmast-${TAG}-linux.tar.gz archeto-${TAG}-linux.tar.gz"
+      CANDIDATES="archeto-${TAG}-linux.tar.gz arbiter-${TAG}-linux.tar.gz wardmast-${TAG}-linux.tar.gz"
     else
-      CANDIDATES="arbiter-${TAG}-darwin-${ARCH}.tar.gz wardmast-${TAG}-darwin-${ARCH}.tar.gz archeto-${TAG}-darwin-${ARCH}.tar.gz"
+      CANDIDATES="archeto-${TAG}-darwin-${ARCH}.tar.gz arbiter-${TAG}-darwin-${ARCH}.tar.gz wardmast-${TAG}-darwin-${ARCH}.tar.gz"
     fi
     ;;
   # `archeto` since the rename; `ward` is what an older release publishes.
@@ -132,8 +137,8 @@ fi
 
 # ---- download + verify ------------------------------------------------------
 
-[ -n "$DEST" ] || DEST="${WARDMAST_INSTALL_DEST:-$HOME/.wardmast}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/wardmast-install.XXXXXX")"
+[ -n "$DEST" ] || DEST="${ARCHETO_INSTALL_DEST:-${WARDMAST_INSTALL_DEST:-$HOME/.wardmast}}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/archeto-install.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 fetch() { curl -fsSL --proto '=https,file' -o "$2" "${BASE_URL}/${TAG}/$1"; }
@@ -163,6 +168,12 @@ say "sha256 OK: ${actual}"
 if command -v cosign >/dev/null 2>&1; then
   if fetch "${ASSET}.sigstore.json" "${WORK}/${ASSET}.sigstore.json" 2>/dev/null; then
     repo_re="$(printf '%s' "$REPO" | sed 's/[.[\*^$()+?{}|]/\\&/g')"
+    # Releases cut before the repo moved to Archeto/archeto were signed by the workflow of
+    # Wardmast/wardmast (the identity is baked into the signature), so accept it for the
+    # project's own repo. A fork's slug never inherits it.
+    case "$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')" in
+      archeto/archeto) repo_re="${repo_re}|wardmast/wardmast" ;;
+    esac
     cosign verify-blob \
       --bundle "${WORK}/${ASSET}.sigstore.json" \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
