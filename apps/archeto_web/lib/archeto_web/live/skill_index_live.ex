@@ -451,7 +451,10 @@ defmodule ArchetoWeb.SkillIndexLive do
                 placeholder="test-driven-development"
               />
 
-              <p :if={@name_warning} class="text-xs text-[var(--arb-attention)] flex items-start gap-1">
+              <p
+                :if={@name_warning}
+                class="text-xs text-[var(--arb-attention)] flex items-start gap-1"
+              >
                 <ArchetoWeb.CoreComponents.Core.icon
                   name="hero-exclamation-triangle"
                   size={14}
