@@ -189,6 +189,7 @@ defmodule Archeto.Nodes.RecoveryContextTest do
     test "with mirroring off, a clone with a marker is taken as it is: nothing could rebuild it",
          c do
       %{run: run, marker: marker} = mirrored_then_half_built!(c)
+
       HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(c.tmp_dir, "objects")),
         enabled: false
       )
