@@ -27,7 +27,10 @@
 #
 # Environment: WARDMAST_REPO (owner/name, default wardmast/wardmast),
 # WARDMAST_BASE_URL (release download base; tests use file://),
-# WARDMAST_INSTALL_OS / WARDMAST_INSTALL_ARCH (override uname).
+# WARDMAST_INSTALL_OS / WARDMAST_INSTALL_ARCH (override uname),
+# ARCHETO_INSTALL_DEST (or WARDMAST_INSTALL_DEST; the default --dest is the data
+# home Archeto.Env resolves: ~/.archeto, or an existing ~/.wardmast on a host
+# scripts/migrate-to-archeto.sh has not moved).
 #
 # Signatures: when `cosign` is on PATH and the release carries a
 # <asset>.sigstore.json bundle, it is verified against the release workflow's
@@ -132,7 +135,11 @@ fi
 
 # ---- download + verify ------------------------------------------------------
 
-[ -n "$DEST" ] || DEST="${WARDMAST_INSTALL_DEST:-$HOME/.wardmast}"
+[ -n "$DEST" ] || DEST="${ARCHETO_INSTALL_DEST:-${WARDMAST_INSTALL_DEST:-}}"
+if [ -z "$DEST" ]; then
+  DEST="$HOME/.archeto"
+  if [ ! -d "$DEST" ] && [ -d "$HOME/.wardmast" ]; then DEST="$HOME/.wardmast"; fi
+fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/wardmast-install.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -219,7 +226,10 @@ case "$COMPONENT" in
       fi
     done
     say "Installed ${TAG} in ${rel}; archeto (short alias: ato) linked in ~/.local/bin (make sure it is on PATH)."
-    say "Next: set WARDMAST_CLOAK_KEY in ${DEST}/wardmast.env, then run: archeto install service"
+    # The env file of the install's generation (Archeto.Footprint.env_file/1).
+    env_file="${DEST}/archeto.env"
+    if [ ! -e "$env_file" ] && [ -e "${DEST}/wardmast.env" ]; then env_file="${DEST}/wardmast.env"; fi
+    say "Next: set WARDMAST_CLOAK_KEY in ${env_file}, then run: archeto install service"
     ;;
   cli)
     mkdir -p "$HOME/.local/bin"

@@ -973,4 +973,13 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
 
     assert readers == [], "nothing reads these under their WARDMAST_ name: #{inspect(readers)}"
   end
+
+  test "the checkout env file the move renames is git-ignored, with any copy of it" do
+    # It holds SECRET_KEY_BASE and the cloak key; .wardmast.env becomes .archeto.env.
+    for name <- ~w(.archeto.env .archeto.env.pre-migrate .archeto.env.backup
+                   .wardmast.env .wardmast.env.pre-migrate .wardmast.env.rolled-back) do
+      assert {_, 0} = System.cmd("git", ["-C", @root, "check-ignore", "--no-index", "-q", name]),
+             "#{name} is not git-ignored"
+    end
+  end
 end
