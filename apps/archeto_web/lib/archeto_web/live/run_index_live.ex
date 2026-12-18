@@ -282,7 +282,7 @@ defmodule ArchetoWeb.RunIndexLive do
                 class={[
                   "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                   "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-                  "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                  "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
                 ]}
               >
                 Retry
@@ -323,7 +323,7 @@ defmodule ArchetoWeb.RunIndexLive do
                     node_name={RunNode.node_name(r)}
                     selected={false}
                     expanded={false}
-                    class="cursor-pointer hover:bg-[var(--surface-raised)]"
+                    class="cursor-pointer hover:bg-[var(--surface-card)]"
                   />
                 </.link>
               </li>

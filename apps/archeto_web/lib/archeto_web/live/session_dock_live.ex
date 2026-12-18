@@ -1186,7 +1186,7 @@ defmodule ArchetoWeb.SessionDockLive do
           "pointer-events-auto absolute bottom-full left-3 mb-2 max-w-[32rem] z-40",
           "flex items-start gap-2 px-2.5 py-1.5",
           "rounded-[var(--radius-panel)] border border-solid border-[var(--arb-fail-edge)]",
-          "bg-[var(--arb-fail-wash)] shadow-lg",
+          "bg-[var(--arb-fail-wash)] shadow-[var(--shadow-float)]",
           "text-[11.5px] text-[var(--arb-fail-text)]"
         ]}
       >
@@ -1625,7 +1625,7 @@ defmodule ArchetoWeb.SessionDockLive do
         class={[
           "mb-1 px-2.5 py-2.5",
           "rounded-[var(--radius-panel)] border border-solid border-[var(--border-default)]",
-          "bg-[var(--surface-card)] shadow-lg"
+          "bg-[var(--surface-card)] shadow-[var(--shadow-float)]"
         ]}
       >
         <SessionIndexLive.launch_form
@@ -1651,7 +1651,7 @@ defmodule ArchetoWeb.SessionDockLive do
         class={[
           "mb-1 max-h-[min(58vh,420px)] overflow-y-auto",
           "rounded-t-[var(--radius-panel)] border border-solid border-[var(--border-default)]",
-          "bg-[var(--surface-card)] shadow-lg"
+          "bg-[var(--surface-card)] shadow-[var(--shadow-float)]"
         ]}
       >
         <p
@@ -1680,7 +1680,7 @@ defmodule ArchetoWeb.SessionDockLive do
             class={[
               "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
               "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-              "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
             ]}
           >
             Retry
@@ -1716,7 +1716,7 @@ defmodule ArchetoWeb.SessionDockLive do
             <Data.status_chip status={session.status} class="badge-xs shrink-0" />
 
             <span class="flex flex-col min-w-0 grow">
-              <span class="text-[12px] text-[var(--text-primary)] truncate">
+              <span class="text-[12px] text-[var(--text-title)] truncate">
                 {DisplayName.resolve(session)}
               </span>
               <span class="font-[family-name:var(--font-mono)] text-[10px] text-[var(--text-label)]">
@@ -1732,7 +1732,7 @@ defmodule ArchetoWeb.SessionDockLive do
               class={[
                 "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--border-default)] bg-[var(--surface-chrome)]",
-                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)]"
               ]}
             >
               {if session.id in @open_ids, do: "Opened", else: "Open"}
@@ -1753,7 +1753,7 @@ defmodule ArchetoWeb.SessionDockLive do
               type="button"
               id="session-dock-dismiss-intro"
               phx-click="dismiss_intro"
-              class="shrink-0 text-[var(--text-label)] hover:text-[var(--text-primary)] cursor-pointer bg-transparent border-0"
+              class="shrink-0 text-[var(--text-label)] hover:text-[var(--text-title)] cursor-pointer bg-transparent border-0"
             >
               Skip intro
             </button>
@@ -1766,7 +1766,7 @@ defmodule ArchetoWeb.SessionDockLive do
               class={[
                 "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--border-default)] bg-[var(--surface-chrome)]",
-                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
               ]}
             >
               Show intro again
@@ -1823,7 +1823,7 @@ defmodule ArchetoWeb.SessionDockLive do
             "h-[var(--session-dock-strip-height)] cursor-pointer",
             "rounded-t-[var(--radius-panel)] border border-b-0 border-solid border-[var(--border-default)]",
             "bg-[var(--surface-chrome)] text-[var(--text-secondary)]",
-            "hover:bg-[var(--surface-card)] hover:text-[var(--text-primary)] transition-colors"
+            "hover:bg-[var(--surface-card)] hover:text-[var(--text-title)] transition-colors"
           ]}
         >
           <.icon name="hero-plus-micro" class="size-4 shrink-0" />
@@ -2008,7 +2008,7 @@ defmodule ArchetoWeb.SessionDockLive do
               else: "h-[min(52vh,380px)]"
             ),
             "border border-b-0 border-solid border-[var(--border-default)]",
-            "rounded-t-[var(--radius-panel)] bg-[var(--surface-panel)] shadow-lg",
+            "rounded-t-[var(--radius-panel)] bg-[var(--surface-panel)] shadow-[var(--shadow-float)]",
             not @expanded? && "hidden"
           ]
         }
@@ -2057,7 +2057,7 @@ defmodule ArchetoWeb.SessionDockLive do
           <span
             data-role="context"
             hidden
-            class="text-[var(--text-label)] truncate data-[level=warn]:text-amber-500 data-[level=critical]:text-red-500"
+            class="text-[var(--text-label)] truncate data-[level=warn]:text-[var(--arb-attention)] data-[level=critical]:text-[var(--arb-fail-text)]"
           >
           </span>
           <%!-- Soft budget (HC T10, bd-cq6kua): today's spend against this
@@ -2069,8 +2069,8 @@ defmodule ArchetoWeb.SessionDockLive do
             hidden
             class={[
               "text-[var(--text-label)] truncate transition-colors",
-              "data-[level=amber]:text-amber-500 data-[level=red]:text-red-500",
-              "data-[level=capped]:font-semibold data-[level=capped]:text-red-500"
+              "data-[level=amber]:text-[var(--arb-attention)] data-[level=red]:text-[var(--arb-fail-text)]",
+              "data-[level=capped]:font-semibold data-[level=capped]:text-[var(--arb-fail-text)]"
             ]}
           >
           </span>
@@ -2079,7 +2079,7 @@ defmodule ArchetoWeb.SessionDockLive do
           <span
             data-role="clients"
             hidden
-            class="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-amber-500"
+            class="shrink-0 rounded-full bg-[var(--arb-attention-wash)] px-1.5 text-[var(--arb-attention)]"
           >
           </span>
           <span data-role="meta" class="ml-auto shrink-0 text-[var(--text-label)]"></span>
@@ -2087,7 +2087,7 @@ defmodule ArchetoWeb.SessionDockLive do
                 every key on purpose, so the one way back out has to be
                 visible rather than folklore. --%>
           <span
-            class="shrink-0 text-[var(--text-ghost,var(--text-label))]"
+            class="shrink-0 text-[var(--arb-text-ghost)]"
             title="The terminal takes every key while focused. Ctrl/Cmd+Shift+Escape gives the keyboard back to the page."
           >
             ⇧⌃⎋ frees
@@ -2182,7 +2182,7 @@ defmodule ArchetoWeb.SessionDockLive do
         >
           <.icon
             name="hero-exclamation-triangle-micro"
-            class="mt-px size-3.5 shrink-0 text-amber-500"
+            class="mt-px size-3.5 shrink-0 text-[var(--arb-attention)]"
           />
           <span class="min-w-0 flex-1">
             <span class="font-semibold">Launch warning:</span> {@session.launch_warning}.
@@ -2207,7 +2207,7 @@ defmodule ArchetoWeb.SessionDockLive do
         <div
           :if={@pane?}
           id={"session-dock-scroller-#{@session.id}"}
-          class="flex grow min-h-0 overflow-x-auto bg-[var(--arb-term-bg,#16181d)]"
+          class="flex grow min-h-0 overflow-x-auto bg-[var(--arb-term-bg)]"
         >
           <%!-- `data-readonly` is the one thing that reaches a
                 `phx-update="ignore"` element through a patch: LiveView merges
@@ -2261,7 +2261,7 @@ defmodule ArchetoWeb.SessionDockLive do
             class={[
               "shrink-0 rounded border border-solid border-[var(--border-default)]",
               "bg-[var(--surface-panel)] px-2 py-1 text-[var(--text-body)]",
-              "transition-colors hover:bg-[var(--surface-hover,var(--surface-panel))]",
+              "transition-colors hover:bg-[var(--arb-raised-hover)]",
               "active:translate-y-px"
             ]}
           >
@@ -2376,7 +2376,7 @@ defmodule ArchetoWeb.SessionDockLive do
               phx-click="toggle_info"
               phx-value-id={@session.id}
               aria-label={"Close info for #{@name}"}
-              class="shrink-0 flex items-center justify-center size-[22px] rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-primary)]"
+              class="shrink-0 flex items-center justify-center size-[22px] rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-title)]"
             >
               <.icon name="hero-x-mark-micro" class="size-4" />
             </button>
@@ -2456,7 +2456,7 @@ defmodule ArchetoWeb.SessionDockLive do
             "size-1.5 rounded-full shrink-0",
             if(@running?,
               do: "bg-[var(--arb-live)]",
-              else: "bg-[var(--text-ghost,var(--text-label))]"
+              else: "bg-[var(--arb-text-ghost)]"
             )
           ]}
           aria-hidden="true"
@@ -2487,7 +2487,7 @@ defmodule ArchetoWeb.SessionDockLive do
           :if={@session.remote_control and @session.bridge_status == :unavailable}
           id={"session-dock-bridge-unavailable-#{@session.id}"}
           title="Remote Control's bridge never came up — /remote-control in the session to retry."
-          class="shrink-0 px-1.5 h-[18px] flex items-center rounded-[var(--radius-field)] text-[10px] font-medium bg-[var(--arb-danger-bg,#3a1d1d)] text-[var(--arb-danger,#f87171)]"
+          class="shrink-0 px-1.5 h-[18px] flex items-center rounded-[var(--radius-field)] text-[10px] font-medium bg-[var(--arb-fail-wash)] text-[var(--arb-fail-text)]"
         >
           bridge unavailable
         </span>
@@ -2516,7 +2516,7 @@ defmodule ArchetoWeb.SessionDockLive do
           id={"session-dock-idle-keepalive-#{@session.id}"}
           phx-click="toggle_keep_alive"
           phx-value-id={@session.id}
-          class="shrink-0 px-1.5 h-[18px] flex items-center rounded-[var(--radius-field)] text-[10px] font-medium text-[var(--text-label)] hover:text-[var(--text-primary)] bg-transparent border border-[var(--border-subtle,currentColor)] cursor-pointer transition-colors"
+          class="shrink-0 px-1.5 h-[18px] flex items-center rounded-[var(--radius-field)] text-[10px] font-medium text-[var(--text-label)] hover:text-[var(--text-title)] bg-transparent border border-[var(--arb-line-soft)] cursor-pointer transition-colors"
         >
           Keep alive
         </button>
@@ -2592,7 +2592,7 @@ defmodule ArchetoWeb.SessionDockLive do
                   if(@size == "max", do: "max-sm:hidden", else: "max-sm:h-11 max-sm:px-3"),
                 if(@size == size,
                   do: "bg-[var(--surface-card)] text-[var(--text-title)]",
-                  else: "bg-transparent text-[var(--text-label)] hover:text-[var(--text-primary)]"
+                  else: "bg-transparent text-[var(--text-label)] hover:text-[var(--text-title)]"
                 )
               ]
             }
@@ -2616,7 +2616,7 @@ defmodule ArchetoWeb.SessionDockLive do
             phx-value-size="compact"
             aria-label={"Restore #{@name} from maximized"}
             title="Restore"
-            class="sm:hidden size-11 flex items-center justify-center rounded-[var(--radius-chip)] cursor-pointer border-0 bg-transparent text-[var(--text-label)] hover:text-[var(--text-primary)]"
+            class="sm:hidden size-11 flex items-center justify-center rounded-[var(--radius-chip)] cursor-pointer border-0 bg-transparent text-[var(--text-label)] hover:text-[var(--text-title)]"
           >
             <.icon name="hero-arrows-pointing-in-micro" class="size-4" />
           </button>
@@ -2649,7 +2649,7 @@ defmodule ArchetoWeb.SessionDockLive do
           phx-click="dismiss"
           phx-value-id={@session.id}
           aria-label={"Dismiss #{@name}"}
-          class="shrink-0 flex items-center justify-center size-[22px] max-sm:size-11 rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+          class="shrink-0 flex items-center justify-center size-[22px] max-sm:size-11 rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-title)] hover:bg-[var(--surface-card)]"
         >
           <.icon name="hero-x-mark-micro" class="size-4" />
         </button>
@@ -2692,7 +2692,7 @@ defmodule ArchetoWeb.SessionDockLive do
         aria-expanded={to_string(@open?)}
         aria-controls={"session-dock-menu-panel-#{@session.id}"}
         aria-label={"Controls for #{@name}"}
-        class="flex items-center justify-center size-[22px] max-sm:size-11 rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
+        class="flex items-center justify-center size-[22px] max-sm:size-11 rounded-[var(--radius-field)] cursor-pointer bg-transparent border-0 text-[var(--text-label)] hover:text-[var(--text-title)] hover:bg-[var(--surface-card)]"
       >
         <.icon name="hero-ellipsis-horizontal-micro" class="size-4" />
       </button>
@@ -2706,7 +2706,7 @@ defmodule ArchetoWeb.SessionDockLive do
         class={[
           "absolute bottom-full right-0 mb-1 z-40 w-[13rem] py-1",
           "rounded-[var(--radius-panel)] border border-solid border-[var(--border-default)]",
-          "bg-[var(--surface-card)] shadow-lg"
+          "bg-[var(--surface-card)] shadow-[var(--shadow-float)]"
         ]}
       >
         <button
@@ -2763,7 +2763,7 @@ defmodule ArchetoWeb.SessionDockLive do
           role="menuitem"
           phx-click="confirm_kill"
           phx-value-id={@session.id}
-          class={[menu_item_class(), "text-[var(--text-danger,#e5484d)]"]}
+          class={[menu_item_class(), "text-[var(--arb-fail-text)]"]}
         >
           <.icon name="hero-power-micro" class="size-4 shrink-0" /> Kill…
         </button>
@@ -2776,7 +2776,7 @@ defmodule ArchetoWeb.SessionDockLive do
     [
       "flex w-full items-center gap-2 px-2.5 py-1.5 cursor-pointer",
       "bg-transparent border-0 text-left text-[11.5px] text-[var(--text-secondary)]",
-      "hover:bg-[var(--surface-chrome)] hover:text-[var(--text-primary)]"
+      "hover:bg-[var(--surface-chrome)] hover:text-[var(--text-title)]"
     ]
   end
 end

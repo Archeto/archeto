@@ -20,8 +20,8 @@ defmodule ArchetoWeb.Router do
   #     (`JS.show/1`, `JS.transition/1`) work by writing inline `style`
   #     attributes, and daisyUI theme variables are set the same way. Without
   #     it every transition in the UI silently stops.
-  #   * `font-src 'self' data:` and `style-src 'self' 'unsafe-inline'`: Geist
-  #     and Geist Mono are bundled locally under priv/static/fonts/ (no external
+  #   * `font-src 'self' data:` and `style-src 'self' 'unsafe-inline'`: Inter
+  #     and JetBrains Mono are bundled locally under priv/static/fonts/ (no external
   #     Google Fonts / gstatic origins).
   #   * `connect-src` names `ws:`/`wss:` explicitly rather than relying on
   #     `'self'` covering the LiveView socket — browsers disagree about that,

@@ -366,7 +366,7 @@ defmodule ArchetoWeb.Layouts do
       <span
         :if={!@inbox.failed && @unread > 0}
         id="coordinator-inbox-unread-badge"
-        class="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-[var(--radius-pill)] bg-[var(--arb-attention)] text-[9.5px] leading-[16px] text-center font-[family-name:var(--font-mono)] text-[var(--surface-chrome)]"
+        class="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-[var(--radius-pill)] bg-[var(--arb-attention-fill)] text-[9.5px] leading-[16px] text-center font-[family-name:var(--font-mono)] text-[var(--arb-attention-ink)]"
       >
         {@unread}
       </span>
@@ -395,7 +395,7 @@ defmodule ArchetoWeb.Layouts do
 
     <aside
       id="coordinator-drawer"
-      class="hidden fixed right-0 top-0 h-full w-full max-w-sm z-50 flex flex-col border-l border-solid border-[var(--border-default)] bg-[var(--surface-card)] shadow-xl"
+      class="hidden fixed right-0 top-0 h-full w-full max-w-sm z-50 flex flex-col border-l border-solid border-[var(--border-default)] bg-[var(--surface-card)] shadow-[var(--shadow-float)]"
     >
       <div class="flex items-center justify-between gap-2 px-4 h-[var(--toolbar-height)] border-b border-solid border-[var(--border-default)] bg-[var(--arb-canvas-sunken)]">
         <h2 class="flex items-center gap-2 text-[12.5px] font-medium text-[var(--text-title)]">
@@ -470,7 +470,7 @@ defmodule ArchetoWeb.Layouts do
           type="button"
           id="coordinator-mailbox-retry"
           phx-click="coordinator_retry"
-          class="shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          class="shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
         >
           Retry
         </button>

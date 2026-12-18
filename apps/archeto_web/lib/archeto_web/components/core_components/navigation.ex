@@ -32,7 +32,7 @@ defmodule ArchetoWeb.CoreComponents.Navigation do
     <span
       :if={nav_badge?(@count)}
       data-role="nav-badge"
-      class="ml-1.5 inline-block min-w-[16px] px-1 rounded-[var(--radius-pill)] bg-[var(--surface-raised)] text-[9.5px] leading-[15px] text-center font-[family-name:var(--font-mono)] text-[var(--text-secondary)] align-middle"
+      class="ml-1.5 inline-block min-w-[16px] px-1 rounded-[var(--radius-pill)] bg-[var(--surface-card)] text-[9.5px] leading-[15px] text-center font-[family-name:var(--font-mono)] text-[var(--text-secondary)] align-middle"
     >
       {@count}
     </span>
