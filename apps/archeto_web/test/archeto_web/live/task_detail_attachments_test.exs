@@ -88,6 +88,55 @@ defmodule ArchetoWeb.TaskDetailAttachmentsTest do
     refute has_element?(view, "#attachment-#{att.id} img")
   end
 
+  test "non-image files list as downloads, never as inline content", %{conn: conn, issue: issue} do
+    files = [
+      {"logo.svg", ~s|<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>|},
+      {"page.html", "<html><script>alert(2)</script></html>"},
+      {"Inter.woff2", "wOF2" <> <<0, 1, 2>>}
+    ]
+
+    atts =
+      for {name, data} <- files do
+        {:ok, att} =
+          Attachments.create(issue, %{data: data, path: "kit/#{name}"}, source: "coordinator")
+
+        att
+      end
+
+    {:ok, view, html} = live_task(conn, ~p"/tasks/#{issue.id}")
+
+    assert has_element?(view, "#panel-attachments")
+
+    for att <- atts do
+      assert has_element?(view, "#attachment-#{att.id}[data-kind=file]")
+
+      assert has_element?(
+               view,
+               "#attachment-#{att.id} a[href='/attachments/#{att.id}'][download]"
+             )
+
+      assert has_element?(view, "#attachment-#{att.id}", "kit/")
+      # Never an inline renderer for attachment bytes.
+      refute has_element?(view, "#attachment-#{att.id} img")
+      refute has_element?(view, "#attachment-#{att.id} iframe")
+      refute has_element?(view, "#attachment-#{att.id} object")
+      refute has_element?(view, "#attachment-#{att.id} embed")
+    end
+
+    # The bytes of an SVG or HTML attachment are not in the page.
+    refute html =~ "alert(1)"
+    refute html =~ "alert(2)"
+  end
+
+  test "a pruned file shows a placeholder", %{conn: conn, issue: issue} do
+    {:ok, att} = Attachments.create(issue, %{data: "x", path: "a/b.txt"}, source: "worker")
+    prune!(att)
+
+    {:ok, view, _html} = live_task(conn, ~p"/tasks/#{issue.id}")
+    assert has_element?(view, "#attachment-#{att.id}[data-pruned]")
+    refute has_element?(view, "#attachment-#{att.id} a[download]")
+  end
+
   describe "GET /attachments/:id" do
     test "serves the bytes with nosniff and a sandboxing CSP", %{conn: conn, issue: issue} do
       data = Fixture.png(8, 6, salt: "serve")
