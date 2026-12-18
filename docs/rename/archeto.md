@@ -3,19 +3,10 @@
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
 "What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
-<<<<<<< HEAD
-phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
+phase 3, R7 (the desktop app) after it, and R5 (the install footprint) under "What R5 did" in phase 4; the R5
 operator runbook is `docs/migrate-to-archeto.md`; R6 (the cluster chart move) has
 `docs/migrate-to-archeto-cluster.md`. The remaining releases follow
 this document.
-=======
-"What R3 did" under phase 3 (R4 and R7 are recorded after it). R5, R6 and R8 follow this document.
->>>>>>> 6c926f95b ([ARC-R7] Desktop app: product name Archeto, Archeto-<version> installers with Wardmast- twins, frozen bundle/keychain/login-item ids)
-=======
-phase 3, R7 (the desktop app) after it, and R5 (the install footprint) under "What R5
-did" in phase 4; the R5 operator runbook is `docs/migrate-to-archeto.md`. The
-remaining releases follow this document.
->>>>>>> 191f75e11 ([ARC-R7] Resolve rename doc conflict markers after rebase)
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
 as any change to the plan.
