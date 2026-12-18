@@ -150,6 +150,17 @@ defmodule ArchetoCli.Cmd.Account do
                                      when the server cannot see DIR; storing
                                      one retires the other. --env-var defaults
                                      to CLAUDE_CONFIG_DIR.
+      arb account rotate <ref> --kind codex_auth_json --secret-file ~/.codex/auth.json
+                                     (or - for stdin; never --secret)
+                                     A codex account's ChatGPT login
+                                     (bd-d6gt2i): the whole auth.json, stored
+                                     encrypted in the database instead of
+                                     under CODEX_HOME on the server's disk. A
+                                     worker is handed a copy as a file and a
+                                     rotated refresh token is written back by
+                                     compare-and-swap. Run it once on an
+                                     existing auth.json to migrate; hosts that
+                                     have not keep using the file.
       arb account rotate <ref> --kind service_account --secret-file KEY.json
                                      (or - for stdin; never --secret)
                                      An antigravity account's Google Cloud
@@ -889,6 +900,8 @@ defmodule ArchetoCli.Cmd.Account do
   defp default_env_var("cli_credentials_grant"), do: "CLAUDE_CONFIG_DIR"
   # bd-b2t0kw: where agy finds the key file the container spawn writes.
   defp default_env_var("service_account"), do: "GOOGLE_APPLICATION_CREDENTIALS"
+  # bd-d6gt2i: where the codex CLI finds `auth.json`; the row is a file, never an env value.
+  defp default_env_var("codex_auth_json"), do: "CODEX_HOME"
   defp default_env_var(_kind), do: Output.die("account rotate requires --env-var")
 
   defp resolve_secret!("cli_credentials_path", opts, _args) do
@@ -917,6 +930,18 @@ defmodule ArchetoCli.Cmd.Account do
       Output.die(
         "account rotate --kind service_account takes the key file, never the key itself: " <>
           "pass --secret-file <key.json> or - (stdin)"
+      )
+    else
+      resolve_secret!(opts, args)
+    end
+  end
+
+  # A ChatGPT login holds a refresh token: from the file or stdin only, never argv.
+  defp resolve_secret!("codex_auth_json", opts, args) do
+    if is_binary(opts[:secret]) do
+      Output.die(
+        "account rotate --kind codex_auth_json takes the auth.json file, never its content: " <>
+          "pass --secret-file ~/.codex/auth.json or - (stdin)"
       )
     else
       resolve_secret!(opts, args)

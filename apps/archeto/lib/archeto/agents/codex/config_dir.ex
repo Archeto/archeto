@@ -194,17 +194,21 @@ defmodule Archeto.Agents.Codex.ConfigDir do
 
   Not gated on the `worker_isolate_config` switch (a container always gets its
   own home) and independent of the per-worktree host home. Options: `:security`
-  (the policy the rules are generated from) and `:source_home` (default
-  `source_home/0`).
+  (the policy the rules are generated from), `:source_home` (default
+  `source_home/0`: the backend config, and the login unless `:auth_source` names
+  one) and `:auth_source` (bd-d6gt2i: where the login comes from instead of
+  `<source home>/auth.json`, `Archeto.Agents.Codex.AuthStore.source/1`'s string
+  for a login stored in `provider_credentials`, so no file need exist at all).
 
   `{:ok, %{dir: dir, auth: {source_auth, run_auth} | nil}}`; `auth` is `nil` when
-  the source has no login (a keyless backend).
+  the source has no login (a keyless backend). `source_auth` is a path, or the
+  stored login's source string.
   """
   @spec seed_run_home(Path.t(), keyword()) ::
-          {:ok, %{dir: Path.t(), auth: {Path.t(), Path.t()} | nil}} | {:error, term()}
+          {:ok, %{dir: Path.t(), auth: {String.t(), Path.t()} | nil}} | {:error, term()}
   def seed_run_home(dir, opts \\ []) when is_binary(dir) do
     source = Keyword.get_lazy(opts, :source_home, &source_home/0)
-    src_auth = Path.join(source, "auth.json")
+    src_auth = Keyword.get_lazy(opts, :auth_source, fn -> Path.join(source, "auth.json") end)
     run_auth = Path.join(dir, "auth.json")
 
     with :ok <- File.mkdir_p(dir),

@@ -311,7 +311,12 @@ defmodule Archeto.Accounts.Credentials do
   # file (`workspace_service_account/1`), never as the value of an env var.
   defp service_account?(%ProviderCredential{kind: kind}), do: kind == :service_account
 
-  defp not_an_env_value?(credential), do: quota_grant?(credential) or service_account?(credential)
+  # bd-d6gt2i: a `:codex_auth_json` row is a whole `auth.json`, read by
+  # `Archeto.Agents.Codex.AuthStore` and delivered as a file, never as an env value.
+  defp codex_auth?(%ProviderCredential{kind: kind}), do: kind == :codex_auth_json
+
+  defp not_an_env_value?(credential),
+    do: quota_grant?(credential) or service_account?(credential) or codex_auth?(credential)
 
   defp enabled_account?(account_id) do
     case Ash.get(ProviderAccount, account_id) do

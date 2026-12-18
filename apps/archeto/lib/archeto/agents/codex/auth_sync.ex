@@ -61,8 +61,13 @@ defmodule Archeto.Agents.Codex.AuthSync do
 
   require Logger
 
+  alias Archeto.Agents.Codex.AuthStore
+
   # How far a run copy's `last_refresh` may run ahead of this host's clock.
   @max_skew_seconds 300
+
+  # How often a swap that lost the compare-and-swap re-reads and decides again.
+  @cas_attempts 5
 
   @type result :: :ok | :no_source | {:error, term()}
   @type sync_result :: :adopted | :unchanged | :superseded | :invalid
@@ -75,7 +80,7 @@ defmodule Archeto.Agents.Codex.AuthSync do
   """
   @spec seed(Path.t(), Path.t()) :: result()
   def seed(source, run) do
-    case File.read(resolve(source)) do
+    case read_source(source) do
       {:ok, body} ->
         _ = File.rm(run)
         write_private(run, body)
@@ -122,11 +127,16 @@ defmodule Archeto.Agents.Codex.AuthSync do
     end
   end
 
+  @doc "Whether `body` is a usable login: a ChatGPT login with a refresh token, or an API key."
+  @spec login?(term()) :: boolean()
+  def login?(body) when is_binary(body), do: match?({:ok, _}, decode(body))
+  def login?(_body), do: false
+
   @doc "Replace an unrotated `run` copy with a strictly newer `source` (see the moduledoc)."
   @spec pull(Path.t(), Path.t()) :: :pulled | :unchanged
   def pull(source, run) do
     with true <- real_dir?(Path.dirname(run)),
-         {:ok, src_body} <- File.read(resolve(source)),
+         {:ok, src_body} <- read_source(source),
          {:ok, src} <- decode(src_body),
          true <- newer?(src, run_doc(run)),
          :ok <- write_private(run, src_body) do
@@ -154,10 +164,10 @@ defmodule Archeto.Agents.Codex.AuthSync do
 
   # -- internals --------------------------------------------------------------
 
-  defp reconcile(real, body, doc) do
-    case File.read(real) do
+  defp reconcile(real, body, doc, attempts \\ @cas_attempts) do
+    case read_source(real) do
       {:ok, ^body} -> :unchanged
-      {:ok, current} -> adopt_if_trusted(real, body, doc, decode_or_nil(current))
+      {:ok, current} -> adopt_if_trusted(real, body, doc, current, attempts)
       {:error, _} -> superseded(real)
     end
   end
@@ -165,10 +175,12 @@ defmodule Archeto.Agents.Codex.AuthSync do
   # A `current` that is not a login (corrupt) has nothing to protect; anything
   # else must be the same account and strictly older, and the candidate not
   # dated in the future.
-  defp adopt_if_trusted(real, body, doc, current) do
+  defp adopt_if_trusted(real, body, doc, current_body, attempts) do
+    current = decode_or_nil(current_body)
+
     if (current == nil or same_identity?(doc, current)) and not future?(doc) and
          newer?(doc, current),
-       do: adopt(real, body),
+       do: adopt(real, body, doc, current_body, attempts),
        else: superseded(real)
   end
 
@@ -268,7 +280,37 @@ defmodule Archeto.Agents.Codex.AuthSync do
 
   defp stamp(_), do: nil
 
-  defp adopt(real, body) do
+  defp adopt(real, body, doc, current_body, attempts) do
+    case AuthStore.account_id(real) do
+      {:ok, account_id} -> adopt_stored(account_id, real, body, doc, current_body, attempts)
+      :error -> adopt_file(real, body)
+    end
+  end
+
+  # The stored login is replaced only if it is still `current_body`. A writer that stored
+  # a successor since we read it wins, and we re-read and decide again: the newer login
+  # is kept and ours is `:superseded`, or ours still wins and is stored (bd-d6gt2i).
+  defp adopt_stored(_account_id, real, _body, _doc, _current_body, 0) do
+    Logger.error("Codex.AuthSync: gave up persisting a rotated auth.json into #{real}")
+    :invalid
+  end
+
+  defp adopt_stored(account_id, real, body, doc, current_body, attempts) do
+    case AuthStore.compare_and_swap(account_id, current_body, body) do
+      :ok ->
+        Logger.warning("Codex.AuthSync: persisted a rotated auth.json into #{real}")
+        :adopted
+
+      {:error, :conflict} ->
+        reconcile(real, body, doc, attempts - 1)
+
+      {:error, reason} ->
+        Logger.error("Codex.AuthSync: could not persist rotated auth.json: #{inspect(reason)}")
+        :invalid
+    end
+  end
+
+  defp adopt_file(real, body) do
     case write_private(real, body) do
       :ok ->
         Logger.warning("Codex.AuthSync: persisted a rotated auth.json into #{real}")
@@ -320,11 +362,30 @@ defmodule Archeto.Agents.Codex.AuthSync do
     with :ok <- File.chmod(tmp, 0o600), do: IO.binwrite(io, body)
   end
 
-  # Follow symlinks to the file that actually holds the login.
+  # The bytes of the login `source` names: the stored row, or the file its symlinks lead to.
+  defp read_source(source) do
+    case AuthStore.account_id(source) do
+      {:ok, account_id} ->
+        case AuthStore.read(account_id) do
+          {:ok, body} -> {:ok, body}
+          :none -> {:error, :enoent}
+        end
+
+      :error ->
+        File.read(resolve(source))
+    end
+  end
+
+  # Follow symlinks to the file that actually holds the login. A stored login's source
+  # string is no path and stays as it is.
   defp resolve(path, depth \\ 0)
   defp resolve(path, depth) when depth > 8, do: path
 
   defp resolve(path, depth) do
+    if AuthStore.stored?(path), do: path, else: follow(path, depth)
+  end
+
+  defp follow(path, depth) do
     case File.read_link(path) do
       {:ok, target} -> target |> Path.expand(Path.dirname(path)) |> resolve(depth + 1)
       {:error, _} -> path

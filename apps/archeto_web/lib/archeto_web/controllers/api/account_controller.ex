@@ -244,6 +244,22 @@ defmodule ArchetoWeb.Api.AccountController do
         "a service_account key is an antigravity account's credential (agy signs in with " <>
           "it); this account belongs to #{provider}"}}
 
+  # bd-d6gt2i: the reason names what is wrong, never a value of the file.
+  defp friendly({:error, {:invalid_codex_auth, _reason}}),
+    do:
+      {:error,
+       {:invalid_request,
+        "not a usable Codex auth.json: it needs a ChatGPT login (`tokens.refresh_token`) or an " <>
+          "`OPENAI_API_KEY`. Log in with `codex login`, then rotate with " <>
+          "`--secret-file ~/.codex/auth.json`"}}
+
+  defp friendly({:error, {:kind_not_supported, :codex_auth_json, provider}}),
+    do:
+      {:error,
+       {:invalid_request,
+        "a codex_auth_json credential is a codex account's login (the ChatGPT auth.json); " <>
+          "this account belongs to #{provider}"}}
+
   defp friendly({:error, {:provider_mismatch, provider}}),
     do: {:error, {:invalid_request, "account belongs to provider #{provider}, not the one given"}}
 
