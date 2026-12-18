@@ -707,7 +707,7 @@ Architecture and design decision records live in [`docs/`](docs/):
 - [Worker Security Policy](docs/worker-security.md) — Execution sandbox and security isolation for agent workers.
 - [Remote Access](docs/remote-access.md) — Connecting to dashboard and sessions over SSH tunnels.
 - [Remote Workers Runbook](docs/remote-workers-runbook.md) — Joining, operating and debugging remote worker nodes.
-- [Operating Wardmast on Postgres](docs/postgres-operations.md) — Config, TLS, pooling, backups, sizing, and the two-flavour developer note.
+- [Operating Archeto on Postgres](docs/postgres-operations.md) — Config, TLS, pooling, backups, sizing, and the two-flavour developer note.
 
 ## Contributing
 

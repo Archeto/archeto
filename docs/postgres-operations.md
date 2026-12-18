@@ -1,4 +1,4 @@
-# Operating Wardmast on Postgres
+# Operating Archeto on Postgres
 
 Operator guide for the Postgres storage flavour (`WARDMAST_DB_ADAPTER=postgres`
 build), plus a short developer note on the two flavours. SQLite remains the
@@ -12,7 +12,7 @@ becomes `Archeto.Repo` options.
 ## Requirements
 
 * Postgres **15 or newer** (CI runs `postgres:17`).
-* A database and role created by you; Wardmast runs its migrations on boot.
+* A database and role created by you; Archeto runs its migrations on boot.
 
 ## Configuration
 
@@ -62,7 +62,7 @@ migrations, `psql` and other clients.
 
 ## Backups
 
-Backups are the operator's job. Wardmast's own file backups (the SQLite
+Backups are the operator's job. Archeto's own file backups (the SQLite
 copy used by `archeto server deploy`) do not cover Postgres. Use `pg_dump`
 for logical backups, or base backups with WAL archiving (PITR) for point-in-time
 recovery. Test a restore before you rely on it.
