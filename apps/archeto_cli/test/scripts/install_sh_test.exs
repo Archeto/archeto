@@ -247,7 +247,9 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       tools = ~w(sh bash curl sha256sum shasum uname mkdir cp chmod cat tr awk sed grep mktemp
                  rm dirname basename head cut date env tar od printf id mv ln wc sort tail)
 
-      for tool <- tools, src = System.find_executable(tool), do: File.ln_s(src, Path.join(bin, tool))
+      for tool <- tools,
+          src = System.find_executable(tool),
+          do: File.ln_s(src, Path.join(bin, tool))
 
       List.keyreplace(env(root, "Linux", "x86_64"), "PATH", 0, {"PATH", bin})
     end
