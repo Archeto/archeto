@@ -27,10 +27,20 @@ defmodule Archeto.Application do
     Archeto.Boot.LoginShellPath.run()
 
     with {:ok, role} <- Archeto.NodeAgent.role(),
+         :ok <- pod_mode_boot(role),
          {:ok, children} <- boot_children(role) do
       Supervisor.start_link(children, strategy: :one_for_one, name: Archeto.Supervisor)
     end
   end
+
+  # K8S-14 (bd-7n30mb): pod-mode boot work on the primary, before any run. Nothing outside
+  # pod mode.
+  defp pod_mode_boot(:primary) do
+    _ = Archeto.PodMode.Boot.run()
+    :ok
+  end
+
+  defp pod_mode_boot(_role), do: :ok
 
   # Note: `Req.new/2` merges options with `Keyword.merge/2`, so any call site
   # passing its own `plugins:` replaces this global list and skips FIPS TLS.
@@ -443,7 +453,12 @@ defmodule Archeto.Application do
         # finding four agents running.
         Archeto.Board.Autopilot,
         shutdown_child(auto_start?)
-      ] ++ preview_sweeper(auto_start?) ++ boot_tasks(auto_start?)
+      ] ++ preview_sweeper(auto_start?) ++ boot_tasks(auto_start?) ++ pod_mode_children()
+  end
+
+  # K8S-14: the memory root is mirrored in the object store in pod mode only.
+  defp pod_mode_children do
+    if Archeto.PodMode.enabled?(), do: [Archeto.PodMode.MemoryMirror], else: []
   end
 
   # SIGTERM drain (bd-7hfxfx); the signal handler is installed only where timers run (not in test).

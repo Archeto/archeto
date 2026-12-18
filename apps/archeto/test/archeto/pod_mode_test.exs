@@ -83,6 +83,13 @@ defmodule Archeto.PodModeTest do
     assert PodMode.update_refusal() =~ "image is the release"
   end
 
+  test "log_to_file?/0 is true outside pod mode and false inside (stdout only)" do
+    with_env(%{})
+    assert PodMode.log_to_file?()
+    with_env(%{"WARDMAST_POD_MODE" => "1"})
+    refute PodMode.log_to_file?()
+  end
+
   test "pty_sessions_supported?/0 is true outside pod mode and false inside" do
     with_env(%{})
     assert PodMode.pty_sessions_supported?()

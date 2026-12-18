@@ -1,0 +1,47 @@
+defmodule Archeto.PodMode.Boot do
+  @moduledoc """
+  Pod-mode work that runs once at boot, before any run (K8S-14, bd-7n30mb).
+
+  `sweep_node_checkout/1` empties `<data home>/node-checkout`, the scratch the
+  node-checkout endpoints stream seed and upload bundles into
+  (`ArchetoWeb.NodeCheckoutController`). A run's own request deletes its file when it
+  finishes; a pod killed mid-transfer leaves the file behind, and on a persistent
+  volume it would stay there for good. Nothing in that directory outlives a request,
+  so at boot all of it is stale.
+  """
+
+  require Logger
+
+  alias Archeto.Nodes.Checkout
+
+  @doc "Sweep when running in pod mode: `:ok`, or `:skipped` outside it."
+  @spec run(Path.t()) :: :ok | :skipped
+  def run(home \\ Archeto.Env.data_home()) do
+    if Archeto.PodMode.enabled?() do
+      {:ok, removed} = sweep_node_checkout(home)
+      if removed > 0, do: Logger.info("pod mode: swept #{removed} stale node-checkout entries")
+      :ok
+    else
+      :skipped
+    end
+  end
+
+  @doc "Remove everything under the node-checkout scratch of `home`; `{:ok, entries_removed}`."
+  @spec sweep_node_checkout(Path.t()) :: {:ok, non_neg_integer()}
+  def sweep_node_checkout(home \\ Archeto.Env.data_home()) do
+    dir = Checkout.scratch_dir(home)
+
+    case File.ls(dir) do
+      {:ok, entries} ->
+        removed =
+          Enum.count(entries, fn entry ->
+            match?({:ok, _}, File.rm_rf(Path.join(dir, entry)))
+          end)
+
+        {:ok, removed}
+
+      {:error, _} ->
+        {:ok, 0}
+    end
+  end
+end

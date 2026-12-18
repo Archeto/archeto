@@ -280,7 +280,7 @@ defmodule ArchetoWeb.NodeCheckoutController do
     :exit, _ -> :error
   end
 
-  defp scratch, do: Path.join(Agent.data_home(), "node-checkout")
+  defp scratch, do: Checkout.scratch_dir(Agent.data_home())
 
   defp reject(conn, {:veto, kind, detail}) do
     conn

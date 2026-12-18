@@ -56,8 +56,9 @@ defmodule Archeto.Sessions.Memory.Verdicts do
     tmp = "#{target}.tmp-#{System.unique_integer([:positive])}"
 
     with :ok <- File.mkdir_p(Path.dirname(target)),
-         :ok <- File.write(tmp, Jason.encode!(encode(basename, verdict))) do
-      File.rename(tmp, target)
+         :ok <- File.write(tmp, Jason.encode!(encode(basename, verdict))),
+         :ok <- File.rename(tmp, target) do
+      Archeto.PodMode.MemoryMirror.changed()
     end
   end
 
@@ -66,7 +67,7 @@ defmodule Archeto.Sessions.Memory.Verdicts do
   def delete(memory_root, basename) do
     case File.rm(path(memory_root, basename)) do
       :ok ->
-        :ok
+        Archeto.PodMode.MemoryMirror.changed()
 
       {:error, :enoent} ->
         :ok
