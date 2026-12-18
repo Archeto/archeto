@@ -381,9 +381,7 @@ mod tests {
         let dir = LoginItem::autostart_dir(None, &root);
 
         let prog = linux_program(
-            Some(std::ffi::OsStr::new(
-                "/home/me/Apps/Archeto-0.1.0.AppImage",
-            )),
+            Some(std::ffi::OsStr::new("/home/me/Apps/Archeto-0.1.0.AppImage")),
             Some(PathBuf::from(
                 "/tmp/.mount_Archeto123/usr/bin/archeto-desktop",
             )),

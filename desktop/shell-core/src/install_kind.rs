@@ -99,11 +99,7 @@ mod tests {
             "deb"
         );
         assert_eq!(
-            detect(
-                false,
-                None,
-                Some(Path::new("/opt/Archeto/archeto-desktop")),
-            ),
+            detect(false, None, Some(Path::new("/opt/Archeto/archeto-desktop"))),
             "deb"
         );
     }
