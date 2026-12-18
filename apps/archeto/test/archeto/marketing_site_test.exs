@@ -184,16 +184,8 @@ defmodule Archeto.MarketingSiteTest do
   test "marketing template hard-codes no product name source of truth beyond site.json" do
     refute File.read!(Path.join(@site, "marketing.html.tmpl")) =~ ~r/wardmast/i
   end
-end
 
-defmodule Archeto.MarketingSiteWaitlistTest do
-  use ExUnit.Case, async: true
-
-  @root Path.expand("../../../..", __DIR__)
-  @site Path.join(@root, "site")
-  Code.require_file(Path.join(@site, "lib/site_build.ex"))
-
-  test "waitlist link shows when only waitlist_url set; remote execution only under Pro" do
+  test "waitlist link shows when only waitlist_url set" do
     config = SiteBuild.load_config(Path.join(@site, "site.json"))
     config = put_in(config, ["pricing", "pro", "waitlist_url"], "https://example.org/wl")
     template = File.read!(Path.join(@site, "marketing.html.tmpl"))
@@ -203,8 +195,7 @@ defmodule Archeto.MarketingSiteWaitlistTest do
     assert html =~ ~s(data-waitlist="team" href="https://example.org/wl")
     refute html =~ "data-checkout"
 
-    [before_pro, _] = String.split(html, ~s(id="plan-pro"), parts: 2)
-    refute String.downcase(before_pro) =~ "kubernetes"
+    refute html =~ ~r/Elixir (repos|only)/i
     refute html =~ ~r/formerly|renamed/i
     refute html =~ ~r/\$\d/
     assert html =~ "source-available"

@@ -182,16 +182,15 @@ defmodule SiteBuild do
                   <li>Dashboard, desktop app and CLI</li>
                   <li>MCP tools for your coordinator agent</li>
                 </ul>
-                <p class="fine">Elixir repos today.</p>
                 <a class="btn" href="/download/">Download</a>
               </article>
     """
 
     pro =
-      paid_card("pro", "Pro", "For one developer beyond one box.", ["Remote execution (Kubernetes worker nodes)", "Account pools", "More tracker workspaces"], pricing)
+      paid_card("pro", "Pro", "Details to be announced.", [], pricing)
 
     team =
-      paid_card("team", "Team", "Per seat.", ["Users and SSO", "Merge policy", "Audit export", "Review engagements"], pricing)
+      paid_card("team", "Team", "Details to be announced.", [], pricing)
 
     Enum.join([free, pro, team], "\n")
   end
@@ -218,7 +217,13 @@ defmodule SiteBuild do
           {~s(<p class="fine">Coming soon</p>), ""}
       end
 
-    items = Enum.map_join(features, "\n", &"                  <li>#{esc(&1)}</li>")
+    list_html =
+      if features == [] do
+        ""
+      else
+        items = Enum.map_join(features, "\n", &"                  <li>#{esc(&1)}</li>")
+        "<ul>\n" <> items <> "\n                </ul>"
+      end
 
     """
               <article class="plan" id="plan-#{key}">
@@ -226,9 +231,7 @@ defmodule SiteBuild do
                 <h3>#{label}</h3>
                 <p class="blurb">#{esc(line)}</p>
                 #{price_html}
-                <ul>
-    #{items}
-                </ul>
+                #{list_html}
                 #{status}
                 #{button}
               </article>
