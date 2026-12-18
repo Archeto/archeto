@@ -90,6 +90,7 @@ defmodule Archeto.Test.HomeBundleFixture do
   """
   @spec node_work!(Path.t(), String.t()) :: %{tip: String.t(), checkpoint: String.t()}
   def node_work!(clone, run) do
+    File.mkdir_p!(Path.join(clone, "lib"))
     File.write!(Path.join(clone, "lib/feature.ex"), "committed by the run\n")
     git!(clone, ["add", "lib/feature.ex"])
     git!(clone, ["commit", "-q", "-m", "run commit"], author_env())

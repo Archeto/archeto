@@ -92,6 +92,7 @@ defmodule Archeto.Worker.Dispatch do
   alias Archeto.Mergers.Github.RepoResolver
   alias Archeto.Mergers.PendingMerge
   alias Archeto.Messages.CoordinatorNotifier
+  alias Archeto.Nodes.HomeBundles
   alias Archeto.Nodes.LocalCapacity
   alias Archeto.Nodes.Placement
   alias Archeto.Nodes.PlacementWatch
@@ -1696,19 +1697,40 @@ defmodule Archeto.Worker.Dispatch do
   # Only detached is rejected, not "any branch other than the derived one": a
   # worktree on some other branch still has commits that plausibly *are* the prior
   # worker's, and refusing there would throw away a resumable run.
+  #
+  # K8S-12: a missing worktree is rebuilt from the object store when the ticket's home
+  # clone was mirrored there (`rehydrate_worktree/3`), so a resume after the cache root
+  # was lost continues the work rather than refusing it.
   defp resume_worktree(%Issue{} = task, repo) do
     case resolve_repo_path(task, repo) do
       repo_path when is_binary(repo_path) ->
         path = Worktree.worktree_path(BranchNamer.derive(task))
 
         cond do
-          not File.dir?(path) -> {:error, :no_outpost}
+          not File.dir?(path) -> rehydrate_worktree(task, repo, repo_path)
           Worktree.detached?(path) == {:ok, true} -> {:error, :no_outpost}
           true -> {:ok, path}
         end
 
       _ ->
         {:error, :repo_unknown}
+    end
+  end
+
+  # The lazy half of the boot rebuild (`Archeto.Nodes.HomeBundles`, design bd-1ox9yn
+  # §5.3). Nothing mirrored for the ticket, or mirroring off (a host install, whose
+  # clones live on its own disk), is the old answer: nothing to resume. A rebuild that
+  # failed is NOT that answer: the ticket's unpushed work is still in the store, and a
+  # caller treating it as `:no_outpost` would dispatch fresh from the forge without it.
+  defp rehydrate_worktree(%Issue{} = task, repo, repo_path) do
+    if HomeBundles.enabled?() do
+      case HomeBundles.rehydrate(task, repo: repo, repo_path: repo_path) do
+        {:ok, path} -> {:ok, path}
+        {:error, :no_bundle} -> {:error, :no_outpost}
+        {:error, reason} -> {:error, {:rehydrate_failed, reason}}
+      end
+    else
+      {:error, :no_outpost}
     end
   end
 
