@@ -353,7 +353,7 @@ defmodule Archeto.Release.UpdateCheck do
 
   # Which feed to poll: the `:feed` option / `WARDMAST_UPDATE_FEED`
   # (`github:owner/repo` or an https URL), else the repo this build was stamped
-  # with, else — in the desktop app — the public `Archeto/archeto` releases (GitHub redirects the old `Wardmast/wardmast`). An
+  # with, else — in the desktop app — the public `Archeto/archeto` releases (GitHub redirects the pre-transfer slug). An
   # explicit `:repo` / `:feed_url` option (tests) wins.
   defp resolve_feed(opts) do
     parsed = parse_feed(Keyword.get_lazy(opts, :feed, fn -> env("WARDMAST_UPDATE_FEED") end))

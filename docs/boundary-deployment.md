@@ -170,7 +170,7 @@ is an outbound token refresh for one model provider, not a login.)
 
 Source: `docs/fips-release.md`, `apps/archeto_release_env/lib/archeto/fips.ex`.
 
-- [ ] Deploy the `wardmast-<tag>-fips` tarball or the `-fips` controller
+- [ ] Deploy the `archeto-<tag>-fips` tarball or the `-fips` controller
   image, not the standard release.
 - [ ] `WARDMAST_FIPS=1`. The boot fails if `:crypto.info_fips()` is not
   `enabled`.

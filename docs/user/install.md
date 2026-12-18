@@ -68,8 +68,8 @@ prereleases) from its real checksums; the release also carries the files as
 `archeto-desktop-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
 
-Coming from the old `wardmast/tap`? Its `tap_migrations.json` forwards `wardmast`
-(the cask) to `archeto-desktop` and `ward` / `archeto` (the CLI formula) to
+Coming from the old `wardmast/tap`? Its `tap_migrations.json` forwards the old cask
+to `archeto-desktop` and the old CLI formulas to
 `archeto`, so `brew update && brew upgrade` moves you. If it does not, run
 `brew untap wardmast/tap && brew tap archeto/tap` and install as above.
 

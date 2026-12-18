@@ -315,7 +315,7 @@ defmodule Archeto.Trackers.GitHub.Config do
   # The workspace's repo keys (`repo_paths`, `git_credentials.repos`,
   # `tracker.config.repos`) whose forge target is `slug`. The
   # `git_credentials` entry is keyed by the repo key (`arbiter`), not the forge
-  # repo name (`wardmast/wardmast`), so a caller that only has the tracker's slug
+  # repo name (`archeto/archeto`), so a caller that only has the tracker's slug
   # (no ticket repo) maps it back through each repo's effective merge config
   # (`merge.config` owner/repo, deep-merged with `merge.repos.<key>.config`) and
   # any `tracker.config.repos.<key>` owner/repo override.

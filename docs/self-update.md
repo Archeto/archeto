@@ -239,7 +239,7 @@ updater, and read by the CLI):
 
 | Value | Meaning |
 |---|---|
-| unset | the public GitHub Releases of **`Archeto/archeto`** (default; GitHub redirects the former `Wardmast/wardmast`) |
+| unset | the public GitHub Releases of **`Archeto/archeto`** (default; GitHub redirects the pre-transfer slug) |
 | `github:owner/repo` | the public Releases of another repo (a fork, a mirror) |
 | `https://host/path/latest.json` | a signed manifest served from anywhere, e.g. our own site. `http://` is accepted for `localhost` only. |
 

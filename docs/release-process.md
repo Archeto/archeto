@@ -188,7 +188,7 @@ Retired by R8 (on or after 2027-03-31, and 4+ releases after R5); do not drop on
 | `archeto-<tag>-fips.tar.gz` (+ `.sha256`) | `wardmast-<tag>-fips.tar.gz` | the `build-fips` job |
 | `archeto-<tag>-{migrations.txt,sbom.cdx.json}` | `arbiter-<tag>-…` | `build` |
 | `archeto-<tag>-update.json` | `wardmast-<tag>-update.json`, `arbiter-<tag>-update.json` | `update-manifest` |
-| `archeto`, `archeto.sha256` (CLI) | `ward`, `arb` (+ `.sha256`) | `build` |
+| `archeto`, `archeto.sha256` (CLI) | `ward`, `arb` (+ `.sha256`) | `build` | <!-- rename:keep -->
 | `ghcr.io/archeto/archeto-controller`, `…/archeto-worker-base` | `ghcr.io/wardmast/wardmast-controller`, `…/wardmast-worker-base` | `publish-oci`, `publish-oci-fips` |
 | `oci://ghcr.io/archeto/charts/archeto-node` | `oci://ghcr.io/wardmast/charts/wardmast-node` | `publish-oci` |
 

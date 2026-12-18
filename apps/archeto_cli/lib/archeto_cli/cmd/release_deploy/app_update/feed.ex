@@ -5,7 +5,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.Feed do
   The feed address is `WARDMAST_UPDATE_FEED`:
 
     * unset, or `github:owner/repo` — the public GitHub Releases of that repo
-      (default `Archeto/archeto`; GitHub redirects the old `Wardmast/wardmast`). The newest non-draft, non-prerelease release
+      (default `Archeto/archeto`; GitHub redirects the pre-transfer slug). The newest non-draft, non-prerelease release
       is "latest"; its `archeto-<tag>-update.json` asset
       (releases before the rename carry `wardmast-` or `arbiter-<tag>-update.json`, still read) is the manifest and its
       other assets carry the artifacts.
