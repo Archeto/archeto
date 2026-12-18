@@ -31,6 +31,8 @@ defmodule Archeto.Nodes.HomeBundles.Rehydrate do
   removed only once the clone is complete. A clone found while its marker is still
   there (the server died mid-build) is discarded and built again, and a build that
   fails discards what it made, so a half-built clone is never taken for a checkout.
+  The lazy rebuilds (`Archeto.Worker.Dispatch`'s resume, `Archeto.Nodes.Recovery`)
+  ask `marker_present?/2` before they take a clone that is on disk.
   The marker lives on the same cache root as the clone, so losing one loses both.
 
   ## At boot (`all/1`)
@@ -128,9 +130,23 @@ defmodule Archeto.Nodes.HomeBundles.Rehydrate do
     LocalCompare.repo_path(workspace, repo)
   end
 
+  @doc """
+  True when a rebuild of the clone at `path`, from the main repo `repo_path`, was cut
+  short: its marker (`arbiter-rehydrate/<leaf>` in the main repo's git dir) is still
+  there. The server died mid-build, or the boot step's per-ticket timeout killed it
+  (`all/1`), so the clone on disk may lack its checkpoint and uncommitted work.
+  `run/2` discards such a clone and builds it again; a caller that would take a clone
+  because it is on disk asks this first.
+  """
+  @spec marker_present?(Path.t(), Path.t() | nil) :: boolean()
+  def marker_present?(path, repo_path) when is_binary(path) and is_binary(repo_path),
+    do: File.exists?(marker(repo_path, path))
+
+  def marker_present?(_path, _repo_path), do: false
+
   # A checkout is there, and no rebuild of it was cut short.
   defp complete?(path, repo_path) do
-    File.exists?(Path.join(path, ".git")) and not File.exists?(marker(repo_path, path))
+    File.exists?(Path.join(path, ".git")) and not marker_present?(path, repo_path)
   end
 
   defp marker(repo_path, path) do

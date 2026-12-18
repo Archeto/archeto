@@ -1705,7 +1705,8 @@ defmodule Archeto.Worker.Dispatch do
   #
   # K8S-12: a missing worktree is rebuilt from the object store when the ticket's home
   # clone was mirrored there (`rehydrate_worktree/3`), so a resume after the cache root
-  # was lost continues the work rather than refusing it.
+  # was lost continues the work rather than refusing it. So is one a rebuild left half
+  # built (`half_built?/2`).
   defp resume_worktree(%Issue{} = task, repo) do
     case resolve_repo_path(task, repo) do
       repo_path when is_binary(repo_path) ->
@@ -1713,6 +1714,7 @@ defmodule Archeto.Worker.Dispatch do
 
         cond do
           not File.dir?(path) -> rehydrate_worktree(task, repo, repo_path)
+          half_built?(path, repo_path) -> rehydrate_worktree(task, repo, repo_path)
           Worktree.detached?(path) == {:ok, true} -> {:error, :no_outpost}
           true -> {:ok, path}
         end
@@ -1721,6 +1723,14 @@ defmodule Archeto.Worker.Dispatch do
         {:error, :repo_unknown}
     end
   end
+
+  # A rebuild of the clone that was cut short (the server died mid-build, or the boot
+  # step's per-ticket timeout killed it) left it on disk without the run's checkpoint
+  # and uncommitted work, and left its marker in the main repo. With mirroring on it
+  # is rebuilt, which discards it first. With mirroring off nothing can rebuild it,
+  # and it is taken as it is.
+  defp half_built?(path, repo_path),
+    do: HomeBundles.enabled?() and HomeBundles.Rehydrate.marker_present?(path, repo_path)
 
   # The lazy half of the boot rebuild (`Archeto.Nodes.HomeBundles`, design bd-1ox9yn
   # §5.3). Nothing mirrored for the ticket, or mirroring off (a host install, whose

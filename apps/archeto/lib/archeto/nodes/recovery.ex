@@ -356,8 +356,9 @@ defmodule Archeto.Nodes.Recovery do
   The checkout context a run's recovery is authorized against: the home clone the run
   was placed from (the ticket's preserved worktree), its branch and base, the paths
   seeded into it, the run's config dir, and the ticket and repo the ingest mirrors the
-  clone under (`Archeto.Nodes.HomeBundles`, K8S-12). A clone the cache root lost is
-  rebuilt from its mirror first (`HomeBundles.rehydrate/2`). `{:error, reason}` when
+  clone under (`Archeto.Nodes.HomeBundles`, K8S-12). A clone the cache root lost, or
+  one a rebuild left half built, is rebuilt from its mirror first
+  (`HomeBundles.rehydrate/2`). `{:error, reason}` when
   there is no home clone to take the work into: `:no_home_clone` (none, and nothing
   mirrored to rebuild it from), or `{:rehydrate_failed, reason}`.
   """
@@ -385,12 +386,13 @@ defmodule Archeto.Nodes.Recovery do
   end
 
   # The ticket's home clone, rebuilt from the object store when the cache root lost it
-  # (K8S-12). Mirroring off, or nothing mirrored: there is none.
+  # (K8S-12), or when a rebuild left it half built. Mirroring off, or nothing mirrored:
+  # there is none.
   defp home_clone(%Issue{} = issue, %Run{repo: repo}) do
     home = Worktree.worktree_path(BranchNamer.derive(issue))
 
     cond do
-      PrivateClone.clone?(home) ->
+      PrivateClone.clone?(home) and not half_built?(home) ->
         {:ok, home}
 
       not HomeBundles.enabled?() ->
@@ -403,6 +405,15 @@ defmodule Archeto.Nodes.Recovery do
           {:error, reason} -> {:error, {:rehydrate_failed, reason}}
         end
     end
+  end
+
+  # A rebuild cut short (the server died mid-build, or the boot step's per-ticket
+  # timeout killed it) leaves the clone without the run's checkpoint and uncommitted
+  # work, and its marker in the main repo the clone names. With mirroring on it is
+  # rebuilt, not taken. With mirroring off nothing can rebuild it.
+  defp half_built?(home) do
+    HomeBundles.enabled?() and
+      HomeBundles.Rehydrate.marker_present?(home, PrivateClone.main_repo(home))
   end
 
   # A ReviewGate run's `task_id` is synthetic (`<ticket>#review`, `<ticket>#review#impl<N>`);

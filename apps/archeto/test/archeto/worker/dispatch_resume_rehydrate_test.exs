@@ -2,8 +2,10 @@ defmodule Archeto.Worker.DispatchResumeRehydrateTest do
   @moduledoc """
   K8S-12 (design bd-1ox9yn §5.3): a resume whose home clone is gone rebuilds it from
   the object store (`Archeto.Nodes.HomeBundles`) instead of refusing with
-  `:no_outpost`, as long as the ticket's clone was mirrored. With nothing mirrored,
-  or with mirroring off (a host install on the `Local` store), it refuses as before.
+  `:no_outpost`, as long as the ticket's clone was mirrored. A clone a rebuild left
+  half built (its marker still in the main repo) is rebuilt too, not resumed in.
+  With nothing mirrored, or with mirroring off (a host install on the `Local`
+  store), it behaves as before.
 
   Driven through the real `Dispatch.resume/2` against a real repo with an origin
   (`Archeto.Test.ResumeSlotFixture`): the ticket was dispatched on a podman workspace
@@ -134,6 +136,54 @@ defmodule Archeto.Worker.DispatchResumeRehydrateTest do
     assert rev(clone, "refs/arbiter/checkpoint/" <> run) == work.checkpoint
     assert File.read!(Path.join(clone, "lib/untracked.ex")) == "untracked work\n"
     assert git!(clone, ["status", "--porcelain"]) =~ " M README.md"
+  end
+
+  # A rebuild the boot step's per-ticket timeout killed after attaching the clone leaves
+  # it on disk with its marker: a directory, on its branch, but without the run's work.
+  test "a clone a killed rebuild left half built (its marker still there) is rebuilt, not resumed in",
+       c do
+    enable!(c.store)
+    %{task: task, first: first, clone: clone, run: run} = parked!("half built")
+    work = node_work!(clone, run)
+    {:ok, _} = HomeBundles.mirror(clone, ticket: task.id, repo: @repo, run: run, event: :ingest)
+    branch = BranchNamer.derive(task)
+
+    %{clone: ^clone, marker: marker} =
+      half_built!(c.sandbox.repo, branch, base: PrivateClone.base(clone))
+
+    assert PrivateClone.clone?(clone)
+    refute File.exists?(Path.join(clone, "lib/untracked.ex"))
+    assert HomeBundles.Rehydrate.marker_present?(clone, c.sandbox.repo)
+    refute HomeBundles.Rehydrate.marker_present?(clone, nil)
+
+    assert {:ok, %{worker_pid: pid}} = Dispatch.resume(task.id, resume_opts())
+    assert pid != first.worker_pid
+    assert_receive {:spawned, _node}, 5_000
+
+    refute File.exists?(marker)
+    refute HomeBundles.Rehydrate.marker_present?(clone, c.sandbox.repo)
+    assert rev(clone, "refs/heads/" <> branch) == work.tip
+    assert rev(clone, "refs/arbiter/checkpoint/" <> run) == work.checkpoint
+    assert File.read!(Path.join(clone, "lib/untracked.ex")) == "untracked work\n"
+    assert git!(clone, ["status", "--porcelain"]) =~ " M README.md"
+  end
+
+  test "mirroring off: a clone with a marker is resumed in as it is, nothing could rebuild it",
+       c do
+    enable!(c.store)
+    %{task: task, clone: clone, run: run} = parked!("half built, then switched off")
+    node_work!(clone, run)
+    {:ok, _} = HomeBundles.mirror(clone, ticket: task.id, repo: @repo, run: run, event: :ingest)
+
+    %{clone: ^clone, marker: marker} =
+      half_built!(c.sandbox.repo, BranchNamer.derive(task), base: PrivateClone.base(clone))
+
+    enable!(c.store, enabled: false)
+
+    assert {:ok, %{worker_pid: _}} = Dispatch.resume(task.id, resume_opts())
+    assert_receive {:spawned, _node}, 5_000
+    assert File.exists?(marker)
+    refute File.exists?(Path.join(clone, "lib/untracked.ex"))
   end
 
   test "nothing mirrored for the ticket: the resume is refused with :no_outpost, as before",

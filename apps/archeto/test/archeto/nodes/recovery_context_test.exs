@@ -151,6 +151,54 @@ defmodule Archeto.Nodes.RecoveryContextTest do
                work.checkpoint
     end
 
+    # The boot step's per-ticket timeout killed the rebuild after it attached the clone:
+    # a private clone on its branch, without the run's work, and the rebuild's marker.
+    defp mirrored_then_half_built!(c) do
+      run = run_for(c.task, c.ws, "/cfg/dir")
+      work = HomeBundleFixture.node_work!(c.clone, run.id)
+
+      {:ok, _} =
+        HomeBundles.mirror(c.clone,
+          ticket: c.task.id,
+          repo: "trib/repo",
+          run: run.id,
+          event: :ingest
+        )
+
+      lose_cache_root!(c)
+      %{marker: marker} = HomeBundleFixture.half_built!(c.main, c.branch, base: "main")
+      refute File.exists?(Path.join(c.clone, "lib/untracked.ex"))
+      %{run: run, work: work, marker: marker}
+    end
+
+    test "a clone a killed rebuild left half built (its marker still there) is rebuilt, not taken",
+         c do
+      %{run: run, work: work, marker: marker} = mirrored_then_half_built!(c)
+
+      assert {:ok, ctx} = Recovery.context(run)
+      assert ctx.home == c.clone
+      refute File.exists?(marker)
+      assert HomeBundleFixture.git!(c.clone, ["rev-parse", "HEAD"]) == work.tip
+
+      assert HomeBundleFixture.git!(c.clone, ["rev-parse", "refs/arbiter/checkpoint/#{run.id}"]) ==
+               work.checkpoint
+
+      assert File.read!(Path.join(c.clone, "lib/untracked.ex")) == "untracked work\n"
+    end
+
+    test "with mirroring off, a clone with a marker is taken as it is: nothing could rebuild it",
+         c do
+      %{run: run, marker: marker} = mirrored_then_half_built!(c)
+      HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(c.tmp_dir, "objects")),
+        enabled: false
+      )
+
+      assert {:ok, ctx} = Recovery.context(run)
+      assert ctx.home == c.clone
+      assert File.exists?(marker)
+      refute File.exists?(Path.join(c.clone, "lib/untracked.ex"))
+    end
+
     test "with nothing mirrored there is still no home clone", c do
       run = run_for(c.task, c.ws, nil)
       lose_cache_root!(c)

@@ -13,6 +13,7 @@ defmodule Archeto.Test.HomeBundleFixture do
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   alias Archeto.ObjectStore.Config, as: StoreConfig
+  alias Archeto.Worker.Worktree
 
   @env [{"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_SYSTEM", "/dev/null"}]
 
@@ -135,6 +136,43 @@ defmodule Archeto.Test.HomeBundleFixture do
     after
       File.rm(index)
     end
+  end
+
+  @doc """
+  What a home-clone rebuild (`Archeto.Nodes.HomeBundles.Rehydrate`) leaves on disk
+  when it is killed after attaching the clone, as the boot step's per-ticket timeout
+  kills one: the private clone on `branch` as the main repo `main` has it, with no
+  checkpoint or uncommitted work re-applied, and the rebuild's marker,
+  `arbiter-rehydrate/<leaf>` in the main repo's git dir, still there. Whatever was
+  at the clone's path is removed first. The rebuild sets `branch` in the main repo
+  before it attaches, so a `branch` missing there is created at `:base` (default
+  `HEAD`), which also goes to `Worktree.attach/3`. Returns `%{clone: path, marker: path}`.
+  """
+  @spec half_built!(Path.t(), String.t(), keyword()) :: %{clone: Path.t(), marker: Path.t()}
+  def half_built!(main, branch, opts \\ []) do
+    File.rm_rf!(Worktree.worktree_path(branch))
+
+    {_, missing} =
+      System.cmd("git", ["rev-parse", "--verify", "-q", "refs/heads/" <> branch],
+        cd: main,
+        env: @env,
+        stderr_to_stdout: true
+      )
+
+    if missing != 0, do: git!(main, ["branch", branch, Keyword.get(opts, :base) || "HEAD"])
+
+    {:ok, clone} =
+      Worktree.attach(main, branch,
+        layout: :private_clone,
+        base: Keyword.get(opts, :base),
+        seed: false
+      )
+
+    git_dir = git!(main, ["rev-parse", "--absolute-git-dir"])
+    marker = Path.join([git_dir, "arbiter-rehydrate", Path.basename(clone)])
+    File.mkdir_p!(Path.dirname(marker))
+    File.write!(marker, "a-run-the-timeout-killed\n")
+    %{clone: clone, marker: marker}
   end
 
   @doc "A fixed identity for commits made in a clone (its config may not be written)."
