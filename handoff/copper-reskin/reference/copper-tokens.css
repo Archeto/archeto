@@ -1,0 +1,165 @@
+/* Archeto copper tokens: the values for apps/archeto_web/assets/css/app.css.
+   Paste the lines into the EXISTING blocks; keep their selectors and indentation
+   (test/archeto_web/css_tokens_test.exs parses them). See HANDOFF.md section 2. */
+
+/* ---- :root (light) : color tokens ---- */
+  --arb-canvas: #FAF5EF;
+  --arb-canvas-sunken: #FDFAF7;
+  --arb-chrome: #F2E8DF;
+  --arb-panel: #FFFFFF;
+  --arb-panel-alt: #FFFFFF;
+  --arb-raised: #FFFFFF;
+  --arb-raised-hover: #F6EFE7;
+  --arb-line: #D6C6B9;
+  --arb-line-soft: #E6DBD1;
+  --arb-line-strong: #917F73;
+  --arb-text-primary: #29201D;
+  --arb-text-body: #362B28;
+  --arb-text-muted: #6E5E55;
+  --arb-text-faint: #756359;
+  --arb-text-ghost: #AEA299;
+  --arb-accent: #9C4E2E;
+  --arb-accent-hover: #824023;
+  --arb-accent-active: #72341D;
+  --arb-accent-ink: #FFFFFF;
+  --arb-accent-soft: #F4E2D6;
+  --arb-live: #216B45;
+  --arb-live-wash: #E3F1E7;
+  --arb-live-edge: #216B4566;
+  --arb-live-ink: #FFFFFF;
+  --arb-fail: #A92E34;
+  --arb-fail-wash: #FBE5E4;
+  --arb-fail-edge: #A92E3466;
+  --arb-fail-ink: #FFFFFF;
+  --arb-info: #265A8A;
+  --arb-info-wash: #E4EDF8;
+  --arb-info-edge: #265A8A66;
+  --arb-info-ink: #FFFFFF;
+  --arb-fail-text: #A92E34;
+  --arb-attention: #805507;
+  --arb-attention-fill: #F1C36B;
+  --arb-attention-ink: #29201D;
+  --arb-attention-wash: #FFF0C8;
+  --arb-attention-edge: #80550766;
+  --arb-proposal: #6B4BA8;
+  --arb-proposal-ink: #FFFFFF;
+  --arb-proposal-wash: #EDE9F5;
+  --arb-proposal-edge: #6B4BA866;
+  --arb-done: #756359;
+  --arb-done-wash: #F2E8DF;
+  --arb-done-edge: #D6C6B9;
+  --arb-term-bg: #FFFFFF;
+  --arb-term-fg: #29201D;
+  --arb-term-cursor: #9C4E2E;
+  --arb-term-selection: #D6C6B999;
+  --brand-mark: #B56842;
+  --shadow-float: 0 8px 24px rgba(41, 32, 29, 0.18);
+  /* semantic aliases that change */
+  --accent-primary: var(--arb-accent);
+  --accent-primary-ink: var(--arb-accent-ink);
+  --text-link: var(--arb-accent);
+  --text-link-hover: var(--arb-accent-hover);
+  --focus-ring: #9C4E2E;
+  /* fonts */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* delete: --wm-accent, --wm-accent-ink */
+
+/* ---- both dark blocks: @media (prefers-color-scheme: dark) :root:not([data-theme="light"]) AND [data-theme="dark"] ---- */
+  --arb-canvas: #211A17;
+  --arb-canvas-sunken: #231B18;
+  --arb-chrome: #251D1A;
+  --arb-panel: #29201D;
+  --arb-panel-alt: #2D231F;
+  --arb-raised: #352A25;
+  --arb-raised-hover: #3D302A;
+  --arb-line: #4C3B32;
+  --arb-line-soft: #40322B;
+  --arb-line-strong: #A08777;
+  --arb-text-primary: #FAF5EF;
+  --arb-text-body: #EFE8E0;
+  --arb-text-muted: #C4B4A8;
+  --arb-text-faint: #B9A497;
+  --arb-text-ghost: #706159;
+  --arb-accent: #D28A62;
+  --arb-accent-hover: #E6A77D;
+  --arb-accent-active: #C77B55;
+  --arb-accent-ink: #211A17;
+  --arb-accent-soft: #452C21;
+  --arb-live: #81CBA1;
+  --arb-live-wash: #233D2E;
+  --arb-live-edge: #81CBA166;
+  --arb-live-ink: #211A17;
+  --arb-fail: #F5A0A0;
+  --arb-fail-wash: #48282A;
+  --arb-fail-edge: #F5A0A066;
+  --arb-fail-ink: #211A17;
+  --arb-info: #9BC6F3;
+  --arb-info-wash: #233446;
+  --arb-info-edge: #9BC6F366;
+  --arb-info-ink: #211A17;
+  --arb-fail-text: #F5A0A0;
+  --arb-attention: #F1C36B;
+  --arb-attention-fill: #F1C36B;
+  --arb-attention-ink: #29201D;
+  --arb-attention-wash: #41341F;
+  --arb-attention-edge: #F1C36B66;
+  --arb-proposal: #B9A3EB;
+  --arb-proposal-ink: #211A17;
+  --arb-proposal-wash: #40353E;
+  --arb-proposal-edge: #B9A3EB66;
+  --arb-done: #B9A497;
+  --arb-done-wash: #352A25;
+  --arb-done-edge: #4C3B32;
+  --arb-term-bg: #130E0C;
+  --arb-term-fg: #E9E1D9;
+  --arb-term-cursor: #D28A62;
+  --arb-term-selection: #4C3B3299;
+  --brand-mark: #D28A62;
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --focus-ring: #E6A77D;
+  /* delete: --wm-accent, --wm-accent-ink, --text-link-hover */
+
+/* ---- daisyUI light theme plugin block: --color-* lines ---- */
+  --color-base-100: #FFFFFF;
+  --color-base-200: #F2E8DF;
+  --color-base-300: #D6C6B9;
+  --color-base-content: #362B28;
+  --color-primary: #9C4E2E;
+  --color-primary-content: #FFFFFF;
+  --color-secondary: #756359;
+  --color-secondary-content: #FFFFFF;
+  --color-accent: #6B4BA8;
+  --color-accent-content: #FFFFFF;
+  --color-neutral: #FFFFFF;
+  --color-neutral-content: #29201D;
+  --color-info: #265A8A;
+  --color-info-content: #FFFFFF;
+  --color-success: #216B45;
+  --color-success-content: #FFFFFF;
+  --color-warning: #F1C36B;
+  --color-warning-content: #29201D;
+  --color-error: #A92E34;
+  --color-error-content: #FFFFFF;
+
+/* ---- daisyUI dark theme plugin block: --color-* lines ---- */
+  --color-base-100: #29201D;
+  --color-base-200: #251D1A;
+  --color-base-300: #4C3B32;
+  --color-base-content: #EFE8E0;
+  --color-primary: #D28A62;
+  --color-primary-content: #211A17;
+  --color-secondary: #B9A497;
+  --color-secondary-content: #211A17;
+  --color-accent: #B9A3EB;
+  --color-accent-content: #211A17;
+  --color-neutral: #352A25;
+  --color-neutral-content: #FAF5EF;
+  --color-info: #9BC6F3;
+  --color-info-content: #211A17;
+  --color-success: #81CBA1;
+  --color-success-content: #211A17;
+  --color-warning: #F1C36B;
+  --color-warning-content: #29201D;
+  --color-error: #F5A0A0;
+  --color-error-content: #211A17;
