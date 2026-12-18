@@ -317,6 +317,26 @@ defmodule ArchetoWeb.BoardLifecycleLiveTest do
   # ---- 4. system alerts -------------------------------------------------------
 
   describe "system alerts in the swimlane" do
+    test "Dismiss clears an operator-owned alert", %{conn: conn, ws: ws} do
+      {:ok, alert} =
+        Alerts.raise_alert(%{
+          kind: :credential_expired,
+          key: "gemini:dismiss-#{ws.id}",
+          workspace_id: ws.id,
+          subject: "Gemini credentials expired"
+        })
+
+      view = live_board(conn)
+      assert has_element?(view, "#dismiss-alert-#{alert.id}")
+
+      view |> element("#dismiss-alert-#{alert.id}") |> render_click()
+      _ = :sys.get_state(view.pid)
+      render_async_settled(view, @async_timeout)
+
+      refute has_element?(view, "#lane-alert-#{alert.id}")
+      assert Alerts.active(kind: :credential_expired) == []
+    end
+
     test "an active alert is a lane card with no ticket, and a cleared one goes", %{
       conn: conn,
       ws: ws

@@ -58,6 +58,35 @@ defmodule Archeto.Messages.CoordinatorNotifierAlertsTest do
       no_mail(ws)
     end
 
+    test "alerts are keyed by a stable adapter name, never inspect(module), and clear for gemini and claude" do
+      for {adapter, name} <- [
+            {Archeto.Agents.Gemini, "gemini"},
+            {Archeto.Agents.Claude, "claude"}
+          ] do
+        ws = uniq("ws")
+
+        CoordinatorNotifier.credential_expired(
+          %{workspace_id: ws},
+          adapter,
+          oauth_401_reason(2),
+          :usage_poll
+        )
+
+        alert = only_alert(:credential_expired)
+        assert alert.key == "#{name}:usage_poll"
+        refute alert.key =~ "Archeto"
+
+        assert :ok =
+                 CoordinatorNotifier.credential_restored(
+                   %{workspace_id: ws},
+                   adapter,
+                   :usage_poll
+                 )
+
+        assert Alerts.active(kind: :credential_expired) == []
+      end
+    end
+
     test "N failing cycles keep one active alert whose detail tracks the latest" do
       ws = uniq("ws")
 

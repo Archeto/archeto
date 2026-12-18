@@ -59,7 +59,7 @@ defmodule Archeto.Accounts.LoginCompletionTest do
     {:ok, _} =
       Alerts.raise_alert(%{
         kind: :credential_expired,
-        key: "#{inspect(Claude)}:worker_report",
+        key: "claude:worker_report",
         detail: "expired"
       })
   end
@@ -87,7 +87,7 @@ defmodule Archeto.Accounts.LoginCompletionTest do
     assert dir |> File.ls!() |> Enum.sort() == [".credentials.json"]
 
     # alert cleared
-    assert {:ok, []} = Alerts.clear(:credential_expired, "#{inspect(Claude)}:worker_report")
+    assert {:ok, []} = Alerts.clear(:credential_expired, "claude:worker_report")
 
     # quota poller poked for the poller account
     assert_receive {:quota_poll, account_id}
