@@ -267,6 +267,9 @@ defmodule ArchetoWeb.Api.ServerController do
   # K8S-8: put/head/delete of a probe object on the configured object store.
   def object_store(conn, _params), do: json(conn, Archeto.Doctor.ObjectStore.report())
 
+  # K8S-14: the pod-mode doctor rows; empty outside pod mode.
+  def pod_mode(conn, _params), do: json(conn, Archeto.Doctor.PodMode.report())
+
   def tmux(conn, _params), do: json(conn, LoginRunner.tmux_diagnosis())
 
   # bd-7pnat1: which providers / sandbox backends this install uses, so

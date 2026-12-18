@@ -298,13 +298,19 @@ defmodule Archeto.Nodes.Placement do
   def kinds, do: @kinds
 
   @doc """
-  The mode a workspace asks for: `worker.placement`, defaulting to `:local_only`.
+  The mode a workspace asks for: `worker.placement`, defaulting to `:local_only`
+  (`:remote_only` in pod mode, `Archeto.PodMode`).
   An unknown or malformed value is `:local_only` too: a typo must not send a
   sensitive workspace's runs to a remote machine.
   """
   @spec mode(map() | nil) :: mode()
+  def mode(%{config: %{"worker" => %{"placement" => nil}}}), do: default_mode()
   def mode(%{config: %{"worker" => %{"placement" => value}}}), do: parse_mode(value)
-  def mode(_), do: :local_only
+  def mode(_), do: default_mode()
+
+  # Pod mode (K8S-14): the pod is not a worker host, so a workspace that says nothing
+  # places `remote_only`. An explicit value, even `local_only`, is the operator's.
+  defp default_mode, do: if(Archeto.PodMode.enabled?(), do: :remote_only, else: :local_only)
 
   defp parse_mode(value) when is_binary(value) do
     Enum.find(@modes, :local_only, &(Atom.to_string(&1) == value))

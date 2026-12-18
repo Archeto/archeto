@@ -77,6 +77,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       {"last_deploy", :core, nil, :always, plain(&check_last_deploy/0)},
       {"migrations", :core, nil, :always, plain(&check_migrations/0)},
       {"object_store", :core, nil, :always, plain(&check_object_store/0)},
+      {"pod_mode", :core, nil, :always, plain(&check_pod_mode/0)},
       {"restart_safety", :core, nil, :always, plain(&check_restart_safety/0)},
       {"merge_routing", :core, nil, :always, plain(&check_merge_routing/0)},
       {"nodes", :core, nil, :always, plain(&check_nodes/0)},
@@ -1699,6 +1700,47 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
         unknown_result("object store", other)
     end
   end
+
+  # K8S-14 (bd-7n30mb): in pod mode the server reports its pod-specific rows (screenshot
+  # capture feasibility, PTY sessions unsupported, install id source). Outside pod mode, and
+  # against a server that predates the endpoint, there is nothing to say: no rows.
+  defp check_pod_mode do
+    case Client.get("/api/server/pod_mode") do
+      {:ok, %{"enabled" => true, "checks" => checks}} when is_list(checks) ->
+        Enum.map(checks, &pod_mode_result/1)
+
+      {:ok, _} ->
+        []
+
+      {:error, %Client.Error{kind: :http, status: 404}} ->
+        []
+
+      {:error, %Client.Error{kind: :http, status: status} = err} when status != 404 ->
+        [server_error_result("pod mode", err)]
+
+      other ->
+        [unknown_result("pod mode", other)]
+    end
+  end
+
+  @pod_mode_names %{
+    "screenshots" => "pod mode: screenshots",
+    "pty_sessions" => "pod mode: PTY sessions",
+    "install_id" => "pod mode: install id"
+  }
+
+  defp pod_mode_result(%{"id" => id} = row) do
+    %Result{
+      name: Map.get(@pod_mode_names, id, "pod mode: " <> id),
+      status: pod_mode_status(row["status"]),
+      detail: row["detail"],
+      hint: row["hint"]
+    }
+  end
+
+  defp pod_mode_status("ok"), do: :ok
+  defp pod_mode_status("fail"), do: :fail
+  defp pod_mode_status(_), do: :warn
 
   # BND-11: configured self-hosted forge hosts reachable with the forge CA bundle.
   defp check_forge_reach do

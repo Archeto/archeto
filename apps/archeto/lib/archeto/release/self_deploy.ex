@@ -75,7 +75,8 @@ defmodule Archeto.Release.SelfDeploy do
   def start(tag, opts \\ [])
 
   def start(tag, opts) when is_binary(tag) do
-    with :ok <- validate_tag(tag),
+    with :ok <- ensure_not_pod_mode(),
+         :ok <- validate_tag(tag),
          :ok <- ensure_in_app_updatable(tag),
          :ok <- ensure_cli(),
          :ok <- ensure_not_running() do
@@ -83,7 +84,9 @@ defmodule Archeto.Release.SelfDeploy do
     end
   end
 
-  def start(_, _opts), do: {:error, :invalid_tag}
+  def start(_, _opts) do
+    with :ok <- ensure_not_pod_mode(), do: {:error, :invalid_tag}
+  end
 
   @doc """
   How many workers are running — an upper bound on what the CLI's live-worker
@@ -138,6 +141,13 @@ defmodule Archeto.Release.SelfDeploy do
 
   defp validate_tag(tag) do
     if Regex.match?(@tag_re, tag), do: :ok, else: {:error, :invalid_tag}
+  end
+
+  # Pod mode (K8S-14): the image is the release; the server never swaps itself.
+  defp ensure_not_pod_mode do
+    if Archeto.PodMode.enabled?(),
+      do: {:error, {:managed_elsewhere, Archeto.PodMode.update_refusal()}},
+      else: :ok
   end
 
   # A desktop install nothing else manages is updated by the in-app updater; one
