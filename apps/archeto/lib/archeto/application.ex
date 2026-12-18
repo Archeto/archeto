@@ -300,6 +300,9 @@ defmodule Archeto.Application do
         Archeto.Sessions.OrphanReaper,
         # bd-9iv4qd: reclaims worktree-root leaves whose gitdir is gone.
         Archeto.Worker.WorktreeSweeper,
+        # K8S-12: expires a closed ticket's home-clone bundles after the grace
+        # period (inert while mirroring is off).
+        Archeto.Nodes.HomeBundles.Expirer,
         # bd-9r5jdt: single-flight worker-image builds, and the weekly base
         # refresh + prune (inert until an image has been built).
         Archeto.Worker.Image.Builder,

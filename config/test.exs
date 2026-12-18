@@ -313,6 +313,9 @@ config :archeto, :sessions_soft_budget, enabled: false
 # bd-9iv4qd: tests drive `Archeto.Worker.WorktreeSweeper.sweep_once/1` directly.
 config :archeto, :worktree_sweeper, enabled: false
 
+# K8S-12: tests drive `Archeto.Nodes.HomeBundles.expire/1` (or their own Expirer).
+config :archeto, :home_bundles_expirer, enabled: false
+
 # bd-9r5jdt: the weekly image refresh is driven by `Refresher.run_now/2` in tests.
 config :archeto, :worker_image_refresher, enabled: false
 
