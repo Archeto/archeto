@@ -199,10 +199,15 @@ defmodule ArchetoCli.Cmd.Attach do
 
   # --- list / get -------------------------------------------------------------
 
-  defp print_list(body, _atts, %{json: true}), do: Output.emit_json(body)
-  defp print_list(_body, [], _opts), do: IO.puts("(no attachments)")
+  defp print_list(body, atts, opts) do
+    cond do
+      opts[:json] -> Output.emit_json(body)
+      atts == [] -> IO.puts("(no attachments)")
+      true -> print_rows(atts)
+    end
+  end
 
-  defp print_list(_body, atts, _opts) do
+  defp print_rows(atts) do
     Enum.each(atts, fn a ->
       IO.puts(
         Enum.join(

@@ -911,7 +911,6 @@ defmodule ArchetoWeb.TaskDetailLive do
 
   defp attachment_error({_kind, message}) when is_binary(message), do: message
   defp attachment_error({_kind, message, _meta}) when is_binary(message), do: message
-  defp attachment_error(_), do: "Could not attach the files."
 
   @impl true
   def handle_async(:header, {:ok, header}, socket) do
