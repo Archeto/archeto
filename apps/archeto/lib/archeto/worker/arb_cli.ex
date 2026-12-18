@@ -122,7 +122,8 @@ defmodule Archeto.Worker.ArbCli do
   @doc """
   The host's `arb` escript, or `nil`: `:arb_path` when given (`nil` included),
   else `arb` on `PATH` (`:find_executable`, default `System.find_executable/1`),
-  else where self-deploy installs it (`ARB_INSTALL_BIN`, default
+  else where self-deploy installs it (`ARCHETO_INSTALL_BIN`, or the
+  `WARDMAST_` / legacy `ARB_INSTALL_BIN` spellings; default
   `~/.local/bin/arb`; `:installed_arb_path` overrides it, and a test that
   injects `:find_executable` gets no fallback, so the host's home never leaks
   into a spec). The coordinator's own `PATH` need not carry `arb` (a systemd
@@ -148,7 +149,7 @@ defmodule Archeto.Worker.ArbCli do
   end
 
   defp default_installed_arb do
-    case System.get_env("ARB_INSTALL_BIN") do
+    case Archeto.Env.get("WARDMAST_INSTALL_BIN") do
       p when is_binary(p) and p != "" -> Path.expand(p)
       _ -> Path.join(System.user_home!(), ".local/bin/arb")
     end

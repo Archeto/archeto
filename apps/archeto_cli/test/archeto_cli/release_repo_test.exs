@@ -4,10 +4,22 @@ defmodule ArchetoCli.ReleaseRepoTest do
 
   alias ArchetoCli.ReleaseRepo
 
+  @vars ~w(ARCHETO_RELEASE_REPO WARDMAST_RELEASE_REPO ARB_RELEASE_REPO ARBITER_RELEASE_REPO)
+
   setup do
-    System.delete_env("ARB_RELEASE_REPO")
-    on_exit(fn -> System.delete_env("ARB_RELEASE_REPO") end)
+    Enum.each(@vars, &System.delete_env/1)
+    on_exit(fn -> Enum.each(@vars, &System.delete_env/1) end)
     :ok
+  end
+
+  # scripts/migrate-to-archeto.sh renames ARB_RELEASE_REPO in the env file to
+  # ARCHETO_RELEASE_REPO; the resolver must keep honouring it.
+  test "ARCHETO_RELEASE_REPO (what the R5 migration writes) wins over the legacy spelling" do
+    System.put_env("ARCHETO_RELEASE_REPO", "archeto/repo")
+    System.put_env("ARB_RELEASE_REPO", "legacy/repo")
+    Process.put(:bd2_build_release_repo, "build/repo")
+
+    assert ReleaseRepo.resolve() == {:ok, "archeto/repo", :env}
   end
 
   test "ARB_RELEASE_REPO wins over every other source" do

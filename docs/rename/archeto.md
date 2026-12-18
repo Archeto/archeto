@@ -2,7 +2,10 @@
 
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
-"What R3 did" under phase 3. R4-R8 follow this document.
+"What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
+phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
+operator runbook is `docs/migrate-to-archeto.md`. The remaining releases follow
+this document.
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
 as any change to the plan.
@@ -384,6 +387,60 @@ service` hint still saying `arb` (#1774).
 **Rollback:** the script's documented sequence: remove the symlink, move the home
 back, repoint `current`, restore `*.pre-archeto` units and the `.pre-migrate`
 env, rename logs. The DB is untouched, so it is a pure path move.
+
+#### What R5 did
+
+The script is `scripts/migrate-to-archeto.sh` (`--dry-run`, `--rollback`); its
+`FROM`/`TO`/`OLDER` lines are the parameters. The runbook, with the
+by-hand rollback, is `docs/migrate-to-archeto.md`. Tests:
+`ArchetoCli.Scripts.MigrateToArchetoTest` (fresh run, re-run, half-done run,
+refusals, rollback to the byte, env-key rewrite with untouched cloak lines, the
+split-brain check). Decisions that differ from the playbook above:
+
+- **The script does not stop the unit.** It refuses while one runs (step 1); the
+  operator stops it, takes the DB snapshot and starts the new unit afterwards.
+- **One release, both footprints.** The R5 CLI and server pick the names per
+  host: the generation whose unit or plist is installed (`archeto.service` /
+  `com.archeto.server`, else `wardmast.service` / `com.wardmast.server`, else
+  Archeto), and for files the new name if it exists, else the old one
+  (`Archeto.Footprint`: env file, server log, checkout env file, recorded
+  checkout, provider login dirs). So the release deploys before the move and
+  keeps working after a rollback. A fresh host gets `~/.archeto`
+  (`Archeto.Env.default_data_home/1`, `rel/env.sh.eex`, `scripts/install.sh`),
+  `archeto.service`, `archeto.env` and, for a LaunchDaemon, `_archeto` unless a
+  `_wardmast` home exists.
+- **Step 5:** the provider logins (`~/.cache/arbiter/worker-*`) move to
+  `~/.cache/archeto/` with a relative symlink at each old path, and only while
+  no `arb-run-*` scope is active. The dev roots, `~/.cache/arbiter/scratch` and
+  the jail caches do not move: live git worktrees and running workers name
+  them. The agy HOME link farm treats both generations' roots as boundaries,
+  because the old one is now a link into the new one.
+- **Step 6:** `$XDG_RUNTIME_DIR/arbiter` (session tmux sockets) and the
+  `wardmast-session-*` scope prefix stay: live sessions are found by them. The
+  operator socket stays in `/run/user/<uid>/arbiter` on a host with a
+  per-user runtime dir; elsewhere it is under `<data-home>/run` and moves with
+  the home. The one thing a running session depends on is its heartbeat
+  file, named after the data-home path: the script hard-links the new name to
+  the old file.
+- **Also frozen:** `wardmast.pid`, `release.cookie`, the `wardmast-deploy-*`
+  transient unit names, and the cloak-key variable names (read as
+  `WARDMAST_CLOAK_KEY*` until R8).
+- **Continuity undone:** `RELEASE_NODE` defaults to `<release>@127.0.0.1`
+  (`archeto@127.0.0.1`) and `doctor` finds either node name in epmd. Units,
+  plists and the node unit written by R5 exec `current/bin/archeto`; a host
+  that has not been moved, and an existing node, keep `bin/wardmast`, which
+  stays until R8.
+- **The fixes that followed the last migration:**
+  - The data-home split brain (#1640/#1643/#1645): `doctor` reads the pin in
+    the server's own order (`ARCHETO_` -> `WARDMAST_` -> `ARB_` -> `ARBITER_`,
+    empty is unset), applies drop-ins and `%h`, and fails on any disagreement.
+    The same directory through the `~/.wardmast` symlink only warns.
+  - The operator socket's fallback dir (#1515) and the LogRotator path (#1603)
+    follow the resolved data home and `Footprint.server_log/1`.
+  - The restart and unit hints (#1516, #1774) name the installed generation's
+    unit or label and `archeto install service`.
+  - The worker jail masks every env file of either generation and the migrate
+    backups (`Footprint.env_files/1`).
 
 ### Phase 5: cleanup (R8, dated)
 

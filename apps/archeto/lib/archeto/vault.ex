@@ -187,7 +187,9 @@ defmodule Archeto.Vault do
 
         Archeto encrypts workspace secrets at rest and refuses to start without
         an encryption key. Generate one and add it to your environment
-        (.wardmast.env or ~/.wardmast/wardmast.env):
+        (.archeto.env or ~/.archeto/archeto.env; .wardmast.env or
+        ~/.wardmast/wardmast.env on a host scripts/migrate-to-archeto.sh has
+        not moved):
 
             WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)"
 

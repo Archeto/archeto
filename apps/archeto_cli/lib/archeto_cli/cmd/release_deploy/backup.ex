@@ -386,7 +386,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Backup do
   # `arb install service` writes only ever holds plain or single/double-quoted
   # values.
   defp env_file do
-    path = Path.join(ReleaseFiles.data_home(), "wardmast.env")
+    path = Archeto.Footprint.env_file(ReleaseFiles.data_home())
 
     case File.read(path) do
       {:ok, body} ->

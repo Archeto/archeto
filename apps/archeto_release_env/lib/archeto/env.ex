@@ -152,7 +152,7 @@ defmodule Archeto.Env do
   @spec default_base_url() :: String.t()
   def default_base_url, do: "http://127.0.0.1:#{port()}"
 
-  @data_home_dirname ".wardmast"
+  @data_home_dirname ".archeto"
 
   @doc """
   The one place the Archeto data home is decided (bd-88syir). Every default
@@ -166,8 +166,9 @@ defmodule Archeto.Env do
     2. `ARCHETO_DATA_HOME`, then `WARDMAST_DATA_HOME`, then the legacy
        `ARB_DATA_HOME` / `ARBITER_DATA_HOME` via the shim in `get/2`;
     3. `default_data_home/1`: `<user home>/.archeto` when that directory
-       exists, else `.wardmast`, else `.arbiter`, else `.wardmast` (a fresh
-       install keeps the current name until the install-footprint release).
+       exists, else `.wardmast`, else `.arbiter`, else `.archeto` (a fresh
+       install starts on the Archeto name from the install-footprint
+       release, R5; `scripts/migrate-to-archeto.sh` moves an existing one).
 
   The result is an absolute, expanded path (`~` expands against `$HOME`).
   Empty values count as unset, so `WARDMAST_DATA_HOME=` falls through.
@@ -192,7 +193,7 @@ defmodule Archeto.Env do
   @doc """
   The data home when no variable names one: `<home>/.archeto` if it is a
   directory (a symlink to one counts), else `<home>/.wardmast`, else
-  `<home>/.arbiter`, else `<home>/.wardmast`.
+  `<home>/.arbiter`, else `<home>/.archeto`.
   """
   @spec default_data_home(String.t()) :: String.t()
   def default_data_home(home) when is_binary(home) do
@@ -201,6 +202,33 @@ defmodule Archeto.Env do
       File.dir?(path) && path
     end) || Path.join(home, @data_home_dirname)
   end
+
+  @doc """
+  The data home another process resolves, given its environment `env` (a
+  map of variable => value) and its user home `home`: the chain of
+  `data_home/0` without the `:data_dir` test seam. Empty values count as
+  unset, `~` and relative paths expand against `home` (a systemd user
+  unit's working directory), and a legacy spelling logs no deprecation:
+  it is not this VM's setting.
+
+  `arb doctor` uses it to ask where an installed unit's server will look,
+  without starting it (#1640: server, CLI and unit must agree).
+  """
+  @spec data_home_from(%{optional(String.t()) => String.t()}, String.t()) :: String.t()
+  def data_home_from(env, home) when is_map(env) and is_binary(home) do
+    names = [@archeto_prefix, @prefix | @legacy_prefixes] |> Enum.map(&(&1 <> "DATA_HOME"))
+
+    case Enum.find_value(names, &non_empty(Map.get(env, &1))) do
+      nil -> default_data_home(home)
+      dir -> expand_against(dir, home)
+    end
+  end
+
+  # `Path.expand/2` treats a leading `~` as this VM's home; expand it
+  # against the other process's home instead.
+  defp expand_against("~", home), do: Path.expand(home)
+  defp expand_against("~/" <> rest, home), do: Path.expand(rest, home)
+  defp expand_against(dir, home), do: Path.expand(dir, home)
 
   defp configured_data_home do
     seam =

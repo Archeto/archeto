@@ -1,22 +1,32 @@
 defmodule ArchetoCli.Cmd.Doctor.DataHome do
   @moduledoc """
-  `arb doctor`'s data-home split-brain check (bd-dt5f6c).
+  `arb doctor`'s data-home split-brain check (bd-dt5f6c; #1640 / #1643 /
+  #1645).
 
   A wrong data home means a wrong (empty) database, and nothing else says so.
   Four views of the home are compared:
 
     * the CLI's `Archeto.Env.data_home/0`;
-    * the home the installed plist / unit pins (`WARDMAST_DATA_HOME`);
-      no pin at all is a legacy install and warns;
+    * the home the installed plist / unit pins: `ARCHETO_DATA_HOME`, else
+      `WARDMAST_DATA_HOME`, else the legacy `ARB_DATA_HOME` /
+      `ARBITER_DATA_HOME` (the server's own order, an empty value unset;
+      a unit's drop-ins apply after it, `%h` is the user home); no pin at all
+      is a legacy install and warns;
     * the running server's own home (`GET /api/server/platform`:
       `data_home`, `database_path`, `pid_file_path`);
     * where `<home>/current` points (it must live inside the home).
 
-  Any disagreement is `:fail`, naming both paths and the fix. A live database
-  outside the home (an explicit `DATABASE_PATH`) is allowed but `:warn`ed.
+  Any disagreement is `:fail`, naming both paths and the fix. Paths that differ
+  only through a symlink are one directory: the R5 move
+  (`scripts/migrate-to-archeto.sh`) leaves `~/.wardmast` as a symlink to
+  `~/.archeto`, so a view still spelled `~/.wardmast` reaches the same
+  database. That is a `:warn` (move it to the real path before the symlink is
+  retired), not a split brain. A live database outside the home (an explicit
+  `DATABASE_PATH`) is allowed but `:warn`ed.
 
   Options (all optional; tests pass fixtures): `:cli_home`, `:unit_file`
-  (path or `nil`), `:server` (map or `nil` when unreachable), `:current_target`.
+  (path or `nil`), `:server` (map or `nil` when unreachable), `:current_target`,
+  `:user_home` (what a unit's `%h` stands for).
   """
 
   alias ArchetoCli.Client
@@ -24,26 +34,34 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
 
   @name "data home"
-  @fix "Re-run `archeto install service` from the shell whose WARDMAST_DATA_HOME you want, then `archeto restart`."
+  @fix "Re-run `archeto install service` from the shell whose ARCHETO_DATA_HOME " <>
+         "(or WARDMAST_DATA_HOME) you want, then `archeto restart`."
+
+  # The server's precedence (`Archeto.Env.data_home/0`), first non-empty wins.
+  @pin_vars ~w(ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME)
+
+  # Symlink hops followed before giving up on a path (a loop).
+  @max_links 40
 
   @spec check(keyword()) :: Result.t()
   def check(opts \\ []) do
     cli_home = Keyword.get_lazy(opts, :cli_home, &Archeto.Env.data_home/0) |> norm()
     unit_file = Keyword.get_lazy(opts, :unit_file, &installed_unit_file/0)
     server = Keyword.get_lazy(opts, :server, &fetch_server/0)
+    user_home = Keyword.get_lazy(opts, :user_home, &System.user_home!/0)
 
     current =
       Keyword.get_lazy(opts, :current_target, fn ->
         ReleaseFiles.current_target(Path.join(cli_home, "current"))
       end)
 
-    pin = pinned_home(unit_file)
+    pin = pinned_home(unit_file, user_home)
 
-    failures =
-      pin_failures(pin, cli_home) ++
-        server_failures(server, pin, cli_home) ++ current_failures(current, cli_home)
+    {pin_fail, pin_link} = pin_findings(pin, cli_home)
+    {srv_fail, srv_link} = server_findings(server, pin, cli_home)
 
-    warnings = pin_warnings(pin) ++ db_warnings(server, pin, cli_home)
+    failures = pin_fail ++ srv_fail ++ current_failures(current, cli_home)
+    warnings = pin_link ++ srv_link ++ pin_warnings(pin) ++ db_warnings(server, pin, cli_home)
 
     build(failures, warnings, cli_home, pin, server)
   end
@@ -74,36 +92,55 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
     }
   end
 
-  defp pin_failures({:pinned, pin}, cli_home) do
-    if norm(pin) == cli_home,
-      do: [],
-      else: [
-        "the installed service pins WARDMAST_DATA_HOME=#{pin} but the CLI resolves #{cli_home}"
-      ]
+  # `{failures, same-through-a-symlink warnings}` for the unit's pin vs the CLI.
+  defp pin_findings({:pinned, var, pin}, cli_home) do
+    compare(
+      pin,
+      cli_home,
+      "the installed service pins #{var}=#{pin} but the CLI resolves #{cli_home}"
+    )
   end
 
-  defp pin_failures(_, _), do: []
+  defp pin_findings(_, _), do: {[], []}
 
   defp pin_warnings(:legacy),
     do: [
-      "the installed service pins no WARDMAST_DATA_HOME (legacy install); re-run `archeto install service`"
+      "the installed service pins no data home (ARCHETO_DATA_HOME / WARDMAST_DATA_HOME; " <>
+        "legacy install); re-run `archeto install service`"
     ]
 
   defp pin_warnings(_), do: []
 
-  defp server_failures(%{"data_home" => srv} = _server, pin, cli_home) when is_binary(srv) do
+  defp server_findings(%{"data_home" => srv} = _server, pin, cli_home) when is_binary(srv) do
     {what, expected} =
       case pin do
-        {:pinned, p} -> {"the installed service pins", norm(p)}
+        {:pinned, _var, p} -> {"the installed service pins", norm(p)}
         _ -> {"the CLI resolves", cli_home}
       end
 
-    if norm(srv) == expected,
-      do: [],
-      else: ["the running server uses data home #{srv} but #{what} #{expected}"]
+    compare(srv, expected, "the running server uses data home #{srv} but #{what} #{expected}")
   end
 
-  defp server_failures(_, _, _), do: []
+  defp server_findings(_, _, _), do: {[], []}
+
+  # The same path: nothing. The same directory through a symlink: a warning.
+  # Anything else: the failure `message`.
+  defp compare(a, b, message) do
+    cond do
+      norm(a) == norm(b) ->
+        {[], []}
+
+      real(a) == real(b) ->
+        {[],
+         [
+           "#{norm(a)} and #{norm(b)} are the same directory through a symlink; " <>
+             "point everything at #{real(b)} before the symlink is retired"
+         ]}
+
+      true ->
+        {[message], []}
+    end
+  end
 
   defp current_failures(nil, _), do: []
 
@@ -116,7 +153,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   defp db_warnings(%{"database_path" => db} = server, pin, cli_home) when is_binary(db) do
     home =
       case {pin, server["data_home"]} do
-        {{:pinned, p}, _} -> norm(p)
+        {{:pinned, _var, p}, _} -> norm(p)
         {_, srv} when is_binary(srv) -> norm(srv)
         _ -> cli_home
       end
@@ -135,19 +172,39 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
 
   defp postgres_note(_), do: ""
 
-  defp inside?(path, home), do: String.starts_with?(norm(path) <> "/", home <> "/")
+  defp inside?(path, home), do: String.starts_with?(real(path) <> "/", real(home) <> "/")
 
   defp norm(path), do: path |> Path.expand() |> String.trim_trailing("/")
 
-  # :none (no unit installed) | :legacy (installed, no pin) | {:pinned, path}
-  defp pinned_home(nil), do: :none
+  # `path` with every symlink resolved, component by component (the stdlib has
+  # no realpath). A missing component ends the resolution there.
+  defp real(path), do: resolve(Path.split(norm(path)), "/", 0)
 
-  defp pinned_home(file) do
+  defp resolve(rest, acc, hops) when hops > @max_links, do: Path.join([acc | rest])
+  defp resolve([], acc, _hops), do: acc
+  defp resolve(["/" | rest], _acc, hops), do: resolve(rest, "/", hops)
+
+  defp resolve([part | rest], acc, hops) do
+    candidate = Path.join(acc, part)
+
+    case File.read_link(candidate) do
+      {:ok, target} -> resolve(Path.split(Path.expand(target, acc)) ++ rest, "/", hops + 1)
+      {:error, _} -> resolve(rest, candidate, hops)
+    end
+  end
+
+  # :none (no unit installed) | :legacy (installed, no pin) | :dev_unpinned |
+  # {:pinned, variable, path}
+  defp pinned_home(nil, _user_home), do: :none
+
+  defp pinned_home(file, user_home) do
     case File.read(file) do
       {:ok, body} ->
-        case pin_from(body) do
+        env = file |> drop_ins() |> Enum.reduce(pins(body), &Map.merge(&2, pins(&1)))
+
+        case Enum.find(@pin_vars, &(Map.get(env, &1, "") != "")) do
           nil -> if dev_mode?(body), do: :dev_unpinned, else: :legacy
-          path -> {:pinned, path}
+          var -> {:pinned, var, specifiers(Map.fetch!(env, var), user_home)}
         end
 
       _ ->
@@ -156,20 +213,54 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   end
 
   # A source-checkout (dev) install leaves the pin out on purpose unless the
-  # installing shell exported WARDMAST_DATA_HOME, so it is not a legacy install.
+  # installing shell exported a data home, so it is not a legacy install.
   defp dev_mode?(body) do
     String.contains?(body, ".run-server.sh") or
       String.contains?(body, "[dev-mode source checkout]")
   end
 
-  defp pin_from(body) do
-    plist = Regex.run(~r{<key>WARDMAST_DATA_HOME</key>\s*<string>([^<]*)</string>}, body)
-    unit = Regex.run(~r/^\s*Environment="?WARDMAST_DATA_HOME=([^"\n]*)"?\s*$/m, body)
+  # The contents of a unit's `<unit>.d/*.conf` drop-ins, in the order systemd
+  # applies them (a plist has none).
+  defp drop_ins(file) do
+    (file <> ".d")
+    |> Path.join("*.conf")
+    |> Path.wildcard()
+    |> Enum.sort()
+    |> Enum.flat_map(fn conf ->
+      case File.read(conf) do
+        {:ok, body} -> [body]
+        _ -> []
+      end
+    end)
+  end
 
-    case plist || unit do
-      [_, value] when value != "" -> unescape(value)
-      _ -> nil
-    end
+  # The data-home variables a plist or unit body sets (later lines win).
+  defp pins(body) do
+    plist =
+      for [_, var, value] <-
+            Regex.scan(~r{<key>([A-Z_]+_DATA_HOME)</key>\s*<string>([^<]*)</string>}, body),
+          var in @pin_vars,
+          into: %{},
+          do: {var, unescape(value)}
+
+    # One line may carry several assignments, each bare or double-quoted.
+    unit =
+      for [_, line] <- Regex.scan(~r/^\s*Environment=(.*)$/m, body),
+          token <- Regex.scan(~r/"([^"]*)"|(\S+)/, line, capture: :all_but_first),
+          [var, value] <- [token |> Enum.join() |> String.split("=", parts: 2)],
+          var in @pin_vars,
+          into: %{},
+          do: {var, value}
+
+    Map.merge(plist, unit)
+  end
+
+  # systemd's `%h` (the user's home) and `%%` in a unit value.
+  defp specifiers(value, user_home) do
+    value
+    |> String.replace("%%", <<0>>)
+    |> String.replace("%h", user_home)
+    |> String.replace(<<0>>, "%")
   end
 
   defp unescape(v),
@@ -179,6 +270,8 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
       |> String.replace("&lt;", "<")
       |> String.replace("&gt;", ">")
 
+  # The installed unit / plist of the generation `Supervisor.impl/0` detects
+  # (`archeto.service`, or the `wardmast.service` of an un-migrated host).
   defp installed_unit_file do
     sup = ArchetoCli.Supervisor.impl()
 
