@@ -139,6 +139,17 @@ defmodule ArchetoCli.Cmd.Account do
                                      token each poll and has the CLI refresh
                                      it. --env-var defaults to
                                      CLAUDE_CONFIG_DIR.
+      arb account rotate <ref> --kind cli_credentials_grant
+                                     --secret-file DIR/.credentials.json
+                                     The same dedicated Claude grant stored by
+                                     content (bd-832hdm), for a server with no
+                                     persistent disk (a pod): the file's
+                                     content is kept encrypted in the database
+                                     and the refresher rotates it there. Use
+                                     this instead of cli_credentials_path
+                                     when the server cannot see DIR; storing
+                                     one retires the other. --env-var defaults
+                                     to CLAUDE_CONFIG_DIR.
       arb account rotate <ref> --kind codex_auth_json --secret-file ~/.codex/auth.json
                                      (or - for stdin; never --secret)
                                      A codex account's ChatGPT login
@@ -886,6 +897,7 @@ defmodule ArchetoCli.Cmd.Account do
   # default env var and is sent as an absolute path: the server's cwd is not
   # the caller's.
   defp default_env_var("cli_credentials_path"), do: "CLAUDE_CONFIG_DIR"
+  defp default_env_var("cli_credentials_grant"), do: "CLAUDE_CONFIG_DIR"
   # bd-b2t0kw: where agy finds the key file the container spawn writes.
   defp default_env_var("service_account"), do: "GOOGLE_APPLICATION_CREDENTIALS"
   # bd-d6gt2i: where the codex CLI finds `auth.json`; the row is a file, never an env value.
@@ -896,6 +908,18 @@ defmodule ArchetoCli.Cmd.Account do
     case opts[:secret] do
       path when is_binary(path) and path != "" -> Path.expand(path)
       _ -> Output.die("account rotate --kind cli_credentials_path requires --secret DIR")
+    end
+  end
+
+  # A grant carries a refresh token: from the file or stdin only, never argv.
+  defp resolve_secret!("cli_credentials_grant", opts, args) do
+    if is_binary(opts[:secret]) do
+      Output.die(
+        "account rotate --kind cli_credentials_grant takes the grant file, never its content: " <>
+          "pass --secret-file <DIR/.credentials.json> or - (stdin)"
+      )
+    else
+      resolve_secret!(opts, args)
     end
   end
 

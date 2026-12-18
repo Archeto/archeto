@@ -66,7 +66,8 @@ defmodule ArchetoWeb.ProvidersLive do
     {"OAuth token", "oauth_token"},
     {"API key", "api_key"},
     {"CLI credentials file", "cli_credentials_file"},
-    {"Quota grant (config dir path)", "cli_credentials_path"}
+    {"Quota grant (config dir path)", "cli_credentials_path"},
+    {"Quota grant (stored .credentials.json)", "cli_credentials_grant"}
   ]
 
   # What a fresh credential form pre-fills per provider — the env var a
@@ -599,6 +600,11 @@ defmodule ArchetoWeb.ProvidersLive do
     do:
       "No readable Claude grant there (#{reason}). Log the config dir in first: " <>
         "`CLAUDE_CONFIG_DIR=<dir> claude auth login`."
+
+  defp error_message({:invalid_credentials_grant, reason}),
+    do:
+      "That is not a Claude `.credentials.json` with an access token (#{reason}). " <>
+        "Paste the file `claude auth login` wrote."
 
   defp error_message({:not_a_count, field}), do: "#{humanize(field)} must be a whole number ≥ 0."
   defp error_message({:merged_away, _}), do: "This account was merged into another one."

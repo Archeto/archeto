@@ -695,7 +695,15 @@ defmodule Archeto.Accounts.Endpoint do
       |> Ash.read!()
 
     has_oauth? =
-      Enum.any?(creds, &(&1.kind in [:oauth_token, :cli_credentials_file, :cli_credentials_path]))
+      Enum.any?(
+        creds,
+        &(&1.kind in [
+            :oauth_token,
+            :cli_credentials_file,
+            :cli_credentials_path,
+            :cli_credentials_grant
+          ])
+      )
 
     has_api_key? = Enum.any?(creds, &(&1.kind == :api_key))
     has_api_key? and not has_oauth?
