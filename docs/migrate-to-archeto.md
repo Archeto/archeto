@@ -165,11 +165,12 @@ finds such a home only through a pin in your shell, before the move as after it.
 
 To give that home the Archeto names, stop the server and do by hand what the
 script does for `~/.wardmast`: rename `wardmast.env` to `archeto.env` (mode
-0600) and `log/wardmast.log*` to `log/archeto.log*`, rename the operator keys in
-the env file to `ARCHETO_*` (leave every `*_CLOAK_KEY*` line as it is), point
-the unit's `EnvironmentFile=`, `StandardOutput=` and `StandardError=` at the new
-names, then `systemctl --user daemon-reload` and start it. Do this before R8
-retires the Wardmast-era fallbacks (`docs/rename/archeto.md`, phase 5).
+0600) and `log/wardmast.log*` to `log/archeto.log*`, and rename the operator
+keys to `ARCHETO_*` in the env file and the unit together, keeping the value the
+server sees today (leave every `*_CLOAK_KEY*` line as it is). Point the unit's
+`EnvironmentFile=`, `StandardOutput=` and `StandardError=` at the new names,
+then `systemctl --user daemon-reload` and start it. Do this before R8 retires
+the Wardmast-era fallbacks (`docs/rename/archeto.md`, phase 5).
 
 ## Which names a host uses
 
