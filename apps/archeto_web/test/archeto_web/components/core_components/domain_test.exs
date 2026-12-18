@@ -314,7 +314,7 @@ defmodule ArchetoWeb.CoreComponents.DomainTest do
       assert run(role: "custom_thing") =~ "custom_thing"
     end
 
-    test "the left rule carries the status: lime live, amber waiting/interrupted, red failed" do
+    test "the left rule carries the status: green live, amber waiting/interrupted, red failed" do
       assert run(status: "starting") =~ "border-l-[color:var(--arb-live)]"
       assert run(status: "working") =~ "border-l-[color:var(--arb-live)]"
       assert run(status: "waiting") =~ "border-l-[color:var(--arb-attention)]"

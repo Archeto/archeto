@@ -829,7 +829,7 @@ defmodule ArchetoWeb.ProvidersLive do
               class={[
                 "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
               ]}
             >
               Retry
@@ -961,7 +961,7 @@ defmodule ArchetoWeb.ProvidersLive do
             <article
               :for={row <- @rows}
               id={"account-#{row.account.id}"}
-              class="rounded-[var(--radius-panel)] border border-[var(--border-default)] bg-[var(--surface-panel)] overflow-hidden transition-shadow duration-150 hover:shadow-sm"
+              class="rounded-[var(--radius-panel)] border border-[var(--border-default)] bg-[var(--surface-panel)] overflow-hidden"
             >
               <header class="flex flex-wrap items-center gap-3 px-[18px] py-3 border-b border-[var(--border-default)]">
                 <span

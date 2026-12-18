@@ -413,7 +413,7 @@ defmodule ArchetoWeb.SettingsLive do
         <p class="m-0 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-label)] font-[family-name:var(--font-mono)]">
           <span>
             in force:
-            <span id={"settings-#{@id}-effective"} class="text-[var(--text-primary)]">
+            <span id={"settings-#{@id}-effective"} class="text-[var(--text-title)]">
               {@effective}
             </span>
           </span>
@@ -515,7 +515,7 @@ defmodule ArchetoWeb.SettingsLive do
         <p
           :if={@error}
           id="settings-output_offload-error"
-          class="m-0 text-[11px] text-[var(--status-error)]"
+          class="m-0 text-[11px] text-[var(--arb-fail-text)]"
         >
           {@error}
         </p>
@@ -686,7 +686,7 @@ defmodule ArchetoWeb.SettingsLive do
             <p class="m-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-label)] font-[family-name:var(--font-mono)]">
               <span>
                 status:
-                <span id="settings-crash-reporting-state" class="text-[var(--text-primary)]">
+                <span id="settings-crash-reporting-state" class="text-[var(--text-title)]">
                   {if @cr.enabled?, do: "on", else: "off"}
                 </span>
               </span>
@@ -717,7 +717,7 @@ defmodule ArchetoWeb.SettingsLive do
               class="m-0 mt-1 text-[11px] text-[var(--text-label)] font-[family-name:var(--font-mono)] break-all"
             >
               install id:
-              <span id="settings-crash-reporting-install-id" class="text-[var(--text-primary)]">
+              <span id="settings-crash-reporting-install-id" class="text-[var(--text-title)]">
                 {@cr.install_id}
               </span>
             </p>
@@ -760,7 +760,7 @@ defmodule ArchetoWeb.SettingsLive do
           <div class="text-[11px] font-medium text-[var(--text-label)] mb-1.5">
             Example payload that would be sent
           </div>
-          <pre class="m-0 overflow-x-auto text-[11px] leading-relaxed font-[family-name:var(--font-mono)] text-[var(--text-primary)]">{@cr.example_json}</pre>
+          <pre class="m-0 overflow-x-auto text-[11px] leading-relaxed font-[family-name:var(--font-mono)] text-[var(--text-title)]">{@cr.example_json}</pre>
         </div>
       </div>
     </Core.panel>

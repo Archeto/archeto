@@ -415,7 +415,7 @@ defmodule ArchetoWeb.WorkspaceDetailLive do
             class={[
               "h-[28px] shrink-0 cursor-pointer rounded-[var(--radius-field)] px-3",
               "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-              "text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+              "text-[12px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-title)]"
             ]}
           >
             Retry

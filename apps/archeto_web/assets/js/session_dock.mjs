@@ -362,7 +362,7 @@ export const SessionDock = {
 
   // The page's half of the size presets, and the measurement under it.
   //
-  // The column floor is a *font* measurement — 80 columns of Geist Mono at the
+  // The column floor is a *font* measurement — 80 columns of JetBrains Mono at the
   // terminal's 13px, not 80 of the fallback face's — so it is taken again when
   // the webfont lands, exactly as `session_terminal.mjs` re-measures xterm's
   // cell for the same reason. Until then the stylesheet's own default stands.

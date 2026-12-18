@@ -3521,7 +3521,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                       </span>
                     </div>
                     <div
-                      class="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]"
+                      class="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-field)]"
                       role="progressbar"
                       aria-valuenow={child_progress_pct(@task)}
                       aria-valuemin="0"
@@ -3748,7 +3748,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                     class={[
                       "rounded-[var(--radius-field)] border border-solid border-[var(--border-default)]",
                       "border-l-[length:var(--border-accent-width)] px-3 py-2",
-                      "bg-[var(--surface-sunken)]",
+                      "bg-[var(--surface-field)]",
                       message_accent(m.kind)
                     ]}
                   >
@@ -4280,7 +4280,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                   type="button"
                   phx-click="select_relationship_target"
                   phx-value-id={candidate.issue.id}
-                  class="flex w-full items-center gap-2 rounded-[var(--radius-field)] px-2 py-1.5 text-left hover:bg-[var(--surface-sunken)] transition-colors cursor-pointer"
+                  class="flex w-full items-center gap-2 rounded-[var(--radius-field)] px-2 py-1.5 text-left hover:bg-[var(--surface-field)] transition-colors cursor-pointer"
                 >
                   <code class="text-xs text-[var(--text-label)] shrink-0">{candidate.issue.id}</code>
                   <span class="truncate text-sm flex-1">{candidate.issue.title}</span>
@@ -4326,7 +4326,7 @@ defmodule ArchetoWeb.TaskDetailLive do
               :for={warning <- @rel_warnings}
               id={"rel-warning-#{warning.key}"}
               data-role="rel-warning"
-              class="rounded-[var(--radius-field)] border-l-[3px] border-l-[var(--arb-attention)] bg-[var(--surface-sunken)] px-2.5 py-2 text-[11.5px] text-[var(--text-secondary)]"
+              class="rounded-[var(--radius-field)] border-l-[3px] border-l-[var(--arb-attention)] bg-[var(--surface-field)] px-2.5 py-2 text-[11.5px] text-[var(--text-secondary)]"
             >
               ⚠ {warning.text}
               <.link
@@ -4398,7 +4398,7 @@ defmodule ArchetoWeb.TaskDetailLive do
             :for={warning <- @rel_remove_warnings}
             id={"rel-remove-warning-#{warning.key}"}
             data-role="rel-warning"
-            class="mb-2 rounded-[var(--radius-field)] border-l-[3px] border-l-[var(--arb-attention)] bg-[var(--surface-sunken)] px-2.5 py-2 text-[11.5px] text-[var(--text-secondary)]"
+            class="mb-2 rounded-[var(--radius-field)] border-l-[3px] border-l-[var(--arb-attention)] bg-[var(--surface-field)] px-2.5 py-2 text-[11.5px] text-[var(--text-secondary)]"
           >
             ⚠ {warning.text}
           </div>
@@ -4501,7 +4501,7 @@ defmodule ArchetoWeb.TaskDetailLive do
         class={[
           "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
           "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-          "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
         ]}
       >
         Retry
@@ -4666,7 +4666,7 @@ defmodule ArchetoWeb.TaskDetailLive do
           do:
             "border-l-[var(--arb-attention)] bg-[var(--arb-attention-wash)] text-[var(--text-title)]",
           else:
-            "border-l-[var(--border-default)] bg-[var(--surface-sunken)] text-[var(--text-secondary)]"
+            "border-l-[var(--border-default)] bg-[var(--surface-field)] text-[var(--text-secondary)]"
         )
       ]}
     >
