@@ -1,4 +1,4 @@
-# Moving a cluster node from the Wardmast chart to the Archeto chart
+# Moving a cluster node to the Archeto chart
 
 R6 of the rename (`docs/rename/archeto.md`, phase 4 step 7). A cluster node installed
 from the `wardmast-node` chart (`oci://ghcr.io/wardmast/charts/wardmast-node`, controller
@@ -6,7 +6,7 @@ image `ghcr.io/wardmast/wardmast-controller`) moves to the `archeto-node` chart
 (`oci://ghcr.io/archeto/charts/archeto-node`, image `ghcr.io/archeto/archeto-controller`).
 
 **It is one in-place `helm upgrade` of the same release.** The Archeto chart renders the
-same objects under the same names as the Wardmast chart, so Helm sees an ordinary upgrade:
+same objects under the same names as the previous chart, so Helm sees an ordinary upgrade:
 nothing is deleted, no Secret is copied, no Deployment is replaced. The namespace
 (`arbiter-workers` on mesaana) and the Tailscale tag `tag:arbiter-node` do not change.
 
@@ -102,7 +102,7 @@ helm upgrade mesaana oci://ghcr.io/archeto/charts/archeto-node --version 0.6.69 
   (`ARB_NODE_NAME` and `ARB_HELM_RELEASE` come from it). A new release name is a new node.
 - `--reset-then-reuse-values` takes the new chart's defaults and re-applies your old
   values on top. It keeps the **old** `image.repository` from the release, so set
-  `image.repository` explicitly as above; otherwise the node stays on the Wardmast image
+  `image.repository` explicitly as above; otherwise the node stays on the previous image
   while the chart moves. `image.tag` is set for the same reason (it defaults to the
   chart's `appVersion`, but be explicit).
 - `chartRef` defaults to the Archeto chart, so the controller's own upgrade hint now names
@@ -133,7 +133,7 @@ rollback is a Helm rollback to the revision noted above:
 helm rollback mesaana 122 -n arbiter-workers --wait
 ```
 
-This restores the Wardmast chart's manifests and the Wardmast controller image. The node
+This restores the previous chart's manifests and its controller image. The node
 credential Secret was never touched, so the node rejoins with its existing credential. The
 primary keeps accepting the node under either header, so a rolled-back node works against
 the same primary. Verify with the same commands as above (the image is now
