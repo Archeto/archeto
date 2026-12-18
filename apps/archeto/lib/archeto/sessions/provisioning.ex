@@ -295,11 +295,7 @@ defmodule Archeto.Sessions.Provisioning do
   defp check_not_quota_grant_dir(config_dir) do
     expanded = Path.expand(config_dir)
 
-    # A grant stored in the database has no config dir a session could land in.
-    if Enum.any?(Credentials.quota_grants(), fn %{path: path} ->
-         dir = GrantFile.config_dir(path)
-         dir != nil and Path.expand(dir) == expanded
-       end) do
+    if quota_grant_dir?(expanded) do
       {:error,
        {:config_dir_is_quota_grant,
         "#{config_dir} holds the quota poller's rotating Claude grant; a session would become " <>
@@ -307,6 +303,14 @@ defmodule Archeto.Sessions.Provisioning do
     else
       :ok
     end
+  end
+
+  # A grant stored in the database has no config dir a session could land in.
+  defp quota_grant_dir?(expanded) do
+    Enum.any?(Credentials.quota_grants(), fn %{path: path} ->
+      dir = GrantFile.config_dir(path)
+      dir != nil and Path.expand(dir) == expanded
+    end)
   end
 
   defp check_outside_primary_checkout(path, opts) do
