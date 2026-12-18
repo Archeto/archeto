@@ -148,7 +148,8 @@ defmodule Archeto.DataHomeGuardTest do
         {"HOME", home}
       ]
 
-      assert shell_data_home(env) == Path.join(home, ".wardmast")
+      # Nothing there: a fresh install (R5 onwards) starts on the Archeto name.
+      assert shell_data_home(env) == Path.join(home, ".archeto")
 
       for dirname <- [".arbiter", ".wardmast", ".archeto"] do
         File.mkdir_p!(Path.join(home, dirname))
