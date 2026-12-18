@@ -41,7 +41,9 @@ defmodule Archeto.RenameGuardTest do
   # The files that use the marker, and why.
   @marker_allowlist %{
     "README.md" =>
-      "the history line (the Formerly-Arbiter history line) names the old products on purpose",
+      "functional old names (legacy env vars, unit and env-file fallbacks) are kept on purpose",
+    "docs/user/install.md" =>
+      "the old tap name (wardmast/tap) is functional: its tap_migrations.json forwards the cask",
     "apps/archeto/test/archeto/legacy_module_name_test.exs" =>
       "a legacy-looking name that is not a namespace must stay as written",
     "apps/archeto_cli/test/archeto_cli/cmd/self_update_test.exs" =>
