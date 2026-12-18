@@ -3,8 +3,8 @@ defmodule Archeto.Nodes.RecoveryContextTest do
   use Archeto.DataCase, async: false
 
   alias Archeto.Nodes.{HomeBundles, Recovery}
-  alias Archeto.Test.HomeBundleFixture
   alias Archeto.Tasks.{Issue, Workspace}
+  alias Archeto.Test.HomeBundleFixture
   alias Archeto.Worker.{BranchNamer, Worktree}
   alias Archeto.Workers.Run
 
