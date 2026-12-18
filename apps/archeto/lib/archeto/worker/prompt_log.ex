@@ -32,7 +32,7 @@ defmodule Archeto.Worker.PromptLog do
   rather than just the first message.
   """
 
-  alias Archeto.Worker.OutputLog
+  alias Archeto.Worker.{OutputLog, RunLogStore}
 
   @typedoc "SHA-256 hex digest, lowercase, 64 chars."
   @type digest :: String.t()
@@ -89,8 +89,26 @@ defmodule Archeto.Worker.PromptLog do
 
   @doc "Read the persisted prompt for `run_id`. `{:error, :enoent}` when none was ever written."
   @spec read(String.t()) :: {:ok, binary()} | {:error, term()}
-  def read(run_id) when is_binary(run_id) and run_id != "", do: File.read(path_for(run_id))
+  def read(run_id) when is_binary(run_id) and run_id != "" do
+    case File.read(path_for(run_id)) do
+      {:error, :enoent} -> read_from_store(run_id)
+      other -> other
+    end
+  end
+
   def read(_run_id), do: {:error, :invalid_run_id}
+
+  # K8S-10: local file gone — read through the object store (when on) and
+  # cache the prompt back beside the transcript.
+  defp read_from_store(run_id) do
+    with true <- RunLogStore.enabled?(),
+         {:ok, content} <- RunLogStore.fetch_prompt(run_id) do
+      _ = RunLogStore.write_cache(path_for(run_id), content)
+      {:ok, content}
+    else
+      _ -> {:error, :enoent}
+    end
+  end
 
   @doc "Lowercase hex SHA-256 digest of `content`, for the run row's `prompt_sha256`."
   @spec sha256(binary()) :: digest()
