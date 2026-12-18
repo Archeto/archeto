@@ -86,6 +86,16 @@ defmodule Archeto.Config.PathsTest do
       assert Paths.explicit_primary_checkout() == "/srv/example/recorded"
     end
 
+    # R5: scripts/migrate-to-archeto.sh moves ~/.config/wardmast to
+    # ~/.config/archeto; a fresh `install service` records it there.
+    test "prefers the recorded home under ~/.config/archeto", %{home: home} do
+      File.mkdir_p!(Path.join(home, ".config/wardmast"))
+      File.write!(Path.join(home, ".config/wardmast/home"), "/srv/example/old\n")
+      File.mkdir_p!(Path.join(home, ".config/archeto"))
+      File.write!(Path.join(home, ".config/archeto/home"), "/srv/example/new\n")
+      assert Paths.explicit_primary_checkout() == "/srv/example/new"
+    end
+
     test "agrees with primary_checkout/0 whenever something is explicit" do
       Application.put_env(:archeto, :primary_checkout, "/srv/example/cfg")
       assert Paths.explicit_primary_checkout() == Paths.primary_checkout()

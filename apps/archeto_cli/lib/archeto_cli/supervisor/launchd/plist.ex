@@ -4,13 +4,20 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   the LaunchAgent property list and the shell wrapper it runs.
 
   launchd has no `EnvironmentFile=`, so the plist does not exec the server
-  directly. It runs `<arbiter_home>/launchd-run.sh`, which loads
-  `<arbiter_home>/wardmast.env` (captured secrets and `PATH`, written by
-  `arb install service` and refreshed by every `arb server deploy`; read as
-  literal `KEY=value` lines) and then execs the checkout's `.run-server.sh`
-  (which in turn sources the checkout's own `.wardmast.env`) in dev mode, or
-  `<arbiter_home>/current/bin/wardmast start` for a release install. Every hop is an
-  `exec`, so the PID launchd tracks is the BEAM.
+  directly. It runs `<arbiter_home>/launchd-run.sh`, which loads the data
+  home's env file (`Archeto.Footprint.env_file/1`; captured secrets and
+  `PATH`, written by `arb install service` and refreshed by every `arb server
+  deploy`; read as literal `KEY=value` lines) and then execs the checkout's
+  `.run-server.sh` (which in turn sources the checkout's own env file) in dev
+  mode, or `<arbiter_home>/current/bin/archeto start` for a release install.
+  Every hop is an `exec`, so the PID launchd tracks is the BEAM.
+
+  Names follow the footprint generation (`Archeto.Footprint`, R5): label
+  `com.archeto.server`, `log/archeto.log`, `/Library/Logs/Archeto`; a host
+  `scripts/migrate-to-archeto.sh` has not moved keeps `com.wardmast.server`
+  and the rest of its Wardmast names (and `current/bin/wardmast`, the shim)
+  on a re-install. `ArchetoCli.Supervisor.Launchd.generation/0` reads which is
+  installed; the generators take it as `:generation`.
 
   The plist mirrors the systemd unit's behaviour:
 
@@ -18,8 +25,8 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
     * `KeepAlive = {SuccessfulExit = false}` — `Restart=on-failure`: respawn
       after a crash, leave a clean exit and `launchctl bootout` alone.
     * `ThrottleInterval = 10` — `RestartSec=10`.
-    * `StandardOutPath`/`StandardErrorPath` — the same `log/wardmast.log` the
-      user unit appends to.
+    * `StandardOutPath`/`StandardErrorPath` — the same server log the user
+      unit appends to (`Archeto.Footprint.server_log/1`).
     * `AbandonProcessGroup = true` — when the service stops, launchd does *not*
       kill what is left in its process group. Detached tmux sessions
       (`Archeto.Sessions.Runner.Darwin`, MAC P3-1) must outlive a server
@@ -28,25 +35,29 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
       what now owns worker cleanup, so launchd no longer has to.
   """
 
-  alias ArchetoCli.Cmd.InstallService.DataHome
+  alias Archeto.Footprint
+  alias ArchetoCli.Cmd.InstallService.{DataHome, Unit}
+  alias ArchetoCli.Supervisor.Launchd
 
-  @label "com.wardmast.server"
   @daemon_dir "/Library/LaunchDaemons"
-  @daemon_log_dir "/Library/Logs/Wardmast"
   @wrapper_name "launchd-run.sh"
   @throttle_s 10
 
   # launchd starts agents with a minimal PATH (no Homebrew). This is only the
-  # fallback; the PATH captured into wardmast.env wins once the wrapper sources it.
+  # fallback; the PATH captured into the env file wins once the wrapper sources it.
   @default_path "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-  @doc "The launchd job label."
+  @doc "The launchd job label of the installed generation (`Launchd.generation/0`)."
   @spec label() :: String.t()
-  def label, do: @label
+  def label, do: label(Launchd.generation())
 
-  @doc "The plist file name (`<label>.plist`)."
+  @doc "The launchd job label of `gen`."
+  @spec label(Footprint.generation()) :: String.t()
+  def label(gen), do: Footprint.launchd_label(gen)
+
+  @doc "The plist file name (`<label>.plist`) of the installed generation."
   @spec file_name() :: String.t()
-  def file_name, do: @label <> ".plist"
+  def file_name, do: Footprint.plist_file_name(Launchd.generation())
 
   @doc "Where the env-sourcing wrapper script lives."
   @spec wrapper_path(String.t()) :: String.t()
@@ -56,25 +67,27 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   @spec daemon_dir() :: String.t()
   def daemon_dir, do: @daemon_dir
 
-  @doc "Log directory of the LaunchDaemon (`/Library/Logs/Wardmast`)."
-  @spec daemon_log_dir() :: String.t()
-  def daemon_log_dir, do: @daemon_log_dir
+  @doc "Log directory of the LaunchDaemon (`/Library/Logs/Archeto`, or `Wardmast`)."
+  @spec daemon_log_dir(Footprint.generation()) :: String.t()
+  def daemon_log_dir(gen \\ Launchd.generation()), do: Footprint.daemon_log_dir(gen)
 
   @doc "Log file of the LaunchDaemon: system-wide, outside any one user's home."
-  @spec daemon_log_path() :: String.t()
-  def daemon_log_path, do: Path.join(@daemon_log_dir, "wardmast.log")
+  @spec daemon_log_path(Footprint.generation()) :: String.t()
+  def daemon_log_path(gen \\ Launchd.generation()),
+    do: Path.join(daemon_log_dir(gen), Footprint.log_file_name(gen))
 
   @doc "Path of the log file launchd appends stdout and stderr to."
   @spec log_path(String.t()) :: String.t()
-  def log_path(arbiter_home), do: Path.join([arbiter_home, "log", "wardmast.log"])
+  def log_path(arbiter_home), do: Footprint.server_log(arbiter_home)
 
   @doc """
   The LaunchAgent plist.
 
   Options: `:arbiter_home`, `:env` (a list of extra `{name, value}` pairs to
-  forward, e.g. `WARDMAST_HOST`) and, for a dev checkout, `:root`. Without
+  forward, e.g. `WARDMAST_HOST`), `:generation` (default
+  `Launchd.generation/0`) and, for a dev checkout, `:root`. Without
   `:root` this is the **release-mode** plist: the working directory is the data
-  home and the wrapper execs `<arbiter_home>/current/bin/wardmast start`, so
+  home and the wrapper execs `<arbiter_home>/current/bin/archeto start`, so
   `arb server deploy`'s symlink swap + restart is all it takes to change
   versions (the same contract as the systemd release unit).
 
@@ -89,17 +102,19 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   def plist(opts) do
     arbiter_home = Keyword.fetch!(opts, :arbiter_home)
     extra_env = Keyword.get(opts, :env, [])
+    gen = Keyword.get_lazy(opts, :generation, &Launchd.generation/0)
 
     # Dev mode runs from the checkout; release mode (no `:root`) from the data home.
     {workdir, env} =
       case Keyword.get(opts, :root) do
         nil ->
-          {arbiter_home, [{"PATH", @default_path}] ++ data_home_env(arbiter_home) ++ extra_env}
+          {arbiter_home,
+           [{"PATH", @default_path}] ++ data_home_env(arbiter_home, gen) ++ extra_env}
 
         root ->
           # ARB_HOME is the checkout here and is never copied into the data home;
           # the pin is exported only when the installing shell set one explicitly.
-          pin = data_home_env(DataHome.explicit())
+          pin = data_home_env(DataHome.explicit(), gen)
           {root, [{"PATH", @default_path}, {"ARB_HOME", root}] ++ pin ++ extra_env}
       end
 
@@ -109,13 +124,14 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
         home = Keyword.fetch!(opts, :user_home)
 
         {identity_entries(user, Keyword.get(opts, :group_name)),
-         [{"HOME", home}, {"USER", user}, {"LOGNAME", user}] ++ env, daemon_log_path()}
+         [{"HOME", home}, {"USER", user}, {"LOGNAME", user}] ++ env, daemon_log_path(gen)}
       else
         {"", env, log_path(arbiter_home)}
       end
 
-    # One source of truth: the server's LogRotator watches what launchd writes.
-    env = env ++ [{"WARDMAST_SERVER_LOG", log}]
+    # One source of truth: the server's LogRotator watches what launchd writes
+    # (#1603). `Archeto.Env` reads the ARCHETO_ spelling first (since R1).
+    env = env ++ [{server_log_var(gen), log}]
 
     """
     <?xml version="1.0" encoding="UTF-8"?>
@@ -123,7 +139,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
     <plist version="1.0">
     <dict>
       <key>Label</key>
-      <string>#{esc(@label)}</string>
+      <string>#{esc(label(gen))}</string>
       <key>ProgramArguments</key>
       <array>
         <string>/bin/sh</string>
@@ -155,26 +171,31 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
     """
   end
 
-  # Pin the data home (and the legacy name an older `arb` reads) so a later HOME
-  # change cannot move the database. Deliberately not HOME itself: that also
-  # locates ~/.claude, git/gh config and Library paths.
-  defp data_home_env(nil), do: []
-  defp data_home_env(dir), do: [{"WARDMAST_DATA_HOME", dir}, {"ARB_DATA_HOME", dir}]
+  # Pin the data home (and the spelling an older release reads) so a later HOME
+  # change cannot move the database (`Unit.data_home_pins/1`). Deliberately not
+  # HOME itself: that also locates ~/.claude, git/gh config and Library paths.
+  defp data_home_env(nil, _gen), do: []
+  defp data_home_env(dir, gen), do: Enum.map(Unit.data_home_pins(gen), &{&1, dir})
+
+  defp server_log_var(:archeto), do: "ARCHETO_SERVER_LOG"
+  defp server_log_var(:wardmast), do: "WARDMAST_SERVER_LOG"
 
   @doc """
-  The wrapper `ProgramArguments` runs: export each `KEY=value` line of
-  `wardmast.env` (if present) literally — it is a systemd-style file, not shell
-  syntax — then `cd` to the checkout and `exec` its `.run-server.sh`.
+  The wrapper `ProgramArguments` runs: export each `KEY=value` line of the
+  data home's env file (if present) literally — it is a systemd-style file,
+  not shell syntax — then `cd` to the checkout and `exec` its `.run-server.sh`.
+  Takes `plist/1`'s `:arbiter_home`, `:root` and `:generation`.
   """
   @spec wrapper_script(keyword()) :: String.t()
   def wrapper_script(opts) do
     arbiter_home = Keyword.fetch!(opts, :arbiter_home)
-    env_file = arbiter_home |> Path.join("wardmast.env") |> sq()
+    gen = Keyword.get_lazy(opts, :generation, &Launchd.generation/0)
+    env_file = arbiter_home |> Footprint.env_file() |> sq()
 
     {workdir, launch} =
       case Keyword.get(opts, :root) do
         nil ->
-          {arbiter_home, "exec #{sq(release_bin(arbiter_home))} start"}
+          {arbiter_home, "exec #{sq(release_bin(arbiter_home, gen))} start"}
 
         root ->
           {root, "exec /bin/sh #{sq(Path.join(root, ".run-server.sh"))}"}
@@ -186,7 +207,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
     # EnvironmentFile=, so load the captured secrets/PATH here, then hand over
     # to the checkout's launcher. Regenerated on every install.
     set -e
-    # wardmast.env is written for systemd's EnvironmentFile= (bare KEY=value,
+    # The env file is written for systemd's EnvironmentFile= (bare KEY=value,
     # no quoting), not for the shell: dot-sourcing it would split a PATH with
     # a space and expand $ or backticks. Export each line literally instead.
     env_file=#{env_file}
@@ -208,9 +229,14 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
     """
   end
 
-  @doc "The release binary the release-mode wrapper execs (through the `current` symlink)."
-  @spec release_bin(String.t()) :: String.t()
-  def release_bin(arbiter_home), do: Path.join([arbiter_home, "current", "bin", "wardmast"])
+  @doc """
+  The release binary the release-mode wrapper execs (through the `current`
+  symlink): `bin/archeto`, or the `bin/wardmast` shim for a job of the Wardmast
+  generation.
+  """
+  @spec release_bin(String.t(), Footprint.generation()) :: String.t()
+  def release_bin(arbiter_home, gen \\ Launchd.generation()),
+    do: Path.join([arbiter_home, "current", "bin", Footprint.release_script(gen)])
 
   # `UserName` / `GroupName` entries, pre-indented to sit in the plist heredoc.
   defp identity_entries(user, group) do

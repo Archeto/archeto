@@ -6,7 +6,8 @@ defmodule ArchetoCli.Cmd.InstallService do
   On macOS the same command installs a per-user launchd LaunchAgent instead
   (`Cmd.InstallService.Launchd`; source checkout or release install), or with `--system` a system-wide LaunchDaemon
   for a shared team Mac: `sudo archeto install service --system [--service-user
-  NAME]` (default `_wardmast`; the account must already exist, release mode
+  NAME]` (default `_archeto`, or `_wardmast` where that account exists; the
+  account must already exist, release mode
   only, runs as that account at boot). Everything below about systemd and
   `systemctl` describes the Linux path.
 
@@ -15,13 +16,13 @@ defmodule ArchetoCli.Cmd.InstallService do
   walk):
 
     * **Release install (default)** — when the root is not a source checkout,
-      `ExecStart` is `~/.wardmast/current/bin/wardmast start`, the
+      `ExecStart` is `~/.archeto/current/bin/archeto start`, the
       self-contained OTP release.
     * **Dev-mode source checkout** — when the root looks like an Archeto
       source checkout (`mix.exs` + `apps/`, the same heuristic
       `Cmd.Start.umbrella_root?/1` uses), `ExecStart` instead runs
       `<root>/.run-server.sh`, a small `exec`-chain launcher that `cd`s to
-      the checkout, sources the checkout's own `.wardmast.env` (for
+      the checkout, sources the checkout's own `.archeto.env` (for
       `SECRET_KEY_BASE`, `DATABASE_PATH`, and similar dev-only settings that
       `EnvironmentFile=` below doesn't carry), and `exec`s `mix phx.server`
       directly — so systemd tracks the real BEAM process instead of a
@@ -38,20 +39,31 @@ defmodule ArchetoCli.Cmd.InstallService do
   so re-running `arb install-service` never flips a working install from one
   mode to the other.
 
+  ## Names (the R5 install footprint)
+
+  A fresh install is named after Archeto: `archeto.service`,
+  `archeto-logrotate.{service,timer}`, `<data home>/archeto.env`,
+  `log/archeto.log`, data home `~/.archeto`. A host still on the Wardmast
+  names (`wardmast.service` installed, `~/.wardmast`) keeps them on a
+  re-install, `ExecStart` included (`current/bin/wardmast`, the shim), until
+  `scripts/migrate-to-archeto.sh` moves the whole footprint at once
+  (`docs/migrate-to-archeto.md`); `Unit.generation/0` and
+  `Archeto.Footprint` decide which. Below, `archeto.*` stands for either.
+
   ## Scope
 
-    * **User (default)** — written to `~/.config/systemd/user/wardmast.service`
+    * **User (default)** — written to `~/.config/systemd/user/archeto.service`
       and managed with `systemctl --user`. Installs run without root. Because a
       user manager normally exits at logout, the command also runs
       `loginctl enable-linger` so the service starts at *boot*, before any
       login.
-    * **System (`--system`)** — written to `/etc/systemd/system/wardmast.service`
+    * **System (`--system`)** — written to `/etc/systemd/system/archeto.service`
       and managed with plain `systemctl`. Writing there and reloading the
       system manager need root, so run with `sudo` if you aren't already.
 
   ## What it writes
 
-  The unit references `EnvironmentFile=~/.wardmast/wardmast.env` (created and
+  The unit references `EnvironmentFile=~/.archeto/archeto.env` (created and
   managed by this command) for secrets and optional overrides — in both
   modes, so a dev-mode checkout's `mix`/`elixir` (found via the captured
   `PATH`) resolve the same way whether started by hand or by systemd. In
@@ -66,7 +78,7 @@ defmodule ArchetoCli.Cmd.InstallService do
   A boot-time service starts with no interactive shell, so the API keys you
   normally export (`GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, …) are
   not visible to it. To bridge that gap, install captures any of those keys that
-  are set in the *installing* shell and writes them to `~/.wardmast/wardmast.env`
+  are set in the *installing* shell and writes them to `~/.archeto/archeto.env`
   (the same file `EnvironmentFile=` points at). Existing entries are preserved —
   a managed key already present is updated in place, sibling keys and comments
   are left untouched — and the file is locked to `0600` since it holds secrets.
@@ -103,8 +115,6 @@ defmodule ArchetoCli.Cmd.InstallService do
     force: :boolean,
     service_user: :string
   ]
-
-  @logrotate_service_name "wardmast-logrotate.service"
 
   def run(argv) do
     ArgParser.unless_help(argv, @moduledoc, fn ->
@@ -168,7 +178,7 @@ defmodule ArchetoCli.Cmd.InstallService do
     )
   end
 
-  # Create ~/.wardmast/log/, write a logrotate config, and install a user-scoped
+  # Create <data home>/log/, write a logrotate config, and install a user-scoped
   # systemd service + daily timer so rotation runs automatically without cron or
   # manual intervention. Uses copytruncate so the running service's open file
   # descriptor keeps working without a restart.
@@ -176,7 +186,7 @@ defmodule ArchetoCli.Cmd.InstallService do
     log_dir = Path.join(arbiter_home, "log")
     File.mkdir_p!(log_dir)
 
-    log_file = Path.join(log_dir, "wardmast.log")
+    log_file = Archeto.Footprint.server_log(arbiter_home)
     state_file = Path.join(log_dir, "logrotate.state")
     config_path = Path.join(log_dir, "logrotate.conf")
 
@@ -194,8 +204,8 @@ defmodule ArchetoCli.Cmd.InstallService do
     File.write!(config_path, config)
 
     # Write logrotate service + timer units so daemon-reload picks them up in
-    # the same cycle as the main wardmast.service unit.
-    svc_path = Path.join(unit_dir(:user), @logrotate_service_name)
+    # the same cycle as the main server unit.
+    svc_path = Path.join(unit_dir(:user), Unit.logrotate_service_name())
     timer_path = Path.join(unit_dir(:user), Unit.logrotate_timer_name())
     Unit.write_unit(svc_path, logrotate_service_contents(config_path, state_file))
     Unit.write_unit(timer_path, logrotate_timer_contents())
@@ -254,7 +264,7 @@ defmodule ArchetoCli.Cmd.InstallService do
     if scope == :user do
       Supervisor.impl().disable_timer(Unit.logrotate_timer_name())
       Unit.remove_unit(Path.join(unit_dir(:user), Unit.logrotate_timer_name()))
-      Unit.remove_unit(Path.join(unit_dir(:user), @logrotate_service_name))
+      Unit.remove_unit(Path.join(unit_dir(:user), Unit.logrotate_service_name()))
     end
 
     removed? = Unit.remove_unit(path)
@@ -273,7 +283,8 @@ defmodule ArchetoCli.Cmd.InstallService do
   defdelegate capture_secrets(arbiter_home), to: EnvFile
 
   @doc """
-  Capture the installing shell's PATH into `<arbiter_home>/wardmast.env`.
+  Capture the installing shell's PATH into the data home's env file
+  (`Archeto.Footprint.env_file/1`).
   Called from `arb install service` and from `arb server deploy`.
   """
   @spec capture_path(String.t()) :: :written | :skipped

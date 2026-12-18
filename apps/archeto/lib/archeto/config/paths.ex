@@ -264,7 +264,8 @@ defmodule Archeto.Config.Paths do
     1. `WARDMAST_PRIMARY_CHECKOUT` — the explicit override, same as the script's.
     2. `config :archeto, :primary_checkout` — explicit configuration.
     3. `ARB_HOME` — how the server is started.
-    4. `~/.config/wardmast/home` — recorded by `arb install-service`.
+    4. `~/.config/archeto/home` (or the `~/.config/wardmast/home` of a host
+       the R5 migrate script has not moved) — recorded by `arb install-service`.
     5. `~/dev/arbiter`.
 
   Note the order differs from `worktree_root/0` and friends above, which put
@@ -318,7 +319,8 @@ defmodule Archeto.Config.Paths do
   end
 
   defp recorded_home do
-    with path when is_binary(path) <- home_relative(".config/wardmast/home"),
+    with config when is_binary(config) <- home_relative(".config"),
+         path = Path.join(Archeto.Footprint.config_dir(config), "home"),
          {:ok, contents} <- File.read(path),
          trimmed when trimmed != "" <- String.trim(contents) do
       Path.expand(trimmed)

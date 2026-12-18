@@ -1,32 +1,37 @@
 defmodule ArchetoCli.Cmd.InstallService.Launchd do
   @moduledoc """
   The macOS half of `arb install service`: install or remove the launchd job
-  (`com.wardmast.server`) through `ArchetoCli.Supervisor.Launchd`, in one of
-  two shapes.
+  (`com.archeto.server`, or the `com.wardmast.server` of a host the R5 migrate
+  script has not moved: `Supervisor.Launchd.generation/0`) through
+  `ArchetoCli.Supervisor.Launchd`, in one of two shapes.
 
   ## LaunchAgent (default, single developer)
 
   A per-user agent in `~/Library/LaunchAgents`, loaded into `gui/<uid>`. Mirrors
   the systemd install's two modes, chosen by the same `Unit.dev_checkout?/1`
   test: a source checkout runs its `.run-server.sh`; a release install runs
-  `<data-home>/current/bin/wardmast start`, which is what `arb server deploy`
+  `<data-home>/current/bin/archeto start`, which is what `arb server deploy`
   re-points. Both go through an env-sourcing wrapper.
 
   ## LaunchDaemon (`--system`, team / shared Mac host)
 
   A system-wide job in `/Library/LaunchDaemons`, loaded into the `system`
   domain, started at boot. Needs root (`sudo arb install service --system`) and
-  a **dedicated service account** (`--service-user`, default `_wardmast`) that
-  must already exist; this command does not create accounts. The daemon:
+  a **dedicated service account** (`--service-user`, default `_archeto`, or
+  `_wardmast` when that account and its home directory exist: an install from
+  before R5 keeps its account and data) that must already exist; this command
+  does not create accounts. The daemon:
 
     * runs as that account (`UserName` / `GroupName`), never as root — a
       service user that is `root` or resolves to uid 0 is refused;
     * is release mode only (no checkout: it must not run out of one person's
-      home), with its data home at `<service user's home>/.wardmast`, mode
+      home), with its data home at `<service user's home>/.archeto` (or the
+      existing `.wardmast`: `Archeto.Env.default_data_home/1`), mode
       `0700` and owned by the service account, so other users of the host
-      cannot read its database or `wardmast.env`;
+      cannot read its database or env file;
     * has a root-owned, mode `0644` plist (launchd refuses a daemon plist
-      that is writable by anyone else) and logs to `/Library/Logs/Wardmast`
+      that is writable by anyone else) and logs to `/Library/Logs/Archeto`
+      (`Wardmast` for a job of the Wardmast generation)
       (`0750`, service-account owned);
     * excludes the LaunchAgent: with either installed, installing the other is
       refused, because both would run a server on the same port.
@@ -34,6 +39,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   Everything the service manager is asked goes through `Supervisor.impl()`.
   """
 
+  alias Archeto.Footprint
   alias ArchetoCli.Cmd.InstallService.{DataHome, EnvFile, Formatter, Unit}
   alias ArchetoCli.Cmd.Start
   alias ArchetoCli.Output
@@ -41,11 +47,20 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   alias ArchetoCli.Supervisor.Launchd
   alias ArchetoCli.Supervisor.Launchd.Plist
 
-  @default_service_user "_wardmast"
-
-  @doc "Default dedicated service account for the LaunchDaemon."
+  @doc """
+  Default dedicated service account for the LaunchDaemon: `_archeto`, or
+  `_wardmast` when that account exists with its home directory (the R5 rename
+  keeps an existing install's account, and the data home under it).
+  """
   @spec default_service_user() :: String.t()
-  def default_service_user, do: @default_service_user
+  def default_service_user do
+    legacy = Footprint.service_user(:wardmast)
+
+    case account_home(legacy) do
+      {:ok, home} -> if File.dir?(home), do: legacy, else: Footprint.service_user(:archeto)
+      :error -> Footprint.service_user(:archeto)
+    end
+  end
 
   @spec install(:user | :system, :text | :json, keyword()) :: :ok
   def install(scope, mode, opts \\ [])
@@ -55,7 +70,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     root = resolve_root()
     dev? = Unit.dev_checkout?(root)
 
-    # Resolved once: the wrapper, wardmast.env and the plist's pin all use it.
+    # Resolved once: the wrapper, the env file and the plist's pin all use it.
     data_home = DataHome.resolve(root)
     arbiter_home = data_home.path
     unless dev?, do: require_release_bin!(arbiter_home)
@@ -81,8 +96,8 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     require_root!("install the LaunchDaemon")
     refuse_if_agent_installed!()
 
-    account = resolve_account!(Keyword.get(opts, :service_user) || @default_service_user)
-    arbiter_home = Path.join(account.home, ".wardmast")
+    account = resolve_account!(Keyword.get(opts, :service_user) || default_service_user())
+    arbiter_home = Archeto.Env.default_data_home(account.home)
 
     prepare_data_home!(arbiter_home, account)
     secrets = EnvFile.capture_secrets(arbiter_home)
@@ -136,12 +151,12 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     Formatter.emit_uninstalled_launchd_daemon(mode, path, disabled?, removed?)
   end
 
-  # The label `com.wardmast.server` is global per user: a scratch install (a
-  # data home that is not the real user's default) bootouts and replaces a real
-  # one. Warn when a plist for the label is already installed.
+  # The launchd label is global per user: a scratch install (a data home that
+  # is not the real user's default) bootouts and replaces a real one. Warn when
+  # a plist for the label is already installed.
   defp warn_if_shadowing_real_install(%{path: data_home}) do
     real_home = real_user_home() || System.user_home!()
-    real_default = Path.join(real_home, ".wardmast")
+    real_default = Archeto.Env.default_data_home(real_home)
     real_plist = Path.join([real_home, "Library", "LaunchAgents", Plist.file_name()])
     existing = Enum.find([real_plist, Launchd.agent_plist_path()], &File.exists?/1)
 
@@ -234,7 +249,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   defp resolve_account!("root") do
     Output.die(
       "refusing to run the Archeto server as root",
-      "Pass a dedicated, unprivileged account with --service-user (default #{@default_service_user})."
+      "Pass a dedicated, unprivileged account with --service-user (default #{default_service_user()})."
     )
   end
 
@@ -253,17 +268,21 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   end
 
   defp account_home!(user) do
-    case Start.run_cmd("dscl", [".", "-read", "/Users/#{user}", "NFSHomeDirectory"],
-           stderr_to_stdout: true
-         ) do
-      {out, 0} ->
-        case Regex.run(~r/NFSHomeDirectory:\s*(\S.*)$/m, out) do
-          [_, home] -> String.trim(home)
-          _ -> missing_account!(user)
-        end
+    case account_home(user) do
+      {:ok, home} -> home
+      :error -> missing_account!(user)
+    end
+  end
 
-      _ ->
-        missing_account!(user)
+  defp account_home(user) do
+    with {out, 0} <-
+           Start.run_cmd("dscl", [".", "-read", "/Users/#{user}", "NFSHomeDirectory"],
+             stderr_to_stdout: true
+           ),
+         [_, home] <- Regex.run(~r/NFSHomeDirectory:\s*(\S.*)$/m, out) do
+      {:ok, String.trim(home)}
+    else
+      _ -> :error
     end
   end
 
@@ -296,7 +315,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   defp owner(account), do: account.user <> ":" <> account.group
 
   # 0700: other users of a shared host must not read the database, the
-  # captured secrets (`wardmast.env`) or the operator socket under it.
+  # captured secrets (the env file) or the operator socket under it.
   defp prepare_data_home!(arbiter_home, account) do
     File.mkdir_p!(arbiter_home)
     File.chmod!(arbiter_home, 0o700)
@@ -346,7 +365,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
 
   # ---- shared --------------------------------------------------------------
 
-  # Same pass-through the systemd dev unit makes (the secrets live in wardmast.env).
+  # Same pass-through the systemd dev unit makes (the secrets live in the env file).
   defp forwarded_env do
     for name <- ["WARDMAST_HOST", "WARDMAST_WORKSPACE"],
         value = Archeto.Env.get(name),
