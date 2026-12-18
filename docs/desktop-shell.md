@@ -515,8 +515,8 @@ this is how the shell takes part.
 * **Not part of R7 (install footprint, R5):** the data home
   (`~/.wardmast`, `~/Library/Application Support/Wardmast`), `WARDMAST_*`
   env vars, `wardmast.service` / `wardmast.pid` / `wardmast.env` and the
-  release start script `bin/wardmast` (the shim, until R8). The shell
-  keeps launching `bin/wardmast`; the process guard also recognises an
+  release start script `wardmast` in the release's `bin/` directory (the shim,
+  until R8). The shell keeps launching that script; the process guard also recognises an
   `archeto` server process.
 * **Upgrading in place.**
   * macOS: install `Archeto.app` over the old `Wardmast.app` (drag it to
