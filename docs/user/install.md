@@ -52,7 +52,7 @@ What it does and does not do:
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
-- It reads `archeto-<tag>-*` assets first and falls back to the pre-rename asset
+- It reads `archeto-<tag>-*` assets first and falls back to the older asset
   names, so it also installs an older release. The repository
   defaults to `Archeto/archeto` (`ARCHETO_REPO` overrides it; the old
   `WARDMAST_*` variables are still read).
@@ -70,7 +70,7 @@ prereleases) from its real checksums; the release also carries the files as
 `archeto-desktop-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
 
-Coming from the old `wardmast/tap`? Its `tap_migrations.json` forwards the old cask
+Coming from an older tap, `wardmast/tap`? <!-- rename:keep: old tap name is functional --> Its `tap_migrations.json` forwards the old cask
 to `archeto-desktop` and the old CLI formulas to
 `archeto`, so `brew update && brew upgrade` moves you. If it does not, run
 `brew untap wardmast/tap && brew tap archeto/tap` and install as above.
