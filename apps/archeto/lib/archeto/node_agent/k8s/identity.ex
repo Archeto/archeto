@@ -2,7 +2,7 @@ defmodule Archeto.NodeAgent.K8s.Identity do
   @moduledoc """
   What a cluster controller must know about itself before it can label, build or watch a
   pod (ticket K14): the `Archeto.NodeAgent.K8s.Controller`'s `:identity`, which is also
-  every pod's `wardmast.dev/*` labels and the facts `Archeto.NodeAgent.K8s.PodSpec` needs.
+  every pod's `archeto.dev/*` labels (and the legacy `wardmast.dev/*` twins) and the facts `Archeto.NodeAgent.K8s.PodSpec` needs.
 
   | fact | from |
   |---|---|

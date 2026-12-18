@@ -115,6 +115,7 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   alias Archeto.NodeAgent.K8s.ConfigLoader
   alias Archeto.NodeAgent.K8s.ControllerConfig
   alias Archeto.NodeAgent.K8s.Informer
+  alias Archeto.NodeAgent.K8s.Labels
   alias Archeto.NodeAgent.K8s.Lease
   alias Archeto.NodeAgent.K8s.LogFollower
   alias Archeto.NodeAgent.K8s.PodSpec
@@ -129,10 +130,7 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
   require Logger
 
-  @install_label "wardmast.dev/install"
-  @node_label "wardmast.dev/node"
-  @run_label "wardmast.dev/run"
-  @channel_annotation "wardmast.dev/channel"
+  @channel_annotation "channel"
   @deadline_slack_s 1800
   @default_tick_ms 5_000
   @default_protect_s 60
@@ -596,9 +594,12 @@ defmodule Archeto.NodeAgent.K8s.Controller do
     case mod.channel_record(server, run) do
       {:ok, record} ->
         Map.update!(pod, "metadata", fn meta ->
-          Map.update(meta, "annotations", %{@channel_annotation => Jason.encode!(record)}, fn a ->
-            Map.put(a, @channel_annotation, Jason.encode!(record))
-          end)
+          Map.update(
+            meta,
+            "annotations",
+            Labels.put(%{}, @channel_annotation, Jason.encode!(record)),
+            fn a -> Labels.put(a, @channel_annotation, Jason.encode!(record)) end
+          )
         end)
 
       {:error, _} ->
@@ -667,13 +668,15 @@ defmodule Archeto.NodeAgent.K8s.Controller do
     cond do
       not ours?(labels, state.identity) -> state
       MapSet.member?(state.reaping, uid) -> forget_reaped(state, type, uid)
-      true -> fold_pod(type, pod, labels[@run_label], state)
+      true -> fold_pod(type, pod, Labels.fetch(labels, "run"), state)
     end
   end
 
   defp ours?(labels, identity) do
-    labels[@install_label] == identity.install_id and labels[@node_label] == identity.node_id and
-      is_binary(labels[@run_label]) and labels[@run_label] != ""
+    run = Labels.fetch(labels, "run")
+
+    Labels.fetch(labels, "install") == identity.install_id and
+      Labels.fetch(labels, "node") == identity.node_id and is_binary(run) and run != ""
   end
 
   defp forget_reaped(state, :deleted, uid),
@@ -730,7 +733,7 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   # once its IP is bound. Anything short of that leaves the pod adopted, its bridges down.
   defp restore_channel(entry, pod, state) do
     with json when is_binary(json) <-
-           get_in(pod, ["metadata", "annotations", @channel_annotation]),
+           Labels.fetch(get_in(pod, ["metadata", "annotations"]), @channel_annotation),
          {:ok, record} <- Jason.decode(json),
          true <- live_pod?(pod, state),
          {mod, server} = state.channel,
@@ -999,7 +1002,7 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   # A pod carrying the annotation ships its output as an event feed (bd-1nl506); one made
   # before that (or with `event_feed: false`) is read from its log, as before.
   defp events_pod?(%{last_pod: pod}) when is_map(pod),
-    do: get_in(pod, ["metadata", "annotations", "wardmast.dev/events"]) == "1"
+    do: Labels.fetch(get_in(pod, ["metadata", "annotations"]), "events") == "1"
 
   defp events_pod?(_entry), do: false
 

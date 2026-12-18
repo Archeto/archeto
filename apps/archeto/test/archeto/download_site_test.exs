@@ -26,7 +26,7 @@ defmodule Archeto.DownloadSiteTest do
 
   test "links point at the release's own assets, no per-release edits", c do
     html = html!(c.config, c.release, c.template)
-    base = "https://github.com/wardmast/wardmast/releases/download/v0.6.61/"
+    base = "https://github.com/Archeto/archeto/releases/download/v0.6.61/"
 
     for name <- [
           "Wardmast-0.6.61-macos-arm64-unsigned.dmg",
@@ -38,12 +38,28 @@ defmodule Archeto.DownloadSiteTest do
     end
 
     assert html =~
-             "curl -fsSL https://github.com/wardmast/wardmast/releases/latest/download/install.sh | sh"
+             "curl -fsSL https://github.com/Archeto/archeto/releases/latest/download/install.sh | sh"
 
-    assert html =~ "brew install --cask wardmast/tap/wardmast"
-    assert html =~ "brew install wardmast/tap/ward"
+    assert html =~ "brew install --cask archeto/tap/archeto-desktop"
+    assert html =~ "brew install archeto/tap/archeto"
     assert html =~ "releases/tag/v0.6.61"
     refute html =~ "api.github.com"
+  end
+
+  test "the committed site config publishes on archeto.dev from the Archeto/archeto repo", c do
+    assert c.config["cname"] == "archeto.dev"
+    assert c.config["repo"] == "Archeto/archeto"
+    assert c.config["product_name"] == "Archeto"
+    assert c.config["cli_name"] == "archeto"
+    assert c.config["brew_tap"] == "archeto/tap"
+
+    out = Path.join(System.tmp_dir!(), "site-cname-#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf(out) end)
+    rel = Path.join(@site, "test/fixtures/v0.6.61.json")
+
+    assert :ok = SiteBuild.build(Path.join(@site, "site.json"), rel, out)
+    assert File.read!(Path.join(out, "CNAME")) == "archeto.dev\n"
+    refute File.read!(Path.join(out, "index.html")) =~ "wardmast.dev"
   end
 
   test "unsigned note appears only when a dmg name contains unsigned", c do
@@ -81,6 +97,7 @@ defmodule Archeto.DownloadSiteTest do
     cfg_path = Path.join(cfg, "site/site.json")
     rel = Path.join(@site, "test/fixtures/v0.6.61.json")
 
+    File.write!(cfg_path, JSON.encode!(%{c.config | "cname" => ""}))
     assert :ok = SiteBuild.build(cfg_path, rel, Path.join(out, "a"))
     refute File.exists?(Path.join(out, "a/CNAME"))
 

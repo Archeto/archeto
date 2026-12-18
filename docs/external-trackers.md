@@ -74,7 +74,7 @@ name. In order:
 3. a repo key whose forge config targets that slug: the repo's effective
    `merge.config` `owner`/`repo` (workspace-level, deep-merged with
    `merge.repos.<key>.config`) or a `tracker.config.repos.<key>` `owner`/`repo`.
-   So key `arbiter` with tracker slug `wardmast/wardmast` resolves the App for
+   So key `arbiter` with tracker slug `archeto/archeto` resolves the App for
    calls that only know the workspace (claim, list, tracker context fetch).
 
 

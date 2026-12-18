@@ -20,9 +20,7 @@ defmodule Archeto.NodeAgent.K8s.Sweeper do
   An empty install or node id selects nothing, like the machine agent's reaper.
   """
 
-  @install "wardmast.dev/install"
-  @node "wardmast.dev/node"
-  @run "wardmast.dev/run"
+  alias Archeto.NodeAgent.K8s.Labels
 
   @type selection :: %{name: String.t(), uid: String.t() | nil, run: String.t()}
 
@@ -48,7 +46,7 @@ defmodule Archeto.NodeAgent.K8s.Sweeper do
   defp candidate(pod, install, node, keep, opts) do
     meta = pod["metadata"] || %{}
     labels = meta["labels"] || %{}
-    run = labels[@run]
+    run = Labels.fetch(labels, "run")
 
     if ours?(labels, install, node) and sweepable?(meta, run, keep, opts) do
       [%{name: meta["name"], uid: meta["uid"], run: run}]
@@ -59,7 +57,9 @@ defmodule Archeto.NodeAgent.K8s.Sweeper do
 
   # All three labels, the first two equal to the controller's own.
   defp ours?(labels, install, node),
-    do: labels[@install] == install and labels[@node] == node and present?(labels[@run])
+    do:
+      Labels.fetch(labels, "install") == install and Labels.fetch(labels, "node") == node and
+        present?(Labels.fetch(labels, "run"))
 
   defp sweepable?(meta, run, keep, opts) do
     not MapSet.member?(keep, run) and not own?(meta, opts) and

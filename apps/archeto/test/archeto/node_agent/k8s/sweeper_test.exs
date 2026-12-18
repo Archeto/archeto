@@ -30,6 +30,30 @@ defmodule Archeto.NodeAgent.K8s.SweeperTest do
     assert select([run_pod("r1"), run_pod("r2")], live_set: ["r2"]) == ["r1"]
   end
 
+  test "a pod carrying only the archeto.dev labels is ours too, and the new key wins" do
+    new = %{
+      "archeto.dev/install" => "inst-1",
+      "archeto.dev/node" => "node-1",
+      "archeto.dev/run" => "r-new"
+    }
+
+    assert select([pod("p", new)]) == ["r-new"]
+
+    # both domains on one pod (what the controller writes): the archeto.dev run is the id
+    both = Map.merge(new, %{"wardmast.dev/run" => "r-old"})
+    assert select([pod("p", both)]) == ["r-new"]
+
+    # a mix of the two generations is still one identity
+    mixed = %{
+      "wardmast.dev/install" => "inst-1",
+      "archeto.dev/node" => "node-1",
+      "wardmast.dev/run" => "r-mixed"
+    }
+
+    assert select([pod("p", mixed)]) == ["r-mixed"]
+    assert select([pod("p", %{new | "archeto.dev/node" => "other"})]) == []
+  end
+
   test "the selection carries what the delete needs: name, uid, run" do
     assert [%{name: "pod-r1", uid: "uid-pod-r1", run: "r1"}] =
              Sweeper.select([run_pod("r1")], install: "inst-1", node: "node-1", live_set: [])

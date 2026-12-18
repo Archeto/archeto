@@ -1,13 +1,13 @@
 {
-  "product_name": "Wardmast",
+  "product_name": "Archeto",
   "tagline": "Download the desktop app, or install the server and the CLI.",
-  "repo": "wardmast/wardmast",
-  "cname": "",
+  "repo": "Archeto/archeto",
+  "cname": "archeto.dev",
   "asset_prefix": "Wardmast",
-  "cli_name": "ward",
-  "brew_tap": "wardmast/tap",
-  "brew_cask": "wardmast",
-  "brew_formula": "ward",
+  "cli_name": "archeto",
+  "brew_tap": "archeto/tap",
+  "brew_cask": "archeto-desktop",
+  "brew_formula": "archeto",
   "verify_docs_path": "docs/release-process.md#verifying-a-download",
   "unsigned_docs_path": "docs/user/install.md"
 }

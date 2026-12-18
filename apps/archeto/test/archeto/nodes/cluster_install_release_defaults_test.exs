@@ -6,6 +6,7 @@ defmodule Archeto.Nodes.ClusterInstallReleaseDefaultsTest do
 
   @chart_values Path.expand("../../../../../charts/archeto-node/values.yaml", __DIR__)
   @release_yml Path.expand("../../../../../.github/workflows/release.yml", __DIR__)
+  @names_script Path.expand("../../../../../scripts/release-ghcr-names.sh", __DIR__)
 
   # Release CI publishes under ghcr.io/${OWNER}; the owner is this repo's.
   @owner "archeto"
@@ -14,8 +15,12 @@ defmodule Archeto.Nodes.ClusterInstallReleaseDefaultsTest do
     values = File.read!(@chart_values)
     release = File.read!(@release_yml)
 
-    assert release =~ ~s(CONTROLLER=ghcr.io/${OWNER}/archeto-controller)
-    assert release =~ ~s(CHARTS=oci://ghcr.io/${OWNER}/charts)
+    # release CI takes every name from scripts/release-ghcr-names.sh (tested in archeto_cli)
+    assert release =~ ~s(scripts/release-ghcr-names.sh "${OWNER}")
+    {names, 0} = System.cmd("bash", [@names_script, @owner])
+    assert names =~ "CONTROLLER=ghcr.io/#{@owner}/archeto-controller\n"
+    assert names =~ "CHARTS=oci://ghcr.io/#{@owner}/charts\n"
+    assert names =~ "CHART_REPO=ghcr.io/#{@owner}/charts/archeto-node\n"
     assert values =~ "repository: ghcr.io/#{@owner}/archeto-controller"
     assert values =~ "chartRef: oci://ghcr.io/#{@owner}/charts/archeto-node"
     assert ClusterInstall.chart_ref() =~ "oci://ghcr.io/#{@owner}/charts/archeto-node"

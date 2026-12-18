@@ -12,7 +12,7 @@ same gate as the images: the `sign` dispatch input or the repository variable
 
 | Asset | What it is |
 |---|---|
-| `arbiter-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below) |
+| `archeto-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below); the pre-rename `arbiter-<tag>-sbom.cdx.json` twin is published too (see "Dual-published names") |
 | `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `archeto`, `archeto.sha256`, `ward`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest | <!-- rename:keep -->
 | GitHub attestation | SLSA build provenance for all of the above (`actions/attest-build-provenance`) |
 
@@ -36,7 +36,7 @@ OpenSSL are missing; `ci.yml` runs the same generate + `--check` on every push
 (`SBOM is produced and parses`), and the release job runs it with
 `--require-release`. Check any SBOM by hand:
 
-    elixir -pa _build/dev/lib/jason/ebin scripts/generate-sbom.exs --check arbiter-<tag>-sbom.cdx.json
+    elixir -pa _build/dev/lib/jason/ebin scripts/generate-sbom.exs --check archeto-<tag>-sbom.cdx.json
 
 ## Verifying a download
 
@@ -44,17 +44,25 @@ Install [cosign](https://docs.sigstore.dev/cosign/) (v2+), download an asset and
 its `.sigstore.json`, then:
 
     cosign verify-blob \
-      --bundle arbiter-<tag>-linux.tar.gz.sigstore.json \
+      --bundle archeto-<tag>-linux.tar.gz.sigstore.json \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      --certificate-identity-regexp '^https://github\.com/<owner>/<repo>/\.github/workflows/release\.yml@refs/(tags/v.+|heads/main)$' \
-      arbiter-<tag>-linux.tar.gz
+      --certificate-identity-regexp '^https://github\.com/Archeto/archeto/\.github/workflows/release\.yml@refs/(tags/v.+|heads/main)$' \
+      archeto-<tag>-linux.tar.gz
+
+Releases cut before the repository moved to `Archeto/archeto` were signed by the
+workflow of `Wardmast/wardmast` (the certificate identity is baked into the
+signature; the GitHub redirect does not change it). To verify one of those, use
+`(Archeto/archeto|Wardmast/wardmast)` in place of `Archeto/archeto` above; the
+`archeto server deploy --verify-signature` and `install.sh` checks accept both for
+the project's own repo. A fork verifies against its own `<owner>/<repo>` only.
 
 The same command verifies `archeto`, `arb`, the `.sha256` files, the migration manifest, the SBOM and the darwin tarball and its `.sha256`; swap the
 bundle and file names. Verify the SLSA provenance with:
 
-    gh attestation verify arbiter-<tag>-linux.tar.gz --repo <owner>/<repo>
+    gh attestation verify archeto-<tag>-linux.tar.gz --repo Archeto/archeto
 
-Always verify the tarball's SHA-256 too (`sha256sum -c arbiter-<tag>-linux.tar.gz.sha256`).
+Always verify the tarball's SHA-256 too (`sha256sum -c archeto-<tag>-linux.tar.gz.sha256`).
+The `arbiter-<tag>-*` twins verify the same way under their own names.
 
 ## `archeto server deploy --verify-signature`
 
@@ -62,7 +70,8 @@ Always verify the tarball's SHA-256 too (`sha256sum -c arbiter-<tag>-linux.tar.g
 
 Opt-in; without the flag the deploy is unchanged. After the sha256 check and
 before anything is unpacked, the deploy downloads
-`arbiter-<tag>-linux.tar.gz.sigstore.json` (the darwin asset name on macOS) and
+`archeto-<tag>-linux.tar.gz.sigstore.json` (the darwin asset name on macOS; a
+release from before the rename has `arbiter-<tag>-*`) and
 runs the `cosign verify-blob` command above, pinned to the release workflow of
 the repo the release came from. It refuses (exit non-zero, nothing unpacked or
 swapped) if `cosign` is not on `PATH`, the release has no bundle, or the
@@ -77,13 +86,16 @@ If `archeto server deploy` is unavailable, run the `cosign verify-blob` and
 
 ## Homebrew tap
 
-The release workflow's `homebrew` job renders `wardmast.rb` (cask for the
+The release workflow's `homebrew` job renders `archeto-desktop.rb` (cask for the
 `.dmg`s) and `archeto.rb` (formula for the `archeto` CLI) from `packaging/homebrew/`
 with the release's real version and sha256 values, checks `ruby -c`, and attaches
-them to the release as `wardmast-cask.rb` and `archeto-formula.rb`. Its final step
-publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
-`HOMEBREW_TAP` env var at the top of the job): `Casks/wardmast.rb` and
-`Formula/archeto.rb`, committed as `wardmast <version>` and pushed to `main`.
+them to the release as `archeto-desktop-cask.rb` and `archeto-formula.rb`. Its final step
+publishes them to the public tap `Archeto/homebrew-tap` (the slug is the
+`HOMEBREW_TAP` env var at the top of the job): `Casks/archeto-desktop.rb` and
+`Formula/archeto.rb`, committed as `archeto <version>` and pushed to `main`.
+The cask token is `archeto-desktop` because a formula and a cask of the same token
+(`archeto`) would make `brew install archeto` ambiguous. Users install with
+`brew install archeto/tap/archeto` (CLI) or `brew install --cask archeto/tap/archeto-desktop`.
 
 - Auth is an SSH deploy key with write access to the tap repo only; the private
   half is the repository secret `HOMEBREW_TAP_DEPLOY_KEY`. It is written to a
@@ -91,6 +103,28 @@ publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
 - With the secret empty (forks) the step skips with a notice, not a failure.
 - Draft and prerelease releases are skipped; the tap tracks full releases.
 - Re-running for a version already in the tap is a no-op.
+
+### Moving users off the old `Wardmast/homebrew-tap`
+
+`packaging/homebrew/old-tap/tap_migrations.json` is the file the **old** tap needs
+(this repo cannot push to it; it is a tap-repo patch, applied once by the operator):
+
+    {"wardmast": "archeto/tap/archeto-desktop", "ward": "archeto/tap/archeto", "archeto": "archeto/tap"}
+
+1. In `Wardmast/homebrew-tap`: copy that file to the repo root as
+   `tap_migrations.json`, and delete `Casks/wardmast.rb` and `Formula/archeto.rb`
+   (and any `Formula/ward.rb`). Homebrew only follows a migration for a name the tap
+   no longer provides.
+2. **Keep the old tap repository** (do not delete it, and never create a new
+   `Wardmast/wardmast` repo, which would break the GitHub transfer redirects). A user
+   who runs `brew update && brew upgrade` is moved to `archeto/tap` automatically.
+3. Check on a Mac with Homebrew: `brew tap wardmast/tap && brew install ward` should
+   print the migration notice and install `archeto/tap/archeto`. The value format
+   `user/repo/new-name` is Homebrew's rename-and-move form; the `brew` of the CI image
+   is not available here, so this has not been exercised.
+
+The old tap keeps working for exactly as long as it stays in place; R8 does not
+remove it.
 
 **Rotating the deploy key:** generate a new pair
 (`ssh-keygen -t ed25519 -N "" -f key`), add `key.pub` as a write deploy key on
@@ -135,12 +169,49 @@ Run workflow**.
 
 ### Custom domain (operator)
 
-1. Set `"cname"` in `site/site.json` (for example `get.example.org`); the build
-   then writes a `CNAME` file. Empty = the default `https://<owner>.github.io/<repo>/`.
+1. `"cname"` in `site/site.json` is `archeto.dev`; the build writes it as a `CNAME`
+   file. Empty = the default `https://<owner>.github.io/<repo>/` (a fork sets its own).
 2. At your DNS provider add a `CNAME` record from that host to `<owner>.github.io`
    (apex domains use GitHub's `A`/`AAAA` records instead).
 3. Settings → Pages → Custom domain should show the same name; tick **Enforce HTTPS**
    once the certificate is issued.
+
+## Dual-published names (the shim window)
+
+Since ARC-R4 (`docs/rename/archeto.md`) every asset is built under its canonical
+`archeto-<tag>-*` name and published again under the names older clients look for.
+Retired by R8 (on or after 2027-03-31, and 4+ releases after R5); do not drop one earlier.
+
+| Canonical | Legacy twin(s) | Written by |
+|---|---|---|
+| `archeto-<tag>-{linux,darwin-arm64,darwin-x86_64,linux-postgres}.tar.gz` (+ `.sha256`) | `arbiter-<tag>-…` | `scripts/release-legacy-names.sh` in each build job |
+| `archeto-<tag>-fips.tar.gz` (+ `.sha256`) | `wardmast-<tag>-fips.tar.gz` | the `build-fips` job |
+| `archeto-<tag>-{migrations.txt,sbom.cdx.json}` | `arbiter-<tag>-…` | `build` |
+| `archeto-<tag>-update.json` | `wardmast-<tag>-update.json`, `arbiter-<tag>-update.json` | `update-manifest` |
+| `archeto`, `archeto.sha256` (CLI) | `ward`, `arb` (+ `.sha256`) | `build` |
+| `ghcr.io/archeto/archeto-controller`, `…/archeto-worker-base` | `ghcr.io/wardmast/wardmast-controller`, `…/wardmast-worker-base` | `publish-oci`, `publish-oci-fips` |
+| `oci://ghcr.io/archeto/charts/archeto-node` | `oci://ghcr.io/wardmast/charts/wardmast-node` | `publish-oci` |
+
+The twin of an asset is a byte-for-byte copy; its `.sha256` names the twin, so
+`sha256sum -c` works on either spelling. Readers prefer `archeto-` and fall back:
+`install.sh`, `archeto server deploy` (`Github.asset_names/2`), the update check
+(`UpdateCheck`) and the in-app updater (`AppUpdate.Feed.manifest_names/1`). The
+signed update manifest names the `archeto-` tarballs.
+
+The legacy GHCR names live in the **old owner's** namespace, which this repo's
+`GITHUB_TOKEN` cannot write. They are copied by digest (no rebuild) only when the
+repository variable `LEGACY_GHCR_USER` and the secret `LEGACY_GHCR_TOKEN` (a token with
+`write:packages` on that namespace) are set; otherwise the step warns and the new names
+are unaffected. The old owner defaults to `wardmast` (`LEGACY_GHCR_OWNER` overrides it in
+`scripts/release-ghcr-names.sh`). The legacy chart is the same chart re-packaged as
+`wardmast-node` with its default image and `chartRef` on the legacy names
+(`scripts/stage-legacy-chart.sh`). Kubernetes object names inside the chart are
+unchanged: that migration is R6.
+
+Dry run: `workflow_dispatch` with an existing or throwaway tag runs every job, so
+the two name sets can be inspected on the resulting release;
+`apps/archeto_cli/test/scripts/release_legacy_names_test.exs` pins the workflow's
+publish lists and the copy script.
 
 ## Release flavours: SQLite vs Postgres
 
@@ -151,9 +222,9 @@ server image and chart.
 
 | Artifact | Flavour | Used by |
 |---|---|---|
-| `arbiter-<tag>-linux.tar.gz`, `arbiter-<tag>-darwin-*.tar.gz`, `wardmast-<tag>-fips.tar.gz` | SQLite | `scripts/install.sh`, `archeto server deploy`, systemd/launchd installs, Homebrew |
+| `archeto-<tag>-linux.tar.gz`, `archeto-<tag>-darwin-*.tar.gz`, `archeto-<tag>-fips.tar.gz` (and the legacy twins) | SQLite | `scripts/install.sh`, `archeto server deploy`, systemd/launchd installs, Homebrew |
 | `.dmg`, `.AppImage`, `.deb` (desktop) | SQLite | desktop installs |
-| `arbiter-<tag>-linux-postgres.tar.gz` (+ `.sha256`) | Postgres | the Postgres server image (bd-a8ha4n) and the chart (bd-2n3eur) |
+| `archeto-<tag>-linux-postgres.tar.gz` (+ `.sha256`, and the `arbiter-` twin) | Postgres | the Postgres server image (bd-a8ha4n) and the chart (bd-2n3eur) |
 
 The `build-postgres` job of `release.yml` builds the Postgres tarball into
 `_build_postgres` (the SQLite jobs keep `_build`, with names and contents

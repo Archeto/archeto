@@ -246,6 +246,10 @@ defmodule Archeto.NodeAgent.K8s.ControllerTest do
       assert pod["metadata"]["labels"]["wardmast.dev/install"] == "inst-1"
       assert pod["metadata"]["labels"]["wardmast.dev/node"] == "node-1"
       assert pod["metadata"]["labels"]["wardmast.dev/run"] == run
+      # new objects carry the archeto.dev domain too (ARC-R4, L7)
+      assert pod["metadata"]["labels"]["archeto.dev/install"] == "inst-1"
+      assert pod["metadata"]["labels"]["archeto.dev/node"] == "node-1"
+      assert pod["metadata"]["labels"]["archeto.dev/run"] == run
 
       assert [%{"kind" => "Deployment", "name" => "wardmast-controller"}] =
                pod["metadata"]["ownerReferences"]

@@ -3,10 +3,15 @@ apiVersion: v1
 kind: Pod
 metadata:
   annotations:
+    archeto.dev/events: '1'
     wardmast.dev/events: '1'
   labels:
     app.kubernetes.io/component: worker
     app.kubernetes.io/name: wardmast-worker
+    archeto.dev/install: inst-1
+    archeto.dev/node: node-1
+    archeto.dev/run: run-0123456789abcdef
+    archeto.dev/task: bd-1nfuq5
     wardmast.dev/install: inst-1
     wardmast.dev/node: node-1
     wardmast.dev/run: run-0123456789abcdef
@@ -421,6 +426,7 @@ spec:
     - labelSelector:
         matchLabels:
           app.kubernetes.io/component: worker
+          archeto.dev/node: node-1
           wardmast.dev/node: node-1
       maxSkew: 1
       nodeAffinityPolicy: Honor

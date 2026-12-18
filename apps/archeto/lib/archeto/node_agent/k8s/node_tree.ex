@@ -35,6 +35,7 @@ defmodule Archeto.NodeAgent.K8s.NodeTree do
   alias Archeto.NodeAgent.K8s.Controller
   alias Archeto.NodeAgent.K8s.ControllerSupervisor
   alias Archeto.NodeAgent.K8s.Informer
+  alias Archeto.NodeAgent.K8s.Labels
   alias Archeto.NodeAgent.K8s.Lease
   alias Archeto.NodeAgent.K8s.Upgrader
   alias Archeto.NodeAgent.PodChannel
@@ -101,10 +102,9 @@ defmodule Archeto.NodeAgent.K8s.NodeTree do
 
   # The label selector of K§3.3: this install's pods on this node, nothing else.
   defp selector(identity) do
-    Client.label_selector(%{
-      "wardmast.dev/install" => identity.install_id,
-      "wardmast.dev/node" => identity.node_id
-    })
+    Client.label_selector(
+      Labels.selector(%{"install" => identity.install_id, "node" => identity.node_id})
+    )
   end
 
   # The server certificate names the Service the pods dial (its DNS names and clusterIP).
