@@ -19,12 +19,15 @@ defmodule Archeto.Footprint do
   Frozen, not renamed by R5: `arbiter.sqlite3`, `wardmast.pid` (the
   single-instance lock: an R4 and an R5 server must contend for one lock),
   `release.cookie`, `$XDG_RUNTIME_DIR/arbiter` and the `*_CLOAK_KEY` lines.
+
+  A generation is `:archeto` (the R5 names) or `:legacy` (the Wardmast names an
+  install keeps until it is moved).
   """
 
-  @type generation :: :archeto | :wardmast
+  @type generation :: :archeto | :legacy
 
   @current :archeto
-  @legacy :wardmast
+  @legacy :legacy
 
   @doc "Every generation, the current one first."
   @spec generations() :: [generation(), ...]
@@ -33,12 +36,12 @@ defmodule Archeto.Footprint do
   @doc "The lowercase product name a generation's files are named after."
   @spec name(generation()) :: String.t()
   def name(:archeto), do: "archeto"
-  def name(:wardmast), do: "wardmast"
+  def name(:legacy), do: "wardmast"
 
   @doc "The title-case product name (descriptions, `/Library/Logs/<Title>`)."
   @spec title(generation()) :: String.t()
   def title(:archeto), do: "Archeto"
-  def title(:wardmast), do: "Wardmast"
+  def title(:legacy), do: "Wardmast"
 
   @doc "The server's systemd unit, `<name>.service`."
   @spec unit_name(generation()) :: String.t()
@@ -82,8 +85,8 @@ defmodule Archeto.Footprint do
 
   @doc """
   The start script a generation's service definitions exec under
-  `current/bin/`. Every release since R2 ships both (`bin/wardmast` is the
-  shim, `docs/rename/archeto.md`).
+  `current/bin/`. Every release since R2 ships both (`current/bin/wardmast` is
+  the shim, `docs/rename/archeto.md`).
   """
   @spec release_script(generation()) :: String.t()
   def release_script(gen), do: name(gen)

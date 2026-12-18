@@ -162,7 +162,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
       path
     end
 
-    test "an ARCHETO_DATA_HOME pin is read, and wins over the Wardmast spellings", %{tmp_dir: dir} do
+    test "an ARCHETO_DATA_HOME pin is read, and wins over the WARDMAST_ spelling", %{tmp_dir: dir} do
       home = Path.join(dir, ".archeto")
 
       unit =

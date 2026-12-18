@@ -535,7 +535,7 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
                ctx.release.sha256
     end
 
-    test "an agent archive that only has bin/wardmast gets a unit that starts it",
+    test "an agent archive with only the old start script gets a unit that starts it",
          %{tmp_dir: tmp} = ctx do
       old = Path.join(tmp, "data-old")
       release = install_release!(old, "v9.9.8", script: "wardmast")
@@ -545,7 +545,7 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
 
       assert out =~ "checksum verified"
       root = Path.join(ctx.home, ".arbiter-node")
-      assert File.exists?(Path.join([root, "releases", release.tag, "bin/wardmast"]))
+      assert File.exists?(Path.join([root, "releases", release.tag, "bin", "wardmast"]))
 
       unit = File.read!(Path.join(ctx.home, ".config/systemd/user/arbiter-node.service"))
       assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/wardmast start"

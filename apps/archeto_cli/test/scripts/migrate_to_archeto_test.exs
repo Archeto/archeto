@@ -148,7 +148,7 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
     File.mkdir_p!(Path.join(old, "snapshots"))
     File.mkdir_p!(Path.join(old, "log"))
     File.write!(Path.join(old, "releases/v0.9.0/bin/archeto"), "#!/bin/sh\n")
-    File.write!(Path.join(old, "releases/v0.9.0/bin/wardmast"), "#!/bin/sh\n")
+    File.write!(Path.join([old, "releases/v0.9.0/bin", "wardmast"]), "#!/bin/sh\n")
     File.write!(Path.join(old, "arbiter.sqlite3"), "DB")
     File.write!(Path.join(old, "arbiter.sqlite3-wal"), "WAL")
     File.write!(Path.join(old, "release.cookie"), "cookie")
@@ -974,10 +974,12 @@ defmodule ArchetoCli.Scripts.MigrateToArchetoTest do
     assert readers == [], "nothing reads these under their WARDMAST_ name: #{inspect(readers)}"
   end
 
-  test "the checkout env file the move renames is git-ignored, with any copy of it" do
-    # It holds SECRET_KEY_BASE and the cloak key; .wardmast.env becomes .archeto.env.
+  test "what the move leaves in a checkout is git-ignored" do
+    # The env file holds SECRET_KEY_BASE and the cloak key; .wardmast.env becomes
+    # .archeto.env. The launcher's backup is parked next to it.
     for name <- ~w(.archeto.env .archeto.env.pre-migrate .archeto.env.backup
-                   .wardmast.env .wardmast.env.pre-migrate .wardmast.env.rolled-back) do
+                   .wardmast.env .wardmast.env.pre-migrate .wardmast.env.rolled-back
+                   .run-server.sh.pre-archeto) do
       assert {_, 0} = System.cmd("git", ["-C", @root, "check-ignore", "--no-index", "-q", name]),
              "#{name} is not git-ignored"
     end

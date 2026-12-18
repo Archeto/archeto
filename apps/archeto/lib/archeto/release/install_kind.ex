@@ -54,7 +54,8 @@ defmodule Archeto.Release.InstallKind do
   @doc """
   Whether a service manager owns the server: the systemd unit or launchd plist of
   either install generation (`archeto.service` / `com.archeto.server`, or the
-  Wardmast names of a host not yet moved) is installed. Mirrors the CLI's
+  pre-R5 `wardmast.service` / `com.wardmast.server` of a host not yet moved) is
+  installed. Mirrors the CLI's
   `service_state() == :managed` by file presence (the server cannot shell out to
   `systemctl`/`launchctl` on every page render). The files checked come from
   `config :archeto, Archeto.Release.InstallKind, service_files: [...]` when set

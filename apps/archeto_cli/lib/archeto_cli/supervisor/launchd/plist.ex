@@ -15,7 +15,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   Names follow the footprint generation (`Archeto.Footprint`, R5): label
   `com.archeto.server`, `log/archeto.log`, `/Library/Logs/Archeto`; a host
   `scripts/migrate-to-archeto.sh` has not moved keeps `com.wardmast.server`
-  and the rest of its Wardmast names (and `current/bin/wardmast`, the shim)
+  and the rest of its pre-R5 names (and `current/bin/wardmast`, the shim)
   on a re-install. `ArchetoCli.Supervisor.Launchd.generation/0` reads which is
   installed; the generators take it as `:generation`.
 
@@ -67,7 +67,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   @spec daemon_dir() :: String.t()
   def daemon_dir, do: @daemon_dir
 
-  @doc "Log directory of the LaunchDaemon (`/Library/Logs/Archeto`, or `Wardmast`)."
+  @doc "Log directory of the LaunchDaemon (`/Library/Logs/<Footprint.title/1>`)."
   @spec daemon_log_dir(Footprint.generation()) :: String.t()
   def daemon_log_dir(gen \\ Launchd.generation()), do: Footprint.daemon_log_dir(gen)
 
@@ -178,7 +178,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   defp data_home_env(dir, gen), do: Enum.map(Unit.data_home_pins(gen), &{&1, dir})
 
   defp server_log_var(:archeto), do: "ARCHETO_SERVER_LOG"
-  defp server_log_var(:wardmast), do: "WARDMAST_SERVER_LOG"
+  defp server_log_var(:legacy), do: "WARDMAST_SERVER_LOG"
 
   @doc """
   The wrapper `ProgramArguments` runs: export each `KEY=value` line of the
@@ -231,8 +231,8 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
 
   @doc """
   The release binary the release-mode wrapper execs (through the `current`
-  symlink): `bin/archeto`, or the `bin/wardmast` shim for a job of the Wardmast
-  generation.
+  symlink): `current/bin/archeto`, or the `current/bin/wardmast` shim for a job
+  of the legacy (pre-R5) generation.
   """
   @spec release_bin(String.t(), Footprint.generation()) :: String.t()
   def release_bin(arbiter_home, gen \\ Launchd.generation()),

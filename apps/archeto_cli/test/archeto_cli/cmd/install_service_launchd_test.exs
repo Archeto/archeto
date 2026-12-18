@@ -106,7 +106,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       refute Enum.any?(cmds, fn {c, _} -> c in ["systemctl", "loginctl"] end)
     end
 
-    test "a re-install over an existing com.wardmast.server.plist keeps the Wardmast names", %{
+    test "a re-install over an existing com.wardmast.server.plist keeps the pre-R5 names", %{
       arbiter_home: home,
       agents: agents
     } do

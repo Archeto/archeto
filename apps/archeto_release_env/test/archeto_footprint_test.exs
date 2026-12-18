@@ -8,22 +8,22 @@ defmodule Archeto.FootprintTest do
   describe "names per generation" do
     test "the Archeto names (R5) and the Wardmast names they replace" do
       assert Footprint.unit_name(:archeto) == "archeto.service"
-      assert Footprint.unit_name(:wardmast) == "wardmast.service"
+      assert Footprint.unit_name(:legacy) == "wardmast.service"
       assert Footprint.logrotate_service_name(:archeto) == "archeto-logrotate.service"
-      assert Footprint.logrotate_timer_name(:wardmast) == "wardmast-logrotate.timer"
+      assert Footprint.logrotate_timer_name(:legacy) == "wardmast-logrotate.timer"
       assert Footprint.launchd_label(:archeto) == "com.archeto.server"
-      assert Footprint.plist_file_name(:wardmast) == "com.wardmast.server.plist"
+      assert Footprint.plist_file_name(:legacy) == "com.wardmast.server.plist"
       assert Footprint.env_file_name(:archeto) == "archeto.env"
-      assert Footprint.log_file_name(:wardmast) == "wardmast.log"
+      assert Footprint.log_file_name(:legacy) == "wardmast.log"
       assert Footprint.checkout_env_file_name(:archeto) == ".archeto.env"
       assert Footprint.release_script(:archeto) == "archeto"
-      assert Footprint.release_script(:wardmast) == "wardmast"
-      assert Footprint.service_user(:wardmast) == "_wardmast"
+      assert Footprint.release_script(:legacy) == "wardmast"
+      assert Footprint.service_user(:legacy) == "_wardmast"
       assert Footprint.daemon_log_dir(:archeto) == "/Library/Logs/Archeto"
     end
 
     test "new first" do
-      assert Footprint.generations() == [:archeto, :wardmast]
+      assert Footprint.generations() == [:archeto, :legacy]
     end
   end
 
@@ -37,7 +37,7 @@ defmodule Archeto.FootprintTest do
       assert Footprint.installed_generation([a, b], &Footprint.unit_name/1) == :archeto
 
       File.write!(Path.join(b, "wardmast.service"), "")
-      assert Footprint.installed_generation([a, b], &Footprint.unit_name/1) == :wardmast
+      assert Footprint.installed_generation([a, b], &Footprint.unit_name/1) == :legacy
 
       File.write!(Path.join(a, "archeto.service"), "")
       assert Footprint.installed_generation([a, b], &Footprint.unit_name/1) == :archeto

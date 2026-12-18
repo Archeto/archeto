@@ -56,7 +56,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
   end
 
   describe "install (user scope)" do
-    test "an un-migrated host (wardmast.service present) keeps the Wardmast names", %{
+    test "an un-migrated host (wardmast.service present) keeps the pre-R5 names", %{
       unit_dir: dir,
       arbiter_home: arbiter_home
     } do

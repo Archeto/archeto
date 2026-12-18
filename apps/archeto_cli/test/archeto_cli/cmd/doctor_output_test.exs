@@ -17,10 +17,10 @@ defmodule ArchetoCli.Cmd.Doctor.OutputTest do
   end
 
   # #1516 class: the hint names the unit / job that is installed (R5 renamed
-  # them; an install the migrate script has not moved keeps the Wardmast names),
+  # them; an install the migrate script has not moved keeps its pre-R5 names),
   # never a unit that does not exist (it used to say `start arbiter`).
   test "restart hint names the installed generation's unit, job and start script" do
-    linux = Checks.restart_hint({:unix, :linux}, :wardmast)
+    linux = Checks.restart_hint({:unix, :linux}, :legacy)
     assert linux =~ "systemctl --user start wardmast.service"
     assert linux =~ "<data-home>/current/bin/wardmast start"
     refute linux =~ "start arbiter"
@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.Doctor.OutputTest do
     assert Checks.restart_hint({:unix, :linux}, :archeto) =~
              "<data-home>/current/bin/archeto start"
 
-    assert Checks.restart_hint({:unix, :darwin}, :wardmast) =~
+    assert Checks.restart_hint({:unix, :darwin}, :legacy) =~
              "launchctl kickstart gui/$(id -u)/com.wardmast.server"
   end
 

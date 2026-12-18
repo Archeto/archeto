@@ -30,9 +30,9 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
       `0700` and owned by the service account, so other users of the host
       cannot read its database or env file;
     * has a root-owned, mode `0644` plist (launchd refuses a daemon plist
-      that is writable by anyone else) and logs to `/Library/Logs/Archeto`
-      (`Wardmast` for a job of the Wardmast generation)
-      (`0750`, service-account owned);
+      that is writable by anyone else) and logs to `/Library/Logs/Archeto`, or
+      the pre-R5 log dir for a job installed before the move (`Plist.daemon_log_dir/1`;
+      `0750`, service-account owned);
     * excludes the LaunchAgent: with either installed, installing the other is
       refused, because both would run a server on the same port.
 
@@ -54,7 +54,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   """
   @spec default_service_user() :: String.t()
   def default_service_user do
-    legacy = Footprint.service_user(:wardmast)
+    legacy = Footprint.service_user(:legacy)
 
     case account_home(legacy) do
       {:ok, home} -> if File.dir?(home), do: legacy, else: Footprint.service_user(:archeto)

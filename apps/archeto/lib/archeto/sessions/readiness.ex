@@ -18,8 +18,8 @@ defmodule Archeto.Sessions.Readiness do
     * `:boot_start` — Archeto starts without a login: on Linux the
       `archeto.service` user unit is installed **and** `loginctl` linger is on;
       on macOS the `com.archeto.server` LaunchAgent is installed (either
-      counts under its Wardmast name on a host the R5 move has not reached,
-      `InstallKind.service_managed?/0`). This is
+      counts under its pre-R5 name, `wardmast.service` / `com.wardmast.server`,
+      on a host the R5 move has not reached: `InstallKind.service_managed?/0`). This is
       advisory (`:warn`, never `:fail`): a server started by hand works, it just
       stops when you log out.
 

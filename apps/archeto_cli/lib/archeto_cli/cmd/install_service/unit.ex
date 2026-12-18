@@ -21,7 +21,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   @doc """
   The footprint generation of the installed unit (`Archeto.Footprint`):
   `:archeto` when `archeto.service` is in a unit dir or none is installed,
-  `:wardmast` when only `wardmast.service` is. Looks in the `:bd2_unit_dir`
+  `:legacy` when only `wardmast.service` is. Looks in the `:bd2_unit_dir`
   install seam, then `ArchetoCli.Supervisor.Systemd.unit_dirs/0`.
   """
   @spec generation() :: Footprint.generation()
@@ -66,7 +66,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
 
     * **not a checkout (release install)** — `ExecStart` points at the OTP
       release binary under `arbiter_home/current/bin/`: `archeto`, or the
-      `wardmast` shim for a unit of the Wardmast generation.
+      `wardmast` shim for a unit of the legacy (pre-R5) generation.
     * **a checkout (dev mode)** — `ExecStart` instead runs
       `root/.run-server.sh`, so systemd tracks the real BEAM process started
       via `mix phx.server` rather than a detached background job.
@@ -263,9 +263,9 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   # `data_home` (bd-56wi24) is pinned always for a release unit; for a dev unit
   # only when explicitly set (ARB_HOME is the checkout there and never feeds
   # it). `nil` omits the pin. An Archeto unit pins ARCHETO_DATA_HOME (and
-  # WARDMAST_DATA_HOME, which every release since the Wardmast rename reads, so
-  # a rolled-back release lands on the same home); a Wardmast unit keeps its
-  # WARDMAST_DATA_HOME + legacy ARB_DATA_HOME pair.
+  # WARDMAST_DATA_HOME, which every release since the first rename reads, so
+  # a rolled-back release lands on the same home); a legacy (pre-R5) unit keeps
+  # its WARDMAST_DATA_HOME + ARB_DATA_HOME pair.
   defp release_environment_lines(data_home, gen) do
     ((data_home_pins(gen) |> Enum.map(&{&1, data_home})) ++
        [
@@ -282,7 +282,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   """
   @spec data_home_pins(Footprint.generation()) :: [String.t()]
   def data_home_pins(:archeto), do: ["ARCHETO_DATA_HOME", "WARDMAST_DATA_HOME"]
-  def data_home_pins(:wardmast), do: ["WARDMAST_DATA_HOME", "ARB_DATA_HOME"]
+  def data_home_pins(:legacy), do: ["WARDMAST_DATA_HOME", "ARB_DATA_HOME"]
 
   @spec write_unit(String.t(), String.t()) :: :ok
   def write_unit(path, contents) do

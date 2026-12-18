@@ -606,7 +606,7 @@ ENVFILE
     return 0
   fi
   # The release's own start script (R5); an archive old enough to lack the
-  # shipped unit may only have the bin/wardmast name (has_start_script).
+  # shipped unit may only have the old one, current/bin/wardmast (has_start_script).
   local start=archeto
   [ -x "$NODE_ROOT/current/bin/archeto" ] || start=wardmast
   cat >"$UNIT_DIR/arbiter-node.service" <<UNIT

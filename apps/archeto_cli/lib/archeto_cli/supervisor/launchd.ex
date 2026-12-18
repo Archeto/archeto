@@ -45,7 +45,7 @@ defmodule ArchetoCli.Supervisor.Launchd do
   @doc """
   The footprint generation of the installed job (`Archeto.Footprint`):
   `:archeto` when `com.archeto.server.plist` is in the LaunchAgents or
-  LaunchDaemons dir, or neither job is installed; `:wardmast` when only
+  LaunchDaemons dir, or neither job is installed; `:legacy` when only
   `com.wardmast.server.plist` is. Read per call: the R5 migrate script renames
   the job between two CLI invocations.
   """

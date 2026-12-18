@@ -13,7 +13,7 @@ defmodule ArchetoCli.Supervisor.Launchd.PlistTest do
   describe "label/0 and file_name/0" do
     test "the label is reverse-DNS and the file is <label>.plist" do
       assert Plist.label(:archeto) == "com.archeto.server"
-      assert Plist.label(:wardmast) == "com.wardmast.server"
+      assert Plist.label(:legacy) == "com.wardmast.server"
       assert Plist.file_name() == Plist.label() <> ".plist"
       assert Plist.file_name() in ["com.archeto.server.plist", "com.wardmast.server.plist"]
     end
@@ -357,7 +357,7 @@ defmodule ArchetoCli.Supervisor.Launchd.PlistTest do
 
   describe "wardmast generation (an existing install keeps its names)" do
     @wm_opts [
-      generation: :wardmast,
+      generation: :legacy,
       arbiter_home: "/Users/me/.wardmast",
       env: [{"WARDMAST_HOST", "http://h"}]
     ]
@@ -378,7 +378,7 @@ defmodule ArchetoCli.Supervisor.Launchd.PlistTest do
     test "the plist keeps the com.wardmast.server label, server log var and data home pins" do
       xml = Plist.plist(@wm_opts)
 
-      assert Plist.label(:wardmast) == "com.wardmast.server"
+      assert Plist.label(:legacy) == "com.wardmast.server"
       assert xml =~ "<key>Label</key>\n  <string>com.wardmast.server</string>"
       assert xml =~ "<key>WARDMAST_SERVER_LOG</key>\n    <string>"
       refute xml =~ "ARCHETO_SERVER_LOG"
@@ -398,7 +398,7 @@ defmodule ArchetoCli.Supervisor.Launchd.PlistTest do
     end
 
     test "the daemon log dir is /Library/Logs/Wardmast" do
-      assert Plist.daemon_log_dir(:wardmast) == "/Library/Logs/Wardmast"
+      assert Plist.daemon_log_dir(:legacy) == "/Library/Logs/Wardmast"
     end
   end
 

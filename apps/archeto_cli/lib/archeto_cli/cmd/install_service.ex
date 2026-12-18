@@ -43,7 +43,7 @@ defmodule ArchetoCli.Cmd.InstallService do
 
   A fresh install is named after Archeto: `archeto.service`,
   `archeto-logrotate.{service,timer}`, `<data home>/archeto.env`,
-  `log/archeto.log`, data home `~/.archeto`. A host still on the Wardmast
+  `log/archeto.log`, data home `~/.archeto`. A host still on the pre-R5
   names (`wardmast.service` installed, `~/.wardmast`) keeps them on a
   re-install, `ExecStart` included (`current/bin/wardmast`, the shim), until
   `scripts/migrate-to-archeto.sh` moves the whole footprint at once
