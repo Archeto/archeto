@@ -1,7 +1,7 @@
 apiVersion: v2
 name: archeto-node
 description: >-
-  An Wardmast cluster node: the controller Deployment and its RBAC (mode node), the
+  An Archeto cluster node: the controller Deployment and its RBAC (mode node), the
   namespace guardrails around it (mode bootstrap), or both (mode all, the default).
 type: application
 # The release workflow stamps `version` and `appVersion` with the release being cut
@@ -15,6 +15,6 @@ home: https://github.com/Archeto/archeto
 sources:
   - https://github.com/Archeto/archeto
 keywords:
-  - wardmast
+  - archeto
   - worker
   - node
