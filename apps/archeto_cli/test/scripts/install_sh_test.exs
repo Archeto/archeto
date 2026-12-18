@@ -205,7 +205,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       {out, 0} = run(["--version", @tag_name], e)
       assert out =~ "sha256 OK"
       assert out =~ "right-click"
-      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+      assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
     end
 
     test "macos x86_64 installs the unsigned x86_64 dmg" do
@@ -214,7 +214,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
       {out, 0} = run(["--version", @tag_name], env(root, "Darwin", "x86_64"))
       assert out =~ "sha256 OK"
-      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+      assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
     end
 
     defp with_dpkg(root) do
@@ -232,8 +232,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
       {out, 0} = run(["--version", @tag_name], with_dpkg(root))
       assert out =~ "sha256 OK"
-      assert out =~ "sudo apt install #{root}/home/.wardmast/downloads/#{name}"
-      assert File.exists?(Path.join(root, "home/.wardmast/downloads/#{name}"))
+      assert out =~ "sudo apt install #{root}/home/.archeto/downloads/#{name}"
+      assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
     end
 
     test "linux desktop with ARCHETO_INSTALL_FORMAT=appimage installs the AppImage" do
@@ -446,6 +446,84 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
       assert status != 0
       assert out =~ "no asset for linux-x86_64/cli"
+    end
+  end
+
+  describe "install destination (R5 install footprint)" do
+    defp server_release! do
+      tar_root = Path.join(System.tmp_dir!(), "wm-tar-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(tar_root, "bin"))
+      File.write!(Path.join(tar_root, "bin/archeto-cli"), "#!/bin/sh\n")
+      on_exit(fn -> File.rm_rf(tar_root) end)
+      tgz = Path.join(tar_root, "s.tar.gz")
+      {_, 0} = System.cmd("tar", ["-czf", tgz, "-C", tar_root, "bin"])
+      release!([{"archeto-v1.2.3-linux.tar.gz", File.read!(tgz), nil}])
+    end
+
+    defp install_server(root, extra_env \\ []) do
+      run(
+        ["--version", @tag_name, "--component", "server"],
+        extra_env ++ env(root, "Linux", "x86_64")
+      )
+    end
+
+    test "a fresh host installs into ~/.archeto, the data home Archeto.Env resolves" do
+      root = server_release!()
+      home = Path.join(root, "home")
+
+      {out, 0} = install_server(root)
+
+      assert File.read_link!(Path.join(home, ".archeto/current")) == "releases/#{@tag_name}"
+      refute File.exists?(Path.join(home, ".wardmast"))
+      assert out =~ "#{home}/.archeto/archeto.env"
+    end
+
+    test "a host the R5 move has not reached keeps installing into ~/.wardmast" do
+      root = server_release!()
+      home = Path.join(root, "home")
+      File.mkdir_p!(Path.join(home, ".wardmast"))
+      File.write!(Path.join(home, ".wardmast/wardmast.env"), "WARDMAST_CLOAK_KEY=k\n")
+
+      {out, 0} = install_server(root)
+
+      assert File.read_link!(Path.join(home, ".wardmast/current")) == "releases/#{@tag_name}"
+      refute File.exists?(Path.join(home, ".archeto"))
+      assert out =~ "#{home}/.wardmast/wardmast.env"
+    end
+
+    test "an existing ~/.archeto wins over a leftover ~/.wardmast (the link the move leaves)" do
+      root = server_release!()
+      home = Path.join(root, "home")
+      File.mkdir_p!(Path.join(home, ".archeto"))
+      :ok = File.ln_s(".archeto", Path.join(home, ".wardmast"))
+
+      {_out, 0} = install_server(root)
+
+      assert File.read_link!(Path.join(home, ".archeto/current")) == "releases/#{@tag_name}"
+    end
+
+    for var <- ["ARCHETO_INSTALL_DEST", "WARDMAST_INSTALL_DEST"] do
+      test "#{var} names the destination" do
+        root = server_release!()
+        dest = Path.join(root, "elsewhere")
+
+        {_out, 0} = install_server(root, [{unquote(var), dest}])
+
+        assert File.read_link!(Path.join(dest, "current")) == "releases/#{@tag_name}"
+        refute File.exists?(Path.join(root, "home/.archeto"))
+      end
+    end
+
+    test "ARCHETO_INSTALL_DEST wins over WARDMAST_INSTALL_DEST" do
+      root = server_release!()
+      new = Path.join(root, "new")
+      old = Path.join(root, "old")
+
+      {_out, 0} =
+        install_server(root, [{"ARCHETO_INSTALL_DEST", new}, {"WARDMAST_INSTALL_DEST", old}])
+
+      assert File.exists?(Path.join(new, "current"))
+      refute File.exists?(old)
     end
   end
 end

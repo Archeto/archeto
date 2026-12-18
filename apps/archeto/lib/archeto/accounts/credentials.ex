@@ -36,6 +36,7 @@ defmodule Archeto.Accounts.Credentials do
   alias Archeto.Accounts.ProviderAccount
   alias Archeto.Accounts.ProviderCredential
   alias Archeto.Accounts.WorkspaceProviderAccount
+  alias Archeto.Quota.GrantStore
 
   @typedoc "An env var name and the credential material it carries."
   @type pair :: {String.t(), String.t()}
@@ -247,8 +248,11 @@ defmodule Archeto.Accounts.Credentials do
 
   @doc """
   The location of the account's dedicated quota-poller grant (bd-b632tz) —
-  the `.credentials.json` path its active `:cli_credentials_path` row names —
-  or `:none` (no such row, a parked account, a blank id).
+  the `.credentials.json` path its active `:cli_credentials_path` row names, or
+  the DB ref (`Archeto.Quota.GrantStore.db_ref/1`) of its active
+  `:cli_credentials_grant` row (bd-832hdm: the grant stored by content, for a
+  server with no persistent disk) — or `:none` (no such row, a parked account,
+  a blank id).
 
   `Archeto.Quota.capture_oauth_usage/2` prefers this over every other
   `/api/oauth/usage` credential and reads the file's access token fresh on
@@ -265,7 +269,7 @@ defmodule Archeto.Accounts.Credentials do
       |> Enum.max_by(& &1.created_at, DateTime, fn -> nil end)
       |> case do
         nil -> :none
-        credential -> credential |> pair() |> extract_secret()
+        credential -> grant_ref(credential)
       end
     else
       :none
@@ -290,15 +294,29 @@ defmodule Archeto.Accounts.Credentials do
     end)
   end
 
-  # A `:cli_credentials_path` row's "secret" is a file location for the quota
-  # poller alone — never a credential a spawn carries.
-  defp quota_grant?(%ProviderCredential{kind: kind}), do: kind == :cli_credentials_path
+  # A `:cli_credentials_path` row's "secret" is a file location, and a
+  # `:cli_credentials_grant` row's the `.credentials.json` content itself
+  # (bd-832hdm), for the quota poller alone — never a credential a spawn carries.
+  defp quota_grant?(%ProviderCredential{kind: kind}),
+    do: kind in [:cli_credentials_path, :cli_credentials_grant]
+
+  # What the poll and the refresher address the grant by: the file path of a
+  # path reference, a DB ref (`Archeto.Quota.GrantStore`) for a stored grant.
+  defp grant_ref(%ProviderCredential{kind: :cli_credentials_grant} = credential),
+    do: {:ok, GrantStore.db_ref(credential.provider_account_id)}
+
+  defp grant_ref(credential), do: credential |> pair() |> extract_secret()
 
   # bd-b2t0kw: a `:service_account` row is a key file's content, which a spawn gets as a
   # file (`workspace_service_account/1`), never as the value of an env var.
   defp service_account?(%ProviderCredential{kind: kind}), do: kind == :service_account
 
-  defp not_an_env_value?(credential), do: quota_grant?(credential) or service_account?(credential)
+  # bd-d6gt2i: a `:codex_auth_json` row is a whole `auth.json`, read by
+  # `Archeto.Agents.Codex.AuthStore` and delivered as a file, never as an env value.
+  defp codex_auth?(%ProviderCredential{kind: kind}), do: kind == :codex_auth_json
+
+  defp not_an_env_value?(credential),
+    do: quota_grant?(credential) or service_account?(credential) or codex_auth?(credential)
 
   defp enabled_account?(account_id) do
     case Ash.get(ProviderAccount, account_id) do

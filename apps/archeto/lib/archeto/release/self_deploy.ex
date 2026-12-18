@@ -5,13 +5,14 @@ defmodule Archeto.Release.SelfDeploy do
 
   ## Why a separate systemd unit
 
-  The deploy restarts `wardmast.service`, i.e. kills this BEAM mid-deploy. So it
+  The deploy restarts the server's unit (`archeto.service`, or `wardmast.service`
+  on a host the R5 move has not reached), i.e. kills this BEAM mid-deploy. So it
   cannot run as a child of the server, nor even in its cgroup. It is started with
 
       systemd-run --user --unit=wardmast-deploy-<tag> --collect … arb server deploy --version <tag> --json
 
-  which makes a transient service of the *user manager*, outside
-  `wardmast.service`, that survives the restart and runs the same deploy an
+  which makes a transient service of the *user manager*, outside the server's
+  unit, that survives the restart and runs the same deploy an
   operator would run by hand (backup, swap, health check, rollback, CLI update).
   Its progress and outcome are the CLI's own status file
   (`Archeto.Release.DeployStatus`), which the dashboard reads once the server is
@@ -26,8 +27,9 @@ defmodule Archeto.Release.SelfDeploy do
       or the status file says a live deploy is running. A record whose process
       died does not block.
     * Secrets never travel in argv or logs. The unit gets the service's
-      environment through `EnvironmentFile=-<data-home>/wardmast.env` (where
-      `GITHUB_TOKEN` already lives), and anything printed back is scrubbed of
+      environment through `EnvironmentFile=-<data-home>/archeto.env` (where
+      `GITHUB_TOKEN` already lives; `wardmast.env` on a home not yet moved, see
+      `Archeto.Footprint.env_file/1`), and anything printed back is scrubbed of
       the token's value.
 
   ## On macOS: a detached launchd job
@@ -37,7 +39,7 @@ defmodule Archeto.Release.SelfDeploy do
   `KeepAlive`, `RunAtLoad`) is `launchctl bootstrap`ped into the user's `gui/<uid>`
   domain. launchd, not this BEAM, owns the process, so the restart it triggers
   cannot take it down. launchd has no `EnvironmentFile=`, so the job's `/bin/sh -c`
-  wrapper sources `<data-home>/wardmast.env` itself (the plist never carries the
+  wrapper sources that env file itself (the plist never carries the
   token) and `exec`s the CLI; the tag is a positional argument of that script,
   never interpolated into it. "A deploy is running" is a job in `launchctl list`
   with a live PID — a finished job lingers listed with `-` and does not block.
@@ -297,16 +299,14 @@ defmodule Archeto.Release.SelfDeploy do
 
   defp plist_xml(unit, tag, home, opts) do
     argv =
-      ["/bin/sh", "-c", @launch_script, unit, Path.join(home, "wardmast.env")] ++
+      ["/bin/sh", "-c", @launch_script, unit, Archeto.Footprint.env_file(home)] ++
         [cli_path() | deploy_args(tag, opts)]
 
     env =
-      [
-        {"WARDMAST_DATA_HOME", home},
-        # The `arb` CLI still reads the pre-rename name.
-        {"ARB_DATA_HOME", home},
-        {"PATH", System.get_env("PATH") || "/usr/bin:/bin:/usr/sbin:/sbin"}
-      ] ++ desktop_env()
+      Enum.map(data_home_vars(), &{&1, home}) ++
+        [
+          {"PATH", System.get_env("PATH") || "/usr/bin:/bin:/usr/sbin:/sbin"}
+        ] ++ desktop_env()
 
     log = Path.join(home, unit <> ".log")
     strings = Enum.map_join(argv, "\n", &"    <string>#{xml(&1)}</string>")
@@ -361,11 +361,9 @@ defmodule Archeto.Release.SelfDeploy do
         "--unit=#{unit}",
         "--collect",
         "--description=Archeto self-update to #{tag}",
-        "--property=EnvironmentFile=-" <> Path.join(home, "wardmast.env"),
-        "--setenv=WARDMAST_DATA_HOME=#{home}",
-        # The `arb` CLI (renamed in a sibling ticket) still reads ARB_DATA_HOME.
-        "--setenv=ARB_DATA_HOME=#{home}"
+        "--property=EnvironmentFile=-" <> Archeto.Footprint.env_file(home)
       ] ++
+        Enum.map(data_home_vars(), &"--setenv=#{&1}=#{home}") ++
         Enum.map(desktop_env(), fn {k, v} -> "--setenv=#{k}=#{v}" end) ++
         [cli_path() | deploy_args(tag, opts)]
 
@@ -404,6 +402,11 @@ defmodule Archeto.Release.SelfDeploy do
 
     ["server", "deploy"] ++ source ++ ["--version", tag] ++ override ++ ["--json"]
   end
+
+  # The data home is handed to the deploy under the name an R5 CLI reads first
+  # and the names an older installed CLI reads (`Archeto.Env`'s chain), so
+  # whichever `arb` runs the deploy resolves this server's home.
+  defp data_home_vars, do: ~w(ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME)
 
   # What a desktop install's detached updater needs from the app's own
   # environment, which it does not inherit: the secret *references* (the backup
@@ -446,8 +449,10 @@ defmodule Archeto.Release.SelfDeploy do
     if File.exists?(archeto), do: archeto, else: Path.join(bin, "arb")
   end
 
+  # `ARCHETO_INSTALL_BIN` (what scripts/migrate-to-archeto.sh writes), else the
+  # `WARDMAST_` / legacy `ARB_INSTALL_BIN` spellings.
   defp default_cli_path do
-    case System.get_env("ARB_INSTALL_BIN") do
+    case Archeto.Env.get("WARDMAST_INSTALL_BIN") do
       path when is_binary(path) and path != "" -> Path.expand(path)
       _ -> installed_cli_path()
     end

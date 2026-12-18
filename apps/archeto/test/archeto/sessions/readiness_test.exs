@@ -116,7 +116,11 @@ defmodule Archeto.Sessions.ReadinessTest do
     end
 
     test "linux, service installed, linger on: pass" do
-      assert %{status: :pass} = item(Readiness.report(opts()), :boot_start)
+      assert %{status: :pass, detail: detail} = item(Readiness.report(opts()), :boot_start)
+      # Either install generation counts (archeto.service, or the wardmast.service
+      # of a host the R5 move has not reached), so the text names neither.
+      assert detail =~ "Archeto user unit is installed"
+      refute detail =~ "wardmast"
     end
 
     test "linux, service installed, linger off: warn with the enable-linger fix" do
@@ -135,8 +139,10 @@ defmodule Archeto.Sessions.ReadinessTest do
     test "linux, no service installed: warn pointing at arb install service" do
       report = Readiness.report(opts(service_installed?: fn -> false end))
 
-      assert %{status: :warn, fix: fix} = item(report, :boot_start)
+      assert %{status: :warn, detail: detail, fix: fix} = item(report, :boot_start)
       assert fix =~ "arb install service"
+      # What `arb install service` installs on a host with no unit (R5).
+      assert detail =~ "archeto.service"
     end
 
     test "macOS, LaunchAgent installed: pass" do

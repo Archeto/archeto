@@ -146,7 +146,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
     assert out =~
              if(:os.type() == {:unix, :darwin},
                do: "launchctl kickstart",
-               else: "systemctl --user start arbiter"
+               else: "systemctl --user start archeto.service"
              )
   end
 
@@ -2551,6 +2551,22 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       assert result.detail =~ "no per-worker memory cap"
       assert result.hint =~ "OOMPolicy=continue"
       refute result.blocks_readiness
+    end
+
+    # #1516 class: the drop-in hint edits the unit the server runs in (the server
+    # reports it from its cgroup), not a hard-coded wardmast.service.
+    test "the drop-in hint names the unit the server reports" do
+      result =
+        memory_result(
+          memory_body(%{
+            "oom_policy" => "stop",
+            "capped" => false,
+            "service_unit" => "archeto.service"
+          })
+        )
+
+      assert result.hint =~ "systemctl --user edit archeto.service"
+      refute result.hint =~ "wardmast.service"
     end
 
     test "an unreadable OOMPolicy is reported as unknown, not as OOMPolicy=stop" do

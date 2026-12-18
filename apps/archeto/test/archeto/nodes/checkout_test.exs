@@ -881,6 +881,35 @@ defmodule Archeto.Nodes.CheckoutTest do
     end
   end
 
+  # A run's final checkout kills the checkpoint still in flight (`Task.shutdown/2`), not
+  # the git that checkpoint started, which goes on writing in its scratch repo. Packages
+  # of one run sharing one (`snap-<run>.git`) had the final one's `rm_rf!` race that git
+  # and crash the run (`:eexist`), losing its last checkout and its exit report.
+  describe "packages of one run that overlap" do
+    test "each work in their own scratch repo, and all of them succeed", c do
+      %{shadow: shadow, info: info} = seed!(c)
+      edit_shadow!(shadow)
+      expected = modes(shadow)
+
+      results =
+        1..6
+        |> Task.async_stream(fn _ -> package!(shadow, info, c.tmp) end,
+          max_concurrency: 6,
+          timeout: 120_000
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert [{:ok, %{tip: tip}} | _] = results
+      assert Enum.all?(results, &match?({:ok, %{tip: ^tip}}, &1))
+
+      for {:ok, up} <- results, do: assert({:ok, _} = Checkout.ingest(up.path, c.ctx))
+      assert modes(c.home) == expected
+
+      # every package took its scratch repo with it
+      assert Path.wildcard(Path.join(Path.dirname(shadow), "snap-*")) == []
+    end
+  end
+
   # -- helpers -----------------------------------------------------------------
 
   # A bundle whose snapshot commit (child of the run tip) holds `parts` as a path.

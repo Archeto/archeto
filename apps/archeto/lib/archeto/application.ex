@@ -102,7 +102,45 @@ defmodule Archeto.Application do
   def supervisor_children(:primary, primary_fun), do: {:ok, primary_fun.()}
   def supervisor_children(other, _primary_fun), do: {:error, {:unknown_role, other}}
 
-  defp primary_children, do: children(auto_start?: MergeQueueSupervisor.auto_start?())
+  defp primary_children do
+    [auto_start?: MergeQueueSupervisor.auto_start?()]
+    |> children()
+    |> leader_gated(Archeto.Repo.adapter_flavour())
+  end
+
+  @doc """
+  The single-writer fence (K8S-13, bd-2qfxlc; `Archeto.Leader`).
+
+  `:sqlite` returns `children` as they are: its guard is the pid-file
+  `Archeto.SingleInstance` child. `:postgres` replaces that child with
+  `Archeto.Leader.Supervisor`, and moves **everything after it** — the
+  migrator, the boot recovery and reconcile sweep, every queue, patrol and
+  timer — into the supervisor's leader-only children, in the same order, so
+  they start only once the lease is held and stop when it is lost.
+  What precedes the guard (the Repo, the Vault, PubSub, ...) and
+  `Archeto.Shutdown`, the SIGTERM drain `/readyz` reads, stay always-on: a
+  standby has to answer its probes and drain. Without a guard in the list (no
+  boot tasks, the test env) there is nothing to fence and the list is returned
+  as it is.
+  """
+  @spec leader_gated([Supervisor.child_spec() | {module(), term()} | module()], atom()) ::
+          [Supervisor.child_spec() | {module(), term()} | module()]
+  def leader_gated(children, :postgres) do
+    case Enum.split_while(children, &(child_id(&1) != Archeto.SingleInstance)) do
+      {_all, []} ->
+        children
+
+      {infra, [_guard | gated]} ->
+        {always_on, leader_only} = Enum.split_with(gated, &(child_id(&1) == Archeto.Shutdown))
+
+        infra ++
+          always_on ++ [{Archeto.Leader.Supervisor, name: Archeto.Leader, children: leader_only}]
+    end
+  end
+
+  def leader_gated(children, _flavour), do: children
+
+  defp child_id(spec), do: Supervisor.child_spec(spec, []).id
 
   @doc """
   Build the application's full child spec list.

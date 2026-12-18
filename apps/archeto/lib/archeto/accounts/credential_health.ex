@@ -36,6 +36,7 @@ defmodule Archeto.Accounts.CredentialHealth do
   alias Archeto.Accounts.ProviderCredential
   alias Archeto.Quota.GrantFile
   alias Archeto.Quota.GrantRefresher
+  alias Archeto.Quota.GrantStore
 
   @setup_token_life_days 365
   @setup_token_warning_days 30
@@ -157,7 +158,12 @@ defmodule Archeto.Accounts.CredentialHealth do
   defp entry(%ProviderCredential{kind: :cli_credentials_path} = cred, _account, now, refresher) do
     case grant_path(cred) do
       {:ok, path} ->
-        quota_grant(path, now, refresher)
+        quota_grant(
+          path,
+          "CLAUDE_CONFIG_DIR=#{GrantFile.config_dir(path)} claude auth login",
+          now,
+          refresher
+        )
 
       :error ->
         base(
@@ -172,6 +178,18 @@ defmodule Archeto.Accounts.CredentialHealth do
     end
   end
 
+  # bd-832hdm: the grant stored by content. Read through `GrantFile` like a
+  # path grant; re-login stores the new `.credentials.json` instead of
+  # refreshing a config dir in place.
+  defp entry(%ProviderCredential{kind: :cli_credentials_grant} = cred, account, now, refresher) do
+    ref = GrantStore.db_ref(cred.provider_account_id)
+
+    login =
+      "arb account rotate #{account.provider}:#{account.slug} --kind cli_credentials_grant --secret-file <.credentials.json after `claude auth login`>"
+
+    quota_grant(ref, login, now, refresher)
+  end
+
   defp entry(%ProviderCredential{kind: :cli_credentials_file}, _account, _now, _refresher),
     do: base(:stored_usage_token, :unknown, :unknown, nil, nil, "legacy stored usage token", nil)
 
@@ -181,8 +199,7 @@ defmodule Archeto.Accounts.CredentialHealth do
   defp entry(%ProviderCredential{kind: kind}, _account, _now, _refresher),
     do: base(kind, :unknown, :unknown, nil, nil, "#{kind} credential", nil)
 
-  defp quota_grant(path, now, refresher) do
-    login = "CLAUDE_CONFIG_DIR=#{GrantFile.config_dir(path)} claude auth login"
+  defp quota_grant(path, login, now, refresher) do
     refresh = refresher_status(refresher, path)
 
     case GrantFile.read(path) do

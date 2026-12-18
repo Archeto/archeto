@@ -605,7 +605,11 @@ ENVFILE
     chmod 755 "$NODE_ROOT/bin/arbiter-node"
     return 0
   fi
-  cat >"$UNIT_DIR/arbiter-node.service" <<'UNIT'
+  # The release's own start script (R5); an archive old enough to lack the
+  # shipped unit may only have the old one, current/bin/wardmast (has_start_script).
+  local start=archeto
+  [ -x "$NODE_ROOT/current/bin/archeto" ] || start=wardmast
+  cat >"$UNIT_DIR/arbiter-node.service" <<UNIT
 [Unit]
 Description=Archeto node agent
 After=network-online.target
@@ -615,7 +619,7 @@ Wants=network-online.target
 Type=simple
 EnvironmentFile=%h/.config/arbiter-node/agent.env
 Environment=ARB_ROLE=agent
-ExecStart=%h/.arbiter-node/current/bin/wardmast start
+ExecStart=%h/.arbiter-node/current/bin/$start start
 Restart=always
 RestartSec=5
 

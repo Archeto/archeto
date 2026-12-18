@@ -22,7 +22,8 @@ defmodule ArchetoCli.Cmd.Start do
 
     1. `ARB_HOME` — explicit override.
     2. The umbrella inferred from the running escript's path (build-tree only).
-    3. The path recorded by `arb install-service` at `~/.config/wardmast/home`.
+    3. The path recorded by `arb install-service` at `~/.config/archeto/home`
+       (or an un-migrated `~/.config/wardmast/home`).
     4. A walk up from the current directory looking for `mix.exs`.
 
   If none resolve, the command errors with a hint to set `ARB_HOME`.
@@ -157,8 +158,10 @@ defmodule ArchetoCli.Cmd.Start do
      properly-set-up dev machine.
 
   2. **Inline fallback** — when `.run-server.sh` is absent, run
-     `mix phx.server` directly from `root` (via `cd: root`). If `.wardmast.env`
-     exists in `root` it is sourced first (via `set -a` so every assignment is
+     `mix phx.server` directly from `root` (via `cd: root`). If the checkout's
+     env file (`.archeto.env`, or an un-migrated `.wardmast.env`:
+     `Archeto.Footprint.checkout_env_file/1`) exists it is sourced first (via
+     `set -a` so every assignment is
      automatically exported) to carry secrets into Phoenix's environment.
   """
   @spec start_phoenix(String.t()) :: {:phoenix, :ok, String.t()}
@@ -173,9 +176,11 @@ defmodule ArchetoCli.Cmd.Start do
         {"nohup sh '#{run_server_sh}' > '#{log}' 2>&1 < /dev/null &", [stderr_to_stdout: true]}
       else
         log_text("Starting Phoenix (mix phx.server)… logging to #{log}")
-        # Source .wardmast.env if present so secrets reach Phoenix's env.
+        # Source the checkout's env file if present so secrets reach Phoenix's env.
+        env_file = root |> Archeto.Footprint.checkout_env_file() |> Path.basename()
+
         script =
-          "if [ -f .wardmast.env ]; then set -a; . ./.wardmast.env; set +a; fi; " <>
+          "if [ -f #{env_file} ]; then set -a; . ./#{env_file}; set +a; fi; " <>
             "nohup mix phx.server > '#{log}' 2>&1 < /dev/null &"
 
         {script, [cd: root, stderr_to_stdout: true]}
@@ -299,7 +304,8 @@ defmodule ArchetoCli.Cmd.Start do
        with an on-PATH escript install).
     2. The umbrella inferred from the running escript's path (build-tree only:
        path ends with `/apps/archeto_cli/arb` and that file exists).
-    3. The path recorded by `arb install-service` at `~/.config/wardmast/home`
+    3. The path recorded by `arb install-service` at `~/.config/archeto/home`
+       (or `~/.config/wardmast/home`)
        (written on first install so commands work from any cwd after that;
        validated as an umbrella root on each read so stale CI paths are skipped).
     4. A walk up from the current directory looking for an umbrella root
@@ -351,7 +357,12 @@ defmodule ArchetoCli.Cmd.Start do
   @doc false
   @spec recorded_home_path() :: String.t()
   def recorded_home_path do
-    Path.join([System.user_home!(), ".config", "wardmast", "home"])
+    # `~/.config/archeto/home`, or the `~/.config/wardmast/home` of a host the R5
+    # migrate script has not moved.
+    System.user_home!()
+    |> Path.join(".config")
+    |> Archeto.Footprint.config_dir()
+    |> Path.join("home")
   end
 
   # Read back the home path written by `record_home/1`. Returns the expanded
