@@ -171,23 +171,31 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
   """
   @spec run(map(), String.t(), %{args: [String.t()], env: [{String.t(), String.t()}]}, map()) ::
           {:ok, String.t()} | {:error, term(), String.t()}
-  def run(node, prompt, %{args: args, env: env}, state) when is_binary(prompt) do
-    cwd = Map.fetch!(state, :review_cwd)
+  def run(node, prompt, %{args: _, env: _} = invocation, state) when is_binary(prompt) do
     task_id = "review-" <> to_string(Map.get(state, :review_record_id) || Ecto.UUID.generate())
-    run_id = "review-" <> Ecto.UUID.generate()
 
-    with {:ok, tmp_dir} <- RunTmp.create(task_id) |> tag(:tmp_dir) do
-      try do
-        run_in(node, prompt, args, env, state, cwd, task_id, run_id, tmp_dir)
-      after
-        RunTmp.remove(tmp_dir)
-      end
-    else
-      {:error, reason} -> {:error, reason, ""}
+    case RunTmp.create(task_id) do
+      {:ok, tmp_dir} ->
+        ids = %{
+          task_id: task_id,
+          run_id: "review-" <> Ecto.UUID.generate(),
+          tmp_dir: tmp_dir,
+          cwd: Map.fetch!(state, :review_cwd)
+        }
+
+        try do
+          run_in(node, prompt, invocation, state, ids)
+        after
+          RunTmp.remove(tmp_dir)
+        end
+
+      {:error, reason} ->
+        {:error, {:tmp_dir, reason}, ""}
     end
   end
 
-  defp run_in(node, prompt, args, env, state, cwd, task_id, run_id, tmp_dir) do
+  defp run_in(node, prompt, %{args: args, env: env}, state, ids) do
+    %{task_id: task_id, run_id: run_id, tmp_dir: tmp_dir, cwd: cwd} = ids
     workspace = review_workspace(state)
     argv = [ContainerSpawn.claude_path() | args]
 
@@ -287,9 +295,6 @@ defmodule Archeto.Workflows.CodeReview.RemoteReview do
 
   defp review_workspace(%{workspace: %Workspace{} = ws}), do: ws
   defp review_workspace(_state), do: nil
-
-  defp tag({:ok, value}, _name), do: {:ok, value}
-  defp tag({:error, reason}, name), do: {:error, {name, reason}}
 
   @doc """
   Collect a placed run's Port-shaped messages (`Archeto.Worker.Executor`) until its
