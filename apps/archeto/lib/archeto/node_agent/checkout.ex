@@ -278,10 +278,18 @@ defmodule Archeto.NodeAgent.Checkout do
   `{:ok, %{path, bytes, snapshot, tip}}`, or `{:error, {:veto, :untracked_size, _}}`
   when the shadow holds too much untracked payload. `:injected` is `%{path => bytes}`
   of the files the primary seeded into the shadow (see the moduledoc).
+
+  Each call works in its own scratch repo next to the shadow. Packages of one run
+  can overlap: the run's final checkout kills a checkpoint still in flight, but not
+  the git that checkpoint started, which goes on writing in its scratch. A shared
+  `snap-<run>.git` had the final package remove it from under that git and crash
+  on it (`:eexist`), and the run with it, before its exit was reported.
   """
   @spec package(map()) :: {:ok, map()} | {:error, term()}
   def package(%{shadow: shadow, run: run, branch: branch, known: known, dest: dest} = args) do
-    snap_dir = Path.join(Path.dirname(shadow), "snap-#{run}.git")
+    snap_dir =
+      Path.join(Path.dirname(shadow), "snap-#{run}-#{System.unique_integer([:positive])}.git")
+
     cap = Map.get(args, :max_untracked_bytes) || Primary.max_untracked_bytes()
 
     try do
@@ -327,8 +335,10 @@ defmodule Archeto.NodeAgent.Checkout do
     end
   end
 
+  # The name is this call's own; a leftover of an agent that died mid-package (its
+  # `after` never ran) is replaced, and one that cannot be is `git init`'s to report.
   defp init_snap(snap_dir, shadow) do
-    File.rm_rf!(snap_dir)
+    _ = File.rm_rf(snap_dir)
     exclude = Path.join(shadow, ".git/info/exclude")
 
     with {:ok, _} <- Git.run(["init", "-q", "--bare", snap_dir]),
@@ -536,12 +546,19 @@ defmodule Archeto.NodeAgent.Checkout do
   Snapshot the shadow and `PUT /nodes/runs/<run>/checkout`. `known` is what the
   primary told the node at seed. `{:ok, response}` is the primary's ingest
   summary; a node-side or primary-side veto is `{:error, {:veto, ...}}`. `injected`
-  is as for `package/1`.
+  is as for `package/1`. The bundle is this call's own file, as `package/1`'s
+  scratch repo is: a checkpoint cut short may still be writing its own.
   """
   @spec upload(Config.t(), map(), Path.t(), [String.t()], map()) ::
           {:ok, map()} | {:error, term()}
   def upload(%Config{} = config, %{run: run, branch: branch}, shadow, known, injected \\ %{}) do
-    dest = Path.join([config.node_home, "runs", run, "checkout.bundle"])
+    dest =
+      Path.join([
+        config.node_home,
+        "runs",
+        run,
+        "checkout-#{System.unique_integer([:positive])}.bundle"
+      ])
 
     try do
       with {:ok, %{path: path, bytes: bytes}} <-

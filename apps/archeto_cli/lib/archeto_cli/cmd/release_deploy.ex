@@ -174,8 +174,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
           v0.0.2/bin/archeto
           …
 
-  The systemd unit / launchd plist is expected to exec `<data-home>/current/bin/wardmast start`,
-  so swapping the symlink + restarting is all that's needed to change versions.
+  The systemd unit / launchd plist is expected to exec `<data-home>/current/bin/archeto start`
+  (`current/bin/wardmast`, the shim, on a host the R5 move has not reached), so swapping the symlink + restarting is all that's needed to change versions.
 
   ## Configuration
 
@@ -881,7 +881,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
       end
 
     "WARNING: your shell environment implies the #{shell} flavour but the service's " <>
-      "wardmast.env implies #{service}. Using #{service} (the service's flavour); " <>
+      "env file implies #{service}. Using #{service} (the service's flavour); " <>
       "unset the stray #{hint} in your shell."
   end
 
@@ -1137,14 +1137,14 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
 
   # ---- env refresh --------------------------------------------------------
 
-  # Write the deploying shell's PATH into wardmast.env so the restarted service
+  # Write the deploying shell's PATH into the env file so the restarted service
   # inherits a working PATH (one that finds claude, arb, mise shims, etc.).
   # Idempotent: uses the same read/merge/write logic as `arb install service`.
   defp refresh_env_path do
     home = ReleaseFiles.data_home()
 
     case InstallService.capture_path(home) do
-      :written -> log("Refreshed PATH in #{home}/wardmast.env.")
+      :written -> log("Refreshed PATH in #{Archeto.Footprint.env_file(home)}.")
       :skipped -> :ok
     end
   end

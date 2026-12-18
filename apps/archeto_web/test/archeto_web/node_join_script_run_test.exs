@@ -512,7 +512,7 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
 
       unit = File.read!(Path.join(ctx.home, ".config/systemd/user/arbiter-node.service"))
       assert unit =~ "Environment=ARB_ROLE=agent"
-      assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/wardmast start"
+      assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/archeto start"
       assert unit =~ "Restart=always"
 
       assert log(ctx) =~ "systemctl --user enable arbiter-node.service"
@@ -533,6 +533,22 @@ defmodule ArchetoWeb.NodeJoinScriptRunTest do
       # the downloaded bytes are the ones the enroll response described
       assert File.read!(Path.join([root, "releases", tag, ".agent-sha256"])) |> String.trim() ==
                ctx.release.sha256
+    end
+
+    test "an agent archive with only the old start script gets a unit that starts it",
+         %{tmp_dir: tmp} = ctx do
+      old = Path.join(tmp, "data-old")
+      release = install_release!(old, "v9.9.8", script: "wardmast")
+      use_data_home!(old)
+
+      {out, 0} = run_script(ctx, [{"ARB_JOIN_TOKEN_FILE", token_file(ctx, mint())}])
+
+      assert out =~ "checksum verified"
+      root = Path.join(ctx.home, ".arbiter-node")
+      assert File.exists?(Path.join([root, "releases", release.tag, "bin", "wardmast"]))
+
+      unit = File.read!(Path.join(ctx.home, ".config/systemd/user/arbiter-node.service"))
+      assert unit =~ "ExecStart=%h/.arbiter-node/current/bin/wardmast start"
     end
 
     test "works when piped from curl exactly like the one-liner", ctx do

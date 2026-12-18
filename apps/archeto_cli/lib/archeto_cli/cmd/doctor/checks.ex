@@ -21,6 +21,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     SecretsAtRest
   }
 
+  alias ArchetoCli.Cmd.InstallService.Unit
   alias ArchetoCli.Cmd.Start
 
   defmodule Result do
@@ -539,16 +540,26 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     end
   end
 
+  # The installed generation's names (`Archeto.Footprint`, R5): what the
+  # operator can actually start, on either side of scripts/migrate-to-archeto.sh.
+  defp restart_hint({:unix, :darwin} = os),
+    do: restart_hint(os, ArchetoCli.Supervisor.Launchd.generation())
+
+  defp restart_hint(os), do: restart_hint(os, Unit.generation())
+
   @doc false
-  def restart_hint({:unix, :darwin}) do
+  def restart_hint({:unix, :darwin}, gen) do
     "Phoenix app isn't running. Start it with " <>
-      "`launchctl kickstart gui/$(id -u)/com.wardmast.server` " <>
-      "(or `<data-home>/current/bin/wardmast start` if not managed by launchd)."
+      "`launchctl kickstart gui/$(id -u)/#{Archeto.Footprint.launchd_label(gen)}` " <>
+      "(or `<data-home>/current/bin/#{Archeto.Footprint.release_script(gen)} start` " <>
+      "if not managed by launchd)."
   end
 
-  def restart_hint(_os) do
-    "Phoenix app isn't running. Start it with `systemctl --user start arbiter` " <>
-      "(or `<data-home>/current/bin/wardmast start` if not managed by systemd)."
+  def restart_hint(_os, gen) do
+    "Phoenix app isn't running. Start it with " <>
+      "`systemctl --user start #{Archeto.Footprint.unit_name(gen)}` " <>
+      "(or `<data-home>/current/bin/#{Archeto.Footprint.release_script(gen)} start` " <>
+      "if not managed by systemd)."
   end
 
   # `fatal: true` — this is still an operator-actionable misconfiguration
@@ -1817,8 +1828,15 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   defp cap_summary(_), do: "uncapped"
 
   defp memory_hint(body) do
+    # The unit the server reports from its own cgroup; else the installed one.
+    unit =
+      case Map.get(body, "service_unit") do
+        name when is_binary(name) and name != "" -> name
+        _ -> Unit.unit_name()
+      end
+
     policy_hint =
-      "Add a drop-in: `systemctl --user edit wardmast.service` with " <>
+      "Add a drop-in: `systemctl --user edit #{unit}` with " <>
         "`[Service]` / `OOMPolicy=continue`, then `systemctl --user daemon-reload` " <>
         "(or re-run `archeto install service`, which now writes it). See #{ArchetoCli.Version.doc_url("docs/worker-memory-cap.md")}."
 

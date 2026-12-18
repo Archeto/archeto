@@ -92,6 +92,7 @@ defmodule Archeto.Worker.Dispatch do
   alias Archeto.Mergers.Github.RepoResolver
   alias Archeto.Mergers.PendingMerge
   alias Archeto.Messages.CoordinatorNotifier
+  alias Archeto.Nodes.HomeBundles
   alias Archeto.Nodes.LocalCapacity
   alias Archeto.Nodes.Placement
   alias Archeto.Nodes.PlacementWatch
@@ -552,8 +553,11 @@ defmodule Archeto.Worker.Dispatch do
   2. Refuse if a worker is still **actively** working the task — resume only
      applies to a stopped/failed/dead worker. Stop the active one first.
   3. Resolve the repo (explicit opt, else the task's most recent run's repo).
-  4. Require the worktree to still exist on disk — `{:error,
-     :no_outpost}` if it was cleaned up (nothing to resume; re-`dispatch` instead).
+  4. Require the worktree to still exist on disk. A home clone a lost cache root
+     took is rebuilt from the object store first when mirroring is on (K8S-12,
+     `Archeto.Nodes.HomeBundles`); `{:error, :no_outpost}` if it was cleaned up and
+     nothing was mirrored (nothing to resume; re-`dispatch` instead), and
+     `{:error, {:rehydrate_failed, reason}}` if a mirror exists but the rebuild failed.
   5. Build the resume briefing from the worktree's git state.
   6. Stop any prior (failed) worker still resident for the task so a fresh
      `worker_run` starts cleanly rather than the new dispatch attaching to the
@@ -566,7 +570,8 @@ defmodule Archeto.Worker.Dispatch do
 
   Returns the same `{:ok, dispatch_result()}` / `{:error, reason}` shape as
   `dispatch/2`. Resume-specific errors: `{:error, :no_outpost}`,
-  `{:error, {:worker_active, status}}`, `{:error, :repo_unknown}`.
+  `{:error, {:rehydrate_failed, reason}}`, `{:error, {:worker_active, status}}`,
+  `{:error, :repo_unknown}`.
   """
   @spec resume(String.t(), dispatch_opts()) ::
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
@@ -776,8 +781,9 @@ defmodule Archeto.Worker.Dispatch do
   1. Load + validate the task (must not be `:closed`).
   2. Refuse if a worker is still actively working the task — stop it first.
   3. Resolve the repo (explicit opt, else the task's most recent run's repo).
-  4. Require the preserved worktree to still exist on disk (`{:error,
-     :no_outpost}` if it was cleaned up — nothing to resume; dispatch fresh).
+  4. Require the preserved worktree to still exist on disk, rebuilt from the
+     object store as `resume/2` does (K8S-12); `{:error, :no_outpost}` if it was
+     cleaned up and nothing was mirrored (nothing to resume; dispatch fresh).
   5. Look up the most-recent captured `session_id` for the task. No session id
      on record → `{:error, :no_session}` (nothing to resume at the session
      level; dispatch fresh instead). We never silently start a fresh session.
@@ -794,8 +800,8 @@ defmodule Archeto.Worker.Dispatch do
 
   Returns the same `{:ok, dispatch_result()}` / `{:error, reason}` shape as
   `dispatch/2`. Session-resume-specific errors: `{:error, :no_outpost}`,
-  `{:error, :no_session}`, `{:error, {:worker_active, status}}`,
-  `{:error, :repo_unknown}`.
+  `{:error, {:rehydrate_failed, reason}}`, `{:error, :no_session}`,
+  `{:error, {:worker_active, status}}`, `{:error, :repo_unknown}`.
   """
   @spec resume_session(String.t(), dispatch_opts()) ::
           {:ok, dispatch_result() | deferred_result() | ruling_resumed_result()}
@@ -1696,19 +1702,50 @@ defmodule Archeto.Worker.Dispatch do
   # Only detached is rejected, not "any branch other than the derived one": a
   # worktree on some other branch still has commits that plausibly *are* the prior
   # worker's, and refusing there would throw away a resumable run.
+  #
+  # K8S-12: a missing worktree is rebuilt from the object store when the ticket's home
+  # clone was mirrored there (`rehydrate_worktree/3`), so a resume after the cache root
+  # was lost continues the work rather than refusing it. So is one a rebuild left half
+  # built (`half_built?/2`).
   defp resume_worktree(%Issue{} = task, repo) do
     case resolve_repo_path(task, repo) do
       repo_path when is_binary(repo_path) ->
         path = Worktree.worktree_path(BranchNamer.derive(task))
 
         cond do
-          not File.dir?(path) -> {:error, :no_outpost}
+          not File.dir?(path) -> rehydrate_worktree(task, repo, repo_path)
+          half_built?(path, repo_path) -> rehydrate_worktree(task, repo, repo_path)
           Worktree.detached?(path) == {:ok, true} -> {:error, :no_outpost}
           true -> {:ok, path}
         end
 
       _ ->
         {:error, :repo_unknown}
+    end
+  end
+
+  # A rebuild of the clone that was cut short (the server died mid-build, or the boot
+  # step's per-ticket timeout killed it) left it on disk without the run's checkpoint
+  # and uncommitted work, and left its marker in the main repo. With mirroring on it
+  # is rebuilt, which discards it first. With mirroring off nothing can rebuild it,
+  # and it is taken as it is.
+  defp half_built?(path, repo_path),
+    do: HomeBundles.enabled?() and HomeBundles.Rehydrate.marker_present?(path, repo_path)
+
+  # The lazy half of the boot rebuild (`Archeto.Nodes.HomeBundles`, design bd-1ox9yn
+  # §5.3). Nothing mirrored for the ticket, or mirroring off (a host install, whose
+  # clones live on its own disk), is the old answer: nothing to resume. A rebuild that
+  # failed is NOT that answer: the ticket's unpushed work is still in the store, and a
+  # caller treating it as `:no_outpost` would dispatch fresh from the forge without it.
+  defp rehydrate_worktree(%Issue{} = task, repo, repo_path) do
+    if HomeBundles.enabled?() do
+      case HomeBundles.rehydrate(task, repo: repo, repo_path: repo_path) do
+        {:ok, path} -> {:ok, path}
+        {:error, :no_bundle} -> {:error, :no_outpost}
+        {:error, reason} -> {:error, {:rehydrate_failed, reason}}
+      end
+    else
+      {:error, :no_outpost}
     end
   end
 
@@ -5671,10 +5708,16 @@ defmodule Archeto.Worker.Dispatch do
 
             tracker_context = fetch_tracker_context(task, workspace)
 
+            # bd-0vq96f: the ticket's attached files. Opt-in materialisation writes
+            # them under the worktree's git-ignored `.arbiter/attachments/`; either way
+            # the prompt names them and the `ticket_attachment_get` read path.
+            attachments_info = attachments_context(task, worktree_path, opts)
+
             prompt =
               opts
               |> Keyword.put(:worktree_path, worktree_path)
               |> Keyword.put(:tracker_context, tracker_context)
+              |> Keyword.put(:attachments_info, attachments_info)
               |> Keyword.put(:adapter, adapter)
               # bd-dlvegd: standing orders are rendered into the prompt from this.
               |> Keyword.put(:workspace, workspace)
@@ -6618,6 +6661,18 @@ defmodule Archeto.Worker.Dispatch do
   # `:ref`, `:type`, `:title`, `:description` on success, or `nil` when the
   # task has no context ref or the fetch fails (failures are logged and
   # swallowed — context is best-effort).
+  # bd-0vq96f: what the briefing says about the ticket's attachments, materialising
+  # them first when opted in (`Archeto.Attachments.Materializer`). Best-effort like
+  # the MCP config: a failure here never blocks a dispatch, it just drops the section.
+  defp attachments_context(%Issue{id: task_id}, worktree_path, opts) do
+    Archeto.Attachments.Materializer.context(task_id, worktree_path, opts)
+  rescue
+    e ->
+      require Logger
+      Logger.warning("Archeto.Worker.Dispatch: attachments context failed: #{inspect(e)}")
+      nil
+  end
+
   defp fetch_tracker_context(
          %Issue{tracker_context_type: type, tracker_context_ref: ref} = _task,
          workspace

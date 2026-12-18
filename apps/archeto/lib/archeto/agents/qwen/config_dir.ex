@@ -222,7 +222,7 @@ defmodule Archeto.Agents.Qwen.ConfigDir do
 
   defp root do
     Application.get_env(:archeto, :worker_qwen_home_root) ||
-      Path.join([cache_base(), "arbiter", "worker-qwen"])
+      Archeto.Footprint.worker_cache_dir(cache_base(), "worker-qwen")
   end
 
   defp cache_base do

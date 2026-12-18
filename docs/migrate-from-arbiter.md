@@ -1,11 +1,16 @@
 # Migrating an Arbiter install to Archeto
 
-The project was renamed from Arbiter to Archeto. A fresh install uses `~/.wardmast`,
-`wardmast.service` and `wardmast.env`; an install made before the rename still has
-`~/.arbiter`, `arbiter.service` and `arbiter.env`. `scripts/migrate-from-arbiter.sh`
-moves one host across in a single idempotent step. There is no multi-version
-compatibility beyond the one-release `ARB_*` / `ARBITER_*` environment fallback
+The project was renamed from Arbiter to Archeto. An install made before the rename
+still has `~/.arbiter`, `arbiter.service` and `arbiter.env`;
+`scripts/migrate-from-arbiter.sh` moves one host to the `~/.wardmast` footprint
+(`wardmast.service`, `wardmast.env`) in a single idempotent step. There is no
+multi-version compatibility beyond the `ARB_*` / `ARBITER_*` environment fallback
 (`Archeto.Env`): after the migration nothing reads the old paths or unit names.
+
+Since R5 the install footprint is `~/.archeto`, `archeto.service` and `archeto.env`,
+and a fresh install starts there. After this script, run
+`scripts/migrate-to-archeto.sh` ([migrate-to-archeto.md](migrate-to-archeto.md)),
+which refuses while `~/.arbiter` is still a real directory.
 
 ## A host install (laptop / the box running the primary)
 

@@ -1758,7 +1758,7 @@ defmodule Archeto.Worker.Worktree do
   # secret, but an out-of-band Archeto artifact that must equally never reach a
   # contributor commit. Each entry is either a filename (exact match) or a
   # directory prefix (ends with "/", matches any path within it).
-  @injected_config_patterns ~w(.mcp.json .gemini/ .codex/ .arbiter/INBOX)
+  @injected_config_patterns ~w(.mcp.json .gemini/ .codex/ .arbiter/INBOX .arbiter/attachments/)
 
   # Only `.arbiter/INBOX` (WorktreeDelivery) is Archeto-written; the rest of
   # `.arbiter/` is repo-authored image build context (bd-8mem7f). The Containerfile

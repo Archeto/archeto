@@ -52,7 +52,8 @@ only gets its final name if it passes. The path is in the deploy's text and
 
 - No database file yet (a fresh host) → the backup is skipped, and the output
   says so.
-- The database path is `DATABASE_PATH`, else the one in `<data-home>/wardmast.env`,
+- The database path is `DATABASE_PATH`, else the one in `<data-home>/archeto.env`
+  (`wardmast.env` on a host not yet moved, `docs/migrate-to-archeto.md`),
   else `<data-home>/arbiter.sqlite3`.
 - `ARB_DEPLOY_BACKUP_RETAIN` (default `5`) is how many snapshots to keep.
 - No `sqlite3` CLI is needed anywhere.
@@ -98,8 +99,8 @@ be determined).
 - **What it does.** Launches the deploy **outside the server's own BEAM**:
 
       systemd-run --user --unit=wardmast-deploy-<tag> --collect \
-        --property=EnvironmentFile=-<data-home>/wardmast.env \
-        --setenv=WARDMAST_DATA_HOME=<data-home> \
+        --property=EnvironmentFile=-<data-home>/archeto.env \
+        --setenv=ARCHETO_DATA_HOME=<data-home> --setenv=WARDMAST_DATA_HOME=<data-home> \
         ~/.local/bin/arb server deploy --version <tag> --json
 
   because the deploy restarts `wardmast.service`. The transient unit belongs to the
@@ -142,7 +143,7 @@ hint, but never blocks readiness or fails `arb doctor`.
 | `WARDMAST_RELEASE_REPO` | `owner/repo` to take releases from (optional; see above). |
 | `GITHUB_TOKEN` | Authenticates the Releases API / asset downloads (private repos). Never printed or logged. |
 | `WARDMAST_DATA_HOME` | Deploy root (default `~/.wardmast`). |
-| `DATABASE_PATH` | The SQLite database to back up (default from `wardmast.env`, else `<data-home>/arbiter.sqlite3`). |
+| `DATABASE_PATH` | The SQLite database to back up (default from `archeto.env` or `wardmast.env`, else `<data-home>/arbiter.sqlite3`). |
 | `ARB_DEPLOY_BACKUP_RETAIN` | Backups to keep (default `5`). |
 | `ARB_INSTALL_BIN` | Where the `arb` escript is installed (default `~/.local/bin/arb`); the button runs this one. |
 

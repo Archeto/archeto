@@ -28,6 +28,11 @@ Set `WARDMAST_CACHE_ROOT` to one volume: `<root>/repos` holds the repos
 `worktree_root`), so the path-based alternates of a private clone stay on one
 filesystem. An explicit `WARDMAST_WORKTREE_ROOT` still wins.
 
+The cache root may be lost with the pod: with the `S3` object store, each
+ticket's unpushed branch and checkpoint are mirrored there as thin bundles, and
+the boot sweep rebuilds the home clones from them before the resume gate opens
+(K8S-12, [home-clone-durability.md](home-clone-durability.md)).
+
 ## SIGTERM drain (`Archeto.Shutdown`)
 
 1. Readiness flips to 503 (`reason: draining`) immediately, and

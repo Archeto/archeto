@@ -30,6 +30,15 @@ defmodule ArchetoCli.SessionSocketsTest do
     assert hd(SessionSockets.dirs()) == dir
   end
 
+  # The R5 migration renames WARDMAST_SOCKET_ROOT to ARCHETO_SOCKET_ROOT.
+  test "dirs/0 honours ARCHETO_SOCKET_ROOT first" do
+    root = Path.join(System.tmp_dir!(), "arb-sock-a-1474")
+    System.put_env("ARCHETO_SOCKET_ROOT", root)
+    on_exit(fn -> System.delete_env("ARCHETO_SOCKET_ROOT") end)
+
+    assert hd(SessionSockets.dirs()) == Path.join(root, "sessions")
+  end
+
   test "find_socket/1 returns an existing socket and :error otherwise", %{dir: dir} do
     assert SessionSockets.find_socket("abc") == :error
     sock = Path.join(dir, "session-abc.sock")

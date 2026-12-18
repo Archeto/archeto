@@ -82,7 +82,9 @@ defmodule ArchetoCli.Scripts.RelTemplatesTest do
 
       assert vars["ERL_EPMD_ADDRESS"] == "127.0.0.1"
       assert vars["RELEASE_DISTRIBUTION"] == "name"
-      assert vars["RELEASE_NODE"] == "wardmast@127.0.0.1"
+      # R5 (docs/rename/archeto.md, phase 4): the node follows the release name
+      # again; R2-R4 pinned it to wardmast@127.0.0.1 for continuity.
+      assert vars["RELEASE_NODE"] == "archeto@127.0.0.1"
 
       for var <- ~w(ERL_EPMD_ADDRESS RELEASE_DISTRIBUTION RELEASE_NODE RELEASE_COOKIE) do
         assert vars["exported:" <> var], "#{var} is not exported:\n#{out}"
@@ -109,13 +111,14 @@ defmodule ArchetoCli.Scripts.RelTemplatesTest do
       assert vars["RELEASE_NODE"] == "other@127.0.0.1"
     end
 
-    test "creates a random per-install cookie at ~/.wardmast/release.cookie, mode 0600", %{
-      tmp_dir: dir
-    } do
+    test "creates a random per-install cookie at ~/.archeto/release.cookie (fresh host), mode 0600",
+         %{
+           tmp_dir: dir
+         } do
       home = Path.join(dir, "home")
       {vars, _out, 0} = source_env(release_root!(dir), %{"HOME" => home})
 
-      cookie_file = Path.join(home, ".wardmast/release.cookie")
+      cookie_file = Path.join(home, ".archeto/release.cookie")
       assert File.read!(cookie_file) == vars["RELEASE_COOKIE"]
       assert vars["RELEASE_COOKIE"] =~ ~r/\A[0-9a-f]{64}\z/
       assert mode(cookie_file) == 0o600
@@ -169,7 +172,7 @@ defmodule ArchetoCli.Scripts.RelTemplatesTest do
         })
 
       assert File.read!(Path.join(data, "release.cookie")) == vars["RELEASE_COOKIE"]
-      refute File.exists?(Path.join(dir, "home/.wardmast/release.cookie"))
+      refute File.exists?(Path.join(dir, "home/.archeto/release.cookie"))
     end
 
     test "an explicit RELEASE_COOKIE wins and no cookie file is written", %{tmp_dir: dir} do
@@ -179,7 +182,7 @@ defmodule ArchetoCli.Scripts.RelTemplatesTest do
         source_env(release_root!(dir), %{"HOME" => home, "RELEASE_COOKIE" => "explicit"})
 
       assert vars["RELEASE_COOKIE"] == "explicit"
-      refute File.exists?(Path.join(home, ".wardmast/release.cookie"))
+      refute File.exists?(Path.join(home, ".archeto/release.cookie"))
     end
 
     test "an unwritable data home falls back to a throwaway cookie, never the bundled one", %{
@@ -209,9 +212,9 @@ defmodule ArchetoCli.Scripts.RelTemplatesTest do
 
       {vars, _out, 0} = source_env(root, %{"HOME" => home})
 
-      assert vars["RELEASE_TMP"] == Path.join(home, ".wardmast/tmp")
-      assert vars["exported:RELEASE_TMP"] == Path.join(home, ".wardmast/tmp")
-      assert File.dir?(Path.join(home, ".wardmast/tmp"))
+      assert vars["RELEASE_TMP"] == Path.join(home, ".archeto/tmp")
+      assert vars["exported:RELEASE_TMP"] == Path.join(home, ".archeto/tmp")
+      assert File.dir?(Path.join(home, ".archeto/tmp"))
     end
   end
 

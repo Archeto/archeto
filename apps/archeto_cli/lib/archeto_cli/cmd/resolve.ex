@@ -131,6 +131,8 @@ defmodule ArchetoCli.Cmd.Resolve do
 
     IO.puts("  #{resolution["reasoning"]}")
 
+    emit_dispatch(resolution["dispatch"])
+
     if resolution["decision"] in ["accept_as_is", "amend"] and resolution["gate"] == "review_gate" do
       head = resolution["head_sha"] || "the ticket's head"
 
@@ -140,6 +142,15 @@ defmodule ArchetoCli.Cmd.Resolve do
       )
     end
   end
+
+  # What the resolution set in motion (bd-6pv63n): a send_back starts an
+  # implementer, or says why it did not.
+  defp emit_dispatch(%{"status" => status} = dispatch) when status != "none" do
+    reason = if dispatch["reason"], do: ": #{dispatch["reason"]}", else: ""
+    IO.puts("  dispatch: #{status}#{reason}")
+  end
+
+  defp emit_dispatch(_), do: :ok
 
   defp usage_hint do
     ~s(e.g. `arb review resolve bd-123 --amend "the finding is out of scope because ..."`)

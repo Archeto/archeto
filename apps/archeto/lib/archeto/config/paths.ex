@@ -107,7 +107,9 @@ defmodule Archeto.Config.Paths do
   Read by `Archeto.Server.LogRotator`.
 
   Resolution: `WARDMAST_SERVER_LOG`, then `config :archeto, :server_log_path`,
-  then `<data home>/log/wardmast.log` (`Archeto.Env.data_home/0`). `ARB_HOME`
+  then `Archeto.Footprint.server_log/1` of the data home
+  (`Archeto.Env.data_home/0`): `log/archeto.log`, or `log/wardmast.log` on an
+  install `scripts/migrate-to-archeto.sh` has not moved yet (#1603). `ARB_HOME`
   and `WARDMAST_HOME` are deliberately ignored: `ARB_HOME` is ambient (the
   source checkout in dev mode, the parent of `.wardmast` in release mode). The
   launchd plist exports `WARDMAST_SERVER_LOG` equal to its `StandardOutPath`,
@@ -117,7 +119,7 @@ defmodule Archeto.Config.Paths do
   def server_log_path do
     Archeto.Env.get("WARDMAST_SERVER_LOG") ||
       Application.get_env(:archeto, :server_log_path) ||
-      data_home_path("log/wardmast.log")
+      Archeto.Footprint.server_log(Archeto.Env.data_home())
   end
 
   @doc """
@@ -262,7 +264,8 @@ defmodule Archeto.Config.Paths do
     1. `WARDMAST_PRIMARY_CHECKOUT` — the explicit override, same as the script's.
     2. `config :archeto, :primary_checkout` — explicit configuration.
     3. `ARB_HOME` — how the server is started.
-    4. `~/.config/wardmast/home` — recorded by `arb install-service`.
+    4. `~/.config/archeto/home` (or the `~/.config/wardmast/home` of a host
+       the R5 migrate script has not moved) — recorded by `arb install-service`.
     5. `~/dev/arbiter`.
 
   Note the order differs from `worktree_root/0` and friends above, which put
@@ -316,7 +319,8 @@ defmodule Archeto.Config.Paths do
   end
 
   defp recorded_home do
-    with path when is_binary(path) <- home_relative(".config/wardmast/home"),
+    with config when is_binary(config) <- home_relative(".config"),
+         path = Path.join(Archeto.Footprint.config_dir(config), "home"),
          {:ok, contents} <- File.read(path),
          trimmed when trimmed != "" <- String.trim(contents) do
       Path.expand(trimmed)

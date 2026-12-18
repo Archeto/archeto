@@ -19,8 +19,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuardTest do
 
   defp unit_absent do
     Process.put(:bd2_cmd_runner, fn
-      "systemctl", ["--user", "cat", "wardmast.service"], _ ->
-        {"Unit wardmast.service could not be found.", 1}
+      "systemctl", ["--user", "cat", "archeto.service"], _ ->
+        {"Unit archeto.service could not be found.", 1}
 
       _cmd, _args, _ ->
         {"", 0}
@@ -52,7 +52,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuardTest do
     record_kind(home, "appimage")
     unit_present()
     assert {:refused, :service, msg} = InstallGuard.check("v2.0.0")
-    assert msg =~ "wardmast.service"
+    assert msg =~ "archeto.service"
     assert msg =~ "arb server deploy"
   end
 

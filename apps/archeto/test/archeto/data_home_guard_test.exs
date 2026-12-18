@@ -10,13 +10,10 @@ defmodule Archeto.DataHomeGuardTest do
   @resolver "apps/archeto_release_env/lib/archeto/env.ex"
 
   # `<dir>/.wardmast` built from some *other* base is not the operator's data
-  # home; each entry says why it is allowed to name the directory.
-  @allowed %{
-    "apps/archeto_cli/lib/archeto_cli/cmd/install_service/launchd.ex" =>
-      "a daemon's data home is the SERVICE user's home, not the installing user's",
-    "apps/archeto_cli/lib/archeto_cli/cmd/install_service/data_home.ex" =>
-      "a release install's data home may be `<ARB_HOME>/.wardmast`, nested under ARB_HOME rather than HOME (bd-56wi24)"
-  }
+  # home; each entry says why it is allowed to name the directory. Empty since
+  # R5: a release install under ARB_HOME and a LaunchDaemon's service-user home
+  # both resolve through `Archeto.Env.default_data_home/1` with their own base.
+  @allowed %{}
 
   defp source_files do
     (Path.wildcard(Path.join(@root, "apps/*/lib/**/*.ex")) ++
@@ -28,8 +25,10 @@ defmodule Archeto.DataHomeGuardTest do
   # A string literal that spells the data-home directory by hand. Docs and
   # comments are exempt (comments are not in the AST; `@doc`-family attributes
   # are skipped below).
+  # Either generation's directory (`~/.archeto` since R5, `~/.wardmast` before).
   defp data_home_literal?(s) when is_binary(s) do
-    s in [".wardmast", "/.wardmast"] or String.starts_with?(s, "~/.wardmast")
+    s in [".archeto", "/.archeto", ".wardmast", "/.wardmast"] or
+      String.starts_with?(s, "~/.archeto") or String.starts_with?(s, "~/.wardmast")
   end
 
   @doc_attrs [:doc, :moduledoc, :typedoc]
@@ -148,7 +147,8 @@ defmodule Archeto.DataHomeGuardTest do
         {"HOME", home}
       ]
 
-      assert shell_data_home(env) == Path.join(home, ".wardmast")
+      # Nothing there: a fresh install (R5 onwards) starts on the Archeto name.
+      assert shell_data_home(env) == Path.join(home, ".archeto")
 
       for dirname <- [".arbiter", ".wardmast", ".archeto"] do
         File.mkdir_p!(Path.join(home, dirname))
