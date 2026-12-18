@@ -304,8 +304,18 @@ defmodule ArchetoCli.Main do
       end
 
     case legacy_invocation_notice(script) do
-      nil -> :ok
-      notice -> IO.puts(:stderr, notice)
+      nil ->
+        :ok
+
+      notice ->
+        # A pre-R3 CLI's deploy installs only `ward`: put `archeto`/`ato` beside it.
+        case ArchetoCli.Cmd.SelfUpdate.bootstrap_from_legacy(script) do
+          {:error, _} ->
+            IO.puts(:stderr, ArchetoCli.Cmd.SelfUpdate.missing_cli_notice(Path.basename(script)))
+
+          _ ->
+            IO.puts(:stderr, notice)
+        end
     end
   end
 

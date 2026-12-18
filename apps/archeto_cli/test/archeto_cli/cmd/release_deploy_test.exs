@@ -2258,6 +2258,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert %{"updated" => true, "version" => @vsn} = payload["cli_update"]
       assert File.read!(Path.join(home, "bin/archeto")) == ward_bytes(@vsn)
       assert {:ok, "archeto"} = File.read_link(Path.join(home, "bin/ato"))
+      assert File.exists?(Path.join(home, "bin/wm"))
+      assert File.exists?(Path.join(home, "bin/arb"))
       assert File.exists?(Path.join(home, "bin/ward"))
     end
 

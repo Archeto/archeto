@@ -503,6 +503,57 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
     do:
       "#{name}: note: `#{name}` is deprecated; use `#{@cli_name}` (or `#{@short_alias}`) instead."
 
+  @doc """
+  The notice for a legacy name when `archeto` could not be put in place: it
+  says how to install it rather than pointing at a missing command.
+  """
+  @spec missing_cli_notice(String.t()) :: String.t()
+  def missing_cli_notice(name),
+    do:
+      "#{name}: note: `#{name}` is deprecated, and `#{@cli_name}` is not installed; " <>
+        "run `#{name} install cli` (or download the `#{@cli_name}` release asset) to install " <>
+        "`#{@cli_name}` and `#{@short_alias}`."
+
+  @doc """
+  First run of a new CLI under a legacy name (`ward`/`wm`), as left behind by a
+  pre-R3 CLI whose `server deploy`/`self-update` only knew the `ward` asset:
+  install `archeto`, `ato` and the shims beside it when `archeto` is missing.
+
+  Returns `:present` (nothing to do), `:not_legacy`, `{:installed, path}` or
+  `{:error, reason}`. The running file is only replaced by `flush_pending_shim/0`.
+  """
+  @spec bootstrap_from_legacy(String.t() | nil) ::
+          :present | :not_legacy | {:installed, String.t()} | {:error, term()}
+  def bootstrap_from_legacy(script) when is_binary(script) and script != "" do
+    install_dir = script |> Path.expand() |> Path.dirname()
+    target = Path.join(install_dir, @cli_name)
+
+    cond do
+      Path.basename(script) not in ["ward", "wm"] -> :not_legacy
+      File.exists?(target) -> :present
+      System.find_executable(@cli_name) != nil -> :present
+      true -> install_beside(script, target)
+    end
+  end
+
+  def bootstrap_from_legacy(_), do: :not_legacy
+
+  defp install_beside(script, target) do
+    tmp = target <> ".new"
+
+    with {:ok, bytes} <- File.read(script),
+         :ok <- File.write(tmp, bytes),
+         :ok <- File.chmod(tmp, 0o755),
+         :ok <- File.rename(tmp, target),
+         :ok <- install_links(target) do
+      {:installed, target}
+    else
+      {:error, _} = err ->
+        _ = File.rm(tmp)
+        err
+    end
+  end
+
   @doc "The legacy command names that are deprecation shims (`ward`, `wm`, `arb`)."
   @spec legacy_names() :: [String.t()]
   def legacy_names, do: @legacy_names
