@@ -18,7 +18,7 @@ kubectl label namespace wardmast-workers \
 read -rs T && printf %s "$T" | kubectl -n wardmast-workers create secret generic wardmast-join --from-file=token=/dev/stdin
 
 # 3. install; the release name is the node name
-helm install my-cluster ./charts/wardmast-node -n wardmast-workers \
+helm install my-cluster ./charts/archeto-node -n wardmast-workers \
   --set primary.url=https://arbiter.example.ts.net \
   --set 'networkPolicy.controllerEgress.primaryCIDRs={100.64.0.10/32}'
 ```
@@ -80,7 +80,7 @@ Every tagged release (`.github/workflows/release.yml`, job `publish-oci`) publis
 | Artefact | Reference |
 |---|---|
 | controller image | `ghcr.io/<owner>/wardmast-controller:<version>` (also `:v<version>`) |
-| this chart | `oci://ghcr.io/<owner>/charts/wardmast-node` at `--version <version>` (`appVersion` is the same) |
+| this chart | `oci://ghcr.io/<owner>/charts/archeto-node` at `--version <version>` (`appVersion` is the same) |
 | worker base | `ghcr.io/<owner>/wardmast-worker-base:<hash>`, the content hash a primary tags the same base with |
 
 The controller image and the worker base are built from the Containerfiles the primary generates

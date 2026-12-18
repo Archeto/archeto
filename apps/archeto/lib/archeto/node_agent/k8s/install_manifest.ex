@@ -465,7 +465,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
         ]
 
   @doc """
-  The `wardmast-node` chart's values for `spec` (`charts/wardmast-node/values.yaml`), as a
+  The `wardmast-node` chart's values for `spec` (`charts/archeto-node/values.yaml`), as a
   string-keyed map holding only what differs from the chart's defaults and no secret. The
   quota and LimitRange figures are the ones `render/2` computes, so `helm install` and
   `kubectl apply` bound a namespace identically, whatever `max`, `cpu` and `memory` are.

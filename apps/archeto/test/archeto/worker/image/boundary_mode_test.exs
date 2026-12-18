@@ -194,7 +194,7 @@ defmodule Archeto.Worker.Image.BoundaryModeTest do
       assert {:ok, server} = ClusterInstall.values_server()
 
       assert Keyword.fetch!(server, :chart_ref) ==
-               "oci://registry.internal:5000/mirror/wardmast/charts/wardmast-node"
+               "oci://registry.internal:5000/mirror/wardmast/charts/archeto-node"
 
       assert Keyword.fetch!(server, :image_repository) ==
                "registry.internal:5000/mirror/wardmast/wardmast-controller"

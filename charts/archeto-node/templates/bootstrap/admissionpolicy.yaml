@@ -5,7 +5,7 @@ CEL is Archeto.NodeAgent.K8s.AdmissionPolicy.validations/2, verbatim (the chart-
 parity test, KH6, keeps the two from drifting). Cluster-scoped, Kubernetes >= 1.30, and
 one per namespace: it matches on the controller's service-account name.
 */ -}}
-{{- if and (include "wardmast-node.bootstrap" .) .Values.admissionPolicy.enabled }}
+{{- if and (include "archeto-node.bootstrap" .) .Values.admissionPolicy.enabled }}
 {{- $images := list }}
 {{- range (required "admissionPolicy.enabled needs registries[] (the worker image allow-list)" .Values.registries) }}
 {{- $images = append $images (printf "c.image.startsWith('%s/')" (trimSuffix "/" .prefix)) }}
@@ -16,7 +16,7 @@ kind: ValidatingAdmissionPolicy
 metadata:
   name: wardmast-worker-pods
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 spec:
   failurePolicy: Fail
   matchConstraints:
@@ -61,7 +61,7 @@ kind: ValidatingAdmissionPolicyBinding
 metadata:
   name: wardmast-worker-pods
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 spec:
   policyName: wardmast-worker-pods
   validationActions: ["Deny"]

@@ -1,11 +1,11 @@
-{{- if include "wardmast-node.node" . }}
+{{- if include "archeto-node.node" . }}
 apiVersion: v1
 kind: Service
 metadata:
   name: wardmast-controller
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "wardmast-node.labels" . | nindent 4 }}
+    {{- include "archeto-node.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
   selector:

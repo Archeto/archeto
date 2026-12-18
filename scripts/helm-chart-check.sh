@@ -9,7 +9,7 @@
 # KUBE_VERSION picks the schema set (the chart's kubeVersion floor is 1.30).
 set -eu
 
-chart="$(cd "$(dirname "$0")/.." && pwd)/charts/wardmast-node"
+chart="$(cd "$(dirname "$0")/.." && pwd)/charts/archeto-node"
 kube_version="${KUBE_VERSION:-1.31.0}"
 ns=wardmast-workers
 direct="--set primary.url=https://arbiter.example.test --set networkPolicy.controllerEgress.primaryCIDRs={100.64.0.10/32,100.64.0.11/32}"

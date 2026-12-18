@@ -1,6 +1,6 @@
 defmodule Archeto.NodeAgent.K8s.HelmChartTest do
   @moduledoc """
-  KH5 (bd-2u4lpp): the hand-written `charts/wardmast-node` Helm chart
+  KH5 (bd-2u4lpp): the hand-written `charts/archeto-node` Helm chart
   (`docs/design/remote-workers.md` §20.5-§20.7, OD5 / OD9).
 
   The static tests read the chart's files and need nothing installed. The `:helm`
@@ -13,7 +13,7 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
 
   alias Archeto.NodeAgent.K8s.{ControllerConfig, InstallManifest}
 
-  @chart Path.expand("../../../../../../charts/wardmast-node", __DIR__)
+  @chart Path.expand("../../../../../../charts/archeto-node", __DIR__)
   @helm System.find_executable("helm")
 
   @direct [
@@ -24,7 +24,7 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
   describe "chart files" do
     test "Chart.yaml names the chart and pins a minimum Kubernetes version" do
       chart = YamlElixir.read_from_file!(Path.join(@chart, "Chart.yaml"))
-      assert chart["name"] == "wardmast-node"
+      assert chart["name"] == "archeto-node"
       assert chart["apiVersion"] == "v2"
       assert chart["kubeVersion"] =~ ">="
     end
@@ -58,8 +58,8 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
       assert leftovers == []
 
       values = YamlElixir.read_from_file!(Path.join(@chart, "values.yaml"))
-      assert values["image"]["repository"] == "ghcr.io/wardmast/wardmast-controller"
-      assert values["chartRef"] == "oci://ghcr.io/wardmast/charts/wardmast-node"
+      assert values["image"]["repository"] == "ghcr.io/archeto/archeto-controller"
+      assert values["chartRef"] == "oci://ghcr.io/archeto/charts/archeto-node"
     end
 
     test "values.schema.json rejects unknown keys at every object level" do

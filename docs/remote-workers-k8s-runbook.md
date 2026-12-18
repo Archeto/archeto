@@ -295,9 +295,9 @@ install (§4a for a Helm install; for the raw manifests delete the namespace
 cluster-scoped `wardmast-worker` PriorityClass. Nothing else in the cluster was changed by
 this checklist.
 
-### 4a. Installing with Helm (`charts/wardmast-node`)
+### 4a. Installing with Helm (`charts/archeto-node`)
 
-The chart (`charts/wardmast-node/README.md`) replaces the raw manifests
+The chart (`charts/archeto-node/README.md`) replaces the raw manifests
 (`GET /nodes/join/k8s.yaml`), which remain the fallback for clusters without Helm. The
 dashboard's "Add node" Helm tab and `arb node add --kind cluster --format helm|values`
 print the commands below with this node's values (`GET /nodes/join/values.yaml`).
@@ -306,8 +306,8 @@ print the commands below with this node's values (`GET /nodes/join/values.yaml`)
 
 | who | does | release |
 |---|---|---|
-| cluster-admin, once | creates the namespace with Pod Security `restricted` labels; installs the guardrails (PriorityClass, ResourceQuota, LimitRange, NetworkPolicies, optional RuntimeClass / admission policy) | `helm install <node>-bootstrap charts/wardmast-node -n wardmast-workers --set mode=bootstrap ...` |
-| namespace admin | creates the join Secret and installs the controller (ServiceAccounts, Role, RoleBinding, config, Lease, Service, Deployment) | `helm install <node> charts/wardmast-node -n wardmast-workers --set mode=node ...` |
+| cluster-admin, once | creates the namespace with Pod Security `restricted` labels; installs the guardrails (PriorityClass, ResourceQuota, LimitRange, NetworkPolicies, optional RuntimeClass / admission policy) | `helm install <node>-bootstrap charts/archeto-node -n wardmast-workers --set mode=bootstrap ...` |
+| namespace admin | creates the join Secret and installs the controller (ServiceAccounts, Role, RoleBinding, config, Lease, Service, Deployment) | `helm install <node> charts/archeto-node -n wardmast-workers --set mode=node ...` |
 | one cluster-admin | both in one release | `mode=all` (the default); the release name is the node name |
 
 The chart never templates the Namespace (Helm stores its release record there), so the
@@ -327,7 +327,7 @@ worker pods with it. Test your chart commands on both Helm 3 and 4.
 The token is single-use and expires in 15 minutes. `--set-file join.token=` is the
 automation fallback only: the token then lands in Helm's release record.
 
-**Install.** `helm install <node> oci://ghcr.io/wardmast/charts/wardmast-node -n
+**Install.** `helm install <node> oci://ghcr.io/wardmast/charts/archeto-node -n
 wardmast-workers -f values.yaml`, with the values the primary prints. On k3s add the API
 server's endpoint address(es) to `networkPolicy.apiServerCIDRs` (step 5). Take them from
 `kubectl get endpoints kubernetes` (`.subsets[].addresses[].ip`), not from `kubectl get
@@ -434,7 +434,7 @@ kube-router specifically (use the rollout's step 1 for that), or the agent-to-pr
 connection.
 
 **The chart, on the same cluster (KH6).** `test/k8s/chart_install_e2e_test.exs` `helm install`s
-`charts/wardmast-node` (`mode=all`) into an `arb-e2e-<random>` namespace labelled Pod Security
+`charts/archeto-node` (`mode=all`) into an `arb-e2e-<random>` namespace labelled Pod Security
 `restricted`, then runs the canary and every readiness check against what the chart made, so the
 guardrails under test are the chart's (`K8sE2E.chart_namespace!/2`), not `InstallManifest`'s.
 It additionally needs `helm` on `PATH` (it runs `helm` with `--kubeconfig <that file>` only, and

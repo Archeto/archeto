@@ -245,7 +245,7 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
           "install" => %{
             "method" => "helm",
             "release" => "wardmast-node",
-            "chart" => "oci://ghcr.io/acme/charts/wardmast-node"
+            "chart" => "oci://ghcr.io/acme/charts/archeto-node"
           }
         })
       )
@@ -255,12 +255,12 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
       assert row.install_method == "helm"
 
       assert row.upgrade_command ==
-               "helm upgrade wardmast-node oci://ghcr.io/acme/charts/wardmast-node " <>
+               "helm upgrade wardmast-node oci://ghcr.io/acme/charts/archeto-node " <>
                  "--version 9.9.9 -n ci-workers --reset-then-reuse-values --set image.tag=v9.9.9 --wait"
     end
 
     test "nodes.chart_ref wins over the chart the node reports" do
-      {:ok, _} = Settings.set_nodes_chart_ref("oci://registry.example.test/charts/wardmast-node")
+      {:ok, _} = Settings.set_nodes_chart_ref("oci://registry.example.test/charts/archeto-node")
       on_exit(fn -> {:ok, _} = Settings.set_nodes_chart_ref(nil) end)
 
       node = enroll!("k3s", "cluster")
@@ -273,7 +273,7 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
       )
 
       assert row(node).upgrade_command =~
-               "helm upgrade r1 oci://registry.example.test/charts/wardmast-node --version 9.9.9"
+               "helm upgrade r1 oci://registry.example.test/charts/archeto-node --version 9.9.9"
     end
 
     test "a helm install is never told it is on its way, whatever self_upgrade says" do

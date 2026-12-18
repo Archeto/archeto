@@ -6,12 +6,12 @@
 #
 #   scripts/render-homebrew.sh <tag> <arm-dmg> <arm-sha256> <intel-dmg> <intel-sha256> <archeto-sha256> <out-dir> [owner/repo]
 #
-# Writes <out-dir>/wardmast.rb (cask) and <out-dir>/archeto.rb (formula). Refuses
+# Writes <out-dir>/archeto-desktop.rb (cask) and <out-dir>/archeto.rb (formula). Refuses
 # a malformed tag or digest, and fails if any @PLACEHOLDER@ is left over.
 set -euo pipefail
 
 [ $# -ge 7 ] || { echo "usage: $0 <tag> <arm-dmg> <arm-sha256> <intel-dmg> <intel-sha256> <archeto-sha256> <out-dir> [owner/repo]" >&2; exit 2; }
-tag="$1"; dmg="$2"; dmg_sha="$3"; idmg="$4"; idmg_sha="$5"; cli_sha="$6"; out="$7"; repo="${8:-wardmast/wardmast}"
+tag="$1"; dmg="$2"; dmg_sha="$3"; idmg="$4"; idmg_sha="$5"; cli_sha="$6"; out="$7"; repo="${8:-Archeto/archeto}"
 here="$(cd "$(dirname "$0")/.." && pwd)/packaging/homebrew"
 
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]] || { echo "bad tag: $tag" >&2; exit 1; }
@@ -30,6 +30,6 @@ render() {
     "$1" >"$2"
   if grep -q '@[A-Z_0-9]*@' "$2"; then echo "unrendered placeholder in $2" >&2; exit 1; fi
 }
-render "$here/wardmast.rb.tmpl" "$out/wardmast.rb"
+render "$here/archeto-desktop.rb.tmpl" "$out/archeto-desktop.rb"
 render "$here/archeto.rb.tmpl" "$out/archeto.rb"
-echo "rendered $out/wardmast.rb and $out/archeto.rb for $tag"
+echo "rendered $out/archeto-desktop.rb and $out/archeto.rb for $tag"
