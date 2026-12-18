@@ -81,6 +81,25 @@ defmodule Archeto.Release.InstallKindTest do
   defp restore_env({:ok, v}), do: Application.put_env(:archeto, InstallKind, v)
   defp restore_env(:error), do: Application.delete_env(:archeto, InstallKind)
 
+  test "the default service files cover both install generations (R5)" do
+    files = InstallKind.default_service_files("/home/u", "/home/u/.config")
+
+    # The R5 move installs archeto.service / com.archeto.server; an
+    # un-migrated host still runs wardmast.service / com.wardmast.server.
+    for name <- ["archeto.service", "wardmast.service"],
+        dir <- ["/home/u/.config/systemd/user", "/etc/systemd/system"] do
+      assert Path.join(dir, name) in files
+    end
+
+    for label <- ["com.archeto.server", "com.wardmast.server"] do
+      assert "/home/u/Library/LaunchAgents/#{label}.plist" in files
+      assert "/Library/LaunchDaemons/#{label}.plist" in files
+    end
+
+    # The migrate script's parked copies are not live units.
+    refute Enum.any?(files, &String.ends_with?(&1, ".pre-archeto"))
+  end
+
   test "an unrecognised kind is not updated in place", %{home: home} do
     record(home, %{kind: "flatpak"})
     refute InstallKind.in_app_updatable?()

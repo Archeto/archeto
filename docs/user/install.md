@@ -29,8 +29,8 @@ bash install.sh                       # or: bash install.sh --version vX.Y.Z
 
 | Your machine | Default install | Other `--component` values |
 | --- | --- | --- |
-| Mac, Apple silicon | desktop `.dmg` (saved to `~/.wardmast/downloads`) | `server`, `cli` |
-| Mac, Intel | desktop `.dmg` (saved to `~/.wardmast/downloads`) | `server`, `cli` |
+| Mac, Apple silicon | desktop `.dmg` (saved to `~/.archeto/downloads`) | `server`, `cli` |
+| Mac, Intel | desktop `.dmg` (saved to `~/.archeto/downloads`) | `server`, `cli` |
 | Linux x86_64 | desktop `.deb` when `dpkg` exists, otherwise the `.AppImage` | `server`, `cli` |
 
 What it does and does not do:
@@ -45,8 +45,10 @@ What it does and does not do:
 - The `.dmg` is not opened for you. An unsigned `.dmg` (name ends `-unsigned`
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
-- `--component server` unpacks the tarball into `~/.wardmast/releases/<tag>`
-  and links `archeto`, as in [Server tarball](#server-tarball-linux).
+- `--component server` unpacks the tarball into `~/.archeto/releases/<tag>`
+  (or the existing `~/.wardmast` of a host installed before R5; `--dest` or
+  `ARCHETO_INSTALL_DEST` picks another) and links `archeto`, as in
+  [Server tarball](#server-tarball-linux).
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
@@ -142,7 +144,7 @@ enterprise distros.
 
 ```sh
 TAG=vX.Y.Z                         # the release you want
-D="$HOME/.wardmast"                # the data home
+D="$HOME/.archeto"                 # the data home (~/.wardmast before R5)
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
 # download the asset ending -linux.tar.gz and its .sha256 from the release
@@ -156,16 +158,18 @@ Make sure `~/.local/bin` is on your `PATH`. Then create the encryption key and
 start the service:
 
 ```sh
-echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> "$D/wardmast.env"
+echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> "$D/archeto.env"
 archeto install service
 archeto server doctor
 ```
 
 `archeto install service` writes a systemd user unit, enables lingering so it
 starts at boot, and starts the server. Use `sudo archeto install service --system`
-for a system-wide unit. Secrets and `PATH` are kept in `$D/wardmast.env`
+for a system-wide unit. Secrets and `PATH` are kept in `$D/archeto.env`
 (readable only by you). The unit logs to the journal:
-`journalctl --user -u wardmast.service -f`.
+`journalctl --user -u archeto.service -f`. A host installed before R5 keeps
+`~/.wardmast`, `wardmast.env` and `wardmast.service` until it is moved:
+see [Moving to the Archeto install footprint](../migrate-to-archeto.md).
 
 **Back up `WARDMAST_CLOAK_KEY` now** — see
 [Backup and key recovery](backup-and-key-recovery.md).

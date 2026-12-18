@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       Path.join(System.tmp_dir!(), "arb-units-#{System.unique_integer([:positive])}")
 
     # Redirect arbiter_home to a temp dir so capture_path / capture_secrets
-    # never write to the real ~/.wardmast/wardmast.env. Without this seam, tests
+    # never write to the real ~/.wardmast/archeto.env. Without this seam, tests
     # that set PATH to a test value (e.g. "/second/path:/usr/bin") would
     # corrupt the production env file, breaking worker spawns after the next
     # `arb server deploy` triggers a systemd restart.
@@ -56,6 +56,29 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
   end
 
   describe "install (user scope)" do
+    test "an un-migrated host (wardmast.service present) keeps the pre-R5 names", %{
+      unit_dir: dir,
+      arbiter_home: arbiter_home
+    } do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "wardmast.service"), "[Service]\n")
+      File.write!(Path.join(arbiter_home, "wardmast.env"), "FOO=bar\n")
+      record_cmds()
+
+      {out, _err, code} = capture(fn -> InstallService.run([]) end)
+
+      assert code == 0
+      refute File.exists?(Path.join(dir, "archeto.service"))
+      contents = File.read!(Path.join(dir, "wardmast.service"))
+      assert contents =~ "ExecStart=#{arbiter_home}/current/bin/wardmast start"
+      assert contents =~ "EnvironmentFile=-#{arbiter_home}/wardmast.env"
+      assert contents =~ "Environment=WARDMAST_DATA_HOME=#{arbiter_home}\n"
+      assert contents =~ "Environment=ARB_DATA_HOME=#{arbiter_home}\n"
+      refute contents =~ "ARCHETO_DATA_HOME"
+      assert out =~ "systemctl --user status wardmast.service"
+      assert_received {:cmd, "systemctl", ["--user", "enable", "--now", "wardmast.service"]}
+    end
+
     test "writes the unit, reloads, enables, and enables linger", %{
       unit_dir: dir,
       arbiter_home: arbiter_home
@@ -66,28 +89,28 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       assert code == 0
 
-      unit = Path.join(dir, "wardmast.service")
+      unit = Path.join(dir, "archeto.service")
       assert File.exists?(unit)
 
       contents = File.read!(unit)
-      assert contents =~ "ExecStart=#{arbiter_home}/current/bin/wardmast start"
+      assert contents =~ "ExecStart=#{arbiter_home}/current/bin/archeto start"
       assert contents =~ "Type=exec"
       refute contents =~ "RemainAfterExit"
       assert contents =~ "WantedBy=default.target"
       assert contents =~ "WorkingDirectory=#{arbiter_home}"
-      assert contents =~ "EnvironmentFile=-#{arbiter_home}/wardmast.env"
+      assert contents =~ "EnvironmentFile=-#{arbiter_home}/archeto.env"
       # Release is self-contained — no MIX_HOME needed in the unit.
       refute contents =~ "Environment=MIX_HOME="
 
       # Orchestration, in the user manager, in order.
       assert_received {:cmd, "systemctl", ["--user", "daemon-reload"]}
-      assert_received {:cmd, "systemctl", ["--user", "enable", "--now", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "enable", "--now", "archeto.service"]}
       assert_received {:cmd, "loginctl", ["enable-linger" | _]}
 
       # Guidance: unit path + how to check status/logs + linger.
       assert out =~ unit
-      assert out =~ "systemctl --user status wardmast.service"
-      assert out =~ "tail -f #{Path.join([arbiter_home, "log", "wardmast.log"])}"
+      assert out =~ "systemctl --user status archeto.service"
+      assert out =~ "tail -f #{Path.join([arbiter_home, "log", "archeto.log"])}"
       assert out =~ "linger"
     end
 
@@ -101,7 +124,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert payload["action"] == "install"
       assert payload["scope"] == "user"
       assert payload["ok"] == true
-      assert payload["unit_path"] == Path.join(dir, "wardmast.service")
+      assert payload["unit_path"] == Path.join(dir, "archeto.service")
     end
 
     test "unit routes stdout/stderr to a file so logs survive reboots and need no journald group",
@@ -111,8 +134,8 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       {_out, _err, code} = capture(fn -> InstallService.run([]) end)
 
       assert code == 0
-      contents = File.read!(Path.join(dir, "wardmast.service"))
-      expected_log = Path.join([arbiter_home, "log", "wardmast.log"])
+      contents = File.read!(Path.join(dir, "archeto.service"))
+      expected_log = Path.join([arbiter_home, "log", "archeto.log"])
       assert contents =~ "StandardOutput=append:#{expected_log}"
       assert contents =~ "StandardError=append:#{expected_log}"
     end
@@ -129,7 +152,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       logrotate_conf = Path.join(log_dir, "logrotate.conf")
       assert File.exists?(logrotate_conf)
       conf_contents = File.read!(logrotate_conf)
-      assert conf_contents =~ "wardmast.log"
+      assert conf_contents =~ "archeto.log"
       assert conf_contents =~ "copytruncate"
       assert conf_contents =~ "rotate 7"
     end
@@ -140,7 +163,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       {out, _err, code} = capture(fn -> InstallService.run([]) end)
 
       assert code == 0
-      assert out =~ Path.join([arbiter_home, "log", "wardmast.log"])
+      assert out =~ Path.join([arbiter_home, "log", "archeto.log"])
       assert out =~ "logrotate"
     end
 
@@ -154,7 +177,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert c2 == 0
     end
 
-    test "writes PATH from the installing shell into wardmast.env so the service finds agent CLIs",
+    test "writes PATH from the installing shell into archeto.env so the service finds agent CLIs",
          %{arbiter_home: arbiter_home} do
       record_cmds()
 
@@ -169,13 +192,13 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       assert code == 0
 
-      env_file = Path.join(arbiter_home, "wardmast.env")
+      env_file = Path.join(arbiter_home, "archeto.env")
       assert File.exists?(env_file)
       env_contents = File.read!(env_file)
       assert env_contents =~ "PATH=/custom/bin:/usr/bin"
     end
 
-    test "PATH in wardmast.env is updated on re-install (idempotent)", %{
+    test "PATH in archeto.env is updated on re-install (idempotent)", %{
       arbiter_home: arbiter_home
     } do
       record_cmds()
@@ -197,7 +220,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert c1 == 0
       assert c2 == 0
 
-      env_file = Path.join(arbiter_home, "wardmast.env")
+      env_file = Path.join(arbiter_home, "archeto.env")
       env_contents = File.read!(env_file)
       # The latest PATH wins; the old one is gone.
       assert env_contents =~ "PATH=/second/path:/usr/bin"
@@ -207,7 +230,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
   # P13 (bd-9gqj8e): a server-env CLAUDE_CODE_OAUTH_TOKEN is read by nothing
   # since the legacy credential chain was deleted — workers authenticate from
-  # their provider account — and one left in wardmast.env makes the boot
+  # their provider account — and one left in archeto.env makes the boot
   # classify a fresh install as carrying legacy credentials. So install no
   # longer forwards it; the other captured secrets are unchanged.
   describe "EnvFile.capture_secrets/1" do
@@ -335,24 +358,24 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       {out, _err, 0} = capture(fn -> InstallService.run([]) end)
 
-      contents = File.read!(Path.join(dir, "wardmast.service"))
+      contents = File.read!(Path.join(dir, "archeto.service"))
       assert contents =~ "WorkingDirectory=#{data}\n"
-      assert contents =~ "ExecStart=#{data}/current/bin/wardmast start"
+      assert contents =~ "ExecStart=#{data}/current/bin/archeto start"
       assert contents =~ "Environment=WARDMAST_DATA_HOME=#{data}\n"
-      assert contents =~ "Environment=ARB_DATA_HOME=#{data}\n"
+      assert contents =~ "Environment=ARCHETO_DATA_HOME=#{data}\n"
       assert out =~ "data:   #{data} (ARB_HOME release)"
     end
 
     test "ARB_HOME that holds current/ itself is the data home", %{unit_dir: dir, tmp: tmp} do
       root = Path.join(tmp, "flat-root")
       File.mkdir_p!(Path.join(root, "current/bin"))
-      File.write!(Path.join(root, "current/bin/wardmast"), "#!/bin/sh\n")
+      File.write!(Path.join(root, "current/bin/archeto"), "#!/bin/sh\n")
       System.put_env("ARB_HOME", root)
       record_cmds()
 
       {_out, _err, 0} = capture(fn -> InstallService.run([]) end)
 
-      assert File.read!(Path.join(dir, "wardmast.service")) =~
+      assert File.read!(Path.join(dir, "archeto.service")) =~
                "Environment=WARDMAST_DATA_HOME=#{root}\n"
     end
 
@@ -363,7 +386,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       {out, _err, 0} = capture(fn -> InstallService.run(["--json"]) end)
 
-      assert File.read!(Path.join(dir, "wardmast.service")) =~
+      assert File.read!(Path.join(dir, "archeto.service")) =~
                "Environment=WARDMAST_DATA_HOME=#{explicit}\n"
 
       assert %{"data_home" => ^explicit, "data_home_source" => "explicit_env"} =
@@ -379,16 +402,16 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       assert code == 0
 
-      contents = File.read!(Path.join(dir, "wardmast.service"))
+      contents = File.read!(Path.join(dir, "archeto.service"))
       assert contents =~ "WantedBy=multi-user.target"
       assert contents =~ "After=network-online.target docker.service"
 
       # No `--user`, and no linger for a system unit.
       assert_received {:cmd, "systemctl", ["daemon-reload"]}
-      assert_received {:cmd, "systemctl", ["enable", "--now", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["enable", "--now", "archeto.service"]}
       refute_received {:cmd, "loginctl", _}
 
-      assert out =~ "systemctl status wardmast.service"
+      assert out =~ "systemctl status archeto.service"
     end
   end
 
@@ -396,7 +419,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
     test "disables, removes the unit, and reloads", %{unit_dir: dir} do
       # Pre-seed an installed unit.
       File.mkdir_p!(dir)
-      unit = Path.join(dir, "wardmast.service")
+      unit = Path.join(dir, "archeto.service")
       File.write!(unit, "[Service]\n")
 
       record_cmds()
@@ -406,7 +429,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert code == 0
       refute File.exists?(unit)
 
-      assert_received {:cmd, "systemctl", ["--user", "disable", "--now", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "disable", "--now", "archeto.service"]}
       assert_received {:cmd, "systemctl", ["--user", "daemon-reload"]}
 
       assert out =~ "Uninstalled"
@@ -419,7 +442,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       Process.put(:bd2_cmd_runner, fn cmd, args, _opts ->
         send(test_pid, {:cmd, cmd, args})
 
-        if args == ["--user", "disable", "--now", "wardmast.service"],
+        if args == ["--user", "disable", "--now", "archeto.service"],
           do: {"not loaded", 1},
           else: {"", 0}
       end)
@@ -427,7 +450,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       {out, _err, code} = capture(fn -> InstallService.run(["--uninstall"]) end)
 
       assert code == 0
-      refute File.exists?(Path.join(dir, "wardmast.service"))
+      refute File.exists?(Path.join(dir, "archeto.service"))
       assert out =~ "was not enabled"
     end
   end
@@ -459,7 +482,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       {out, _err, code} = capture(fn -> InstallService.run([]) end)
 
       assert code == 0
-      assert File.exists?(Path.join(dir, "wardmast.service"))
+      assert File.exists?(Path.join(dir, "archeto.service"))
       assert out =~ "could not enable linger"
     end
   end
@@ -471,14 +494,14 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
       refute contents =~ "docker.service"
       assert contents =~ "WantedBy=default.target"
-      assert contents =~ "EnvironmentFile=-/home/user/.wardmast/wardmast.env"
+      assert contents =~ "EnvironmentFile=-/home/user/.wardmast/archeto.env"
     end
 
     test "uses the release binary as ExecStart" do
       contents =
         InstallService.unit_contents(:user, "/home/user/.wardmast", "/home/user/.wardmast")
 
-      assert contents =~ "ExecStart=/home/user/.wardmast/current/bin/wardmast start"
+      assert contents =~ "ExecStart=/home/user/.wardmast/current/bin/archeto start"
       assert contents =~ "Type=exec"
       refute contents =~ "RemainAfterExit"
     end
@@ -528,8 +551,8 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       contents =
         InstallService.unit_contents(:user, "/home/user/.wardmast", "/home/user/.wardmast")
 
-      assert contents =~ "StandardOutput=append:/home/user/.wardmast/log/wardmast.log"
-      assert contents =~ "StandardError=append:/home/user/.wardmast/log/wardmast.log"
+      assert contents =~ "StandardOutput=append:/home/user/.wardmast/log/archeto.log"
+      assert contents =~ "StandardError=append:/home/user/.wardmast/log/archeto.log"
     end
 
     test "system unit omits file-based log directives (journald is fine with root)" do
@@ -556,7 +579,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       contents = InstallService.unit_contents(:user, root, root)
 
       refute contents =~ ".run-server.sh"
-      assert contents =~ "ExecStart=#{root}/current/bin/wardmast start"
+      assert contents =~ "ExecStart=#{root}/current/bin/archeto start"
     end
   end
 
@@ -577,12 +600,12 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       end)
     end
 
-    test "release units (user + system) export WARDMAST_DATA_HOME and ARB_DATA_HOME" do
+    test "release units (user + system) export ARCHETO_DATA_HOME and WARDMAST_DATA_HOME" do
       for scope <- [:user, :system] do
         contents = InstallService.unit_contents(scope, "/srv/wm/.wardmast", "/srv/wm/.wardmast")
 
         assert contents =~ "Environment=WARDMAST_DATA_HOME=/srv/wm/.wardmast\n"
-        assert contents =~ "Environment=ARB_DATA_HOME=/srv/wm/.wardmast\n"
+        assert contents =~ "Environment=ARCHETO_DATA_HOME=/srv/wm/.wardmast\n"
       end
     end
 
@@ -599,7 +622,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       System.put_env("WARDMAST_DATA_HOME", "/srv/explicit")
       contents = InstallService.unit_contents(:user, "/home/u/.wardmast", root)
       assert contents =~ "Environment=WARDMAST_DATA_HOME=/srv/explicit\n"
-      assert contents =~ "Environment=ARB_DATA_HOME=/srv/explicit\n"
+      assert contents =~ "Environment=ARCHETO_DATA_HOME=/srv/explicit\n"
       assert contents =~ "Environment=ARB_HOME=#{root}"
     end
   end
@@ -616,7 +639,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
     test "points ExecStart at the dev-mode launcher instead of the release binary", %{root: root} do
       contents = InstallService.unit_contents(:user, "/home/user/.wardmast", root)
       assert contents =~ "ExecStart=/bin/sh #{root}/.run-server.sh"
-      refute contents =~ "current/bin/wardmast start"
+      refute contents =~ "current/bin/archeto start"
       assert contents =~ "Type=exec"
     end
 
@@ -627,7 +650,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
 
     test "still uses the arbiter_home EnvironmentFile for captured secrets/PATH", %{root: root} do
       contents = InstallService.unit_contents(:user, "/home/user/.wardmast", root)
-      assert contents =~ "EnvironmentFile=-/home/user/.wardmast/wardmast.env"
+      assert contents =~ "EnvironmentFile=-/home/user/.wardmast/archeto.env"
     end
 
     test "forwards ARB_HOME=root so subprocesses resolve the same checkout", %{root: root} do
@@ -653,7 +676,7 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       contents = InstallService.unit_contents(:user, "/home/user/.wardmast", root)
       assert contents =~ "Restart=on-failure"
       assert contents =~ "RestartSec=10"
-      assert contents =~ "StandardOutput=append:/home/user/.wardmast/log/wardmast.log"
+      assert contents =~ "StandardOutput=append:/home/user/.wardmast/log/archeto.log"
     end
 
     test "system scope keeps docker ordering and drops file-based logging, same as release mode",
@@ -691,11 +714,11 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert File.exists?(script)
       assert File.read!(script) =~ "exec mix phx.server"
 
-      unit_contents = File.read!(Path.join(dir, "wardmast.service"))
+      unit_contents = File.read!(Path.join(dir, "archeto.service"))
       assert unit_contents =~ "ExecStart=/bin/sh #{script}"
     end
 
-    test "generated .run-server.sh sources the checkout's .wardmast.env before exec", %{
+    test "generated .run-server.sh sources the checkout's .archeto.env before exec", %{
       root: root
     } do
       record_cmds()
@@ -705,10 +728,10 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert code == 0
 
       script_body = File.read!(Path.join(root, ".run-server.sh"))
-      assert script_body =~ ~s(. ./.wardmast.env)
+      X
 
-      # Must source .wardmast.env *before* exec-ing mix, not after.
-      source_index = :binary.match(script_body, ".wardmast.env") |> elem(0)
+      # Must source .archeto.env *before* exec-ing mix, not after.
+      source_index = :binary.match(script_body, ".archeto.env") |> elem(0)
       exec_index = :binary.match(script_body, "exec mix phx.server") |> elem(0)
       assert source_index < exec_index
     end
@@ -736,9 +759,9 @@ defmodule ArchetoCli.Cmd.InstallServiceTest do
       assert c1 == 0
       assert c2 == 0
 
-      contents = File.read!(Path.join(dir, "wardmast.service"))
+      contents = File.read!(Path.join(dir, "archeto.service"))
       assert contents =~ ".run-server.sh"
-      refute contents =~ "current/bin/wardmast start"
+      refute contents =~ "current/bin/archeto start"
     end
   end
 

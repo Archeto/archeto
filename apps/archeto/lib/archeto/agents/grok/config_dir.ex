@@ -165,7 +165,7 @@ defmodule Archeto.Agents.Grok.ConfigDir do
 
   defp root do
     Application.get_env(:archeto, :worker_grok_home_root) ||
-      Path.join([cache_base(), "arbiter", "worker-grok"])
+      Archeto.Footprint.worker_cache_dir(cache_base(), "worker-grok")
   end
 
   defp cache_base do

@@ -1,30 +1,52 @@
 defmodule ArchetoCli.Cmd.InstallService.Unit do
   @moduledoc """
-  Builds and writes the `wardmast.service` systemd unit content for
+  Builds and writes the server's systemd unit content for
   `arb install-service`, and the `.run-server.sh` launcher a dev-mode
   checkout's unit execs into.
+
+  The unit is `archeto.service` (the R5 install footprint,
+  `docs/migrate-to-archeto.md`), or `wardmast.service` on a host
+  `scripts/migrate-to-archeto.sh` has not migrated yet: `generation/0` reads
+  which one is installed, so a re-install rewrites that unit rather than adding
+  a second server next to it, and `systemctl` is always aimed at the unit that
+  exists.
   """
 
+  alias Archeto.Footprint
   alias ArchetoCli.Cmd.InstallService.DataHome
   alias ArchetoCli.Output
 
   @run_server_script_name ".run-server.sh"
 
-  @unit_name "wardmast.service"
-  @logrotate_timer_name "wardmast-logrotate.timer"
+  @doc """
+  The footprint generation of the installed unit (`Archeto.Footprint`):
+  `:archeto` when `archeto.service` is in a unit dir or none is installed,
+  `:legacy` when only `wardmast.service` is. Looks in the `:bd2_unit_dir`
+  install seam, then `ArchetoCli.Supervisor.Systemd.unit_dirs/0`.
+  """
+  @spec generation() :: Footprint.generation()
+  def generation do
+    seam = List.wrap(Process.get(:bd2_unit_dir))
+    dirs = Enum.filter(seam, &is_binary/1) ++ ArchetoCli.Supervisor.Systemd.unit_dirs()
+    Footprint.installed_generation(dirs, &Footprint.unit_name/1)
+  end
 
   @doc "The systemd unit file name, shared across install/uninstall/status/logs."
   @spec unit_name() :: String.t()
-  def unit_name, do: @unit_name
+  def unit_name, do: Footprint.unit_name(generation())
 
   @doc "The logrotate timer unit name."
   @spec logrotate_timer_name() :: String.t()
-  def logrotate_timer_name, do: @logrotate_timer_name
+  def logrotate_timer_name, do: Footprint.logrotate_timer_name(generation())
+
+  @doc "The logrotate oneshot service the timer starts."
+  @spec logrotate_service_name() :: String.t()
+  def logrotate_service_name, do: Footprint.logrotate_service_name(generation())
 
   @doc """
   The arbiter data home directory (`Archeto.Env.data_home/0`); tests override
   via the `:bd2_arbiter_home` process-dict seam so they write to a tmp dir
-  rather than the real `~/.wardmast/wardmast.env`.
+  rather than the real data home's env file.
   """
   @spec arbiter_home_path() :: String.t()
   def arbiter_home_path do
@@ -43,7 +65,8 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   apps/ heuristic):
 
     * **not a checkout (release install)** — `ExecStart` points at the OTP
-      release binary under `arbiter_home/current/bin/wardmast`.
+      release binary under `arbiter_home/current/bin/`: `archeto`, or the
+      `wardmast` shim for a unit of the legacy (pre-R5) generation.
     * **a checkout (dev mode)** — `ExecStart` instead runs
       `root/.run-server.sh`, so systemd tracks the real BEAM process started
       via `mix phx.server` rather than a detached background job.
@@ -52,12 +75,13 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   the same root always produces the same unit shape — it never flip-flops
   between modes.
   """
-  @spec unit_contents(:user | :system, String.t(), String.t()) :: String.t()
-  def unit_contents(scope, arbiter_home, root) do
+  @spec unit_contents(:user | :system, String.t(), String.t(), Footprint.generation()) ::
+          String.t()
+  def unit_contents(scope, arbiter_home, root, gen \\ generation()) do
     if dev_checkout?(root) do
-      dev_unit_contents(scope, arbiter_home, root)
+      dev_unit_contents(scope, arbiter_home, root, gen)
     else
-      release_unit_contents(scope, arbiter_home)
+      release_unit_contents(scope, arbiter_home, gen)
     end
   end
 
@@ -72,8 +96,8 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
     File.exists?(Path.join(root, "mix.exs")) and File.dir?(Path.join(root, "apps"))
   end
 
-  defp release_unit_contents(scope, arbiter_home) do
-    release_bin = Path.join([arbiter_home, "current", "bin", "wardmast"])
+  defp release_unit_contents(scope, arbiter_home, gen) do
+    release_bin = Path.join([arbiter_home, "current", "bin", Footprint.release_script(gen)])
     wanted_by = if scope == :system, do: "multi-user.target", else: "default.target"
     ordering = unit_ordering(scope)
     log_directives = unit_log_directives(scope, arbiter_home)
@@ -86,8 +110,8 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
     [Service]
     Type=exec
     WorkingDirectory=#{arbiter_home}
-    EnvironmentFile=-#{Path.join(arbiter_home, "wardmast.env")}
-    #{release_environment_lines(arbiter_home)}
+    EnvironmentFile=-#{Footprint.env_file(arbiter_home)}
+    #{release_environment_lines(arbiter_home, gen)}
     #{log_directives}ExecStart=#{release_bin} start
     Restart=on-failure
     RestartSec=10
@@ -98,7 +122,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   end
 
   # Dev-mode unit: same shape as the release unit (Type=exec, EnvironmentFile
-  # still `arbiter_home/wardmast.env` so captured secrets/PATH keep working
+  # still the data home's env file so captured secrets/PATH keep working
   # unchanged), but ExecStart runs the source checkout via `.run-server.sh`
   # instead of the release binary, WorkingDirectory is the checkout root (not
   # arbiter_home), and ARB_HOME is forwarded so any subprocess resolves the
@@ -107,7 +131,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   # as `/bin/sh` execs, before `mix phx.server` even runs, so this directive
   # does NOT actually span `mix`'s cold-compile time (unlike, say, `Type=notify`
   # would need).
-  defp dev_unit_contents(scope, arbiter_home, root) do
+  defp dev_unit_contents(scope, arbiter_home, root, gen) do
     run_server_sh = Path.join(root, @run_server_script_name)
     wanted_by = if scope == :system, do: "multi-user.target", else: "default.target"
     ordering = unit_ordering(scope)
@@ -121,9 +145,9 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
     [Service]
     Type=exec
     WorkingDirectory=#{root}
-    EnvironmentFile=-#{Path.join(arbiter_home, "wardmast.env")}
+    EnvironmentFile=-#{Footprint.env_file(arbiter_home)}
     Environment=ARB_HOME=#{root}
-    #{release_environment_lines(DataHome.explicit())}
+    #{release_environment_lines(DataHome.explicit(), gen)}
     #{log_directives}ExecStart=/bin/sh #{run_server_sh}
     Restart=on-failure
     RestartSec=10
@@ -169,7 +193,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   # readable without sudo or systemd-journal membership. System installs keep
   # journald (they have root and /var/log/journal is typically persistent).
   defp unit_log_directives(:user, arbiter_home) do
-    log_file = Path.join([arbiter_home, "log", "wardmast.log"])
+    log_file = Footprint.server_log(arbiter_home)
     "StandardOutput=append:#{log_file}\nStandardError=append:#{log_file}\n"
   end
 
@@ -184,7 +208,7 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   prefers `root/.run-server.sh` whenever it exists, falling back to an
   inline launcher otherwise. So it must stand on its own as a valid
   launcher for `arb start`/`arb restart` too, not just as an `ExecStart=`
-  target — including sourcing `.wardmast.env` itself (see below).
+  target — including sourcing the checkout's env file itself (see below).
   """
   @spec ensure_run_server_script(String.t()) :: :ok
   def ensure_run_server_script(root) do
@@ -205,23 +229,27 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   end
 
   # `EnvironmentFile=` covers the captured secrets/PATH (see EnvFile) when run
-  # under systemd, but not the checkout's own `.wardmast.env` (holds
-  # SECRET_KEY_BASE, DATABASE_PATH, ARBITER_CLOAK_KEY — see .gitignore) — and
-  # this script also runs standalone from `arb start` with no EnvironmentFile
-  # at all. So it sources `.wardmast.env` itself, same as the hand-written
-  # launcher it's modeled on. Every hop uses `exec` (process-image
-  # replacement, not fork) so the PID systemd tracks becomes, via mix's own
-  # launcher doing the same, the actual BEAM VM PID.
+  # under systemd, but not the checkout's own env file (holds SECRET_KEY_BASE,
+  # DATABASE_PATH, the cloak key — see .gitignore) — and this script also runs
+  # standalone from `arb start` with no EnvironmentFile at all. So it sources
+  # that file itself, same as the hand-written launcher it's modeled on:
+  # `.archeto.env`, else the `.wardmast.env` of a checkout
+  # scripts/migrate-to-archeto.sh has not migrated. Every hop uses `exec`
+  # (process-image replacement, not fork) so the PID systemd tracks becomes,
+  # via mix's own launcher doing the same, the actual BEAM VM PID.
   defp run_server_script_contents do
     """
     #!/bin/sh
     set -e
     cd "$(dirname "$0")"
-    if [ -f .wardmast.env ]; then
-      set -a
-      . ./.wardmast.env
-      set +a
-    fi
+    for env_file in .archeto.env .wardmast.env; do
+      if [ -f "$env_file" ]; then
+        set -a
+        . "./$env_file"
+        set +a
+        break
+      fi
+    done
     exec mix phx.server
     """
   end
@@ -232,19 +260,29 @@ defmodule ArchetoCli.Cmd.InstallService.Unit do
   # picks up the same coordinator and workspace as the installing shell; secrets
   # live in the EnvironmentFile instead.
   #
-  # `data_home` (bd-56wi24) pins WARDMAST_DATA_HOME and the legacy ARB_DATA_HOME:
-  # always for a release unit; for a dev unit only when explicitly set (ARB_HOME
-  # is the checkout there and never feeds it). `nil` omits both.
-  defp release_environment_lines(data_home) do
-    [
-      {"WARDMAST_DATA_HOME", data_home},
-      {"ARB_DATA_HOME", data_home},
-      {"WARDMAST_HOST", Archeto.Env.get("WARDMAST_HOST")},
-      {"WARDMAST_WORKSPACE", Archeto.Env.get("WARDMAST_WORKSPACE")}
-    ]
+  # `data_home` (bd-56wi24) is pinned always for a release unit; for a dev unit
+  # only when explicitly set (ARB_HOME is the checkout there and never feeds
+  # it). `nil` omits the pin. An Archeto unit pins ARCHETO_DATA_HOME (and
+  # WARDMAST_DATA_HOME, which every release since the first rename reads, so
+  # a rolled-back release lands on the same home); a legacy (pre-R5) unit keeps
+  # its WARDMAST_DATA_HOME + ARB_DATA_HOME pair.
+  defp release_environment_lines(data_home, gen) do
+    ((data_home_pins(gen) |> Enum.map(&{&1, data_home})) ++
+       [
+         {"WARDMAST_HOST", Archeto.Env.get("WARDMAST_HOST")},
+         {"WARDMAST_WORKSPACE", Archeto.Env.get("WARDMAST_WORKSPACE")}
+       ])
     |> Enum.reject(fn {_k, v} -> v in [nil, ""] end)
     |> Enum.map_join("\n", fn {k, v} -> "Environment=#{k}=#{v}" end)
   end
+
+  @doc """
+  The variables a unit (or plist) of generation `gen` pins the data home with,
+  the winning spelling first.
+  """
+  @spec data_home_pins(Footprint.generation()) :: [String.t()]
+  def data_home_pins(:archeto), do: ["ARCHETO_DATA_HOME", "WARDMAST_DATA_HOME"]
+  def data_home_pins(:legacy), do: ["WARDMAST_DATA_HOME", "ARB_DATA_HOME"]
 
   @spec write_unit(String.t(), String.t()) :: :ok
   def write_unit(path, contents) do

@@ -9,7 +9,8 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
 
     * epmd (`ERL_EPMD_PORT`, default 4369) listens on anything but loopback;
     * the release node's distribution port (looked up in epmd under the node
-      name `arbiter`) listens on anything but loopback; or
+      name `archeto`, or `wardmast` for a server on an R2-R4 release, which
+      pinned that name) listens on anything but loopback; or
     * a release cookie file — the per-install `<data-home>/release.cookie`
       the release's `env.sh` creates, or the current release's
       `releases/COOKIE` — is group- or world-readable.
@@ -26,7 +27,9 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
 
   @name "erlang distribution is loopback-only"
-  @node_name "wardmast"
+  # `rel/env.sh.eex`'s RELEASE_NODE: the release name since R5, `wardmast` on
+  # R2-R4 (a rollback may run one).
+  @node_names ["archeto", "wardmast"]
   @default_epmd_port 4369
   @epmd_timeout_ms 1_000
 
@@ -57,11 +60,10 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
     epmd_port = Keyword.get_lazy(opts, :epmd_listen_port, &env_epmd_port/0)
     query_port = Keyword.get(opts, :epmd_port, epmd_port)
     listeners = read_listeners(Keyword.get(opts, :proc_net, ["/proc/net/tcp", "/proc/net/tcp6"]))
-    node_port = node_port(query_port)
+    nodes = node_ports(query_port)
     cookies = cookie_modes(Keyword.get_lazy(opts, :cookie_paths, &default_cookie_paths/0))
 
-    endpoints =
-      [{"epmd", epmd_port}] ++ if(node_port, do: [{@node_name, node_port}], else: [])
+    endpoints = [{"epmd", epmd_port} | nodes]
 
     binds = Enum.map(endpoints, fn {label, port} -> {label, port, on_port(listeners, port)} end)
 
@@ -140,7 +142,7 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
       if exposed != [],
         do: [
           "Distribution must stay on loopback: the release's env.sh sets " <>
-            "ERL_EPMD_ADDRESS=127.0.0.1 and RELEASE_NODE=wardmast@127.0.0.1, and " <>
+            "ERL_EPMD_ADDRESS=127.0.0.1 and RELEASE_NODE=archeto@127.0.0.1, and " <>
             "vm.args pins -kernel inet_dist_use_interface {127,0,0,1}. Restart the " <>
             "server on a release that has them; an epmd started before that keeps " <>
             "its old binding until it exits (`epmd -names` lists who still uses it)."
@@ -222,10 +224,11 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
   # -- epmd ------------------------------------------------------------------
 
   # Ask epmd on loopback for its registered names (NAMES_REQ) and return the
-  # release node's distribution port, or nil when epmd or the node is absent.
-  defp node_port(nil), do: nil
+  # release node's `{name, distribution port}` (`[]` when epmd or the node is
+  # absent).
+  defp node_ports(nil), do: []
 
-  defp node_port(port) do
+  defp node_ports(port) do
     opts = [:binary, active: false, packet: :raw]
 
     case :gen_tcp.connect({127, 0, 0, 1}, port, opts, @epmd_timeout_ms) do
@@ -237,16 +240,16 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
         end
 
       {:error, _} ->
-        nil
+        []
     end
   end
 
   defp names_port(sock) do
     with :ok <- :gen_tcp.send(sock, <<1::16, 110>>),
          {:ok, <<_epmd_port::32, names::binary>>} <- recv_all(sock, <<>>) do
-      find_node(names)
+      find_nodes(names)
     else
-      _ -> nil
+      _ -> []
     end
   end
 
@@ -258,13 +261,11 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
     end
   end
 
-  defp find_node(names) do
-    Enum.find_value(String.split(names, "\n", trim: true), fn line ->
-      case Regex.run(~r/^name (\S+) at port (\d+)$/, line) do
-        [_, @node_name, port] -> String.to_integer(port)
-        _ -> nil
-      end
-    end)
+  defp find_nodes(names) do
+    for line <- String.split(names, "\n", trim: true),
+        [_, name, port] <- [Regex.run(~r/^name (\S+) at port (\d+)$/, line)],
+        name in @node_names,
+        do: {name, String.to_integer(port)}
   end
 
   # -- cookies ---------------------------------------------------------------

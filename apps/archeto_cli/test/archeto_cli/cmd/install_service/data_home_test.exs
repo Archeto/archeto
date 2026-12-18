@@ -5,7 +5,7 @@ defmodule ArchetoCli.Cmd.InstallService.DataHomeTest do
   alias ArchetoCli.Cmd.InstallService.DataHome
 
   setup do
-    names = ~w(ARB_HOME WARDMAST_DATA_HOME ARB_DATA_HOME)
+    names = ~w(ARB_HOME ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME)
     saved = for k <- names, do: {k, System.get_env(k)}
     prior_dir = Application.fetch_env(:archeto, :data_dir)
     for k <- names, do: System.delete_env(k)
@@ -59,7 +59,16 @@ defmodule ArchetoCli.Cmd.InstallService.DataHomeTest do
       assert DataHome.resolve_release(tmp) == %{path: tmp, source: :arb_home_release}
     end
 
-    test "ARB_HOME with no release yet falls back to <ARB_HOME>/.wardmast", %{tmp: tmp} do
+    test "ARB_HOME with no release yet falls back to <ARB_HOME>/.archeto (fresh, R5)", %{
+      tmp: tmp
+    } do
+      System.put_env("ARB_HOME", tmp)
+
+      assert DataHome.resolve_release(tmp).path == Path.join(tmp, ".archeto")
+    end
+
+    test "ARB_HOME with no release yet keeps an existing <ARB_HOME>/.wardmast", %{tmp: tmp} do
+      File.mkdir_p!(Path.join(tmp, ".wardmast"))
       System.put_env("ARB_HOME", tmp)
 
       assert DataHome.resolve_release(tmp).path == Path.join(tmp, ".wardmast")
@@ -81,6 +90,27 @@ defmodule ArchetoCli.Cmd.InstallService.DataHomeTest do
 
       System.delete_env("ARB_DATA_HOME")
       assert DataHome.explicit() == nil
+    end
+
+    # #1643 class: after scripts/migrate-to-archeto.sh the operator's shell and
+    # env file say ARCHETO_DATA_HOME; a re-run of `install service` that ignored
+    # it would pin the unit somewhere else than the server and the CLI use.
+    test "ARCHETO_DATA_HOME is explicit and beats WARDMAST_DATA_HOME", %{tmp: tmp} do
+      System.put_env("ARCHETO_DATA_HOME", "/srv/archeto")
+      System.put_env("WARDMAST_DATA_HOME", "/srv/ward")
+
+      assert DataHome.explicit() == "/srv/archeto"
+      assert DataHome.resolve_release(tmp) == %{path: "/srv/archeto", source: :explicit_env}
+
+      System.put_env("ARCHETO_DATA_HOME", "")
+      assert DataHome.explicit() == "/srv/ward"
+    end
+
+    test "ARB_HOME with no release yet and an existing <ARB_HOME>/.archeto uses it", %{tmp: tmp} do
+      File.mkdir_p!(Path.join(tmp, ".archeto"))
+      System.put_env("ARB_HOME", tmp)
+
+      assert DataHome.resolve_release(tmp).path == Path.join(tmp, ".archeto")
     end
   end
 

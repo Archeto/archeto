@@ -6,7 +6,8 @@ defmodule ArchetoCli.ReleaseRepo do
   An operator should not have to export `ARB_RELEASE_REPO` in every shell for
   the release path to work, so the repo is resolved from, in order:
 
-    1. `ARB_RELEASE_REPO` — an explicit override, always wins.
+    1. `ARCHETO_RELEASE_REPO` (or the `WARDMAST_` / legacy `ARB_RELEASE_REPO`
+       spellings, `Archeto.Env`) — an explicit override, always wins.
     2. The running server's own metadata — `release_repo` on `GET /api/version`
        (the repo the release was built from, or the one its update checker is
        configured with).
@@ -34,12 +35,12 @@ defmodule ArchetoCli.ReleaseRepo do
 
   @doc "Human-readable provenance, for the deploy output."
   @spec describe(source()) :: String.t()
-  def describe(:env), do: "from ARB_RELEASE_REPO"
+  def describe(:env), do: "from ARCHETO_RELEASE_REPO (or WARDMAST_/ARB_RELEASE_REPO)"
   def describe(:server), do: "from the running server's release metadata"
   def describe(:build), do: "from the repo this arb was built from"
 
   defp from_env do
-    case System.get_env("ARB_RELEASE_REPO") do
+    case Archeto.Env.get("WARDMAST_RELEASE_REPO") do
       slug when is_binary(slug) and slug != "" -> {:ok, slug, :env}
       _ -> :error
     end
