@@ -462,7 +462,7 @@ defmodule ArchetoWeb.CoreComponents.FeedbackTest do
       assert error =~ "var(--arb-fail)"
     end
 
-    test "attention and live tones are amber and lime" do
+    test "attention and live tones are amber and green" do
       attention =
         render_component(&toast/1, %{
           tone: "attention",

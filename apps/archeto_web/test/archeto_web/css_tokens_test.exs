@@ -220,6 +220,45 @@ defmodule ArchetoWeb.CssTokensTest do
     end
   end
 
+  # A `var(--x)` with no definition renders wrong in silence: the element
+  # inherits its parent's colour, or falls to a hex fallback tuned for one
+  # theme. This pins every design token the templates and hooks read to a
+  # definition in app.css.
+  test "every var(--token) the web app reads is defined in app.css", %{css: css} do
+    defined =
+      ~r/(--[\w-]+)\s*:/
+      |> Regex.scan(css, capture: :all_but_first)
+      |> List.flatten()
+      |> MapSet.new()
+
+    root = Path.expand("../..", __DIR__)
+
+    used =
+      for path <-
+            Path.wildcard(Path.join(root, "lib/**/*.{ex,heex}")) ++
+              Path.wildcard(Path.join(root, "assets/js/*.mjs")),
+          [name] <- Regex.scan(~r/var\((--[\w-]+)/, File.read!(path), capture: :all_but_first),
+          # `--arb-` followed by an interpolation is a computed name (a hue picker)
+          not String.ends_with?(name, "-"),
+          not MapSet.member?(defined, name),
+          do: {name, Path.relative_to(path, root)}
+
+    assert used == []
+  end
+
+  test "no template reaches past the tokens for a hard-coded palette colour", %{css: _css} do
+    root = Path.expand("../../lib", __DIR__)
+
+    offenders =
+      for path <- Path.wildcard(Path.join(root, "**/*.{ex,heex}")),
+          not String.ends_with?(path, "provider_icon.ex"),
+          line <- path |> File.read!() |> String.split("\n"),
+          line =~ ~r/\b(text|bg|border)-(amber|red)-\d{3}\b|\bshadow-(sm|lg|xl)\b|oklch\(/,
+          do: {Path.relative_to(path, root), String.trim(line)}
+
+    assert offenders == []
+  end
+
   test "Inter and JetBrains Mono are loaded from bundled local fonts" do
     css = File.read!(@css_path)
     fonts_css_path = Path.expand("../../assets/css/fonts.css", __DIR__)
