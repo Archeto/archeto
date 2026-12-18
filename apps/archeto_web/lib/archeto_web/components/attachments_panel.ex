@@ -78,7 +78,7 @@ defmodule ArchetoWeb.AttachmentsPanel do
       class="flex flex-col gap-1 min-w-0"
     >
       <%= if @attachment.pruned_at do %>
-        <div class="flex items-center justify-center rounded-[var(--radius-field)] border border-dashed border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 py-6 text-[12px] italic text-[var(--text-label)]">
+        <div class="flex items-center justify-center rounded-[var(--radius-field)] border border-dashed border-[var(--border-default)] bg-[var(--surface-field)] px-3 py-6 text-[12px] italic text-[var(--text-label)]">
           Pruned by retention
         </div>
       <% else %>
@@ -89,7 +89,7 @@ defmodule ArchetoWeb.AttachmentsPanel do
             width={@attachment.width}
             height={@attachment.height}
             loading="lazy"
-            class="block max-w-full h-auto rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] bg-[var(--surface-sunken)] transition-opacity hover:opacity-90"
+            class="block max-w-full h-auto rounded-[var(--radius-field)] border border-solid border-[var(--border-default)] bg-[var(--surface-field)] transition-opacity hover:opacity-90"
           />
         </a>
       <% end %>

@@ -1190,7 +1190,7 @@ defmodule ArchetoWeb.BoardLive do
               class={[
                 "shrink-0 px-2 h-[22px] rounded-[var(--radius-field)] cursor-pointer",
                 "border border-solid border-[var(--arb-fail-edge)] bg-[var(--surface-chrome)]",
-                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                "text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-title)] transition-colors"
               ]}
             >
               Retry
@@ -1614,7 +1614,7 @@ defmodule ArchetoWeb.BoardLive do
             data-remote-skipped={@card.remote_skipped}
             title={@card.remote_skipped}
             aria-label={@card.remote_skipped}
-            class="inline-flex items-center text-amber-500"
+            class="inline-flex items-center text-[var(--arb-attention)]"
           >
             <.icon name="hero-exclamation-triangle-micro" class="size-3.5" />
           </span>
@@ -1628,7 +1628,7 @@ defmodule ArchetoWeb.BoardLive do
               "text-[10px] font-medium font-[family-name:var(--font-mono)]",
               if(@card[:agent_live],
                 do:
-                  "text-[var(--arb-live)] animate-[arb-pulse_var(--pulse-period)_var(--ease-in-out)_infinite]",
+                  "text-[var(--arb-live)] animate-[arb-pulse_var(--pulse-period)_var(--arb-ease-in-out)_infinite]",
                 else: "text-[var(--text-label)] opacity-70"
               )
             ]}
@@ -1730,7 +1730,7 @@ defmodule ArchetoWeb.BoardLive do
           {@hold.badge}
         </span>
       </:trigger>
-      <p class="m-0 text-[var(--text-primary)]" data-hold-summary>{@hold.summary}</p>
+      <p class="m-0 text-[var(--text-title)]" data-hold-summary>{@hold.summary}</p>
       <p
         :if={Map.get(@hold, :layer)}
         class="m-0 text-[11px] text-[var(--text-secondary)]"
@@ -1784,7 +1784,7 @@ defmodule ArchetoWeb.BoardLive do
       id="board-slot-cap"
       label={"Why the slot cap is #{@board.plan_capacity}"}
       align="end"
-      trigger_class="px-[3px] underline decoration-dotted underline-offset-[3px] text-[var(--text-primary)] hover:text-[var(--text-title)]"
+      trigger_class="px-[3px] underline decoration-dotted underline-offset-[3px] text-[var(--text-title)] hover:text-[var(--text-title)]"
       data-binding={@cap.binding}
     >
       <:trigger>
@@ -1809,7 +1809,7 @@ defmodule ArchetoWeb.BoardLive do
             )
           ]}
         >
-          <span class={limit.binding? && "text-[var(--text-primary)]"}>
+          <span class={limit.binding? && "text-[var(--text-title)]"}>
             {limit.text}
             <span
               :if={limit.binding?}

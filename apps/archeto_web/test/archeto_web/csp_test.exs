@@ -24,10 +24,10 @@ defmodule ArchetoWeb.CspTest do
     end
   end
 
-  test "bundled Geist and Geist Mono woff2 fonts are served locally", %{conn: conn} do
+  test "bundled Inter and JetBrains Mono woff2 fonts are served locally", %{conn: conn} do
     for path <- [
-          "/fonts/geist-latin-wght-normal.woff2",
-          "/fonts/geist-mono-latin-wght-normal.woff2"
+          "/fonts/inter-latin-wght-normal.woff2",
+          "/fonts/jetbrains-mono-latin-wght-normal.woff2"
         ] do
       resp = get(conn, path)
       assert resp.status == 200
