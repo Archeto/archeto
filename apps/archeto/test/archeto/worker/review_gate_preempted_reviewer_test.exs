@@ -16,6 +16,7 @@ defmodule Archeto.Worker.ReviewGatePreemptedReviewerTest do
   alias Archeto.Worker.{ClaudeSession, PrivateClone, ReviewGate}
 
   @two_rounds Path.expand("../../fixtures/review_two_rounds.sh", __DIR__)
+  @revise_commit Path.expand("../../fixtures/revise_commit.sh", __DIR__)
   @revise_hang Path.expand("../../fixtures/revise_hang.sh", __DIR__)
 
   setup do
@@ -93,6 +94,48 @@ defmodule Archeto.Worker.ReviewGatePreemptedReviewerTest do
     assert calls_made(calls) == 1
     assert [%{findings: f}] = rounds(rig)
     refute f =~ "preempted"
+  end
+
+  test "a preempted re-review spawn (round 2) is retried and the review continues", ctx do
+    {start, calls} = stub_start([:real, :real, {:error, @preempted}])
+    rig = rig(ctx, "feature/rp-4")
+
+    log =
+      capture_log(fn ->
+        gate =
+          start_gate(rig, ctx,
+            session_start: start,
+            fix_refusal_max_retries: 2,
+            revise_command: [@revise_commit]
+          )
+
+        wait_until(fn -> calls_made(calls) >= 4 end)
+        stop_gate(gate)
+      end)
+
+    assert log =~ "retrying 1/2"
+    refute Enum.any?(rounds(rig), &(&1.findings =~ "could not spawn"))
+  end
+
+  test "round 2 parks naming preemption once the budget is spent, recording one round", ctx do
+    {start, calls} = stub_start([:real, :real | List.duplicate({:error, @preempted}, 5)])
+    rig = rig(ctx, "feature/rp-5")
+
+    capture_log(fn ->
+      gate =
+        start_gate(rig, ctx,
+          session_start: start,
+          fix_refusal_max_retries: 1,
+          revise_command: [@revise_commit]
+        )
+
+      ref = Process.monitor(gate)
+      assert_receive {:DOWN, ^ref, :process, ^gate, _}, Archeto.Test.Timing.scale(15_000)
+    end)
+
+    assert calls_made(calls) == 4
+    spawn_rounds = Enum.filter(rounds(rig), &(&1.findings =~ "preempted"))
+    assert [_one] = spawn_rounds
   end
 
   defp rounds(rig),

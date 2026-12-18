@@ -1749,7 +1749,7 @@ defmodule Archeto.Worker.ReviewGate do
   defp launch_first_reviewer_in_checkout(state) do
     case launch_worker(state, state.review_id, :reviewer, review_prompt(state), state.command) do
       {:ok, state} ->
-        {:noreply, state}
+        {:noreply, %{state | reviewer_preempt_retries: 0}}
 
       {:error, {:placement_held, info}} ->
         {:noreply, hold_for_placement(state, info, {:reviewer, state.ci_entry})}
@@ -5139,7 +5139,8 @@ defmodule Archeto.Worker.ReviewGate do
       # The round is genuinely under way now, so the guard provenance has done
       # its job: only the terminal arms read it, and from here the next
       # terminal belongs to the round that follows, not to this reject.
-      {:revise, %{state | guard_rejected: nil, fix_refusal_retries: 0}}
+      {:revise,
+       %{state | guard_rejected: nil, fix_refusal_retries: 0, reviewer_preempt_retries: 0}}
     else
       # bd-bg87oz: a `remote_only` workspace with no node free holds the fix round
       # the way a cap of 0 does: nothing is spawned and no round is consumed. The
@@ -5909,7 +5910,7 @@ defmodule Archeto.Worker.ReviewGate do
   defp launch_next_reviewer_in_checkout(next, review_id) do
     case launch_worker(next, review_id, :reviewer, rereview_prompt(next), next.command) do
       {:ok, state} ->
-        {:continue, state}
+        {:continue, %{state | reviewer_preempt_retries: 0}}
 
       {:error, {:placement_held, info}} ->
         {:continue, hold_for_placement(next, info, {:reviewer, next.ci_entry})}
@@ -5932,10 +5933,8 @@ defmodule Archeto.Worker.ReviewGate do
             {:done, finish(next, {:parked, :reviewer_failed, message})}
 
           :no ->
-            nil
+            park_next_reviewer_spawn(next, reason)
         end
-
-        park_next_reviewer_spawn(next, reason)
     end
   end
 
