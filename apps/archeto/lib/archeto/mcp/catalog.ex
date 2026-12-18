@@ -2274,8 +2274,12 @@ defmodule Archeto.MCP.Catalog do
           "escalation, the reviewer round it answers (the latest one unless you name it). " <>
           "`review_gate_rounds_list` then returns it after the rounds with `outcome: resolved`, " <>
           "so an override of a reviewer's standing finding is visible where the argument is, " <>
-          "not only in a commit message. A record, not an action: it does not resume, merge " <>
-          "or close anything — do that with the usual tools. But it is read by the merge path: " <>
+          "not only in a commit message. send_back also DISPATCHES the implementer again (the same " <>
+          "resume as `worker_resume`) and the reply's `dispatch` object says what happened — " <>
+          "`dispatched`, `deferred`, or `skipped` / `error` with the reason (a live gate or agent " <>
+          "already owns the ticket, no worktree, no free seat); it never records and goes silent. " <>
+          "accept_as_is / amend resume the merge path (`dispatch.status` `resuming`, or `skipped` " <>
+          "with why); reject dispatches nothing. The record is also read by the merge path: " <>
           "ONLY accept_as_is / amend permit a merge without a fresh reviewer APPROVE (and only " <>
           "of the head they were recorded against). send_back means ANOTHER REVIEW ROUND FOLLOWS " <>
           "the implementer's next completion — it never authorises a merge, and a PR whose " <>
