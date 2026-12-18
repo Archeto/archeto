@@ -170,10 +170,10 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       send(test_pid, {:cmd, cmd, args})
 
       case {cmd, args} do
-        {"systemctl", ["--user", "cat", "wardmast.service"]} ->
-          if unit?, do: {"", 0}, else: {"Unit wardmast.service could not be found.", 1}
+        {"systemctl", ["--user", "cat", "archeto.service"]} ->
+          if unit?, do: {"", 0}, else: {"Unit archeto.service could not be found.", 1}
 
-        {"systemctl", ["--user", "show", "wardmast.service" | _]} ->
+        {"systemctl", ["--user", "show", "archeto.service" | _]} ->
           {"", 0}
 
         {"lsof", _} ->
@@ -491,7 +491,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       {_out, err, code} = run_update()
 
       assert code == 1
-      assert err =~ "wardmast.service"
+      assert err =~ "archeto.service"
       assert err =~ "arb server deploy"
       nothing_changed?(home)
     end

@@ -33,12 +33,16 @@ defmodule ArchetoCli.OperatorSocketHomeTest do
 
   test "ARB_HOME (the checkout) does not move the run dir" do
     System.put_env("ARB_HOME", "/srv/checkout")
-    assert OperatorSocket.run_dir() == Path.join(Path.expand("~/.wardmast"), "run")
+
+    assert OperatorSocket.run_dir() ==
+             Path.join(Archeto.Env.default_data_home(System.user_home!()), "run")
+
     assert OperatorSocket.run_dir() == Archeto.MCP.OperatorProof.run_dir()
   end
 
-  test "defaults to ~/.wardmast/run" do
-    assert OperatorSocket.run_dir() == Path.join(Path.expand("~/.wardmast"), "run")
+  test "defaults to <default data home>/run" do
+    assert OperatorSocket.run_dir() ==
+             Path.join(Archeto.Env.default_data_home(System.user_home!()), "run")
   end
 
   test "path/0 matches OperatorProof.socket_path/1 when /run/user is absent" do

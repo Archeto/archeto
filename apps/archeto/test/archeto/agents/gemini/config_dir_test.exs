@@ -209,6 +209,49 @@ defmodule Archeto.Agents.Gemini.ConfigDirTest do
       refute File.exists?(Path.join(home, ".cache/arbiter/worker-agy/#{Path.basename(home)}"))
     end
 
+    test "after the R5 move, the link left at the old root is never passed through either", %{
+      source: source,
+      worktree: wt
+    } do
+      # scripts/migrate-to-archeto.sh moves `~/.cache/arbiter/worker-agy` to
+      # `~/.cache/archeto/worker-agy` and leaves a link at the old path. Passing
+      # `~/.cache/arbiter` through flat would reach the HOME root via that link:
+      # the same cycle, one directory over.
+      cache = Path.join(source, ".cache")
+      File.mkdir_p!(Path.join(cache, "archeto/worker-agy"))
+      File.mkdir_p!(Path.join(cache, "arbiter/jail-probe"))
+      :ok = File.ln_s("../archeto/worker-agy", Path.join(cache, "arbiter/worker-agy"))
+
+      prev_root = Application.get_env(:archeto, :worker_agy_home_root)
+      prev_xdg = System.get_env("XDG_CACHE_HOME")
+      Application.delete_env(:archeto, :worker_agy_home_root)
+      System.put_env("XDG_CACHE_HOME", cache)
+
+      on_exit(fn ->
+        Application.put_env(:archeto, :worker_agy_home_root, prev_root)
+
+        if prev_xdg,
+          do: System.put_env("XDG_CACHE_HOME", prev_xdg),
+          else: System.delete_env("XDG_CACHE_HOME")
+      end)
+
+      assert {:ok, home} = ConfigDir.ensure(worktree: wt)
+      assert Path.dirname(home) == Path.join(cache, "archeto/worker-agy")
+
+      for dir <- [".cache", ".cache/arbiter", ".cache/archeto"] do
+        assert {:ok, %{type: :directory}} = File.lstat(Path.join(home, dir))
+      end
+
+      # Neither generation's root is linked...
+      assert {:error, :enoent} = File.lstat(Path.join(home, ".cache/arbiter/worker-agy"))
+      assert {:error, :enoent} = File.lstat(Path.join(home, ".cache/archeto/worker-agy"))
+      # ...and the rest of the old cache dir still passes through.
+      assert {:ok, %{type: :symlink}} = File.lstat(Path.join(home, ".cache/arbiter/jail-probe"))
+      assert {:ok, %{type: :symlink}} = File.lstat(Path.join(home, ".cache/mix"))
+
+      refute File.exists?(Path.join(home, ".cache/arbiter/worker-agy/#{Path.basename(home)}"))
+    end
+
     test "is idempotent — a second call does not fail or duplicate", %{worktree: wt} do
       assert {:ok, home} = ConfigDir.ensure(worktree: wt)
       assert {:ok, ^home} = ConfigDir.ensure(worktree: wt)

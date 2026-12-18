@@ -581,3 +581,35 @@ controller on `:9444`.
   (`docs/design/remote-workers.md` §21.9 SI10, §21.10): Codex's internal `bwrap` sandbox
   under `RuntimeDefault` seccomp in a `hostUsers: false` pod, kubelet mounting a `work`
   `subPath` inside a memory `emptyDir`, and a live ChatGPT refresh inside a pod.
+
+### 8.1 The login in the database, not on the server's disk (bd-d6gt2i, K8S-4c)
+
+A server pod keeps no source-of-truth state on a node-pinned disk, so the ChatGPT
+`auth.json` is stored **encrypted in `provider_credentials`** (kind `codex_auth_json`, the
+same Vault as every other credential) instead of under `CODEX_HOME`:
+
+```
+codex login                                   # once, anywhere
+arb account rotate codex:<slug> --kind codex_auth_json --secret-file ~/.codex/auth.json
+```
+
+That one command is the import: it validates the file (a ChatGPT login with a refresh
+token, or an `OPENAI_API_KEY`), stores it, and leaves the file as it was. Once an account
+holds a login, every reader prefers it to `<source home>/auth.json`:
+
+| Reader | Source |
+| --- | --- |
+| `ContainerSpawn` (`seed_run_home/2`, `remote_config`), pod `secret_files` | the workspace's codex account, else the install's only stored login |
+| `Quota.Codex` (401 refresh) | the same, via `AuthStore.source_for/1` |
+| `Codex.AuthSync` (seed, `sync`, `pull`, `Reaper`) | the source string `codex-account://<account id>` |
+| `Nodes.CredentialSync` carry-back, run grants | the same string, so no file need exist |
+
+Every write is a **compare-and-swap** (`AuthStore.compare_and_swap/3`): the row is replaced
+only if it still holds the bytes the writer read, under the account's writer lock. The
+loser (a poll refresh racing a pod's carry-back, two pods, a re-open's sync) gets
+`:conflict`, re-reads the winner and decides again, so a rotated refresh token is neither
+lost nor spent twice. A host that has not migrated keeps the file path unchanged.
+
+Not covered: a *local* (bwrap, non-container) Codex worker still links the file in its
+source home (`ConfigDir.ensure/1`), as does the model catalog's auth-mode probe; run
+those hosts on the file, or on pods.

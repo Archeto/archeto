@@ -5,6 +5,12 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
   alias ArchetoCli.Supervisor
   alias ArchetoCli.Supervisor.Systemd
 
+  # Hermetic: never read the host's real ~/.config/systemd/user.
+  setup do
+    Process.put(:bd2_unit_dirs, [])
+    :ok
+  end
+
   defp stub(fun) do
     test_pid = self()
 
@@ -25,11 +31,11 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
     test "exit 0 is :managed" do
       stub(fn _, _, _ -> {"", 0} end)
       assert Systemd.service_state() == :managed
-      assert_received {:cmd, "systemctl", ["--user", "cat", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "cat", "archeto.service"]}
     end
 
     test "a not-found message is :not_found" do
-      stub(fn _, _, _ -> {"No files found for wardmast.service.", 1} end)
+      stub(fn _, _, _ -> {"No files found for archeto.service.", 1} end)
       assert Systemd.service_state() == :not_found
     end
 
@@ -46,11 +52,44 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
     end
   end
 
+  describe "installed footprint generation" do
+    setup do
+      dir = Path.join(System.tmp_dir!(), "arb-systemd-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      Process.put(:bd2_unit_dirs, [dir])
+      on_exit(fn -> File.rm_rf(dir) end)
+      {:ok, dir: dir}
+    end
+
+    test "only wardmast.service present: restart and stop target it", %{dir: dir} do
+      File.write!(Path.join(dir, "wardmast.service"), "[Unit]\n")
+      stub(fn _, _, _ -> {"", 0} end)
+
+      assert Systemd.restart_service() == :ok
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+
+      assert Systemd.stop_service() == :ok
+      assert_received {:cmd, "systemctl", ["--user", "stop", "wardmast.service"]}
+    end
+
+    test "both present: archeto.service wins", %{dir: dir} do
+      File.write!(Path.join(dir, "wardmast.service"), "[Unit]\n")
+      File.write!(Path.join(dir, "archeto.service"), "[Unit]\n")
+      stub(fn _, _, _ -> {"", 0} end)
+
+      assert Systemd.restart_service() == :ok
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
+
+      assert Systemd.stop_service() == :ok
+      assert_received {:cmd, "systemctl", ["--user", "stop", "archeto.service"]}
+    end
+  end
+
   describe "stop_service/0" do
     test "ok on exit 0, error text otherwise" do
       stub(fn _, _, _ -> {"", 0} end)
       assert Systemd.stop_service() == :ok
-      assert_received {:cmd, "systemctl", ["--user", "stop", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "stop", "archeto.service"]}
 
       stub(fn _, _, _ -> {"boom\n", 5} end)
       assert Systemd.stop_service() == {:error, "systemctl stop exited 5: boom"}
@@ -66,14 +105,13 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
     test "enqueues a non-blocking restart" do
       stub(fn _, _, _ -> {"", 0} end)
       assert Systemd.restart_service() == :ok
-      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "wardmast.service"]}
+      assert_received {:cmd, "systemctl", ["--user", "restart", "--no-block", "archeto.service"]}
     end
 
     test "failure carries the die title and detail" do
       stub(fn _, _, _ -> {"nope\n", 1} end)
 
-      assert {:error, "systemctl --user restart wardmast.service failed (exit 1)",
-              "Output:\nnope"} =
+      assert {:error, "systemctl --user restart archeto.service failed (exit 1)", "Output:\nnope"} =
                Systemd.restart_service()
     end
 
@@ -94,7 +132,7 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
                        [
                          "--user",
                          "show",
-                         "wardmast.service",
+                         "archeto.service",
                          "-p",
                          "ActiveState",
                          "-p",
@@ -116,7 +154,7 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
     stub(fn _, _, _ -> {"", 0} end)
     assert Systemd.recover_stuck_service() == :ok
     assert_received {:cmd, "systemctl", ["--user", "daemon-reexec"]}
-    assert_received {:cmd, "systemctl", ["--user", "start", "--no-block", "wardmast.service"]}
+    assert_received {:cmd, "systemctl", ["--user", "start", "--no-block", "archeto.service"]}
   end
 
   test "list_scopes/1 lists user units matching the prefix" do
@@ -155,21 +193,21 @@ defmodule ArchetoCli.Supervisor.SystemdTest do
 
     test "operator command hints name systemctl (used in restart/deploy reports)" do
       assert Systemd.manager_name() == "systemd"
-      assert Systemd.restart_cmd() == "systemctl --user restart wardmast.service"
-      assert Systemd.start_cmd() == "systemctl --user start wardmast.service"
-      assert Systemd.stop_cmd() == "systemctl --user stop wardmast.service"
+      assert Systemd.restart_cmd() == "systemctl --user restart archeto.service"
+      assert Systemd.start_cmd() == "systemctl --user start archeto.service"
+      assert Systemd.stop_cmd() == "systemctl --user stop archeto.service"
 
       assert Systemd.recover_cmds() == [
                "systemctl --user daemon-reexec",
-               "systemctl --user start wardmast.service",
-               "systemctl --user status wardmast.service"
+               "systemctl --user start archeto.service",
+               "systemctl --user status archeto.service"
              ]
     end
 
     test "status_cmd/logs_cmd are scope-aware" do
-      assert Systemd.status_cmd(:user) == "systemctl --user status wardmast.service"
-      assert Systemd.status_cmd(:system) == "systemctl status wardmast.service"
-      assert Systemd.logs_cmd(:system) == "journalctl -u wardmast.service -f"
+      assert Systemd.status_cmd(:user) == "systemctl --user status archeto.service"
+      assert Systemd.status_cmd(:system) == "systemctl status archeto.service"
+      assert Systemd.logs_cmd(:system) == "journalctl -u archeto.service -f"
       assert "tail -f " <> _ = Systemd.logs_cmd(:user)
     end
   end

@@ -218,9 +218,11 @@ config :archeto, Archeto.NodeAgent,
 # key is also configured so the resolver and this file agree even where the
 # two defaults could diverge (HOME unset).
 # This is the one env read outside `Archeto.Env` (uncallable here, see above), so it
-# spells the one-release `ARBITER_SCRATCH_ROOT` fallback itself. Drop it with the shim.
+# spells the chain itself: `ARCHETO_SCRATCH_ROOT` (what scripts/migrate-to-archeto.sh
+# writes) first, then the one-release `ARBITER_SCRATCH_ROOT` fallback. Drop it with the shim.
 scratch_root =
-  System.get_env("WARDMAST_SCRATCH_ROOT") || System.get_env("ARBITER_SCRATCH_ROOT") ||
+  System.get_env("ARCHETO_SCRATCH_ROOT") || System.get_env("WARDMAST_SCRATCH_ROOT") ||
+    System.get_env("ARBITER_SCRATCH_ROOT") ||
     Path.join(System.get_env("HOME") || System.tmp_dir!(), ".cache/arbiter/scratch")
 
 config :archeto, :scratch_root, scratch_root

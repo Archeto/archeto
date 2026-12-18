@@ -378,4 +378,207 @@ defmodule Archeto.Workflows.CodeReview.ChecksTest do
       assert Enum.any?(lines, &(&1 =~ "[REDACTED]"))
     end
   end
+
+  # bd-cb9yxg (K8S-4d): the default invoker of a Tier-2 review (`review_cwd`) delegates to a
+  # node as a read-only RunSpec under remote placement, and runs on the server only when
+  # placement allows the server.
+  describe "Tier-2 placement (bd-cb9yxg)" do
+    alias Archeto.NodeAgent.RunSpec
+
+    @stream Enum.join(
+              [
+                ~s({"type":"system","subtype":"init","model":"claude-opus-5","session_id":"s-1"}),
+                ~s({"type":"result","subtype":"success","result":"{\\"findings\\": [{\\"severity\\":\\"warning\\",\\"file\\":\\"lib/foo.ex\\",\\"line\\":1,\\"message\\":\\"from the node\\"}]}"})
+              ],
+              "\n"
+            )
+
+    defmodule FakeExecutor do
+      @moduledoc false
+      # What `Executor.Node` does for the owner, without a node: records the spec, then
+      # sends the Port-shaped messages of a run that printed `stream` and exited 0.
+      def prepare(node, spec, opts) do
+        test = Application.fetch_env!(:archeto, :checks_test_pid)
+        send(test, {:assigned, node, spec, opts})
+        {:ok, %{handle: {:remote, {node.id, spec["run"], make_ref()}}, owner: opts[:owner]}}
+      end
+
+      def open(%{handle: handle, owner: owner}) do
+        stream = Application.fetch_env!(:archeto, :checks_test_stream)
+
+        for line <- String.split(stream, "\n"), do: send(owner, {handle, {:data, {:eol, line}}})
+        send(owner, {handle, {:exit_status, 0}})
+        {:ok, handle}
+      end
+
+      def release(handle),
+        do: send(Application.fetch_env!(:archeto, :checks_test_pid), {:released, handle})
+    end
+
+    setup do
+      Application.put_env(:archeto, :code_review_invoker, nil)
+      Application.delete_env(:archeto, :code_review_invoker)
+      Application.put_env(:archeto, :checks_test_pid, self())
+      Application.put_env(:archeto, :checks_test_stream, @stream)
+
+      proxy =
+        Path.join(System.tmp_dir!(), "checks-proxy-#{System.unique_integer([:positive])}.sock")
+
+      File.write!(proxy, "")
+
+      Application.put_env(:archeto, :code_review_remote,
+        executor: FakeExecutor,
+        timeout_ms: 5_000,
+        prepare: fn opts ->
+          send(self(), {:prepared, opts})
+
+          {:ok,
+           %{
+             name: "arb-review-t",
+             image: %{
+               tag: "localhost/x:1",
+               plan: nil,
+               ref: "reg.example/r/worker@sha256:" <> String.duplicate("a", 64)
+             },
+             worktree: opts[:worktree_path],
+             home: Path.join(opts[:tmp_dir], "home"),
+             config_dir: Path.join(opts[:tmp_dir], "claude-config"),
+             config_files: %{},
+             tmp_dir: opts[:tmp_dir],
+             prompt_paths: [],
+             network: [proxy_socket: proxy, socat: "socat"],
+             env: [],
+             services: [],
+             limits: %{},
+             checkout: %{
+               home: opts[:worktree_path],
+               branch: "arbiter/review",
+               base: "main",
+               seeded_paths: [],
+               config_dir: Path.join(opts[:tmp_dir], "claude-config"),
+               read_only?: true
+             },
+             task_id: opts[:task_id]
+           }}
+        end
+      )
+
+      on_exit(fn ->
+        File.rm(proxy)
+
+        for key <- [:code_review_remote, :checks_test_pid, :checks_test_stream],
+            do: Application.delete_env(:archeto, key)
+      end)
+
+      :ok
+    end
+
+    defp tier2_ws(placement) do
+      %Workspace{
+        id: "ws-tier2",
+        config: %{
+          "worker" => %{"placement" => placement},
+          "agent" => %{"security" => %{"sandbox" => %{"backend" => "podman"}}}
+        }
+      }
+    end
+
+    defp tier2_state(ws, extra \\ %{}) do
+      Map.merge(
+        %{
+          adapter: __MODULE__.StubAdapter,
+          mr_ref: "octo/widget#42",
+          pr: %{head_sha: "deadbeef"},
+          review_cwd: Path.join(System.tmp_dir!(), "no-such-tier2-clone"),
+          workspace: ws
+        },
+        extra
+      )
+    end
+
+    test "under remote placement the review is a read-only RunSpec delegated to the node" do
+      node = %{id: "node-a", name: "a"}
+
+      assert {:ok, [finding], usage} =
+               Checks.run(@diff, tier2_state(tier2_ws("remote_only"), %{review_node: node}))
+
+      assert finding.message == "from the node"
+      assert usage.model == "claude-opus-5"
+
+      assert_received {:assigned, ^node, spec, opts}
+      assert {:ok, %RunSpec{} = validated} = RunSpec.validate(spec)
+      assert validated.checkout.read_only?
+      assert spec["checkout"]["read_only"] == true
+
+      # the reviewer's write tools stay denied wherever it runs
+      command = Enum.join(spec["command"], " ")
+      assert command =~ "--disallowedTools" or command =~ "--settings"
+      assert command =~ "Edit"
+      assert command =~ "/opt/arbiter/cli/claude"
+
+      assert %{read_only?: true} = opts[:checkout]
+      assert_received {:released, {:remote, _}}
+    end
+
+    test "a remote_only workspace never runs a Tier-2 review on the server" do
+      # no :review_node: it was not placed (or no node was free). Whatever `claude` the
+      # host has, the PR head is not handed to it.
+      assert {:error, {:placement_held, _}} =
+               Checks.run(@diff, tier2_state(tier2_ws("remote_only")))
+
+      refute_received {:assigned, _, _, _}
+    end
+
+    test "a node failure is an error, not a clean approval" do
+      Application.put_env(:archeto, :checks_test_stream, ~s({"type":"system","subtype":"init"}))
+
+      defmodule FailingExecutor do
+        @moduledoc false
+        def prepare(_node, _spec, _opts), do: {:error, {:refused, :image_pull_failed}}
+        def open(_), do: {:error, :unused}
+      end
+
+      Application.put_env(
+        :archeto,
+        :code_review_remote,
+        Application.fetch_env!(:archeto, :code_review_remote)
+        |> Keyword.put(:executor, FailingExecutor)
+      )
+
+      assert {:error, {:refused, :image_pull_failed}} =
+               Checks.run(
+                 @diff,
+                 tier2_state(tier2_ws("remote_only"), %{review_node: %{id: "node-a"}})
+               )
+    end
+
+    @tag :tmp_dir
+    test "when placement allows local, the review runs the host's claude and no node is asked",
+         %{tmp_dir: dir} do
+      bin = Path.join(dir, "bin")
+      File.mkdir_p!(bin)
+      claude = Path.join(bin, "claude")
+      File.write!(claude, "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '#{local_stream()}'\n")
+      File.chmod!(claude, 0o755)
+
+      path = System.get_env("PATH")
+      System.put_env("PATH", bin <> ":" <> path)
+      on_exit(fn -> System.put_env("PATH", path) end)
+
+      cwd = Path.join(dir, "checkout")
+      File.mkdir_p!(cwd)
+
+      for placement <- ["local_only", "prefer_local", "prefer_remote"] do
+        state = tier2_state(tier2_ws(placement), %{review_cwd: cwd})
+        assert {:ok, [finding], _usage} = Checks.run(@diff, state)
+        assert finding.message == "from the host"
+      end
+
+      refute_received {:assigned, _, _, _}
+    end
+
+    defp local_stream do
+      ~s({"type":"result","subtype":"success","result":"{\\"findings\\": [{\\"severity\\":\\"warning\\",\\"file\\":\\"lib/foo.ex\\",\\"line\\":1,\\"message\\":\\"from the host\\"}]}"})
+    end
+  end
 end

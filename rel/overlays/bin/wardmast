@@ -2,14 +2,16 @@
 # bin/wardmast: the release's start script before the internals rename (R2,
 # docs/rename/archeto.md). The release is `archeto` now and its start script is
 # bin/archeto; this shim keeps everything that still runs bin/wardmast working:
-# the systemd units and launchd plists (current/bin/wardmast start), the node
-# agent's unit, the controller image's ENTRYPOINT, the desktop shell, an older
-# `ward` CLI and an operator's muscle memory. It execs bin/archeto with the same
-# arguments, except that the expression of an `eval` or `rpc` has the old module
-# namespace rewritten (Wardmast.X, WardmastWeb.X, Elixir.Wardmast.X become
-# Archeto.X, ...), so `bin/wardmast eval 'Wardmast.Release.migrate()'` still
-# works. Remove it in the install-footprint phase, once nothing runs the old
-# name.
+# the systemd units and launchd plists of a host the R5 install-footprint move
+# (scripts/migrate-to-archeto.sh) has not reached (current/bin/wardmast start),
+# an older node agent's unit, the controller image's ENTRYPOINT, the desktop
+# shell, an older `ward` CLI and an operator's muscle memory. It execs
+# bin/archeto with the same arguments, except that the expression of an `eval`
+# or `rpc` has the old module namespace rewritten (Wardmast.X, WardmastWeb.X,
+# Elixir.Wardmast.X become Archeto.X, ...), so
+# `bin/wardmast eval 'Wardmast.Release.migrate()'` still works. R5 points new
+# units at bin/archeto; remove this with the other Wardmast-era shims (R8), once
+# nothing runs the old name.
 set -e
 
 SELF="$0"

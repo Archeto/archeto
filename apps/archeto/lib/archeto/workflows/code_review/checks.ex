@@ -69,6 +69,7 @@ defmodule Archeto.Workflows.CodeReview.Checks do
   alias Archeto.Agents.Claude.Security
   alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.SpawnEnv
+  alias Archeto.Workflows.CodeReview.RemoteReview
   alias Archeto.Workflows.ReviewPatrol.ThreadMemory
 
   require Logger
@@ -207,21 +208,69 @@ defmodule Archeto.Workflows.CodeReview.Checks do
   # stdout — indistinguishable from a crashed process. Passing the prompt via a
   # temp file + stdin redirect eliminates the per-argument ceiling entirely.
   defp default_invoke(prompt, state) do
+    case review_cwd(state) do
+      nil -> invoke_local(prompt, state)
+      _cwd -> invoke_tier2(prompt, state)
+    end
+  rescue
+    e -> {:error, {:exception, Exception.message(e)}}
+  end
+
+  # bd-cb9yxg (K8S-4d): a Tier-2 review hands an agentic reviewer an untrusted PR head,
+  # so where it runs is `worker.placement`'s call (`RemoteReview`). `ExternalReview`
+  # placed it before it provisioned the checkout: `:review_node` is the node it holds a
+  # slot on, and the checkout is then a read-only clone the node is seeded with. With no
+  # node, the server runs it only when the workspace allows the server; a `remote_only`
+  # workspace never does (the caller did not place it, or no node was free), and the
+  # review fails here rather than put the PR head on the server.
+  defp invoke_tier2(prompt, state) do
+    case Map.get(state, :review_node) do
+      %{id: _} = node ->
+        invoke_remote(node, prompt, state)
+
+      _ ->
+        if RemoteReview.local_allowed?(review_workspace(state)),
+          do: invoke_local(prompt, state),
+          else: {:error, {:placement_held, :tier2_review_needs_a_node}}
+    end
+  end
+
+  defp invoke_remote(node, prompt, state) do
+    invocation = %{args: claude_args(state), env: build_invoke_env(review_workspace(state))}
+
+    case RemoteReview.run(node, prompt, invocation, state) do
+      {:ok, raw} ->
+        {:ok, text, usage} = extract_text_and_usage(raw)
+        {:ok, text, usage, raw}
+
+      {:error, _reason, _raw} = error ->
+        error
+    end
+  end
+
+  defp invoke_local(prompt, state) do
     case System.find_executable("claude") do
       nil ->
         {:error, {:executable_not_found, "claude"}}
 
       path ->
         # No prompt in args — delivered via stdin below.
-        args =
-          ["--print", "--output-format", "stream-json", "--verbose"]
-          |> maybe_add_model_arg()
-          |> maybe_add_agentic_args(state)
-
-        invoke_via_stdin(path, args, prompt, review_cwd(state), review_workspace(state))
+        invoke_via_stdin(
+          path,
+          claude_args(state),
+          prompt,
+          review_cwd(state),
+          review_workspace(state)
+        )
     end
-  rescue
-    e -> {:error, {:exception, Exception.message(e)}}
+  end
+
+  # The flags both placements run `claude` with: a Tier-2 reviewer's write tools denied
+  # and its network off (`maybe_add_agentic_args/2`) wherever it runs.
+  defp claude_args(state) do
+    ["--print", "--output-format", "stream-json", "--verbose"]
+    |> maybe_add_model_arg()
+    |> maybe_add_agentic_args(state)
   end
 
   # Honor the active model slot when one is seeded in the process dict.

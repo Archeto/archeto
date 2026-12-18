@@ -427,7 +427,11 @@ defmodule Archeto.Agents.Claude.ConfigDir do
     if dir == default_path() and not File.exists?(dir) and File.exists?(legacy_default_path()) do
       legacy = legacy_default_path()
 
-      case File.rename(legacy, dir) do
+      # The default dir is `<cache>/archeto/worker-claude` on a fresh host
+      # (`Archeto.Footprint.worker_cache_dir/2`), whose parent may not exist yet.
+      moved = with :ok <- File.mkdir_p(Path.dirname(dir)), do: File.rename(legacy, dir)
+
+      case moved do
         :ok ->
           Logger.info(
             "Archeto.Agents.Claude.ConfigDir: migrated legacy config dir #{legacy} -> #{dir}"
@@ -442,7 +446,7 @@ defmodule Archeto.Agents.Claude.ConfigDir do
     end
   end
 
-  defp default_path, do: Path.join([cache_base(), "arbiter", "worker-claude"])
+  defp default_path, do: Archeto.Footprint.worker_cache_dir(cache_base(), "worker-claude")
   defp legacy_default_path, do: Path.join([cache_base(), "arbiter", "acolyte-claude"])
 
   defp cache_base do

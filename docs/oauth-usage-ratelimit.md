@@ -53,6 +53,16 @@ CLAUDE_CONFIG_DIR=~/.wardmast/quota-claude claude auth login
 arb account rotate claude:default --kind cli_credentials_path --secret ~/.wardmast/quota-claude
 ```
 
+**Server with no persistent disk (a pod).** Store the grant by content instead
+of by path (bd-832hdm, K8S-4e): `arb account rotate claude:default --kind
+cli_credentials_grant --secret-file ~/.wardmast/quota-claude/.credentials.json`.
+The file's content is kept encrypted in `provider_credentials`. To refresh it
+the refresher takes a database lease (`quota-grant:<account_id>`), writes it
+to a private tmp `CLAUDE_CONFIG_DIR`, runs the CLI, and stores the rotated
+payload back with compare-and-swap, so a second refresher stands down and a
+stale result never overwrites a newer grant (details in
+`Archeto.Quota.GrantRefresher`). Storing one kind retires the other.
+
 The refresher then pages once, naming that login command, if a refresh
 fails, the file becomes unreadable, or the grant's `refreshTokenExpiresAt` is
 within 7 days.

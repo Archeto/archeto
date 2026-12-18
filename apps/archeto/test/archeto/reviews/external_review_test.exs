@@ -5,6 +5,7 @@ defmodule Archeto.Reviews.ExternalReviewTest do
 
   alias Archeto.Reviews.{ExternalReview, Record}
   alias Archeto.Tasks.{Issue, Workspace}
+  alias Archeto.Worker.PrivateClone
   require Ash.Query
 
   @env_var "EXTERNAL_REVIEW_GH_TOKEN"
@@ -612,22 +613,26 @@ defmodule Archeto.Reviews.ExternalReviewTest do
       {clone, String.trim(head_sha)}
     end
 
-    defp checkout_ws(name, repo_path) do
+    defp checkout_ws(name, repo_path, extra_config \\ %{}) do
       {:ok, ws} =
         Ash.create(Workspace, %{
           name: name,
           prefix: uniq_prefix(),
-          config: %{
-            "repo_paths" => %{"widget" => repo_path},
-            "merge" => %{
-              "strategy" => "github",
-              "config" => %{
-                "owner" => "octo",
-                "repo" => "widget",
-                "credentials_ref" => "env:#{@env_var}"
-              }
-            }
-          }
+          config:
+            Map.merge(
+              %{
+                "repo_paths" => %{"widget" => repo_path},
+                "merge" => %{
+                  "strategy" => "github",
+                  "config" => %{
+                    "owner" => "octo",
+                    "repo" => "widget",
+                    "credentials_ref" => "env:#{@env_var}"
+                  }
+                }
+              },
+              extra_config
+            )
         })
 
       ws
@@ -790,6 +795,179 @@ defmodule Archeto.Reviews.ExternalReviewTest do
       assert_received {:captured_state, state, _b_txt_present?}
       assert state[:review_cwd] == nil
       assert state[:repo_path] == not_a_repo
+    end
+  end
+
+  # bd-cb9yxg (K8S-4d): where the Tier-2 reviewer runs is `worker.placement`'s call.
+  describe "review/1 — Tier-2 placement (bd-cb9yxg)" do
+    setup do
+      System.put_env(@env_var, "test-token")
+      previous = Application.fetch_env(:archeto, :code_review_remote)
+
+      on_exit(fn ->
+        System.delete_env(@env_var)
+
+        case previous do
+          {:ok, v} -> Application.put_env(:archeto, :code_review_remote, v)
+          :error -> Application.delete_env(:archeto, :code_review_remote)
+        end
+      end)
+
+      :ok
+    end
+
+    defp node_row(attrs \\ []) do
+      Map.merge(
+        %{
+          id: "node-a",
+          name: "a",
+          state: :online,
+          health: :ready,
+          labels: [],
+          workspace_ids: [],
+          live: 0,
+          max: 2
+        },
+        Map.new(attrs)
+      )
+    end
+
+    defp remote_placement(rows),
+      do:
+        Application.put_env(:archeto, :code_review_remote,
+          placement: [nodes: rows, remote_available?: true]
+        )
+
+    defp capture_runner(test_pid) do
+      fn _diff, state ->
+        cwd = state[:review_cwd]
+        send(test_pid, {:tier2, state, is_binary(cwd) and PrivateClone.read_only?(cwd)})
+        {:ok, []}
+      end
+    end
+
+    test "remote_only with a free node: a read-only clone, handed a node, never the server's worktree" do
+      {repo, head_sha} = checkout_fixture_repo()
+
+      checkout_ws(
+        "er-remote-ok",
+        repo,
+        Map.merge(%{"worker" => %{"placement" => "remote_only"}}, %{
+          "agent" => %{"security" => %{"sandbox" => %{"backend" => "podman"}}}
+        })
+      )
+
+      stub_pr(head_sha)
+      remote_placement([node_row()])
+
+      assert {:ok, _} =
+               ExternalReview.review(
+                 pr: "octo/widget#9",
+                 repo: "widget",
+                 check_runner: capture_runner(self())
+               )
+
+      assert_received {:tier2, state, read_only?}
+      assert %{id: "node-a"} = state[:review_node]
+      assert is_binary(state[:review_cwd])
+      assert read_only?
+      refute File.dir?(state[:review_cwd])
+    end
+
+    test "local_only (the default) keeps the linked worktree on the server, no node" do
+      {repo, head_sha} = checkout_fixture_repo()
+      checkout_ws("er-remote-local", repo)
+      stub_pr(head_sha)
+      remote_placement([node_row()])
+
+      assert {:ok, _} =
+               ExternalReview.review(
+                 pr: "octo/widget#9",
+                 repo: "widget",
+                 check_runner: capture_runner(self())
+               )
+
+      assert_received {:tier2, state, read_only?}
+      assert state[:review_node] == nil
+      assert is_binary(state[:review_cwd])
+      refute read_only?
+    end
+
+    test "remote_only with no node free drops to the diff-only review, never the server's checkout" do
+      {repo, head_sha} = checkout_fixture_repo()
+
+      checkout_ws(
+        "er-remote-held",
+        repo,
+        Map.merge(%{"worker" => %{"placement" => "remote_only"}}, %{
+          "agent" => %{"security" => %{"sandbox" => %{"backend" => "podman"}}}
+        })
+      )
+
+      stub_pr(head_sha)
+      remote_placement([node_row(live: 2)])
+
+      assert {:ok, _} =
+               ExternalReview.review(
+                 pr: "octo/widget#9",
+                 repo: "widget",
+                 check_runner: capture_runner(self())
+               )
+
+      assert_received {:tier2, state, _read_only?}
+      assert state[:review_cwd] == nil
+      assert state[:review_node] == nil
+    end
+
+    test "prefer_remote with no node free runs where it always did, on the server" do
+      {repo, head_sha} = checkout_fixture_repo()
+
+      checkout_ws(
+        "er-remote-prefer",
+        repo,
+        Map.merge(%{"worker" => %{"placement" => "prefer_remote"}}, %{
+          "agent" => %{"security" => %{"sandbox" => %{"backend" => "podman"}}}
+        })
+      )
+
+      stub_pr(head_sha)
+      remote_placement([])
+
+      assert {:ok, _} =
+               ExternalReview.review(
+                 pr: "octo/widget#9",
+                 repo: "widget",
+                 check_runner: capture_runner(self())
+               )
+
+      assert_received {:tier2, state, read_only?}
+      assert state[:review_node] == nil
+      assert is_binary(state[:review_cwd])
+      refute read_only?
+    end
+
+    test "prefer_remote with a bwrap sandbox runs on the server even with a node free" do
+      {repo, head_sha} = checkout_fixture_repo()
+
+      checkout_ws("er-remote-bwrap", repo, %{
+        "worker" => %{"placement" => "prefer_remote"},
+        "agent" => %{"security" => %{"sandbox" => %{"backend" => "bwrap"}}}
+      })
+
+      stub_pr(head_sha)
+      remote_placement([node_row()])
+
+      assert {:ok, _} =
+               ExternalReview.review(
+                 pr: "octo/widget#9",
+                 repo: "widget",
+                 check_runner: capture_runner(self())
+               )
+
+      assert_received {:tier2, state, read_only?}
+      assert state[:review_node] == nil
+      assert is_binary(state[:review_cwd])
+      refute read_only?
     end
   end
 

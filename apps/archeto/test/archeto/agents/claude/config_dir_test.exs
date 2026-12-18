@@ -190,7 +190,8 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
       uniq = System.unique_integer([:positive])
       cache_home = Path.join(System.tmp_dir!(), "arbiter-configdir-migrate-#{uniq}")
       legacy = Path.join([cache_home, "arbiter", "acolyte-claude"])
-      fresh = Path.join([cache_home, "arbiter", "worker-claude"])
+      # A fresh host's dir is the R5 footprint's (`Archeto.Footprint.worker_cache_dir/2`).
+      fresh = Path.join([cache_home, "archeto", "worker-claude"])
 
       prev_dir = Application.get_env(:archeto, :worker_config_dir)
       prev_xdg = System.get_env("XDG_CACHE_HOME")
@@ -249,6 +250,20 @@ defmodule Archeto.Agents.Claude.ConfigDirTest do
 
       assert File.exists?(legacy)
       refute File.exists?(Path.join(fresh, "marker"))
+    end
+
+    test "a host the R5 move has not reached keeps <cache>/arbiter/worker-claude", %{
+      legacy: legacy,
+      fresh: fresh
+    } do
+      kept = Path.join([Path.dirname(legacy), "worker-claude"])
+      File.mkdir_p!(Path.join(kept, "projects"))
+      File.write!(Path.join([kept, "projects", "session.jsonl"]), "{}")
+
+      assert {:ok, ^kept} = ConfigDir.ensure()
+
+      assert File.exists?(Path.join([kept, "projects", "session.jsonl"]))
+      refute File.exists?(fresh)
     end
   end
 end

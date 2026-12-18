@@ -152,6 +152,7 @@ defmodule Archeto.Worker.ContainerSpawn do
   alias Archeto.Accounts.Credentials
   alias Archeto.Accounts.Endpoint
   alias Archeto.Agents.Claude.ConfigDir
+  alias Archeto.Agents.Codex.AuthStore
   alias Archeto.Agents.Codex.AuthSync
   alias Archeto.Agents.Codex.ConfigDir, as: CodexConfigDir
   alias Archeto.Agents.Gemini.ConfigDir, as: GeminiConfigDir
@@ -1043,10 +1044,19 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp container_temp_dir(_provider, _tmp_dir), do: {:ok, nil}
 
+  # `source_home` is where the backend config comes from; the login comes from the
+  # workspace's codex account when that holds one in `provider_credentials` (bd-d6gt2i),
+  # else from `<source home>/auth.json` (a host that has not migrated).
   defp source_home_opt(opts) do
-    case Keyword.get(opts, :codex_source_home) do
-      dir when is_binary(dir) and dir != "" -> [source_home: dir]
-      _ -> []
+    home =
+      case Keyword.get(opts, :codex_source_home) do
+        dir when is_binary(dir) and dir != "" -> [source_home: dir]
+        _ -> []
+      end
+
+    case AuthStore.source_for(workspace_id(Keyword.get(opts, :workspace))) do
+      nil -> home
+      source -> [auth_source: source] ++ home
     end
   end
 
