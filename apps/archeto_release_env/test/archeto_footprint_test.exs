@@ -113,6 +113,13 @@ defmodule Archeto.FootprintTest do
       File.mkdir_p!(new)
       assert Footprint.worker_cache_dir(cache, "worker-claude") == new
     end
+
+    test "worker_cache_dirs/2 names both candidates, current first", %{tmp_dir: cache} do
+      assert Footprint.worker_cache_dirs(cache, "worker-agy") == [
+               Path.join([cache, "archeto", "worker-agy"]),
+               Path.join([cache, "arbiter", "worker-agy"])
+             ]
+    end
   end
 
   describe "env_files/1 (what the worker jail masks)" do

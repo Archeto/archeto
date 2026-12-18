@@ -463,7 +463,7 @@ defmodule Archeto.Agents.Codex.ConfigDir do
 
   defp root do
     Application.get_env(:archeto, :worker_codex_home_root) ||
-      Path.join([cache_base(), "arbiter", "worker-codex"])
+      Archeto.Footprint.worker_cache_dir(cache_base(), "worker-codex")
   end
 
   defp cache_base do

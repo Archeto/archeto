@@ -132,14 +132,19 @@ defmodule Archeto.Footprint do
   """
   @spec worker_cache_dir(String.t(), String.t()) :: String.t()
   def worker_cache_dir(cache_home, leaf) do
-    current = Path.join([cache_home, "archeto", leaf])
-    legacy = Path.join([cache_home, "arbiter", leaf])
+    [current | _] = dirs = worker_cache_dirs(cache_home, leaf)
+    Enum.find(dirs, current, &File.dir?/1)
+  end
 
-    cond do
-      File.dir?(current) -> current
-      File.dir?(legacy) -> legacy
-      true -> current
-    end
+  @doc """
+  Both places a worker login dir can be, current first:
+  `[<cache>/archeto/<leaf>, <cache>/arbiter/<leaf>]`. After the move the old
+  one is a link to the new (`scripts/migrate-to-archeto.sh`), so anything that
+  must never be linked into a worker `$HOME` names both.
+  """
+  @spec worker_cache_dirs(String.t(), String.t()) :: [String.t()]
+  def worker_cache_dirs(cache_home, leaf) do
+    [Path.join([cache_home, "archeto", leaf]), Path.join([cache_home, "arbiter", leaf])]
   end
 
   @env_file_re ~r/\A(?:archeto|wardmast|arbiter)\.env(?:\..+)?\z/

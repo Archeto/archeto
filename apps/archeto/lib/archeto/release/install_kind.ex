@@ -14,7 +14,7 @@ defmodule Archeto.Release.InstallKind do
   update instead, and the dashboard shows that text rather than an Update button.
 
   The record outlives the shell (it is never removed, and on Linux the shell
-  shares `~/.wardmast` with a CLI-started server that `wardmast.service` may
+  shares the data home with a CLI-started server that the service unit may
   manage), so a record alone proves nothing about *now*. `kind/0` therefore only
   reports it while the shell that wrote it is still running: the shell stores its
   own pid and that process's start time, and both must still match (a reused pid
@@ -23,8 +23,9 @@ defmodule Archeto.Release.InstallKind do
   behaviour (`arb server deploy`, the Update button).
 
   Nor does a live shell make it a desktop install when a service manager owns the
-  server: if `wardmast.service` (systemd) or the `com.wardmast.server` launchd job
-  is installed, `service_managed?/0` is true and `kind/0` is nil, the same way
+  server: if `archeto.service` (systemd) or the `com.archeto.server` launchd job
+  is installed (`wardmast.service` / `com.wardmast.server` on a host the R5 move
+  has not reached), `service_managed?/0` is true and `kind/0` is nil, the same way
   `InstallGuard.check/1` refuses on `service_state == :managed`. The dashboard then
   keeps the server-install Update button (`arb server deploy`, which restarts the
   service) instead of sending the click down a path the CLI would refuse.
@@ -51,8 +52,9 @@ defmodule Archeto.Release.InstallKind do
   end
 
   @doc """
-  Whether a service manager owns the server: the `wardmast.service` systemd unit
-  or the `com.wardmast.server` launchd plist is installed. Mirrors the CLI's
+  Whether a service manager owns the server: the systemd unit or launchd plist of
+  either install generation (`archeto.service` / `com.archeto.server`, or the
+  Wardmast names of a host not yet moved) is installed. Mirrors the CLI's
   `service_state() == :managed` by file presence (the server cannot shell out to
   `systemctl`/`launchctl` on every page render). The files checked come from
   `config :archeto, Archeto.Release.InstallKind, service_files: [...]` when set
@@ -65,15 +67,22 @@ defmodule Archeto.Release.InstallKind do
 
   defp service_files do
     case Application.get_env(:archeto, __MODULE__, [])[:service_files] do
-      files when is_list(files) -> files
-      _ -> default_service_files()
+      files when is_list(files) ->
+        files
+
+      _ ->
+        home = System.user_home!()
+        config_home = System.get_env("XDG_CONFIG_HOME") || Path.join(home, ".config")
+        default_service_files(home, config_home)
     end
   end
 
-  defp default_service_files do
-    home = System.user_home!()
-    config_home = System.get_env("XDG_CONFIG_HOME") || Path.join(home, ".config")
-
+  @doc false
+  # The unit and plist paths of either install generation (`Archeto.Footprint`):
+  # `archeto.service` / `com.archeto.server` after the R5 move, the
+  # `wardmast.service` / `com.wardmast.server` of a host not yet moved.
+  @spec default_service_files(Path.t(), Path.t()) :: [Path.t()]
+  def default_service_files(home, config_home) do
     unit_dirs = [
       Path.join(config_home, "systemd/user"),
       "/etc/systemd/user",
@@ -82,11 +91,15 @@ defmodule Archeto.Release.InstallKind do
       "/usr/lib/systemd/system"
     ]
 
-    Enum.map(unit_dirs, &Path.join(&1, "wardmast.service")) ++
-      [
-        Path.join(home, "Library/LaunchAgents/com.wardmast.server.plist"),
-        "/Library/LaunchDaemons/com.wardmast.server.plist"
-      ]
+    Enum.flat_map(Archeto.Footprint.generations(), fn gen ->
+      plist = Archeto.Footprint.plist_file_name(gen)
+
+      Enum.map(unit_dirs, &Path.join(&1, Archeto.Footprint.unit_name(gen))) ++
+        [
+          Path.join([home, "Library/LaunchAgents", plist]),
+          Path.join("/Library/LaunchDaemons", plist)
+        ]
+    end)
   end
 
   @doc "Whether the server was started by the desktop app."
