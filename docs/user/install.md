@@ -46,13 +46,13 @@ What it does and does not do:
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
 - `--component server` unpacks the tarball into `~/.archeto/releases/<tag>`
-  (or the existing `~/.wardmast` of a host installed before R5; `--dest` or
+  (or the existing `~/.wardmast` of an older install; `--dest` or
   `ARCHETO_INSTALL_DEST` picks another) and links `archeto`, as in
   [Server tarball](#server-tarball-linux).
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
   Erlang escript, so it needs Erlang/OTP on `PATH`.
 - `--print-asset` shows which files it would fetch without downloading.
-- It reads `archeto-<tag>-*` assets first and falls back to the pre-rename asset
+- It reads `archeto-<tag>-*` assets first and falls back to the older asset
   names, so it also installs an older release. The repository
   defaults to `Archeto/archeto` (`ARCHETO_REPO` overrides it; the old
   `WARDMAST_*` variables are still read).
@@ -70,7 +70,7 @@ prereleases) from its real checksums; the release also carries the files as
 `archeto-desktop-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
 
-Coming from the old `wardmast/tap`? Its `tap_migrations.json` forwards the old cask
+Coming from an older tap, `wardmast/tap`? <!-- rename:keep: old tap name is functional --> Its `tap_migrations.json` forwards the old cask
 to `archeto-desktop` and the old CLI formulas to
 `archeto`, so `brew update && brew upgrade` moves you. If it does not, run
 `brew untap wardmast/tap && brew tap archeto/tap` and install as above.
@@ -144,7 +144,7 @@ enterprise distros.
 
 ```sh
 TAG=vX.Y.Z                         # the release you want
-D="$HOME/.archeto"                 # the data home (~/.wardmast before R5)
+D="$HOME/.archeto"                 # the data home (older installs use `~/.wardmast`)
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
 # download the asset ending -linux.tar.gz and its .sha256 from the release
@@ -167,7 +167,7 @@ archeto server doctor
 starts at boot, and starts the server. Use `sudo archeto install service --system`
 for a system-wide unit. Secrets and `PATH` are kept in `$D/archeto.env`
 (readable only by you). The unit logs to the journal:
-`journalctl --user -u archeto.service -f`. A host installed before R5 keeps
+`journalctl --user -u archeto.service -f`. An older install keeps
 `~/.wardmast`, `wardmast.env` and `wardmast.service` until it is moved:
 see [Moving to the Archeto install footprint](../migrate-to-archeto.md).
 

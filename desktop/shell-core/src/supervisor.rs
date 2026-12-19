@@ -570,7 +570,7 @@ fn claim(config: &Config, shared: &Shared, rx: &Receiver<Cmd>) -> Claim {
                     None => {
                         return Claim::Refused(format!(
                             "pid {} holds the data home and answers on port {}, but not as an \
-                             Wardmast release; stop it, or delete {} if it is stale",
+                             Archeto release; stop it, or delete {} if it is stale",
                             rec.pid,
                             rec.port,
                             release_lock::pidfile_path(home).display()
