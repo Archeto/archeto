@@ -12,6 +12,9 @@ defmodule Archeto.Server.LogRotator do
   the (now empty) file. Lines written between the copy and the truncate are lost —
   the inherent copytruncate trade-off.
 
+  In pod mode (`Archeto.PodMode.log_to_file?/0`) the server logs to stdout only and
+  nothing here runs.
+
   Config (`config :archeto, :log_rotation`): `:enabled` (default `true` on macOS only — Linux
   installs already rotate via the systemd logrotate timer; `false` in test), `:interval_ms` (default 60 000), `:max_bytes` (default 10 MiB),
   `:keep` (rotated files retained, default 5), `:path` (default
@@ -74,7 +77,12 @@ defmodule Archeto.Server.LogRotator do
   @impl true
   def init(opts) do
     state = %{
-      enabled: cfg(:enabled, opts, match?({:unix, :darwin}, :os.type())),
+      enabled:
+        cfg(
+          :enabled,
+          opts,
+          match?({:unix, :darwin}, :os.type()) and Archeto.PodMode.log_to_file?()
+        ),
       interval_ms: cfg(:interval_ms, opts, @default_interval_ms),
       opts: [
         path: cfg(:path, opts, nil),

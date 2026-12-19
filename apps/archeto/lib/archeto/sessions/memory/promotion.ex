@@ -334,7 +334,7 @@ defmodule Archeto.Sessions.Memory.Promotion do
   defp consume(candidate) do
     case File.rm(candidate.path) do
       :ok ->
-        :ok
+        Archeto.PodMode.MemoryMirror.changed()
 
       {:error, reason} ->
         Logger.warning(
@@ -395,6 +395,7 @@ defmodule Archeto.Sessions.Memory.Promotion do
 
     with :ok <- Memory.write_file_atomic(target, marked),
          :ok <- File.rm(candidate.path) do
+      Archeto.PodMode.MemoryMirror.changed()
       {:ok, %{id: candidate.id, path: target}}
     else
       {:error, reason} -> {:error, {:system_error, reason}}

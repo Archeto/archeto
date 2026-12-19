@@ -119,7 +119,7 @@ defmodule Archeto.Nodes.LocalCapacity do
   def kinds, do: @kinds
 
   @doc """
-  The primary's cap: `%{cap:, source: :override | :suggestion}`, always enforced, plus
+  The primary's cap: `%{cap:, source: :override | :suggestion | :pod_mode}`, always enforced, plus
   what the machine has derated itself to (bd-6w7usy, `Archeto.Machine.Derate`):
 
     * `:offered` — the slots on offer: `cap` while healthy, otherwise no more than
@@ -131,7 +131,7 @@ defmodule Archeto.Nodes.LocalCapacity do
   """
   @spec cap() :: %{
           required(:cap) => non_neg_integer(),
-          required(:source) => :override | :suggestion,
+          required(:source) => :override | :suggestion | :pod_mode,
           required(:offered) => non_neg_integer(),
           required(:derate) => Derate.level(),
           required(:derate_reason) => String.t() | nil,
@@ -144,12 +144,20 @@ defmodule Archeto.Nodes.LocalCapacity do
 
   defp configured do
     case Settings.nodes_local_max_workers() do
-      nil -> %{cap: suggestion(), source: :suggestion}
+      nil -> default_cap()
       n -> %{cap: n, source: :override}
     end
   rescue
     # An unreadable override must not stop the fleet: fall back to the suggestion.
     _ -> %{cap: suggestion(), source: :suggestion}
+  end
+
+  # Pod mode (K8S-14): the pod hosts the server, not workers, so the default is 0 and every
+  # run the nodes cannot take is held. Only an explicit operator override changes that.
+  defp default_cap do
+    if Archeto.PodMode.enabled?(),
+      do: %{cap: 0, source: :pod_mode},
+      else: %{cap: suggestion(), source: :suggestion}
   end
 
   # A machine whose monitor is not running (or has not sampled) offers its whole cap.
@@ -395,7 +403,11 @@ defmodule Archeto.Nodes.LocalCapacity do
     end
   end
 
-  defp forced?(opts), do: Keyword.get(opts, :force) == true
+  # `--over-cap` goes over a cap the operator set, never over a pod-mode default of 0:
+  # a run the nodes cannot take stays held rather than start on the server pod.
+  defp forced?(opts), do: Keyword.get(opts, :force) == true and not pod_mode_cap?(opts)
+
+  defp pod_mode_cap?(opts), do: match?(%{source: :pod_mode}, Keyword.get(opts, :derate))
 
   # `check/3` asks without taking the slot.
   defp reserve?(opts), do: Keyword.get(opts, :reserve?, true)
@@ -420,7 +432,7 @@ defmodule Archeto.Nodes.LocalCapacity do
       reason: Keyword.get(opts, :reason),
       derate: derated_level(opts),
       phrase: phrase,
-      message: message(task_id, phrase, cap, derated_level(opts))
+      message: refusal_message(task_id, phrase, cap, opts)
     }
 
     {:error, {:no_node_capacity, info}}
@@ -488,6 +500,18 @@ defmodule Archeto.Nodes.LocalCapacity do
     do: " (" <> Placement.skipped_phrase(skipped) <> ")"
 
   defp suffix(_reason, _provider, _kind), do: ""
+
+  defp refusal_message(task_id, phrase, cap, opts) do
+    if pod_mode_cap?(opts),
+      do: pod_mode_message(task_id, phrase),
+      else: message(task_id, phrase, cap, derated_level(opts))
+  end
+
+  defp pod_mode_message(task_id, phrase) do
+    "#{phrase}: #{task_id} is held because this server runs in pod mode: the pod runs no workers " <>
+      "itself, so only a run a node can take starts, and it starts the moment a node has a free slot. " <>
+      "Set `nodes.local_max_workers` (`arb node set local --max-workers N`) to let the pod run local-only work anyway."
+  end
 
   defp message(task_id, phrase, _cap, level) when level != :none do
     "#{phrase}: #{task_id} waits because this machine has derated itself (thermal or memory " <>

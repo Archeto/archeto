@@ -97,6 +97,30 @@ defmodule ArchetoWeb.Api.ReleaseDeployControllerTest do
       assert body["tag"] == "v1.2.3"
     end
 
+    test "pod mode refuses every request with the pod-mode message, never the no-update 409" do
+      prior = Application.get_env(:archeto, Archeto.PodMode)
+
+      on_exit(fn ->
+        if prior,
+          do: Application.put_env(:archeto, Archeto.PodMode, prior),
+          else: Application.delete_env(:archeto, Archeto.PodMode)
+      end)
+
+      Application.put_env(:archeto, Archeto.PodMode, enabled: true)
+      start_checker("v0.2.0", "0.2.0")
+
+      for params <- [%{}, %{version: "v1.2.3"}, %{version: "main"}] do
+        conn = post(operator_conn(), "/api/release/deploy", params)
+
+        assert %{"error" => %{"type" => "conflict", "message" => message}} =
+                 json_response(conn, 409)
+
+        assert message == Archeto.PodMode.update_refusal()
+      end
+
+      refute_received {:cmd, "systemd-run", _}
+    end
+
     test "nothing to do when already up to date and no version is named" do
       start_checker("v0.2.0", "0.2.0")
 

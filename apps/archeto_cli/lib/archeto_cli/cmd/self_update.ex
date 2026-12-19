@@ -72,6 +72,9 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   end
 
   defp do_self_update(argv) do
+    # K8S-14 (bd-7n30mb): the image is the release; the CLI in a pod is never replaced.
+    if Archeto.Env.pod_mode?(), do: Output.die(Archeto.Env.pod_mode_update_refusal())
+
     {opts, _rest, mode} = ArgParser.parse(argv, command: "archeto self-update", strict: @switches)
     force = opts[:force] || false
 

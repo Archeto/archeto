@@ -105,3 +105,23 @@ mkdir ctx && cp rel/container/* ctx/ && tar -czf ctx/release.tar.gz -C _build_po
 docker build -f ctx/Containerfile.server -t archeto-server:dev ctx
 scripts/server-image-smoke.sh archeto-server:dev docker
 ```
+
+## Pod mode (`WARDMAST_POD_MODE=1`)
+
+The chart sets one switch that makes the server a pod's process (K8S-14, bd-7n30mb;
+`Archeto.PodMode` documents each row). Without it nothing below applies.
+
+| Variable | Meaning |
+| --- | --- |
+| `WARDMAST_POD_MODE` | `1`/`true`/`yes`/`on` turns pod mode on |
+| `WARDMAST_INSTALL_ID` / `WARDMAST_INSTALL_ID_FILE` | the install id (`[a-z0-9]{16,64}`), or a mounted Secret file holding it, so a replacement pod keeps the id its node containers are labelled with. A malformed one stops the boot |
+
+In pod mode: `arb server deploy`, `arb self-update`, the dashboard's Update button and
+`POST /api/release/deploy` refuse (the image is the release); an unset `worker.placement`
+is `remote_only`; the pod's own worker cap defaults to `0` (`--over-cap` does not go over
+it), so every run that is not placement-eligible is **held**, not run on the pod; the
+memory root is restored from the object store (`memory/`) at boot and written through;
+the server logs to stdout only (no log rotation); `<data home>/node-checkout` is swept at
+boot. `arb doctor` adds `pod mode: screenshots` (does bubblewrap work in a user namespace
+here; capture is refused, never run unsandboxed, if not), `pod mode: PTY sessions`
+(coordinator PTY sessions are unsupported) and `pod mode: install id`.
