@@ -4,8 +4,8 @@ What happens to live cluster runs when the **server** pod is deleted, how long t
 to come back, and what `fence_after` / restart-time budget that supports. Design: bd-1ox9yn §3.4.
 
 The drill is `scripts/e2e/server-pod-kill-drill.sh`; its harness self-test (fake kubectl, no
-cluster) is `scripts/e2e/server-pod-kill-drill-test.sh`. Neither runs in `mix test` or CI. The
-numbers below are placeholders until the coordinator runs the drill on k3d and fills them in.
+cluster) is `scripts/e2e/server-pod-kill-drill-test.sh`. Neither runs in `mix test` or CI. The restart
+times below were measured by the coordinator on k3d; the adoption numbers wait on bd-yprynn.
 
 ## What the code does today (read this before interpreting numbers)
 
@@ -55,8 +55,8 @@ Consequences, by code reading (the drill measures each; tickets below):
 3. Preflight, then the drill:
 
    ```sh
-   scripts/e2e/server-pod-kill-drill.sh --check --context k3d-drill --tickets bd-a,bd-b,bd-c
-   scripts/e2e/server-pod-kill-drill.sh --context k3d-drill --tickets bd-a,bd-b,bd-c \
+   scripts/e2e/server-pod-kill-drill.sh --check --context k3d-drill --node <node-name> --tickets bd-a,bd-b,bd-c
+   scripts/e2e/server-pod-kill-drill.sh --context k3d-drill --node <node-name> --tickets bd-a,bd-b,bd-c \
      --warmup-s 330 --fence-after-s 60 --out-dir drill-graceful
    ```
 
@@ -78,51 +78,87 @@ Consequences, by code reading (the drill measures each; tickets below):
 Run each three times; use the median and the worst. Clean state between runs (finish or stop the
 tickets, wait for the node to be `online`).
 
-## Results (coordinator fills in)
+## Results
 
 `results.json` fields: `restart_time_s` (pod delete -> a new pod uid is Ready **and** `/readyz`
 answers through the API server's service proxy, 1 s resolution), `boot_time_after_scale_up_s`,
 `adopted`, `collected_resumed`, `quiesced_not_resumed`, `runs[].{classification, marker_before,
 marker_after, lost_ticks, work_lost}`, `evidence.*` (controller log counts of `fenced`,
-`does not know run`, `holding run`, disconnects; server log counts of `adopt` / `recover`).
-`work_lost` is `"unknown"` for `quiesced_not_resumed` (the work is not in a pod any more: check the
-ticket's home clone with `arb worker show`).
+`does not know run`, `holding run`, disconnects; server log counts of the real adoption lines
+`adopted by a new Worker` / `adopted its run`, of `Nodes.Recovery` lines, and of `crashed` lines
+as their own number). `work_lost` is `"unknown"` for `quiesced_not_resumed` (the work is not in a
+pod any more: check the ticket's home clone with `arb worker show`). A drill whose runs do not all
+start within `--start-timeout-s` is aborted **before** the kill (`"killed": false`,
+`"aborted": "never_started"`, exit 1), and `--check` refuses a node that is not `health: ready`,
+is degraded, has a blocked pull or reports no published worker image.
 
-| Run | restart_time_s | adopted | collected_resumed | quiesced_not_resumed | lost ticks (max) |
+First measurements: the coordinator's laptop k3d, 2026-12-19, v0.6.72 charts and images, fake
+agent (raw files in the coordinator's `notes/k8s15-drill-2026-12-19/`; PR #1930).
+
+| Run | restart_time_s (pod delete -> Ready + /readyz) | adopted | collected_resumed | quiesced_not_resumed | lost ticks |
 | --- | --- | --- | --- | --- | --- |
-| 1 graceful | `<R_graceful>` | | | | |
-| 2 force | `<R_force>` | | | | |
-| 3 outage 100 | | | | | |
-| 4 outage 200 | | | | | |
-| 5 outage 320 | | | | | |
+| 1 graceful (3 runs) | 11.7 / 12.2 / 13.6 (the script said 12) | not measured | not measured | not measured | not measured |
+| 2 `--kill force` (3 runs) | 33.9 / 32.1 / 33.3 (about +20 s: the 30 s leader-lease TTL) | not measured | not measured | not measured | not measured |
+| 3 `--outage-s 100` | 107.3 (7.1 after scale-up) | not measured | not measured | not measured | not measured |
+| 4 `--outage-s 200` (graceful and force) | 207.3 (7.1 after scale-up) | not measured | not measured | not measured | not measured |
+| 5 `--outage-s 320` | not run | | | | |
 
-## Budgets (formulas; the numbers fill in from the table)
+**What was observed beyond the restart time**
 
-Notation: `H` = heartbeat 10 s, `B` = agent reconnect delay (backoff <= 30 s plus `hello`, measure it
-from the controller log), `R` = server restart time (the table), `F` = `fence_after`,
-`G` = `restart_grace` = 180 s (fixed), `g` = pod `grace_s` = 120 s, `S` = `snapshot_interval_s` = 300 s,
-`D` = shutdown drain = 5 s (`Archeto.Shutdown`).
+* The controller fenced at 180 s as predicted (`node agent fenced: no primary for 180s; stopping
+  its runs`) for every outage >= 200 s.
+* **Reconnect lag.** The controller's backoff caps at about 25-28 s: after the server was Ready the
+  controller reconnected 5 s later after the 100 s outage and 20+ s later after the 200 s outage.
+  The agent's view of the outage is `R + B`, not `R`.
+* The fence was logged **twice** per outage (11:18:50 / 11:19:03 and 11:23:10 / 11:23:39). Cause: a
+  reconnect that opened the socket and was then lost (a join/upgrade/hello error while the server
+  was still coming up) re-armed the restart-grace timer with a zero delay. Fixed in this PR
+  (`Connection`: one fence per outage, cleared by the next `hello_ok`; a connection test reproduces it
+  with a refused upgrade).
+* **Not measured: adopted / collected / quiesced / lost ticks.** No worker pod could start: a
+  pod-mode server cannot publish the controller, canary or worker images (`archeto-server:v0.6.72`
+  has no podman or skopeo: `podman exited 127`). Filed as **bd-yprynn** (P1); the adoption numbers
+  move to that ticket's post-merge drill rerun. Other drill findings: **bd-ft7fsb** (the service-link
+  `ARCHETO_PORT=tcp://...` collision) and **bd-xm2kvv** (the adoption-sweep `:enoent` crash on boot,
+  `node add` needing a deployed release, no CA-bundle option in the node chart, NetworkPolicy egress to
+  the API server). The first two drill-script defects (a `--check` that passed on a node that could not
+  take work, a kill with no worker started) are fixed here.
 
-| Budget | Formula | With defaults |
+## Budgets (formulas, with the measured numbers above)
+
+Notation: `H` = heartbeat 10 s, `B` = agent reconnect lag after the server is Ready (backoff cap
+`B_max` = 30 s configured, 25-28 s observed, plus `hello`), `R` = server restart time (the table),
+`F` = `fence_after`, `G` = `restart_grace` = 180 s (fixed), `g` = pod `grace_s` = 120 s,
+`S` = `snapshot_interval_s` = 300 s, `D` = shutdown drain = 5 s (`Archeto.Shutdown`). The agent's
+silence is up to `H` (since the last ack) + `R` + `B`.
+
+| Budget | Formula | With defaults and the measured `R` (B = 28 s) |
 | --- | --- | --- |
-| No fence on a **half-open socket** (force kill, node loss) | `R_force + B + H < F` | `R_force + B < 50 s` at F = 60; `< 80 s` at F = 90: only a very fast restart fits, so treat a half-open outage as fencing |
-| No fence on a **closed socket** (graceful delete, the normal case) | `R_graceful + B + H < G` | `R_graceful + B < 170 s` |
-| No lost run state, once adoption exists (bd-671hxe) | the two rows above | |
-| No lost *work* with today's code (runs are quiesced) | the salvage upload must land: `R + B <= G + g - 15` and the upload accepted | `R + B <= 285 s`, else up to `S` = 300 s of work is lost (previous periodic checkpoint) |
-| Pod grace vs final upload | snapshotter window `g - 15` must cover `R + B` after the fence | 105 s |
+| No fence on a **half-open socket** (force kill, node loss) | `R_force + B_max + H < F` | `34 + 28 + 10 = 72 s`: **does not fit F = 60**, fits F = 90 (18 s spare) |
+| No fence on a **closed socket** (graceful delete, the normal case) | `R_graceful + B_max + H < G` | `13.6 + 28 + 10 = 52 s < 180 s`: fits with 128 s to spare, so `R_graceful` may grow to about 140 s |
+| An outage that does fence | `R + B_max + H >= G` | outages >= ~140 s of server downtime: confirmed at 200 s (fence at 180 s) |
+| No lost run state, once adoption exists (bd-671hxe) | the first two rows | |
+| No lost *work* with today's code (runs are quiesced) | the salvage upload must land: `R + B_max <= G + g - 15` and the upload accepted | `R + 28 <= 285 s`, else up to `S` = 300 s of work is lost (previous periodic checkpoint) |
+| Pod grace vs final upload | snapshotter window `g - 15` must cover `R + B_max` after the fence | 105 s |
 
-Recommendation (the numbers pending the drill):
+Recommendation:
 
-* **`fence_after`**: keep the default **60 s** unless `R_force + B + H` measures above 50 s; then
-  set `ceil(R_force_p95 + B + H + 10)` up to the **90 s** cap (`nodes.fence_after_s`). It only governs
-  the half-open-socket case; do not raise it to cover restarts that close the socket cleanly, that
-  is `restart_grace`'s job.
-* **Server restart-time budget (SLO)**: `R_graceful_p95 <= G - B - H - margin` (about 120 s with
-  defaults) and `R_force_p95 + B + H <= F`. Size the chart's `startupProbe`, image pre-pull and
-  cache root (a cold K8S-11 clone keeps `/readyz` at 503 `repos`) to hit it, and keep
-  `terminationGracePeriodSeconds` (30) above the drain (`D` + `grace_ms` 25 s).
-* **`restart_grace`** (180 s, not configurable): if `R_graceful_p95 + B + H` is close to it, it must
-  become a cluster-node setting (bd-zeyh6x).
+* **`fence_after`**: it governs only the half-open-socket case (a graceful delete closes the socket
+  and `restart_grace` governs). With the measured `R_force` the formula `ceil(R_force_p95 + B_max + H
+  + 10)` gives **82 s**, so a force-killed or node-lost server fits only in the **90 s** cap
+  (`nodes.fence_after_s`; `lost_after` then defaults to 120 s). Keep the default **60 s** until
+  adoption exists (bd-671hxe: today every restart quiesces every cluster run anyway, so a longer
+  fence buys nothing), and set 90 s with it for installs where the server pod can be force-killed.
+  Do not raise it to cover restarts that close the socket cleanly, that is `restart_grace`'s job.
+* **Server restart-time budget (SLO)**: `R_graceful_p95 <= G - B_max - H - margin` = **about
+  120 s** (measured 12-14 s, so there is large headroom) and `R_force_p95 + B_max + H <= F`
+  (72 s measured vs 60 s default). Size the chart's `startupProbe`, image pre-pull and cache root
+  (a cold K8S-11 clone keeps `/readyz` at 503 `repos`) to hit it, and keep
+  `terminationGracePeriodSeconds` (30) above the drain (`D` + `grace_ms` 25 s). A force kill adds
+  the 30 s leader-lease TTL (`Leader`), which is most of the 20 s difference observed.
+* **`restart_grace`** (180 s, not configurable): measured graceful `R + B + H` is 52 s, so it has
+  headroom today; it must become a cluster-node setting if a cold cache or a slow image pull pushes
+  `R_graceful_p95` toward 140 s (bd-zeyh6x).
 
 ## Code paths involved
 

@@ -30,9 +30,10 @@
 # This script only ever touches the cluster named by --context (kubectl/helm always get it
 # explicitly) and refuses a context that is not k3d-* or kind-* unless --allow-context. It reads
 # ~/.kube/config but never writes it. It kills exactly one pod, found by label and then named.
-# `ARB_HOST` / `ARB_TOKEN` must point `arb` at the server under test (dispatch only).
+# `ARB_HOST` / `ARB_TOKEN` must point `arb` at the server under test (node readiness, dispatch).
 #
-# Exit codes: 0 drill completed (the numbers are the result), 1 harness failure, 2 usage or
+# Exit codes: 0 drill completed (the numbers are the result), 1 harness failure or a run that never
+# started (the server is then NOT killed), 2 usage or
 # preflight failure, 10 --fail-on-loss and some run lost work.
 set -u -o pipefail
 
@@ -47,6 +48,7 @@ SERVER_SELECTOR=""
 SERVER_PORT_NAME=http
 NODE_NS=wardmast-workers
 NODE_RELEASE=""
+NODE_NAME=""
 CONTROLLER_DEPLOY=wardmast-controller
 TICKETS=""
 DISPATCH_ARGS="--provider claude --model haiku"
@@ -78,6 +80,8 @@ Options (defaults in brackets):
   --server-deploy D        [= release]   --server-svc S [= deploy]
   --server-selector SEL    server pod label selector [app.kubernetes.io/instance=<release>,app.kubernetes.io/name=archeto]
   --node-ns NS             [wardmast-workers]   --node-release R   (read-only helm status)
+  --node NAME              the node's name in `arb node list` [= --node-release]; the preflight requires
+                           `health: ready`, nothing degraded, no pull block and a published worker image
   --controller-deploy D    [wardmast-controller]
   --kill graceful|force    delete the pod normally, or with --grace-period=0 --force [graceful]
   --outage-s N             keep the server down N s after the kill (scale 0 -> N s -> 1) [0]
@@ -115,6 +119,7 @@ while [ "$#" -gt 0 ]; do
     --server-selector) need_value "$@"; SERVER_SELECTOR=$2; shift 2 ;;
     --node-ns) need_value "$@"; NODE_NS=$2; shift 2 ;;
     --node-release) need_value "$@"; NODE_RELEASE=$2; shift 2 ;;
+    --node) need_value "$@"; NODE_NAME=$2; shift 2 ;;
     --controller-deploy) need_value "$@"; CONTROLLER_DEPLOY=$2; shift 2 ;;
     --kill) need_value "$@"; KILL=$2; shift 2 ;;
     --outage-s) need_value "$@"; OUTAGE_S=$2; shift 2 ;;
@@ -134,13 +139,13 @@ while [ "$#" -gt 0 ]; do
 done
 
 is_uint() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac; }
-for pair in OUTAGE_S:--outage-s WARMUP_S:--warmup-s START_TIMEOUT_S:--start-timeout-s \
-  READY_TIMEOUT_S:--ready-timeout-s ADOPT_OBSERVE_S:--adopt-observe-s SETTLE_TIMEOUT_S:--settle-timeout-s; do
-  var=${pair%%:*}
-  flag=${pair#*:}
-  eval "val=\${$var}"
-  is_uint "$val" || die_usage "$flag must be a non-negative integer, got '$val'"
-done
+need_uint() { is_uint "$2" || die_usage "$1 must be a non-negative integer, got '$2'"; }
+need_uint --outage-s "$OUTAGE_S"
+need_uint --warmup-s "$WARMUP_S"
+need_uint --start-timeout-s "$START_TIMEOUT_S"
+need_uint --ready-timeout-s "$READY_TIMEOUT_S"
+need_uint --adopt-observe-s "$ADOPT_OBSERVE_S"
+need_uint --settle-timeout-s "$SETTLE_TIMEOUT_S"
 if [ -n "$FENCE_AFTER_S" ]; then is_uint "$FENCE_AFTER_S" || die_usage "--fence-after-s must be an integer"; fi
 case "$KILL" in graceful | force) ;; *) die_usage "--kill must be graceful or force, got '$KILL'" ;; esac
 [ -n "$TICKETS" ] || die_usage "--tickets is required (the tickets whose runs the drill starts or watches)"
@@ -152,6 +157,7 @@ set +f
 N=$#
 [ "$N" -ge 1 ] || die_usage "--tickets names no ticket"
 
+[ -n "$NODE_NAME" ] || NODE_NAME=$NODE_RELEASE
 [ -n "$SERVER_DEPLOY" ] || SERVER_DEPLOY=$SERVER_RELEASE
 [ -n "$SERVER_SVC" ] || SERVER_SVC=$SERVER_DEPLOY
 [ -n "$SERVER_SELECTOR" ] || SERVER_SELECTOR="app.kubernetes.io/instance=$SERVER_RELEASE,app.kubernetes.io/name=archeto"
@@ -182,7 +188,6 @@ json_str() {
 }
 js() { printf '"%s"' "$(json_str "$1")"; }
 jn() { if is_uint "${1:-}"; then printf '%s' "$1"; else printf 'null'; fi; }
-jb() { if [ "$1" = 1 ]; then printf 'true'; else printf 'false'; fi; }
 
 tickets_json() {
   out=""
@@ -201,6 +206,7 @@ plan() {
   echo "PLAN   helm --kube-context $CONTEXT -n $SERVER_NS list --filter '^$SERVER_RELEASE\$'   (chart versions)"
   [ -z "$NODE_RELEASE" ] || echo "PLAN   helm --kube-context $CONTEXT -n $NODE_NS status $NODE_RELEASE"
   echo "PLAN   $c get --raw $READYZ_PATH   (must be ready before the kill)"
+  echo "PLAN   arb node show $NODE_NAME --json   (health ready, no degraded flags, no blocked pull, a published worker image)"
   if [ "$NO_DISPATCH" = 1 ]; then
     echo "PLAN dispatch: skipped (--no-dispatch), watching the live runs of: $TICKETS"
   else
@@ -232,14 +238,41 @@ plan() {
 }
 
 # ---- preflight (shared by --check and the real run) ----------------------------------------------
+#
+# The node's JSON (`arb node show --json`) is compact; one key is read without jq. An array value
+# is returned whole (`[]`, `["netpol_unenforced"]`), a scalar without its quotes.
+node_key() {
+  printf '%s' "$1" | sed -n -E 's/.*"'"$2"'":(\[[^]]*\]|\{[^}]*\}|"[^"]*"|[^,}]*).*/\1/p' | head -n 1 | tr -d '"'
+}
+
+# A node that is merely connected can still take no work (a worker image the server could not
+# publish, a failed canary, a degraded network check). Killing the server then measures nothing,
+# so refuse before anything is started. The "published image" test is best effort on the node's
+# reported `images`; the decisive check is that every run's pod starts (start_runs).
+node_can_take_work() {
+  nj=$(arb node show "$NODE_NAME" --json 2>&1) ||
+    die_usage "arb node show $NODE_NAME failed: $(printf '%s' "$nj" | tail -n 2 | tr '\n' ' ')"
+  printf '%s\n' "$nj" >"$OUT_DIR/node.json"
+  health=$(node_key "$nj" health)
+  [ "$health" = ready ] ||
+    die_usage "node $NODE_NAME health is '${health:-unknown}', not 'ready' (see $OUT_DIR/node.json and arb server doctor)"
+  degraded=$(node_key "$nj" degraded)
+  case "$degraded" in '' | null | '[]') ;; *) die_usage "node $NODE_NAME is degraded: $degraded" ;; esac
+  blocked=$(node_key "$nj" pull_blocked)
+  case "$blocked" in '' | null | '[]') ;; *) die_usage "node $NODE_NAME has a blocked image pull: $blocked" ;; esac
+  images=$(node_key "$nj" images)
+  case "$images" in
+    '' | null | '[]' | '{}') die_usage "node $NODE_NAME reports no published worker image (images: '${images:-absent}'); the server must publish it first" ;;
+  esac
+}
+
 preflight() {
-  for bin in kubectl; do
-    command -v "$bin" >/dev/null 2>&1 || die_usage "$bin not found on PATH"
-  done
-  if [ "$NO_DISPATCH" = 0 ]; then
-    command -v arb >/dev/null 2>&1 || die_usage "arb not found on PATH (needed to dispatch; or pass --no-dispatch)"
-  fi
-  kc config get-contexts -o name 2>/dev/null | grep -qx -- "$CONTEXT" ||
+  command -v kubectl >/dev/null 2>&1 || die_usage "kubectl not found on PATH"
+  command -v arb >/dev/null 2>&1 || die_usage "arb not found on PATH (needed for the node's readiness and to dispatch)"
+  [ -n "$NODE_NAME" ] || die_usage "--node NAME (or --node-release) is required: the preflight checks the node can take work"
+  # Read into a variable first: `grep -q` closing the pipe early would fail kubectl under pipefail.
+  contexts=$(kc config get-contexts -o name 2>/dev/null)
+  printf '%s\n' "$contexts" | grep -qx -- "$CONTEXT" ||
     die_usage "context '$CONTEXT' is not in the kubeconfig"
   kc -n "$SERVER_NS" get deployment "$SERVER_DEPLOY" -o name >/dev/null 2>&1 ||
     die_usage "no deployment $SERVER_DEPLOY in namespace $SERVER_NS (is the charts/archeto release installed? see --server-ns/--server-release)"
@@ -256,6 +289,7 @@ preflight() {
   fi
   kc get --raw "$READYZ_PATH" >/dev/null 2>&1 ||
     die_usage "the server is not ready before the kill ($READYZ_PATH); fix that first"
+  node_can_take_work
 }
 
 # ---- cluster readers -----------------------------------------------------------------------------
@@ -422,16 +456,22 @@ collect_evidence() {
     : >"$OUT_DIR/server.log"
   fi
   count() { n=$(grep -c -i -- "$2" "$1" 2>/dev/null) || true; printf '%s' "${n:-0}"; }
+  count_re() { n=$(grep -c -i -E -- "$2" "$1" 2>/dev/null) || true; printf '%s' "${n:-0}"; }
   EV_FENCED=$(count "$OUT_DIR/controller.log" "node agent fenced")
   EV_QUIESCED=$(count "$OUT_DIR/controller.log" "does not know run")
   EV_HOLDING=$(count "$OUT_DIR/controller.log" "holding run")
   EV_DISCONNECTS=$(count "$OUT_DIR/controller.log" "node agent disconnected")
-  EV_ADOPT_SERVER=$(count "$OUT_DIR/server.log" "adopt")
-  EV_RECOVER_SERVER=$(count "$OUT_DIR/server.log" "recover")
+  EV_ADOPT_SERVER=$(count_re "$OUT_DIR/server.log" "adopted by a new Worker|adopted its run")
+  EV_RECOVER_SERVER=$(count "$OUT_DIR/server.log" "Nodes.Recovery")
+  EV_CRASH_SERVER=$(count "$OUT_DIR/server.log" "crashed")
 }
 
 # ---- results -------------------------------------------------------------------------------------
-diff_or_empty() { if is_uint "$1" && is_uint "$2"; then echo $(($1 - $2)); fi; }
+diff_or_empty() {
+  if is_uint "$1" && is_uint "$2"; then
+    if [ "$2" -lt "$1" ]; then echo $(($1 - $2)); else echo 0; fi
+  fi
+}
 
 write_results() {
   n_adopted=0; n_collected=0; n_quiesced=0; n_other=0
@@ -479,6 +519,8 @@ write_results() {
   "drill": "server-pod-kill",
   "ticket": "bd-7tjl2e",
   "mode": "$MODE",
+  "killed": $KILLED,
+  "aborted": $(js "$ABORTED"),
   "started_utc": $(js "$STARTED_UTC"),
   "context": $(js "$CONTEXT"),
   "params": {
@@ -511,14 +553,16 @@ write_results() {
     "controller_hold_lines": ${EV_HOLDING:-0},
     "controller_disconnect_lines": ${EV_DISCONNECTS:-0},
     "server_adopt_lines": ${EV_ADOPT_SERVER:-0},
-    "server_recover_lines": ${EV_RECOVER_SERVER:-0}
+    "server_recover_lines": ${EV_RECOVER_SERVER:-0},
+    "server_crash_lines": ${EV_CRASH_SERVER:-0}
   },
   "runs": [
 $runs_json
   ]
 }
 EOF
-  [ "$measured_loss" = true ] && LOSS=1 || LOSS=0
+  LOSS=0
+  if [ "$measured_loss" = true ]; then LOSS=1; fi
 }
 
 write_summary() {
@@ -529,11 +573,15 @@ write_summary() {
       echo "dry-run: nothing was executed; see the PLAN lines on stdout"
       return 0
     fi
+    if [ -n "$ABORTED" ]; then
+      echo "ABORTED before the kill ($ABORTED): the server pod was NOT killed; runs: $(for i in $(seq 1 "$N"); do printf "%s=%s " "$(fld "$i" ticket)" "$(fld "$i" class)"; done)"
+      return 0
+    fi
     echo "server restart (pod delete -> ready): ${restart_s:-n/a} s"
     [ -z "${boot_s:-}" ] || echo "server boot after scale-up -> ready: $boot_s s"
     echo "adopted=$n_adopted collected_resumed=$n_collected quiesced_not_resumed=$n_quiesced other=$n_other"
     echo "controller log: fenced=${EV_FENCED:-0} quiesce=${EV_QUIESCED:-0} hold=${EV_HOLDING:-0} disconnects=${EV_DISCONNECTS:-0}"
-    echo "server log: adopt=${EV_ADOPT_SERVER:-0} recover=${EV_RECOVER_SERVER:-0}"
+    echo "server log: adopted=${EV_ADOPT_SERVER:-0} recovery_lines=${EV_RECOVER_SERVER:-0} crashed=${EV_CRASH_SERVER:-0}"
     echo
     printf '%-14s %-22s %-8s %-8s %s\n' ticket class before after lost_ticks
     i=0
@@ -553,8 +601,9 @@ mkdir -p "$OUT_DIR" || { echo "server-pod-kill-drill: cannot create $OUT_DIR" >&
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/kill-drill.XXXXXX") || exit 1
 trap 'rm -rf "$WORK"' EXIT
 OLD_SERVER_UID=""; NEW_SERVER_UID=""; T_KILL=""; T_READY=""; T_SCALE_UP=""
-EV_FENCED=0; EV_QUIESCED=0; EV_HOLDING=0; EV_DISCONNECTS=0; EV_ADOPT_SERVER=0; EV_RECOVER_SERVER=0
+EV_FENCED=0; EV_QUIESCED=0; EV_HOLDING=0; EV_DISCONNECTS=0; EV_ADOPT_SERVER=0; EV_RECOVER_SERVER=0; EV_CRASH_SERVER=0
 n_adopted=0; n_collected=0; n_quiesced=0; n_other=0; measured_loss=false; restart_s=""; boot_s=""; LOSS=0
+KILLED=false; ABORTED=""
 
 case "$MODE" in
   dry-run)
@@ -575,9 +624,27 @@ esac
 
 preflight
 start_runs
+
+# A drill with a run that never started measures nothing: do not touch the server.
+unstarted=0
+i=0
+for _tk in $TICKETS; do
+  i=$((i + 1))
+  if [ "$(fld "$i" class)" = never_started ]; then unstarted=$((unstarted + 1)); else setf "$i" class not_killed; fi
+done
+if [ "$unstarted" -gt 0 ]; then
+  ABORTED="never_started"
+  log "ABORT: $unstarted of $N run(s) never started within ${START_TIMEOUT_S}s; the server pod was NOT killed"
+  write_results
+  write_summary
+  echo "aborted before the kill (never_started): $OUT_DIR/results.json" >&2
+  exit 1
+fi
+
 log "warm-up ${WARMUP_S}s"
 nap "$WARMUP_S"
 record_markers_before
+KILLED=true
 kill_server
 if wait_ready; then
   log "server ready $((T_READY - T_KILL))s after the kill"

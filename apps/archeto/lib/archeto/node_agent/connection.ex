@@ -121,7 +121,9 @@ defmodule Archeto.NodeAgent.Connection do
       # bd-4p1vui: the runs this connection's `hello_ok` answered `hold` (the only ones
       # an `adopt` may take), and the fence for a socket that stays gone.
       held: MapSet.new(),
-      grace_timer: nil
+      grace_timer: nil,
+      # bd-7tjl2e: this outage has been fenced already; only a `hello_ok` clears it
+      fenced?: false
     }
 
     put_status(state, %{
@@ -233,7 +235,7 @@ defmodule Archeto.NodeAgent.Connection do
     Logger.warning("node agent fenced: no primary for #{grace_s}s; stopping its runs")
     put_status(state, %{fenced_at: DateTime.utc_now() |> DateTime.to_iso8601()})
     backend(state).fence_all()
-    {:noreply, %{state | grace_timer: nil}}
+    {:noreply, %{state | grace_timer: nil, fenced?: true}}
   end
 
   def handle_info(:restart_grace_fence, state), do: {:noreply, %{state | grace_timer: nil}}
@@ -593,6 +595,7 @@ defmodule Archeto.NodeAgent.Connection do
         held: held_runs(payload["runs"]),
         registry_hosts: registry_hosts(payload["registries"]),
         last_ack: now(),
+        fenced?: false,
         hb_timer: Process.send_after(self(), :heartbeat, hb_interval_ms)
     }
 
@@ -733,7 +736,7 @@ defmodule Archeto.NodeAgent.Connection do
       put_status(state, %{fenced_at: DateTime.utc_now() |> DateTime.to_iso8601()})
       # §10.1: by the time the primary declares the node lost, the containers are stopped.
       backend(state).fence_all()
-      lost(state, "fenced: no hb_ack for #{div(config.fence_after_ms, 1000)}s")
+      lost(%{state | fenced?: true}, "fenced: no hb_ack for #{div(config.fence_after_ms, 1000)}s")
     else
       seq = state.hb_seq + 1
 
@@ -817,8 +820,10 @@ defmodule Archeto.NodeAgent.Connection do
   # bd-4p1vui (§10.4.8): the socket is gone (a primary restart closes it). The runs are kept
   # for `restart_grace` after the last ack, so a new Worker can adopt them, and then fenced
   # like an open socket that stopped answering. Re-armed on every loss with the same
-  # deadline; a `hello_ok` cancels it.
+  # deadline; a `hello_ok` cancels it. One fence per outage (`fenced?`, bd-7tjl2e).
   defp arm_restart_grace(%{last_ack: nil} = state), do: state
+  # Fenced already (by this timer or the heartbeat): a failed reconnect must not fence again.
+  defp arm_restart_grace(%{fenced?: true} = state), do: state
 
   defp arm_restart_grace(state) do
     cancel(state.grace_timer)

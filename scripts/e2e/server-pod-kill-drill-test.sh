@@ -39,6 +39,7 @@ case "$args" in
       if [ "$(bump srv.n)" -le 2 ]; then echo "uid-old terminating False"; else echo "uid-new live True"; fi
     else echo "uid-old live True"; fi ;;
   *"get pods"*"app.kubernetes.io/name=wardmast-worker"*)
+    [ -z "${FAKE_NO_WORKERS:-}" ] || exit 0
     if killed; then
       echo "podA uidA Running - bd-1 run1 node1"
       echo "podC uidC Running - bd-2 run3 node1"
@@ -55,7 +56,10 @@ case "$args" in
   *"logs"*"wardmast-controller"*)
     echo "node agent disconnected (closed); retrying in 1000 ms"
     echo "node agent: primary does not know run run2; quiescing it" ;;
-  *"logs"*) echo "Recovery: adopted run1" ;;
+  *"logs"*)
+    echo "Nodes.Recovery: run run1 (bd-1) adopted by a new Worker"
+    echo "[error] Archeto.Sessions adoption sweep crashed: :enoent"
+    echo "adopt is mentioned here but this is not an adoption" ;;
   *) ;;
 esac
 exit 0
@@ -63,6 +67,8 @@ FAKE
 cat >"$t/bin/arb" <<'FAKE'
 #!/usr/bin/env bash
 echo "arb $*" >>"$FAKE_STATE/calls"
+default='{"name":"drill","state":"online","health":"ready","degraded":[],"pull_blocked":[],"images":{"worker":"registry.test/worker@sha256:abc"},"max":2}'
+if [ "${1:-}" = node ] && [ "${2:-}" = show ]; then printf '%s\n' "${FAKE_NODE_JSON:-$default}"; fi
 exit 0
 FAKE
 cat >"$t/bin/helm" <<'FAKE'
@@ -74,7 +80,7 @@ chmod +x "$t/bin/"*
 
 export FAKE_STATE="$t/state"
 base_path="$t/bin:/usr/bin:/bin"
-common="--context k3d-drill --tickets bd-1,bd-2,bd-3 --adopt-observe-s 0 --warmup-s 0"
+common=(--context k3d-drill --node drill --tickets bd-1,bd-2,bd-3 --adopt-observe-s 0 --warmup-s 0)
 
 # -- 1. argument handling -----------------------------------------------------------------------
 rc=0
@@ -93,7 +99,7 @@ PATH="/usr/bin:/bin" bash "$drill" --dry-run --tickets bd-1 --kill sideways --ou
 
 # -- 2. --dry-run: no kubectl on PATH at all, a plan and a JSON skeleton ------------------------
 rm -rf "$t/dry"
-PATH="/usr/bin:/bin" bash "$drill" --dry-run $common --kill force --outage-s 200 --out-dir "$t/dry" >"$t/o4" 2>&1 ||
+PATH="/usr/bin:/bin" bash "$drill" --dry-run "${common[@]}" --kill force --outage-s 200 --out-dir "$t/dry" >"$t/o4" 2>&1 ||
   { cat "$t/o4" >&2; fail "--dry-run failed"; }
 has "$t/o4" "PLAN"
 has "$t/o4" "kubectl --context k3d-drill"
@@ -110,7 +116,7 @@ has "$t/dry/results.json" '"outage_s": 200'
 [ ! -f "$t/state/calls" ] || fail "dry-run must not call kubectl/helm/arb"
 
 # -- 3. --check: preflight against the fakes ----------------------------------------------------
-PATH="$base_path" bash "$drill" --check $common --out-dir "$t/chk" >"$t/o5" 2>&1 || { cat "$t/o5" >&2; fail "--check failed"; }
+PATH="$base_path" bash "$drill" --check "${common[@]}" --out-dir "$t/chk" >"$t/o5" 2>&1 || { cat "$t/o5" >&2; fail "--check failed"; }
 has "$t/o5" "check ok"
 hasnt "$t/state/calls" "delete pod"
 hasnt "$t/state/calls" "arb dispatch"
@@ -121,12 +127,12 @@ FAKE_CONTEXT=prod-eu PATH="$base_path" bash "$drill" --check --context prod-eu -
 has "$t/o6" "k3d-"
 
 rc=0
-FAKE_NO_SERVER=1 PATH="$base_path" bash "$drill" --check $common --out-dir "$t/chk3" >"$t/o7" 2>&1 || rc=$?
+FAKE_NO_SERVER=1 PATH="$base_path" bash "$drill" --check "${common[@]}" --out-dir "$t/chk3" >"$t/o7" 2>&1 || rc=$?
 [ "$rc" = 2 ] || fail "--check without a server deployment should exit 2, got $rc"
 
 # -- 4. a whole drill against the fake cluster --------------------------------------------------
 rm -f "$t/state/calls" "$t/state/killed" "$t/state/ready.n" "$t/state/srv.n"
-DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" $common --settle-timeout-s 5 --out-dir "$t/run" >"$t/o8" 2>&1 ||
+DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" "${common[@]}" --settle-timeout-s 5 --out-dir "$t/run" >"$t/o8" 2>&1 ||
   { cat "$t/o8" >&2; fail "the drill failed"; }
 r="$t/run/results.json"
 has "$r" '"mode": "run"'
@@ -156,7 +162,49 @@ has "$t/state/calls" "delete pod"
 # --fail-on-loss turns a measured loss into exit 10.
 rm -f "$t/state/killed" "$t/state/ready.n" "$t/state/srv.n"
 rc=0
-DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" $common --settle-timeout-s 5 --fail-on-loss --out-dir "$t/run2" >"$t/o9" 2>&1 || rc=$?
+DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" "${common[@]}" --settle-timeout-s 5 --fail-on-loss --out-dir "$t/run2" >"$t/o9" 2>&1 || rc=$?
 [ "$rc" = 10 ] || fail "--fail-on-loss should exit 10 on a loss, got $rc"
+
+
+# The adopt count matches the real adoption line only; a crash line is counted on its own.
+has "$r" '"server_adopt_lines": 1'
+has "$r" '"server_crash_lines": 1'
+# summary.txt clamps negative lost ticks like results.json: bd-1 went 12 -> 20, which is 0 lost.
+hasnt "$t/run/summary.txt" ' -8'
+grep -E '^bd-1 ' "$t/run/summary.txt" | grep -q ' 0$' || fail "bd-1's lost ticks in summary.txt should be 0"
+has "$r" '"killed": true'
+
+# -- 5. the preflight requires a node that can take work ---------------------------------------
+bad_node() {
+  name=$1
+  json=$2
+  rc=0
+  FAKE_NODE_JSON="$json" PATH="$base_path" bash "$drill" --check "${common[@]}" --out-dir "$t/n-$name" >"$t/o-$name" 2>&1 || rc=$?
+  [ "$rc" = 2 ] || { cat "$t/o-$name" >&2; fail "--check should refuse a node that is $name (exit 2), got $rc"; }
+}
+bad_node unhealthy '{"health":"unhealthy","degraded":[],"pull_blocked":[],"images":{"w":"x"}}'
+bad_node degraded '{"health":"ready","degraded":["netpol_unenforced"],"pull_blocked":[],"images":{"w":"x"}}'
+bad_node pullblocked '{"health":"ready","degraded":[],"pull_blocked":["registry.test"],"images":{"w":"x"}}'
+bad_node noimage '{"health":"ready","degraded":[],"pull_blocked":[],"images":{}}'
+bad_node noimagenull '{"health":"ready","degraded":[],"pull_blocked":[],"images":null}'
+has "$t/o-degraded" "degraded"
+has "$t/o-noimage" "published worker image"
+rc=0
+PATH="$base_path" bash "$drill" --check --context k3d-drill --tickets bd-1 --out-dir "$t/n-nonode" >"$t/o-nonode" 2>&1 || rc=$?
+[ "$rc" = 2 ] || fail "--check without --node should exit 2, got $rc"
+has "$t/o-nonode" "--node"
+
+# -- 6. a run that never starts aborts BEFORE the kill -----------------------------------------
+rm -f "$t/state/calls" "$t/state/killed" "$t/state/ready.n" "$t/state/srv.n"
+rc=0
+FAKE_NO_WORKERS=1 DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" "${common[@]}" --start-timeout-s 1 --out-dir "$t/abort" >"$t/o10" 2>&1 || rc=$?
+[ "$rc" = 1 ] || { cat "$t/o10" >&2; fail "a drill whose runs never start should exit 1, got $rc"; }
+[ ! -f "$t/state/killed" ] || fail "the server pod was killed although no run started"
+hasnt "$t/state/calls" "delete pod"
+hasnt "$t/state/calls" "scale deployment"
+has "$t/abort/results.json" '"killed": false'
+has "$t/abort/results.json" '"aborted": "never_started"'
+has "$t/abort/results.json" '"classification": "never_started"'
+has "$t/abort/summary.txt" "NOT killed"
 
 echo "ok"
