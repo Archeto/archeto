@@ -247,7 +247,8 @@ plan() {
 node_key() {
   if command -v jq >/dev/null 2>&1; then
     printf '%s' "$1" | jq -r --arg k "$2" \
-      'if type == "object" and .[$k] != null then (.[$k] | if type == "string" then . else tojson end) else empty end' 2>/dev/null
+      '(if type == "object" and (.node | type) == "object" then .node else . end) as $n
+       | if ($n | type) == "object" and $n[$k] != null then ($n[$k] | if type == "string" then . else tojson end) else empty end' 2>/dev/null
   else
     printf '%s' "$1" | sed -n -E 's/.*"'"$2"'":(\[[^]]*\]|\{[^}]*\}|"[^"]*"|[^,}]*).*/\1/p' | head -n 1 | tr -d '"'
   fi
@@ -270,7 +271,9 @@ node_can_take_work() {
   case "$blocked" in '' | null | '[]') ;; *) die_usage "node $NODE_NAME has a blocked image pull: $blocked" ;; esac
   images=$(node_key "$nj" images)
   case "$images" in
-    '' | null | '[]' | '{}') die_usage "node $NODE_NAME reports no published worker image (images: '${images:-absent}'); the server must publish it first" ;;
+    # Cluster nodes report `images: null` (or no key): nothing to judge here; start_runs decides.
+    '' | null) ;;
+    '[]' | '{}') die_usage "node $NODE_NAME reports no published worker image (images: '$images'); the server must publish it first" ;;
   esac
 }
 
@@ -314,6 +317,15 @@ server_pods() {
 server_ready_uid() { server_pods | awk '$2 == "live" && $3 == "True" { print $1; exit }'; }
 
 # The run's marker: the last line of the counter file in the work tree (an integer, or empty).
+# The resume point of a run's counter file: the tick it restarted from. A drop in the sequence
+# marks a restart (the value after the last drop); with no drop, $1=first prints the first line
+# (a restored file starts at its checkpoint tick) and anything else prints nothing.
+read_resume_point() {
+  m=$(kc -n "$NODE_NS" exec "$1" -c snapshotter -- sh -c "cat \"\$ARB_WORKTREE/$MARKER_FILE\"" 2>/dev/null | tr -d ' \r' |
+    awk -v first="${2:-}" '/^[0-9]+$/ { if (n++ == 0) f = $1; else if ($1 + 0 <= p + 0) r = $1; p = $1 } END { if (r != "") print r; else if (first == "first" && f != "") print f }')
+  if is_uint "$m"; then printf '%s' "$m"; fi
+}
+
 read_marker() {
   m=$(kc -n "$NODE_NS" exec "$1" -c snapshotter -- sh -c "tail -n 1 \"\$ARB_WORKTREE/$MARKER_FILE\"" 2>/dev/null | tr -d ' \r\n')
   if is_uint "$m"; then printf '%s' "$m"; fi
@@ -448,15 +460,18 @@ classify_runs() {
       nap 3
     done
     case "$(fld "$i" class)" in
-      adopted) setf "$i" marker_after "$(read_marker "$(fld "$i" pod)")" ;;
-      collected_resumed) setf "$i" marker_after "$(read_marker "$(fld "$i" new_pod)")" ;;
+      adopted) setf "$i" marker_after "$(read_marker "$(fld "$i" pod)")"; setf "$i" resume_point "$(read_resume_point "$(fld "$i" pod)")" ;;
+      collected_resumed) setf "$i" marker_after "$(read_marker "$(fld "$i" new_pod)")"; setf "$i" resume_point "$(read_resume_point "$(fld "$i" new_pod)" first)" ;;
     esac
   done
 }
 
 collect_evidence() {
   since=$(($(now) - T_KILL + 30))
-  kc -n "$NODE_NS" logs "deployment/$CONTROLLER_DEPLOY" --since="${since}s" >"$OUT_DIR/controller.log" 2>&1 || true
+  # The controller may have restarted after the kill: take the previous container's log too.
+  { kc -n "$NODE_NS" logs "deployment/$CONTROLLER_DEPLOY" --previous --since="${since}s" 2>/dev/null || true
+    kc -n "$NODE_NS" logs "deployment/$CONTROLLER_DEPLOY" --since="${since}s" 2>&1 || true
+  } >"$OUT_DIR/controller.log"
   new_server=$(kc -n "$SERVER_NS" get pods -l "$SERVER_SELECTOR" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}' 2>/dev/null | head -n 1)
   if [ -n "$new_server" ]; then
     kc -n "$SERVER_NS" logs "$new_server" --since="${since}s" >"$OUT_DIR/server.log" 2>&1 || true
@@ -481,6 +496,13 @@ diff_or_empty() {
   fi
 }
 
+# Lost ticks = pre-kill tick - the tick the resumed run restarted from (its resume point); with no
+# resume point known, fall back to pre-kill - current tick (clamped at 0).
+lost_for() {
+  mb=$(fld "$1" marker_before); rp=$(fld "$1" resume_point)
+  if is_uint "$rp"; then diff_or_empty "$mb" "$rp"; else diff_or_empty "$mb" "$(fld "$1" marker_after)"; fi
+}
+
 write_results() {
   n_adopted=0; n_collected=0; n_quiesced=0; n_other=0
   runs_json=""
@@ -501,7 +523,7 @@ write_results() {
     case "$class" in
       adopted | collected_resumed)
         if is_uint "$mb" && is_uint "$ma"; then
-          if [ "$ma" -lt "$mb" ]; then lost_ticks=$((mb - ma)); work_lost=true; else lost_ticks=0; work_lost=false; fi
+          lost_ticks=$(lost_for "$i"); if [ "$lost_ticks" -gt 0 ]; then work_lost=true; else work_lost=false; fi
         else
           work_lost='"unknown"'
         fi
@@ -596,7 +618,7 @@ write_summary() {
     for tk in $TICKETS; do
       i=$((i + 1))
       printf '%-14s %-22s %-8s %-8s %s\n' "$tk" "$(fld "$i" class)" "$(fld "$i" marker_before)" "$(fld "$i" marker_after)" \
-        "$(diff_or_empty "$(fld "$i" marker_before)" "$(fld "$i" marker_after)")"
+        "$(lost_for "$i")"
     done
     echo
     echo "lost work measured: $measured_loss  (a quiesced_not_resumed run is 'unknown': check the ticket's home clone)"
