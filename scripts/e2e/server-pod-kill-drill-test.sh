@@ -49,10 +49,14 @@ case "$args" in
       echo "podD uidD Running - bd-3 run4 node2"
     fi ;;
   *"delete pod"*) touch "$FAKE_STATE/killed" ;;
+  *"exec"*"podC"*"cat "*) seq 1 9; seq 1 16 ;;
+  *"exec"*"podA"*"cat "*) seq 1 20 ;;
   *"exec"*"podA"*) if killed; then echo 20; else echo 12; fi ;;
   *"exec"*"podB"*) echo 12 ;;
-  *"exec"*"podC"*) echo 9 ;;
+  *"exec"*"podC"*) echo 16 ;;
   *"exec"*"podD"*) echo 7 ;;
+  *"logs"*"wardmast-controller"*"--previous"*)
+    echo "node agent fenced run run3 (previous container)" ;;
   *"logs"*"wardmast-controller"*)
     echo "node agent disconnected (closed); retrying in 1000 ms"
     echo "node agent: primary does not know run run2; quiescing it" ;;
@@ -147,8 +151,9 @@ has "$r" '"classification": "adopted"'
 has "$r" '"classification": "collected_resumed"'
 has "$r" '"classification": "quiesced_not_resumed"'
 has "$r" '"marker_before": 12'
-has "$r" '"marker_after": 9'
+has "$r" '"marker_after": 16'
 has "$r" '"lost_ticks": 3'
+has "$r" '"controller_fenced_lines": 1'
 has "$r" '"work_lost": true'
 has "$r" '"work_lost": "unknown"'
 has "$r" '"work_lost": false'
@@ -186,7 +191,11 @@ bad_node unhealthy '{"health":"unhealthy","degraded":[],"pull_blocked":[],"image
 bad_node degraded '{"health":"ready","degraded":["netpol_unenforced"],"pull_blocked":[],"images":{"w":"x"}}'
 bad_node pullblocked '{"health":"ready","degraded":[],"pull_blocked":["registry.test"],"images":{"w":"x"}}'
 bad_node noimage '{"health":"ready","degraded":[],"pull_blocked":[],"images":{}}'
-bad_node noimagenull '{"health":"ready","degraded":[],"pull_blocked":[],"images":null}'
+# Nested `node show --json` shape and `images: null` (cluster node) pass the preflight.
+rc=0
+FAKE_NODE_JSON='{"node":{"name":"drill","health":"ready","degraded":[],"pull_blocked":[],"images":null}}' PATH="$base_path" bash "$drill" --check "${common[@]}" --out-dir "$t/n-nested" >"$t/o-nested" 2>&1 || rc=$?
+[ "$rc" = 0 ] || { cat "$t/o-nested" >&2; fail "nested node json with images:null should pass, got $rc"; }
+bad_node nestedunhealthy '{"node":{"health":"unhealthy","degraded":[],"pull_blocked":[],"images":null}}'
 has "$t/o-degraded" "degraded"
 has "$t/o-noimage" "published worker image"
 rc=0
