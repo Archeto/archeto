@@ -43,6 +43,10 @@ defmodule ArchetoCli.Cmd.Issue do
       archeto ticket sync     [--dry]
       archeto ticket sync-upstream-close <id>
       archeto ticket ready
+      archeto ticket attach   <id> <file-or-folder>... [--path-prefix <dir>] [--caption t]
+                           (any file type; a folder keeps its relative paths)
+      archeto ticket attachments <id>
+      archeto ticket attachment-get <id> <attachment-id> [--out <file>]
       archeto ticket dispatch <id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent]
                            [--model <name>] [--force] [--over-cap]
                            [--force-quota [--force-quota-reason <why>]]
@@ -93,6 +97,9 @@ defmodule ArchetoCli.Cmd.Issue do
       ["sync-upstream-close" | rest] -> Cmd.SyncUpstreamClose.run(rest)
       ["ready" | rest] -> Cmd.Ready.run(rest)
       ["dispatch" | rest] -> Cmd.Dispatch.run(rest)
+      ["attach" | rest] -> Cmd.Attach.run(rest)
+      ["attachments" | rest] -> Cmd.Attach.run_list(rest)
+      ["attachment-get" | rest] -> Cmd.Attach.run_get(rest)
       ["--help" | _] -> IO.puts(@moduledoc)
       ["-h" | _] -> IO.puts(@moduledoc)
       [] -> Output.die("ticket requires a subcommand", usage_hint())
@@ -100,7 +107,7 @@ defmodule ArchetoCli.Cmd.Issue do
     end
   end
 
-  @subcommands ~w(list show create update close reopen promote demote rank verify resolve permit handoff handback claim sync sync-upstream-close ready dispatch)
+  @subcommands ~w(list show create update close reopen promote demote rank verify resolve permit handoff handback claim sync sync-upstream-close ready dispatch attach attachments attachment-get)
 
   @doc "Every verb `arb ticket` (and its deprecated alias `arb issue`) accepts."
   @spec subcommands() :: [String.t()]

@@ -1094,6 +1094,20 @@ is a seeds-review problem, and `seed_cmd` comes from the repo or config, never f
   limits above by key). Hand attaches (`ticket_attach` MCP, `POST /api/issues/:task_id/attachments`)
   carry `source` `worker`/`coordinator`/`operator` derived from the caller's tier; `arbiter-capture`
   is written only by `Attachments.create_capture/2`.
+* **Any file type (bd-0vq96f).** A ticket also takes non-image files (fonts, SVG, `.ico`, CSS,
+  JSON, Markdown, documents, archives): `kind` `"file"` (a sniffed png/webp/jpg stays `"image"`
+  and keeps the screenshot path). A row may carry a relative `path`; `files: [...]` on
+  `ticket_attach` / `POST .../attachments` and `archeto ticket attach <id> <folder>` attach a
+  folder all-or-nothing per request. Limits: `max_file_bytes` 5 MiB per non-image file
+  (configurable beside the image keys), the per-ticket 100 MiB / 200 files unchanged. The
+  dashboard serves every non-image as `application/octet-stream` with
+  `Content-Disposition: attachment` and `nosniff`, never inline (SVG and HTML included), after
+  re-hashing the blob against the recorded sha256. Workers read bytes with `ticket_attachment_get`
+  (base64 + sha256, own ticket only); with `config :archeto, :attachments, materialize: true`
+  (or the `:materialize_attachments` dispatch option) the dispatch also writes them under the
+  worktree's git-ignored `.arbiter/attachments/<path>` (`Archeto.Attachments.Materializer`),
+  except on a node-placed run, which reads over MCP. The operator can also upload from the ticket
+  page (`source` `operator`).
 * **Implemented (bd-2al7ft).** `Archeto.Screenshots.Delivery`, run by the ReviewGate's screenshot
   step after a successful capture, joins the capture result, `Poster.post/4` and
   `Attachments.create_capture/2`: the data-safety scan gate (an image publishes only with

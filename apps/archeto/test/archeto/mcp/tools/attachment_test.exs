@@ -108,12 +108,9 @@ defmodule Archeto.MCP.Tools.AttachmentTest do
                })
     end
 
-    test "rejects bad base64, non-images and oversize images", ctx do
+    test "rejects bad base64 and oversize images", ctx do
       assert {:tool_error, "data is not valid base64", "validation_error"} =
                Catalog.call(ctx.worker, "ticket_attach", %{"data" => "!!!not base64"})
-
-      assert {:tool_error, "only png, webp and jpg images can be attached", "validation_error"} =
-               Catalog.call(ctx.worker, "ticket_attach", %{"data" => b64("<svg/>")})
 
       assert {:tool_error, "image exceeds" <> _, "validation_error"} =
                Catalog.call(ctx.worker, "ticket_attach", %{
@@ -180,5 +177,169 @@ defmodule Archeto.MCP.Tools.AttachmentTest do
       assert {:ok, %{attachments: [_, _]}} =
                Catalog.call(ctx.refine, "ticket_attachment_list", %{})
     end
+  end
+
+  describe "ticket_attach with any file (bd-0vq96f)" do
+    test "a worker attaches a non-image with a relative path", ctx do
+      assert {:ok, %{attachment: att}} =
+               Catalog.call(ctx.worker, "ticket_attach", %{
+                 "data" => b64("wOF2" <> <<0, 1, 2, 3>>),
+                 "path" => "kit/fonts/Inter.woff2"
+               })
+
+      assert att.kind == "file"
+      assert att.path == "kit/fonts/Inter.woff2"
+      assert att.filename == "Inter.woff2"
+      assert att.content_type == "font/woff2"
+      assert att.task_id == ctx.mine.id
+    end
+
+    test "non-images are no longer refused (svg, html)", ctx do
+      assert {:ok, %{attachment: %{kind: "file", content_type: "application/octet-stream"}}} =
+               Catalog.call(ctx.worker, "ticket_attach", %{
+                 "data" => b64("<svg/>"),
+                 "filename" => "x.png"
+               })
+    end
+
+    test "`files` attaches a whole folder in one call, keeping the paths", ctx do
+      files = [
+        %{"data" => b64("{}"), "path" => "kit/a.json"},
+        %{"data" => b64("# hi"), "path" => "kit/docs/b.md", "caption" => "readme"},
+        %{"data" => b64(Fixture.png(8, 8)), "path" => "kit/img/c.png"}
+      ]
+
+      assert {:ok, %{attachments: atts}} =
+               Catalog.call(ctx.coordinator, "ticket_attach", %{
+                 "id" => ctx.mine.id,
+                 "files" => files
+               })
+
+      assert Enum.map(atts, & &1.path) == ["kit/a.json", "kit/docs/b.md", "kit/img/c.png"]
+      assert Enum.map(atts, & &1.kind) == ["file", "file", "image"]
+      assert length(Attachments.list(ctx.mine.id)) == 3
+    end
+
+    test "`files` is all-or-nothing and names the bad entry", ctx do
+      files = [
+        %{"data" => b64("ok"), "path" => "a.txt"},
+        %{"data" => b64("bad"), "path" => "../escape"}
+      ]
+
+      assert {:tool_error, message, "validation_error"} =
+               Catalog.call(ctx.worker, "ticket_attach", %{"files" => files})
+
+      assert message =~ "files[1]"
+      assert Attachments.list(ctx.mine.id) == []
+    end
+
+    test "`data` and `files` are mutually exclusive, and one is required", ctx do
+      assert {:tool_error, _, "validation_error"} =
+               Catalog.call(ctx.worker, "ticket_attach", %{
+                 "data" => b64("x"),
+                 "files" => [%{"data" => b64("y"), "path" => "y"}]
+               })
+
+      assert {:tool_error, _, "validation_error"} = Catalog.call(ctx.worker, "ticket_attach", %{})
+    end
+
+    test "a worker cannot bulk-attach to a sibling's ticket", ctx do
+      assert {:rpc_error, _, _} =
+               Catalog.call(ctx.worker, "ticket_attach", %{
+                 "id" => ctx.sibling.id,
+                 "files" => [%{"data" => b64("x"), "path" => "x"}]
+               })
+    end
+
+    test "the tool description names the new types and the worker read path", _ctx do
+      {:ok, tool} = Catalog.fetch("ticket_attach")
+      assert tool.description =~ "any file"
+      assert tool.description =~ "ticket_attachment_get"
+    end
+  end
+
+  describe "ticket_attachment_get" do
+    setup ctx do
+      bytes = <<0, 1, 2, 255, 254, "font bytes">>
+
+      {:ok, blob} =
+        Attachments.create(ctx.mine, %{data: bytes, path: "kit/f.woff2"}, source: "coordinator")
+
+      {:ok, image} = Attachments.create(ctx.mine, %{data: Fixture.png(5, 5)}, source: "worker")
+      {:ok, theirs} = Attachments.create(ctx.sibling, %{data: "sibling"}, source: "worker")
+      {:ok, bytes: bytes, blob: blob, image: image, theirs: theirs}
+    end
+
+    test "a worker reads its own attachment: base64 bytes plus a checkable sha256", ctx do
+      assert {:ok, %{attachment: meta, data: data, encoding: "base64", sha256: sha}} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{"attachment_id" => ctx.blob.id})
+
+      assert meta.path == "kit/f.woff2"
+      assert Base.decode64!(data) == ctx.bytes
+      assert sha == Base.encode16(:crypto.hash(:sha256, ctx.bytes), case: :lower)
+      assert sha == meta.sha256
+    end
+
+    test "images are readable too", ctx do
+      assert {:ok, %{data: data}} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{
+                 "attachment_id" => ctx.image.id
+               })
+
+      assert Base.decode64!(data) == Fixture.png(5, 5)
+    end
+
+    test "a worker cannot read a sibling ticket's attachment", ctx do
+      assert {:tool_error, _, "not_found"} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{
+                 "attachment_id" => ctx.theirs.id
+               })
+
+      assert {:rpc_error, _, _} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{
+                 "id" => ctx.sibling.id,
+                 "attachment_id" => ctx.theirs.id
+               })
+    end
+
+    test "a coordinator names the ticket; a bound one cannot cross workspaces", ctx do
+      assert {:ok, %{data: _}} =
+               Catalog.call(ctx.coordinator, "ticket_attachment_get", %{
+                 "id" => ctx.sibling.id,
+                 "attachment_id" => ctx.theirs.id
+               })
+
+      assert {:tool_error, _, "not_found"} =
+               Catalog.call(ctx.bound, "ticket_attachment_get", %{
+                 "id" => ctx.foreign.id,
+                 "attachment_id" => ctx.theirs.id
+               })
+    end
+
+    test "an unknown attachment, a pruned one and a tampered blob are errors", ctx do
+      assert {:tool_error, _, "not_found"} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{
+                 "attachment_id" => Ecto.UUID.generate()
+               })
+
+      assert {:tool_error, _, "validation_error"} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{})
+
+      File.write!(blob_path(ctx.blob), "tampered")
+
+      assert {:tool_error, message, _} =
+               Catalog.call(ctx.worker, "ticket_attachment_get", %{"attachment_id" => ctx.blob.id})
+
+      assert message =~ "sha256"
+    end
+  end
+
+  defp blob_path(att) do
+    Path.join([
+      Attachments.root(),
+      att.workspace_id,
+      String.slice(att.sha256, 0, 2),
+      "#{att.sha256}.bin"
+    ])
   end
 end

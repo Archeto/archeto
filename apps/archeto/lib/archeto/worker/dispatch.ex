@@ -5708,10 +5708,16 @@ defmodule Archeto.Worker.Dispatch do
 
             tracker_context = fetch_tracker_context(task, workspace)
 
+            # bd-0vq96f: the ticket's attached files. Opt-in materialisation writes
+            # them under the worktree's git-ignored `.arbiter/attachments/`; either way
+            # the prompt names them and the `ticket_attachment_get` read path.
+            attachments_info = attachments_context(task, worktree_path, opts)
+
             prompt =
               opts
               |> Keyword.put(:worktree_path, worktree_path)
               |> Keyword.put(:tracker_context, tracker_context)
+              |> Keyword.put(:attachments_info, attachments_info)
               |> Keyword.put(:adapter, adapter)
               # bd-dlvegd: standing orders are rendered into the prompt from this.
               |> Keyword.put(:workspace, workspace)
@@ -6655,6 +6661,18 @@ defmodule Archeto.Worker.Dispatch do
   # `:ref`, `:type`, `:title`, `:description` on success, or `nil` when the
   # task has no context ref or the fetch fails (failures are logged and
   # swallowed — context is best-effort).
+  # bd-0vq96f: what the briefing says about the ticket's attachments, materialising
+  # them first when opted in (`Archeto.Attachments.Materializer`). Best-effort like
+  # the MCP config: a failure here never blocks a dispatch, it just drops the section.
+  defp attachments_context(%Issue{id: task_id}, worktree_path, opts) do
+    Archeto.Attachments.Materializer.context(task_id, worktree_path, opts)
+  rescue
+    e ->
+      require Logger
+      Logger.warning("Archeto.Worker.Dispatch: attachments context failed: #{inspect(e)}")
+      nil
+  end
+
   defp fetch_tracker_context(
          %Issue{tracker_context_type: type, tracker_context_ref: ref} = _task,
          workspace

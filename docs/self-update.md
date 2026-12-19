@@ -228,7 +228,7 @@ the server themselves as usual.
 | Install | In-app updater | What it says |
 |---|---|---|
 | macOS `.app` (`macos-app`), Linux AppImage (`appimage`) | yes | |
-| Linux `.deb` (`deb`) | **no** | `sudo apt install ./Wardmast-<tag>-linux-x86_64.deb` (the banner shows this instead of a button) |
+| Linux `.deb` (`deb`) | **no** | `sudo apt install ./Archeto-<tag>-linux-x86_64.deb` (the banner shows this instead of a button) |
 | a server run by `wardmast.service` (systemd) or a launchd job | **no** | update with `arb server deploy` or the dashboard button of that install |
 | no record (not started by the desktop app) | **no** | `arb server deploy` |
 | any other `kind` (e.g. `portable`) | **no** | download the package from the release page |

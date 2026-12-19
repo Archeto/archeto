@@ -69,10 +69,9 @@ defmodule Archeto.AttachmentsTest do
       assert {:ok, %{content_type: "image/jpeg"}} =
                attach(issue, Fixture.jpeg(), %{filename: "shot.png"})
 
-      assert {:error, {:invalid, message, %{reason: "unsupported_type"}}} =
+      # Not a png/webp/jpg by its bytes, so a plain file (never inline) whatever it is called.
+      assert {:ok, %{kind: "file", content_type: "application/octet-stream"}} =
                attach(issue, "<svg xmlns='http://www.w3.org/2000/svg'/>", %{filename: "x.png"})
-
-      assert message =~ "png"
     end
 
     test "refuses an image over the per-image byte limit and stores nothing", %{issue: issue} do

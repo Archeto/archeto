@@ -1,5 +1,5 @@
 //! Guard against running alongside an existing systemd-user `wardmast.service`
-//! (or another Wardmast server) on the same data home.
+//! (or another Archeto server) on the same data home.
 //!
 //! When the user already runs `wardmast.service` via `systemctl --user` (e.g.
 //! installed with `arb install-service`), that server did not write
@@ -114,7 +114,7 @@ fn check_pidfile(data_home: &Path) -> Option<String> {
         return None;
     }
     Some(format!(
-        "another Wardmast server (pid {pid}, recorded in {}) is already running on data home {}. \
+        "another Archeto server (pid {pid}, recorded in {}) is already running on data home {}. \
          Stop it before launching the desktop app, or set WARDMAST_DATA_HOME to use a separate database",
         pid_path.display(),
         data_home.display()
@@ -141,7 +141,7 @@ fn looks_like_wardmast_process(pid: u32) -> bool {
         return false;
     }
     let cmdline = String::from_utf8_lossy(&raw).to_lowercase();
-    if ["wardmast", "beam", "erlexec", "fake_release"]
+    if ["wardmast", "archeto", "beam", "erlexec", "fake_release"]
         .iter()
         .any(|needle| cmdline.contains(needle))
     {
@@ -151,7 +151,7 @@ fn looks_like_wardmast_process(pid: u32) -> bool {
         .ok()
         .is_some_and(|c| {
             let c = c.to_lowercase();
-            ["wardmast", "beam", "erlexec", "fake_release"]
+            ["wardmast", "archeto", "beam", "erlexec", "fake_release"]
                 .iter()
                 .any(|n| c.contains(n))
         })

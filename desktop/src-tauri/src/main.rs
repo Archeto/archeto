@@ -47,7 +47,7 @@ impl QuitPrompt for DialogPrompt {
     fn confirm_quit(&self, live: &LiveWork) -> bool {
         let msg = match live {
             LiveWork::Busy(n) => format!(
-                "{n} worker(s) are still running. Quitting stops them; they resume the next time Wardmast starts."
+                "{n} worker(s) are still running. Quitting stops them; they resume the next time Archeto starts."
             ),
             LiveWork::Unknown(why) => {
                 format!("Could not check for running workers ({why}). Quit anyway?")
@@ -278,7 +278,7 @@ fn main() {
                 if payload.event() == PageLoadEvent::Finished {
                     // A stable, greppable line: the CI smoke test waits for the
                     // dashboard URL here to know the webview really loaded it.
-                    eprintln!("wardmast-desktop: page loaded {}", payload.url());
+                    eprintln!("archeto-desktop: page loaded {}", payload.url());
                     sync_window(webview.app_handle(), &shell);
                 }
             }
@@ -292,7 +292,7 @@ fn main() {
                 }
 
                 let open = MenuItem::with_id(app, "open", "Open dashboard", true, None::<&str>)?;
-                let quit = MenuItem::with_id(app, "quit", "Quit Wardmast", true, None::<&str>)?;
+                let quit = MenuItem::with_id(app, "quit", "Quit Archeto", true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(app)?;
 
                 // Login-item toggle (macOS launchd / Linux XDG autostart). A moved
@@ -302,7 +302,7 @@ fn main() {
                 let login_check = match &login {
                     Some(item) => {
                         if let Err(e) = item.refresh() {
-                            eprintln!("wardmast-desktop: login item refresh failed: {e}");
+                            eprintln!("archeto-desktop: login item refresh failed: {e}");
                         }
                         Some(CheckMenuItem::with_id(
                             app,
@@ -349,7 +349,7 @@ fn main() {
                                 item.enable()
                             };
                             if let Err(e) = result {
-                                eprintln!("wardmast-desktop: login item toggle failed: {e}");
+                                eprintln!("archeto-desktop: login item toggle failed: {e}");
                             }
                             // Show what is on disk, whatever the click did.
                             let _ = check.set_checked(item.is_enabled());
@@ -383,7 +383,7 @@ fn main() {
             }
         })
         .build(context)
-        .expect("error while building the Wardmast desktop shell")
+        .expect("error while building the Archeto desktop shell")
         .run({
             let shell = Arc::clone(&shell);
             move |app, event| {

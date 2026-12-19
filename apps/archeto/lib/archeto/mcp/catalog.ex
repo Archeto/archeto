@@ -47,7 +47,8 @@ defmodule Archeto.MCP.Catalog do
   | `dep_add` | worker (`parent_of` from own task only), coordinator | `Archeto.Tasks.Dependencies.add/4` (use `parent_of` to attach a child); `edges` → `Archeto.Tasks.BulkEdges.run/2` (per-edge results) |
   | `dep_remove` | coordinator | `Archeto.Tasks.Dependencies.remove/3` |
   | `dep_list` | worker + coordinator | `Archeto.Tasks.Dependencies.list/1` |
-  | `ticket_attach` | worker (own task only), coordinator | `Archeto.Attachments.create/3` (image on a ticket; the source comes from the tier) |
+  | `ticket_attach` | worker (own task only), coordinator | `Archeto.Attachments.create/3`, `create_many/3` (any file or a batch with relative paths; the source comes from the tier) |
+  | `ticket_attachment_get` | worker (own task only), coordinator | `Archeto.Attachments.fetch/1` (base64 bytes + sha256) |
   | `ticket_attachment_list` | worker (own task only), coordinator | `Archeto.Attachments.list/1` (metadata + dashboard URL) |
   | `worker_dispatch` | coordinator (`can_dispatch`) | `Archeto.Worker.Dispatch.dispatch/2` |
   | `worker_resume` | coordinator (`can_dispatch`) | `Archeto.Worker.Dispatch.resume/2` |
@@ -1354,16 +1355,25 @@ defmodule Archeto.MCP.Catalog do
       name: "ticket_attach",
       tiers: @both,
       description:
-        "Attach an image (png, webp or jpg) to a ticket: a before/after screenshot, a mock, " <>
-          "evidence. `data` is the file's bytes, base64-encoded (no data: prefix); the type is " <>
-          "read from the bytes, not the filename. Limits: 2 MiB and 3840x8000 px per image, " <>
-          "100 MiB and 200 files per ticket. A worker attaches to its own ticket (`id` may be " <>
-          "omitted); a coordinator names the ticket. Pair a screenshot with its counterpart by " <>
-          "giving both the same `shot_id` (lowercase letters, digits, hyphens) and `role` " <>
-          "`before` / `after` (plus the same `viewport` / `theme` if you use them): the " <>
-          "dashboard renders a pair side by side. The `source` is set from your tier; the " <>
-          "`arbiter-capture` source belongs to the capture pass and cannot be written here. " <>
-          "Returns the attachment's metadata and a dashboard `url`.",
+        "Attach any file to a ticket: an image (png, webp or jpg: a before/after screenshot, a " <>
+          "mock, evidence) or a font, SVG, favicon, JSON/Markdown/CSS, document or archive. `data` " <>
+          "is the file's bytes, base64-encoded (no data: prefix). Images are recognised from " <>
+          "their bytes, not the filename (limits: 2 MiB and 3840x8000 px per image); anything else " <>
+          "is stored as-is as a plain file (5 MiB per file by default). Per ticket: 100 MiB and " <>
+          "200 files. Give a `path` (relative, e.g. `kit/fonts/Inter.woff2`; no leading `/` or " <>
+          "`..`) to keep a file's place in a folder. To attach a folder in one call pass `files` " <>
+          "(a list of {data, path, filename?, caption?}) instead of `data`: all or nothing, " <>
+          "returned as `attachments` (a request body is limited to about 8 MB, so split a bigger " <>
+          "folder across calls). The dashboard serves every non-image as a download, never " <>
+          "inline. Workers read an attachment's bytes back with `ticket_attachment_get` (or from " <>
+          "`.arbiter/attachments/` when the workspace materialises them at dispatch). A worker " <>
+          "attaches to its own ticket (`id` may be omitted); a coordinator names the ticket. " <>
+          "Pair a screenshot with its counterpart by giving both the same `shot_id` (lowercase " <>
+          "letters, digits, hyphens) and `role` `before` / `after` (images only; plus the same " <>
+          "`viewport` / `theme` if you use them): the dashboard renders a pair side by side. The " <>
+          "`source` is set from your tier; the `arbiter-capture` source belongs to the capture " <>
+          "pass and cannot be written here. Returns the attachment's metadata (`kind` image | " <>
+          "file, `path`, `sha256`) and a dashboard `url`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
@@ -1371,13 +1381,42 @@ defmodule Archeto.MCP.Catalog do
             "type" => "string",
             "description" => "Ticket id. A worker may omit it (its own ticket)."
           },
-          "data" => %{"type" => "string", "description" => "The image bytes, base64-encoded."},
+          "data" => %{
+            "type" => "string",
+            "description" => "The file's bytes, base64-encoded. Not with `files`."
+          },
+          "path" => %{
+            "type" => "string",
+            "description" =>
+              "Relative path the file keeps (≤ 512 bytes; no leading /, no .., no backslash)."
+          },
+          "files" => %{
+            "type" => "array",
+            "description" =>
+              "A batch, instead of `data`: each item takes data (required), path, filename, " <>
+                "caption (and role/shot_id/viewport/theme for an image).",
+            "items" => %{
+              "type" => "object",
+              "properties" => %{
+                "data" => %{"type" => "string"},
+                "path" => %{"type" => "string"},
+                "filename" => %{"type" => "string"},
+                "caption" => %{"type" => "string"},
+                "role" => %{"type" => "string", "enum" => ["before", "after"]},
+                "shot_id" => %{"type" => "string"},
+                "viewport" => %{"type" => "string"},
+                "theme" => %{"type" => "string"}
+              },
+              "required" => ["data"],
+              "additionalProperties" => false
+            }
+          },
           "filename" => %{"type" => "string", "description" => "A display name (≤ 120 chars)."},
           "caption" => %{"type" => "string", "description" => "A caption (≤ 500 chars)."},
           "role" => %{
             "type" => "string",
             "enum" => ["before", "after"],
-            "description" => "Which half of a before/after pair this is."
+            "description" => "Which half of a before/after pair this is (images only)."
           },
           "shot_id" => %{
             "type" => "string",
@@ -1391,22 +1430,52 @@ defmodule Archeto.MCP.Catalog do
           "theme" => %{"type" => "string", "description" => "Optional pair key part, e.g. dark."},
           "workspace" => %{"type" => "string", "description" => "Workspace name or id. Optional."}
         },
-        "required" => ["data"],
         "additionalProperties" => false
       },
       handler: &Tools.ticket_attach/2
     },
     %{
+      name: "ticket_attachment_get",
+      tiers: @both,
+      description:
+        "Read one attachment's bytes: `data` (base64) with its `sha256` (hex), plus the " <>
+          "attachment's metadata (filename, relative `path`, content_type, byte_size). Check the " <>
+          "bytes you decoded against `sha256` before using them. Take `attachment_id` from " <>
+          "`ticket_attachment_list`. This is how a worker gets a file a coordinator attached to " <>
+          "its ticket (a design kit, fonts, an archive) onto its own worktree, with no access to " <>
+          "the dashboard; write the decoded bytes to the file's `path`. A worker reads its own " <>
+          "ticket's attachments only (`id` may be omitted); a coordinator names the ticket. A " <>
+          "pruned attachment, or one whose stored bytes no longer match the recorded sha256, is " <>
+          "an error.",
+      input_schema: %{
+        "type" => "object",
+        "properties" => %{
+          "id" => %{
+            "type" => "string",
+            "description" => "Ticket id. A worker may omit it (its own ticket)."
+          },
+          "attachment_id" => %{
+            "type" => "string",
+            "description" => "The attachment's id, from ticket_attachment_list."
+          },
+          "workspace" => %{"type" => "string", "description" => "Workspace name or id. Optional."}
+        },
+        "required" => ["attachment_id"],
+        "additionalProperties" => false
+      },
+      handler: &Tools.ticket_attachment_get/2
+    },
+    %{
       name: "ticket_attachment_list",
       tiers: @both,
       description:
-        "List a ticket's attachments, oldest first: id, filename, caption, content_type, " <>
-          "byte_size, width/height, sha256, `source` (worker | coordinator | operator | " <>
-          "arbiter-capture), role / shot_id / viewport / theme (the before/after pairing), " <>
-          "capture provenance (capture_id, head_sha, base_sha), `pruned` (the blob was deleted " <>
-          "by retention; the row remains) and a dashboard `url`. Metadata only; the bytes are " <>
-          "served by the dashboard. A worker reads its own ticket (`id` may be omitted); a " <>
-          "coordinator names the ticket.",
+        "List a ticket's attachments, oldest first: id, filename, `kind` (image | file), relative " <>
+          "`path`, caption, content_type, byte_size, width/height, sha256, `source` (worker | " <>
+          "coordinator | operator | arbiter-capture), role / shot_id / viewport / theme (the " <>
+          "before/after pairing), capture provenance (capture_id, head_sha, base_sha), `pruned` " <>
+          "(the blob was deleted by retention; the row remains) and a dashboard `url`. Metadata " <>
+          "only: fetch a file's bytes with `ticket_attachment_get`. A worker reads its own ticket " <>
+          "(`id` may be omitted); a coordinator names the ticket.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
