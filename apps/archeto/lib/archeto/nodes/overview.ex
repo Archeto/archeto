@@ -134,7 +134,7 @@ defmodule Archeto.Nodes.Overview do
       agent_version: snapshot && snapshot.agent_version,
       server_version: Skew.primary().version,
       last_heartbeat_at: last_heartbeat(node, snapshot),
-      live: length(run_ids(snapshot)),
+      live: length(live_ids(snapshot)),
       run_ids: run_ids(snapshot),
       proto: snapshot && snapshot.proto,
       caps: (snapshot && snapshot.caps) || %{},
@@ -158,7 +158,7 @@ defmodule Archeto.Nodes.Overview do
     level = Map.get(pressure, :level, :none)
 
     %{
-      offered: offered(max, run_ids(snapshot), level),
+      offered: offered(max, live_ids(snapshot), level),
       derate: level,
       derate_reason: pressure[:reason],
       temp_c: pressure[:temp_c],
@@ -359,6 +359,22 @@ defmodule Archeto.Nodes.Overview do
 
   defp run_ids(nil), do: []
   defp run_ids(%{runs: runs}), do: Map.keys(runs)
+
+  # bd-ljxebx: the runs of a cluster node that still hold a seat. Its controller keeps the
+  # entry of a run that ended (`exited`: the pod is gone, the exit waits on the primary's
+  # ack) or never started (`refused`) in `hb.runs`, and a run the primary does not know is
+  # never acked. Counting those against `max` wedged the node at live == max with no pods.
+  # A machine's runs are all its containers, so they all count.
+  @finished_states ~w(exited refused)
+
+  defp live_ids(%{kind: "cluster", runs: runs}) when is_map(runs) do
+    for {id, run} <- runs, not finished?(run), do: id
+  end
+
+  defp live_ids(snapshot), do: run_ids(snapshot)
+
+  defp finished?(%{"state" => state}), do: state in @finished_states
+  defp finished?(_run), do: false
 
   defp safe_snapshot(id) do
     Session.snapshot(id)

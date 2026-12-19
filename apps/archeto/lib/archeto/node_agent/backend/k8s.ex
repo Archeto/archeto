@@ -23,9 +23,12 @@ defmodule Archeto.NodeAgent.Backend.K8s do
       rather than clearing it.
     * `assign` is the controller's admission and pod; its refusal
       (`{:refuse, reason, detail}`) goes back as `run.refused` unchanged.
-    * `cancel` deletes the pod at once; `quiesce` (the primary does not know the run) and
-      the self-fence delete it with its grace period, so the snapshotter's SIGTERM upload
-      can salvage a checkpoint (K§3.6).
+    * `cancel` deletes the pod at once; `quiesce` (the primary does not know the run) deletes it
+      with its grace period, so the snapshotter's SIGTERM upload can salvage a checkpoint
+      (K§3.6). The self-fence (`fence_all/0`) does **not** delete: the pod's `emptyDir` is the
+      only copy of the tree off the pod and the primary is away, so the controller holds the
+      pod for `fence_hold_s` (`Controller.fence/2`, bd-zeyh6x) and a primary that comes back
+      quiesces it while it can still take the final snapshot.
     * `collect` asks the run's snapshotter for a checkpoint over the pod channel's
       `/commands`.
 
@@ -209,7 +212,7 @@ defmodule Archeto.NodeAgent.Backend.K8s do
   @impl true
   def fence_all do
     for %{"id" => run, "state" => state} <- inventory(), state in @live do
-      cancel_with_grace(run, "fenced")
+      call({:error, :not_found}, &Controller.fence(&1, run))
     end
 
     :ok

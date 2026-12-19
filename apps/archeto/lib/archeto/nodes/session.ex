@@ -737,6 +737,12 @@ defmodule Archeto.Nodes.Session do
       Map.has_key?(state.retained, run) ->
         {:noreply, start_recovery(state, run, ctx, from)}
 
+      # bd-zeyh6x: a cluster node's pod is quiesced with its grace period and uploads its salvage
+      # checkpoint itself (`Archeto.Nodes.Salvage`); it never reports `retained`. The recovery
+      # is settled by the pod's `exit`.
+      Map.has_key?(state.runs, run) and state.info.kind == "cluster" ->
+        settle_cluster_run(state, run, ctx, from)
+
       # The agent still has it, so it is being quiesced: asked for once it says retained.
       Map.has_key?(state.runs, run) ->
         recovery = %{ctx: ctx, waiters: [from], phase: :waiting, checkout: nil}
@@ -1068,13 +1074,28 @@ defmodule Archeto.Nodes.Session do
       "reason" => "gone"
     }
 
-    apply_streams(end_grant(state, run), RunStreams.exit(state.streams, run, gone))
+    state
+    |> end_grant(run)
+    |> apply_streams(RunStreams.exit(state.streams, run, gone))
+    |> settle_exited(run)
   end
 
   # An exit ends the grant's live time even for a stream already dropped (the owner died
   # first): the agent's last upload precedes this report.
-  defp node_event_apply(state, "exit", %{"run" => run} = payload),
-    do: apply_streams(end_grant(state, run), RunStreams.exit(state.streams, run, payload))
+  defp node_event_apply(state, "exit", %{"run" => run} = payload) do
+    state = end_grant(state, run)
+
+    if orphan_exit?(state, run) do
+      # bd-ljxebx: no Worker here holds the run (the primary did not know it, so the node
+      # quiesced it) and nothing is waiting on it: say the exit was heard, or the node keeps
+      # the run's entry, and the primary keeps counting it, forever.
+      run_effects(state, [{:push, "exit_ack", %{"run" => run}}])
+    else
+      state
+      |> apply_streams(RunStreams.exit(state.streams, run, payload))
+      |> settle_exited(run)
+    end
+  end
 
   defp node_event_apply(state, "stdout", {:binary, frame}) do
     case Archeto.Nodes.StdoutFrame.decode(frame) do
@@ -1140,7 +1161,39 @@ defmodule Archeto.Nodes.Session do
     %{state | collectors: collectors}
   end
 
+  # An exit nobody here can use: no stream, no hold, no recovery. A held run's exit is
+  # Recovery's to take; an exit for a stream still to come is not an orphan either.
+  defp orphan_exit?(state, run) do
+    RunStreams.fetch(state.streams, run) == :error and not Map.has_key?(state.held, run) and
+      not Map.has_key?(state.retained, run) and not Map.has_key?(state.recoveries, run)
+  end
+
   # ---- recovery ----------------------------------------------------------------------
+
+  # bd-zeyh6x: a cluster run being quiesced. Its pod is already gone (the report says it exited):
+  # settled now. Otherwise the recovery waits for the pod's `exit`, which follows the
+  # snapshotter's final upload.
+  defp settle_cluster_run(state, run, ctx, from) do
+    if match?(%{"exited" => true}, state.runs[run]) do
+      GenServer.reply(from, {:ok, %{agent: %{"settled" => "exited"}, checkout: nil}})
+      {:noreply, state}
+    else
+      recovery = %{ctx: ctx, waiters: [from], phase: :settling, checkout: nil}
+      {:noreply, %{state | recoveries: Map.put(state.recoveries, run, recovery)}}
+    end
+  end
+
+  defp settle_exited(state, run) do
+    case Map.fetch(state.recoveries, run) do
+      {:ok, %{phase: :settling, waiters: waiters, checkout: checkout}} ->
+        reply = {:ok, %{agent: %{"settled" => "exit"}, checkout: ingested(checkout)}}
+        Enum.each(waiters, &GenServer.reply(&1, reply))
+        %{state | recoveries: Map.delete(state.recoveries, run)}
+
+      _ ->
+        state
+    end
+  end
 
   defp start_recovery(state, run, ctx, from) do
     notify_channel(state, {:push, "recover", %{"run" => run}})

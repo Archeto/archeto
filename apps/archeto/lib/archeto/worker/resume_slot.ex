@@ -234,6 +234,30 @@ defmodule Archeto.Worker.ResumeSlot do
   end
 
   @doc """
+  Did an operator stop `task_id`'s latest main run by hand (`arb worker stop`, `worker_stop`,
+  the worker page; bd-ljxebx)? The run is `:stopped` with an `operator_stop` reason. A restart
+  or a sweep must not undo that: only a human's own resume brings the ticket back.
+  """
+  @spec operator_stopped?(String.t()) :: boolean()
+  def operator_stopped?(task_id) do
+    Run
+    |> Ash.Query.filter(task_id == ^task_id and kind == :implement)
+    |> Ash.Query.sort(started_at: :desc)
+    |> Ash.Query.limit(1)
+    |> Ash.read!()
+    |> case do
+      [%Run{state: :finished, outcome: :stopped, failure_reason: reason}]
+      when is_binary(reason) ->
+        String.starts_with?(reason, "operator_stop")
+
+      _ ->
+        false
+    end
+  rescue
+    _ -> false
+  end
+
+  @doc """
   Was the ReviewGate pass `pass_id` (`<task>#review`, `<task>#review#impl<N>`) cut
   off by a restart? A pass is a run of its own, under a synthetic task id, so the
   ticket's author runs (`cut_off_by_restart?/1`) say nothing about it: a fix round

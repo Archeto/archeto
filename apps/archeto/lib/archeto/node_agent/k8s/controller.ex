@@ -131,6 +131,8 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   require Logger
 
   @channel_annotation "channel"
+  # The reason `Archeto.NodeAgent.Backend.K8s.quiesce/1` cancels with (bd-ljxebx).
+  @quiesced "quiesced"
   @deadline_slack_s 1800
   @default_tick_ms 5_000
   @default_protect_s 60
@@ -170,6 +172,19 @@ defmodule Archeto.NodeAgent.K8s.Controller do
           :ok | {:error, :not_found}
   def cancel(controller \\ __MODULE__, run, reason, opts \\ []),
     do: GenServer.call(controller, {:cancel, run, reason, opts}, 60_000)
+
+  @doc """
+  The primary has been away too long (the node agent's fence): hold the run's pod rather than
+  delete it. The pod's `work` emptyDir is the only copy of the run's tree off the primary, so
+  deleting it while the primary is down loses everything since the last periodic checkpoint.
+  The pod is deleted, with its grace period, `fence_hold_s` after the first fence (`0` is the
+  old behaviour: at once) unless the primary attaches the run again before then (`attach/2`).
+  A quiesce (`cancel/4` with `collect: true`), which is what a restarted primary answers, deletes
+  it then, with the primary reachable, so the final snapshot lands (bd-zeyh6x).
+  """
+  @spec fence(GenServer.server(), String.t()) :: :ok | {:error, :not_found}
+  def fence(controller \\ __MODULE__, run),
+    do: GenServer.call(controller, {:fence, run}, 60_000)
 
   @doc "TERM deletes with the pod's grace period; KILL deletes with grace 0."
   @spec signal(GenServer.server(), String.t(), String.t()) :: :ok | {:error, :not_found}
@@ -315,9 +330,36 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
   def handle_call({:cancel, run, reason, opts}, _from, state) do
     case Map.fetch(state.runs, run) do
+      {:ok, %{phase: :exited} = entry} when reason == @quiesced ->
+        # The primary does not know this run: nobody will ack its exit (bd-ljxebx).
+        entry = %{entry | acked?: true}
+        {:reply, :ok, cleanup_exited(stop_follower(state, run), entry)}
+
       {:ok, entry} ->
         grace = if opts[:collect], do: grace_s(state), else: 0
         {:reply, :ok, put_entry(state, cancel_entry(state, entry, reason, grace))}
+
+      :error ->
+        {:reply, {:error, :not_found}, state}
+    end
+  end
+
+  def handle_call({:fence, run}, _from, state) do
+    case Map.fetch(state.runs, run) do
+      {:ok, %{phase: :live, cancelled: nil} = entry} ->
+        entry = %{entry | fenced_at: entry.fenced_at || state.now_fun.()}
+        state = put_entry(state, entry)
+
+        # `fence_hold_s` 0: no hold, the pod goes now.
+        state =
+          if fence_hold_s(state) <= 0,
+            do: put_entry(state, cancel_entry(state, entry, "fenced", grace_s(state))),
+            else: state
+
+        {:reply, :ok, state}
+
+      {:ok, _entry} ->
+        {:reply, :ok, state}
 
       :error ->
         {:reply, {:error, :not_found}, state}
@@ -362,7 +404,9 @@ defmodule Archeto.NodeAgent.K8s.Controller do
     case Map.fetch(state.runs, run) do
       {:ok, entry} ->
         announce(state, entry)
-        {:reply, :ok, attach_follower(state, entry)}
+        # The primary has the run again: it is no longer fenced (bd-zeyh6x).
+        entry = %{entry | fenced_at: nil}
+        {:reply, :ok, attach_follower(put_entry(state, entry), entry)}
 
       :error ->
         {:reply, {:error, :not_found}, state}
@@ -655,7 +699,10 @@ defmodule Archeto.NodeAgent.K8s.Controller do
       bound_ip: nil,
       refusal: nil,
       registered?: true,
-      holding: nil
+      holding: nil,
+      # bd-zeyh6x: when the node agent fenced the run (the primary was away); its pod is held
+      # until `fence_hold_s` after this, not deleted at once
+      fenced_at: nil
     }
   end
 
@@ -920,8 +967,21 @@ defmodule Archeto.NodeAgent.K8s.Controller do
     push(state, entry.run, "exit", payload)
     release(state, entry.run)
 
-    {%{entry | phase: :exited, state: :exited, exit: payload, exited_at: state.now_fun.()}, state}
+    {%{
+       entry
+       | phase: :exited,
+         state: :exited,
+         exit: payload,
+         exited_at: state.now_fun.(),
+         acked?: unwanted?(entry)
+     }, state}
   end
+
+  # bd-ljxebx: a run quiesced because the primary does not know it has no one to receive its
+  # exit, so no `exit_ack` will ever come. Waiting for one kept the entry (and the primary's
+  # count of it as live) for good: it counts as acked from the start, and goes with its pod.
+  defp unwanted?(%{cancelled: @quiesced}), do: true
+  defp unwanted?(_entry), do: false
 
   # The run never started: tell the primary, take the pod away.
   defp refuse(entry, reason, detail, state) do
@@ -1058,6 +1118,8 @@ defmodule Archeto.NodeAgent.K8s.Controller do
       announce(state, entry)
       # the primary could not have heard the exit before: the wait for it begins again
       entry = if entry.holding, do: %{entry | holding: state.now_fun.()}, else: entry
+      # the primary has the run again (a `known` verdict): no longer fenced (bd-zeyh6x)
+      entry = %{entry | fenced_at: nil}
       state |> put_entry(entry) |> attach_follower(entry)
     end
   end
@@ -1297,11 +1359,29 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
     state = put_entry(state, entry)
     state = maybe_follow(state, entry)
+    {entry, state} = fence_expiry(entry, state)
     entry = retry_delete(state, entry)
     state = put_entry(state, entry)
 
     if entry.phase == :exited and entry.acked?, do: cleanup_exited(state, entry), else: state
   end
+
+  # bd-zeyh6x: a fenced run's hold is over `fence_hold_s` after the fence: the pod is deleted
+  # with its grace period, as the fence used to do at once (its snapshotter salvages what it can).
+  defp fence_expiry(%{phase: :live, cancelled: nil, fenced_at: %DateTime{} = at} = entry, state) do
+    if DateTime.diff(state.now_fun.(), at) >= fence_hold_s(state) do
+      Logger.warning(
+        "k8s controller: run #{entry.run} fenced for #{fence_hold_s(state)}s: stopping it"
+      )
+
+      entry = cancel_entry(state, entry, "fenced", grace_s(state))
+      {entry, put_entry(state, entry)}
+    else
+      {entry, state}
+    end
+  end
+
+  defp fence_expiry(entry, state), do: {entry, state}
 
   # A follower that died is started again from the primary's cursor.
   defp maybe_follow(state, %{phase: :live} = entry) do
@@ -1460,6 +1540,7 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
   defp grace_s(state), do: timeout(state, "grace_s", 120)
   defp retain_failed_s(state), do: timeout(state, "retain_failed_s", 300)
+  defp fence_hold_s(state), do: timeout(state, "fence_hold_s", 1800)
 
   defp timeout(state, key, default) do
     case current_config(state) do

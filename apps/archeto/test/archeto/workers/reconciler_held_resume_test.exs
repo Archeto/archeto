@@ -11,6 +11,7 @@ defmodule Archeto.Workers.ReconcilerHeldResumeTest do
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.Worker.HeldResume
   alias Archeto.Workers.Reconciler
+  alias Archeto.Workers.Run
 
   import Archeto.LifecycleFixtures, only: [put_state!: 3]
 
@@ -98,6 +99,29 @@ defmodule Archeto.Workers.ReconcilerHeldResumeTest do
 
     assert {:ok, %{restarted: []}} =
              Reconciler.reconcile_held_resumes(defer_fun: fn _, _, _ -> flunk("closed") end)
+  end
+
+  # bd-ljxebx: the operator stopped the ticket after its resume was held; a boot sweep must
+  # not undo that. Only a human's own resume brings the ticket back.
+  test "a held resume on a ticket the operator stopped is not re-queued" do
+    issue = active_ticket!()
+    HeldResume.mark(issue.id, :resume)
+
+    Ash.create!(Run, %{
+      task_id: issue.id,
+      repo: "arbiter",
+      workspace_id: issue.workspace_id,
+      state: :finished,
+      outcome: :stopped,
+      failure_reason: "operator_stop by alice",
+      started_at: DateTime.utc_now(),
+      output_lines: []
+    })
+
+    assert {:ok, %{restarted: []}} =
+             Reconciler.reconcile_held_resumes(
+               defer_fun: fn _, _, _ -> flunk("operator-stopped ticket must not be re-queued") end
+             )
   end
 
   test "an autopilot that is not running leaves the ticket to the resume sweep" do

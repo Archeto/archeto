@@ -79,7 +79,13 @@ defmodule Archeto.Board.Autopilot do
   order, one per pass like a promotion; a second deferral of the same task
   replaces the options but keeps its place. A replay that finds the task
   already resumed, closed or gone is dropped quietly; any other failure is
-  escalated once and dropped — the queue never retries it on its own.
+  escalated once and dropped — the queue never retries it on its own. The exception
+  is a refusal for capacity (`:no_node_capacity`, `:slot_cap_full`,
+  `:account_at_capacity`): it is a fact about that moment, so the entry keeps its
+  place at the head of the queue and the next pass tries again (bd-ljxebx). An
+  *automatic* resume of a ticket the operator stopped by hand
+  (`Archeto.Worker.ResumeSlot.operator_stopped?/1`) is dropped at replay, not run;
+  a human's own resume is never dropped for that.
 
   A resume can also be deferred for the *primary's own* worker cap
   (`held_for: :local_capacity`, `Archeto.Nodes.LocalCapacity`, bd-b2iigy): a
@@ -413,6 +419,9 @@ defmodule Archeto.Board.Autopilot do
     * `:resume` — seam for tests; a 3-arity `(task_id, kind, opts)` that
       replays a deferred resume. Defaults to `Dispatch.resume/2` /
       `resume_session/2` (bd-92mx1m).
+    * `:operator_stopped` seam for tests; `(task_id) -> boolean`, whether the ticket's
+      latest implementer run was stopped by an operator. Defaults to
+      `Archeto.Worker.ResumeSlot.operator_stopped?/1` (bd-ljxebx).
     * `:local_room` — seam for tests; `(task_id)` or `(task_id, opts)`, whether
       a resume deferred `held_for: :local_capacity` could start now. Defaults to
       `Dispatch.resume_room?/2` with the resume's own options: a node with room,
@@ -633,6 +642,7 @@ defmodule Archeto.Board.Autopilot do
       snapshot: Keyword.get(opts, :snapshot, &Snapshot.load/1),
       dispatch: Keyword.get_lazy(opts, :dispatch, fn -> default_dispatch_fun(self()) end),
       resume: Keyword.get(opts, :resume, &default_resume/3),
+      operator_stopped: Keyword.get(opts, :operator_stopped, &ResumeSlot.operator_stopped?/1),
       local_room: Keyword.get(opts, :local_room, &default_local_room?/2),
       # DC8: under `enforce`, whether a resume deferred for a slot has a seat on
       # its own pool now: `(task_id, kind) -> boolean`.
@@ -1288,7 +1298,10 @@ defmodule Archeto.Board.Autopilot do
   # board's slot count does not see: a slot waiter is replayed when
   # `Archeto.Worker.ResumeSlot` finds its pool a seat (`:slot_room`), and one
   # whose pool is full does not hold back another whose pool has room.
-  defp resume_or_wait(%{deferred_resumes: [_ | _] = queue} = state, :ok, _snapshot) do
+  defp resume_or_wait(%{deferred_resumes: [_ | _]} = state, :ok, _snapshot) do
+    state = drop_operator_stopped(state)
+    queue = state.deferred_resumes
+
     case next_resume(state, queue) do
       nil ->
         waiting(state)
@@ -1300,6 +1313,33 @@ defmodule Archeto.Board.Autopilot do
   end
 
   defp resume_or_wait(state, _read_status, _snapshot), do: waiting(state)
+
+  # bd-ljxebx: an *automatic* resume of a ticket the operator stopped by hand is dropped, not
+  # replayed: the operator's stop is the later word. A human's own resume is the operator
+  # saying otherwise, so it stays.
+  defp drop_operator_stopped(%{deferred_resumes: queue} = state) do
+    {dropped, kept} =
+      Enum.split_with(queue, fn entry ->
+        entry.kind in [:resume, :resume_session] and
+          Keyword.get(entry.opts, :resume_origin) != :human and operator_stopped?(state, entry)
+      end)
+
+    Enum.each(dropped, fn entry ->
+      Logger.info(
+        "board autopilot: deferred resume of #{entry.task_id} dropped: the operator stopped the ticket"
+      )
+
+      HeldResume.clear(entry.task_id)
+    end)
+
+    %{state | deferred_resumes: kept}
+  end
+
+  defp operator_stopped?(%{operator_stopped: fun}, %{task_id: task_id}) do
+    fun.(task_id) == true
+  rescue
+    _ -> false
+  end
 
   defp next_resume(state, queue) do
     slot_waiter = Enum.find(queue, &(&1.wait == :slot and slot_room?(state, &1)))
@@ -1496,7 +1536,8 @@ defmodule Archeto.Board.Autopilot do
     end
   end
 
-  defp finish(state, %{resume: _, id: id}, result), do: finish_resume(state, id, result)
+  defp finish(state, %{resume: entry, id: id}, result),
+    do: finish_replay(state, id, result, entry)
 
   defp finish(state, %{id: id} = in_flight, result),
     do: finish_dispatch(state, id, in_flight, result)
@@ -1519,6 +1560,9 @@ defmodule Archeto.Board.Autopilot do
     :task_worker_live,
     :pulled
   ]
+
+  # bd-ljxebx: refusals that are about the moment, not the ticket: they stay queued.
+  @transient_resume_errors [:no_node_capacity, :slot_cap_full, :account_at_capacity]
 
   # bd-b2iigy: the primary filled up between the room check and the replay, and
   # `Dispatch` deferred it again (it is back in the queue, keeping no place of
@@ -1545,6 +1589,29 @@ defmodule Archeto.Board.Autopilot do
   end
 
   defp finish_resume(state, id, other), do: finish_resume(state, id, {:error, other})
+
+  # bd-ljxebx: a capacity refusal at replay (the node's seats were all taken between the
+  # room check and the placement, or it still counted a run that is gone) says nothing about
+  # the ticket. Dropping it left the ticket In progress with nobody working it, so it goes
+  # back to the head of the queue, keeping its place, for the next pass that sees room.
+  defp finish_replay(state, id, {:error, reason} = error, %{} = entry)
+       when is_tuple(reason) and tuple_size(reason) > 0 do
+    if elem(reason, 0) in @transient_resume_errors do
+      Logger.info(
+        "board autopilot: deferred resume of #{id} refused for capacity " <>
+          "(#{inspect(error_shape(reason))}); keeping it queued"
+      )
+
+      # Not an immediate re-pass: a refusal that is still true would spin. The next
+      # tick (or the event that frees room) tries again.
+      queue = Enum.reject(state.deferred_resumes, &(&1.task_id == id))
+      {{:deferred, id}, %{state | deferred_resumes: [entry | queue]}}
+    else
+      finish_resume(state, id, error)
+    end
+  end
+
+  defp finish_replay(state, id, other, _entry), do: finish_resume(state, id, other)
 
   defp finish_dispatch(state, id, _in_flight, {:ok, _}) do
     announce({:board_dispatched, id})

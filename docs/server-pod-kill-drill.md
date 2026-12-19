@@ -7,7 +7,7 @@ The drill is `scripts/e2e/server-pod-kill-drill.sh`; its harness self-test (fake
 cluster) is `scripts/e2e/server-pod-kill-drill-test.sh`. Neither runs in `mix test` or CI. The restart
 times below were measured by the coordinator on k3d; the adoption numbers wait on bd-yprynn.
 
-## What the code does today (read this before interpreting numbers)
+## What the code does today (read this before interpreting numbers; the fence rows are before bd-zeyh6x, see the next section)
 
 Two independent clocks run on the **node agent** (the `archeto-node` controller) whenever the
 primary is away. The server's own clock (`Liveness.lost_after_s`, default `fence_after_s + 30`) is
@@ -36,6 +36,45 @@ Consequences, by code reading (the drill measures each; tickets below):
   `NodeCheckoutController.authorize/2` -> `Session.checkout_context/2`) until `Nodes.Recovery` opens
   a recovery for it, and the cluster backend reports no `retained` work. Whether the salvage upload
   of a quiesced cluster run lands is exactly what the `marker_after` column tells. Ticket **bd-zeyh6x**.
+
+## What bd-zeyh6x changed (the three data-loss paths)
+
+The drill is what confirms each path below; its numbers for `--outage-s` below and above
+`restart_grace` are **not yet recorded** (the coordinator runs the matrix on k3d; see "Results").
+What the code now does, by reading and by test:
+
+1. **Self-fence deleted the pod while the primary was away.** `Backend.K8s.fence_all/0` now calls
+   `Controller.fence/2`, which **holds** the pod for `fence_hold_s` (controller `timeouts`,
+   default 1800 s, `archeto-node` chart `worker.timeouts.fence_hold_s`; 0 restores the old delete
+   at once) and only then deletes it with `grace_s`. The worker keeps running meanwhile; the pod's
+   `activeDeadlineSeconds` (`max_wall_s` + 1800) still bounds it. A primary that returns inside
+   the hold answers `hello` with `unknown` (no adoption yet), the agent quiesces the run
+   (`cancel collect: true` deletes with grace, at once even if fenced) and the snapshotter's
+   SIGTERM upload now lands against a live primary, so the work lost is **zero**, not up to
+   `snapshot_interval_s`. A `known` verdict (the session survived: a network blip) clears the fence
+   (`attach/2`, `attach_all/2`). Tests: `controller_test.exs` "fence holds the pod ...",
+   `backend/k8s_test.exs` "fence_all holds ...".
+   Residual loss: an outage longer than `fence_hold_s` + the snapshotter's window
+   (`grace_s - 15`) = 1800 + 105 s falls back to the last periodic checkpoint, as before.
+2. **Uploads for a run the new session does not know were refused (404).** Confirmed by reading:
+   `Session.checkout_context/2` answers only for a held stream or a `:pulling` recovery, the k8s
+   backend never reports `retained`, so `Session.recover/4` for a cluster run waits in `:waiting`
+   for a `retained` event that never comes and never reaches `:pulling`. `Nodes.Salvage.context/3`
+   now lets `PUT /nodes/runs/:run/checkout` and `/transcripts` (not the seed or session reads)
+   accept a cluster node's upload when the run's **live** row names the calling node and a home
+   clone exists. Tests: `salvage_test.exs`, `node_checkout_salvage_test.exs`.
+   A `:review` run's salvage context is `read_only?: true` (its checkout upload is a 403, as on the
+   regular path). `Nodes.Recovery` no longer times a cluster run out at the machine-node budget
+   (60 s), which stamped the row `node_lost` (refusing the in-flight final upload) and let the
+   Reconciler resume from the stale home clone: for a cluster node `Session.recover/4` settles
+   on the pod's `exit` (which follows the snapshotter's final upload) and the node's budget is
+   `cluster_settle_ms` (150 s: `grace_s` + margin). Tests: `session_test.exs`,
+   `recovery_test.exs` ("a cluster run is settled by its pod's exit ...").
+3. **Fence on a short blip.** A fence no longer destroys anything: pods keep running through a
+   half-open socket's `fence_after`, and a reconnect whose `hello_ok` says `known` resumes them
+   untouched. `restart_grace` stays fixed at 180 s: with the hold it no longer bounds data loss for
+   cluster nodes, only how long the agent waits before it starts the `fence_hold_s` clock, so
+   making it configurable (candidate c) is not needed.
 
 ## Setup
 

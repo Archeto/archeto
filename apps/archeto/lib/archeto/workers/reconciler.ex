@@ -674,7 +674,7 @@ defmodule Archeto.Workers.Reconciler do
   # also queue a resume for it.
   defp held_resume_due?(issue) do
     not is_nil(HeldResume.stored_kind(issue)) and is_nil(ReviewPass.stored(issue)) and
-      not live_worker_for_issue?(issue)
+      not live_worker_for_issue?(issue) and not ResumeSlot.operator_stopped?(issue.id)
   end
 
   defp do_reconcile_held_resumes(defer_fun) do
@@ -930,10 +930,11 @@ defmodule Archeto.Workers.Reconciler do
   defp describe_ids(ids), do: " (" <> Enum.join(ids, ", ") <> ")"
 
   # bd-2gc809: a ticket waiting on CI is `reconcile_ci_waits/1`'s, not a resume.
+  # bd-ljxebx: nor is a ticket an operator stopped by hand: a restart is not their say-so.
   defp skip_resume?(%Issue{} = issue),
     do:
       issue.state == :merging or review_only?(issue) or ci_waiting?(issue) or
-        live_worker_for_issue?(issue)
+        live_worker_for_issue?(issue) or ResumeSlot.operator_stopped?(issue.id)
 
   # An orphaned at-work task is re-watchable (belongs to the patrol layer)
   # when it has an open PR of its own (pr_ref) or is a review-only engagement

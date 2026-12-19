@@ -179,6 +179,39 @@ defmodule Archeto.Nodes.RecoveryTest do
     assert Recovery.unsettled(report) == []
   end
 
+  # bd-zeyh6x: a cluster pod is quiesced with its grace period and uploads its final checkpoint
+  # itself; its run is settled by the pod's exit. That can come after the machine-node budget
+  # (`node_timeout_ms`) without the row being stamped `node_lost` (which would refuse the upload).
+  test "a cluster run is settled by its pod's exit, past the machine budget, and not stamped node_lost" do
+    {:ok, %{token: token}} =
+      Nodes.mint_join_token([name: "k8s-n", kind: "cluster"], "operator:test")
+
+    {:ok, %{node: node}} = Nodes.redeem_join_token(token, %{kind: "cluster"})
+    run = run!(node)
+
+    params = %{
+      "agent_version" => @version,
+      "proto" => 1,
+      "kind" => "cluster",
+      "caps" => %{"backend" => "k8s"},
+      "capacity" => %{"suggestion" => 4},
+      "inventory" => %{"runs" => [%{"id" => run.id, "state" => "running"}], "retained" => []}
+    }
+
+    {:ok, %{pid: pid}} = Registry.attach(node, self(), params, tick_ms: :infinity)
+
+    exiter =
+      Task.async(fn ->
+        Process.sleep(500)
+        Session.node_event(pid, "exit", %{"run" => run.id, "status" => 255, "cancelled" => true})
+      end)
+
+    assert {:ok, report} = Recovery.await(opts(node_timeout_ms: 200, total_timeout_ms: 300))
+    Task.await(exiter)
+    assert report[run.id] == :collected
+    assert reload(run).state == :working
+  end
+
   test "many unreachable nodes are waited for in parallel, inside the total budget" do
     runs = for i <- 1..4, do: run!(enroll!("gone-#{i}"))
     started = System.monotonic_time(:millisecond)
