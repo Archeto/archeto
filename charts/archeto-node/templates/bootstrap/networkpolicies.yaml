@@ -88,10 +88,10 @@ spec:
             cidr: {{ . }}
         {{- end }}
       ports:
+        {{- range .Values.networkPolicy.apiServerPorts }}
         - protocol: TCP
-          port: 6443
-        - protocol: TCP
-          port: 443
+          port: {{ . }}
+        {{- end }}
     - to:
         - namespaceSelector:
             matchLabels:
@@ -111,8 +111,11 @@ spec:
             cidr: {{ . }}
         {{- end }}
       ports:
+        {{- /* After DNAT the policy can see the backend's port, not primary.url's. */}}
+        {{- range (default (list (include "archeto-node.urlPort" (required "primary.url is required" .Values.primary.url) | int)) .Values.networkPolicy.controllerEgress.primaryPorts) }}
         - protocol: TCP
-          port: {{ include "archeto-node.urlPort" (required "primary.url is required" .Values.primary.url) }}
+          port: {{ . }}
+        {{- end }}
     {{- else if eq .Values.reach.mode "proxy" }}
     - to:
         {{- range (required "reach.proxy.cidrs is required for reach.mode=proxy" .Values.reach.proxy.cidrs) }}

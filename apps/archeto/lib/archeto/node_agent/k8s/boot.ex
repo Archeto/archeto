@@ -134,7 +134,7 @@ defmodule Archeto.NodeAgent.K8s.Boot do
     env = Keyword.get_lazy(opts, :env, &System.get_env/0)
 
     with {:ok, endpoint} <- step(:primary_url, primary_endpoint(opts, env)),
-         {:ok, req_options} <- step(:proxy, req_options(opts, endpoint.proxy)),
+         {:ok, req_options} <- step(:proxy, req_options(opts, endpoint.proxy, endpoint.ca_file)),
          {:ok, client} <- step(:kubernetes_api, client(opts)),
          k8s_version = k8s_version(client),
          {:ok, credential, state} <-
@@ -177,9 +177,23 @@ defmodule Archeto.NodeAgent.K8s.Boot do
     Config.primary_endpoint(Keyword.merge(opts, env: env, primary_url: url))
   end
 
+  # ARB_PRIMARY_CA_FILE: a primary behind a private CA.
+  defp with_ca(base, nil), do: base
+
+  defp with_ca(base, ca_file) do
+    Keyword.update(base, :connect_options, [transport_opts: [cacertfile: ca_file]], fn conn ->
+      Keyword.update(
+        conn,
+        :transport_opts,
+        [cacertfile: ca_file],
+        &Keyword.put(&1, :cacertfile, ca_file)
+      )
+    end)
+  end
+
   # Every HTTP call to the primary goes through the proxy the WebSocket uses.
-  defp req_options(opts, proxy) do
-    base = Keyword.get(opts, :req_options, [])
+  defp req_options(opts, proxy, ca_file) do
+    base = with_ca(Keyword.get(opts, :req_options, []), ca_file)
 
     case WsClient.parse_proxy(proxy) do
       {:ok, nil} ->

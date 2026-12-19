@@ -1,8 +1,32 @@
 # Archeto
 
-**Archeto** is an AI-driven ticket tracker and autonomous coding agent harness. It coordinates work across your projects through a CLI (`archeto`), MCP tools for a coordinator agent, and a LiveView dashboard. Tasks are tracked as **tickets**, dispatched to **worker** agents for autonomous execution in isolated git worktrees, and merged through a **ReviewGate** and **merge queue** for code quality and safety.
+**Archeto** turns tickets into reviewed, merged code. You file a ticket, an AI coding agent (a **worker**) does the work in its own git worktree on your machine, a **review gate** checks the result, and a **merge queue** lands it. You watch from a dashboard in your browser or the desktop app, or from the `archeto` command line.
 
-## Prerequisites
+**Works with Elixir repos today; Go, TypeScript and Python next.**
+
+## Install
+
+```sh
+brew tap archeto/tap
+brew install --cask archeto-desktop    # desktop app
+brew install archeto                   # the archeto CLI
+```
+
+No Homebrew, or on Linux? Download the release's `install.sh`, read it, then run it. Every option, including the Linux server, is in [Install](docs/user/install.md).
+
+## Where next
+
+- [Quick start](docs/user/quick-start.md): from install to your first merged ticket, about 15 minutes.
+- [Free and Pro](docs/user/free-and-pro.md): what the free core includes, and what the paid tiers will add.
+- [User guide](docs/user/index.md): every page for people using Archeto.
+
+**Licence:** source-available under the [Functional Source License (FSL-1.1-ALv2)](LICENSE). Free to use, modify and self-host; each release becomes Apache-2.0 after two years. See [Licensing Model](docs/licensing-model.md).
+
+## Developing
+
+Everything from here down is for working on Archeto itself. To use it, the guides above are all you need.
+
+### Prerequisites
 
 - **Elixir 1.20+ / Erlang 29+** — [mise](https://mise.jdx.dev/) is the
   recommended way to install. With mise installed:
@@ -24,7 +48,7 @@
 
 Archeto's datastore is **SQLite** — no database server or Docker is required.
 
-## Install (development)
+### Build from source
 
 ```sh
 # 1. Clone
@@ -176,7 +200,7 @@ To run Archeto as a self-contained OTP release under a systemd user unit, instal
 archeto install service
 ```
 
-This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. An older install keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` <!-- rename:keep: older installs keep these footprint names until migrated --> (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
+This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`ARCHETO_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
 
 `archeto install service` only writes the release-shaped unit above. There is no
 CLI command yet for a dev-mode unit (one whose `ExecStart` runs
@@ -221,7 +245,7 @@ archeto server doctor     # confirm CLI and server report the same version
 `archeto server deploy --git-pull` does the pull → rebuild → restart → migrate
 sequence for you: `git pull --ff-only` on `main`, rebuild and install the CLI
 escript if `apps/archeto_cli` changed, then restart Phoenix — via
-`systemctl --user restart archeto` when the systemd unit is present (older installs keep their original unit name), a plain
+`systemctl --user restart archeto` when the systemd unit is present, a plain
 process bounce otherwise. The restart's boot sequence (`Boot.Migrator`)
 applies any pending migrations before the endpoint opens, so migrations are
 never run against the live server. **Do not `git pull` by hand first** — the
@@ -259,7 +283,7 @@ archeto server deploy --version v1.2.3
 
 This is the primary path, and the **"Update to vX.Y.Z"** button in the dashboard's update banner runs the same command. The full runbook is [docs/self-update.md](docs/self-update.md).
 
-It resolves the release repo (`WARDMAST_RELEASE_REPO`, else the running server's own release metadata, else the repo your `archeto` was built from — and says which), downloads the release tarball + checksum from GitHub Releases, verifies the SHA-256, unpacks it, takes an **integrity-checked online backup of the database** into `<data-home>/snapshots/` (aborting if that fails), atomically swaps `current`, restarts the service, and health-checks it. If it doesn't come back green it rolls back to the last-known-good release — and when the new release had migrations, **restores the backup first**. After a green deploy it installs the matching `archeto` escript. `archeto doctor` reports the last deploy (tag, time, outcome, backup path).
+It resolves the release repo (`ARCHETO_RELEASE_REPO`, else the running server's own release metadata, else the repo your `archeto` was built from — and says which), downloads the release tarball + checksum from GitHub Releases, verifies the SHA-256, unpacks it, takes an **integrity-checked online backup of the database** into `<data-home>/snapshots/` (aborting if that fails), atomically swaps `current`, restarts the service, and health-checks it. If it doesn't come back green it rolls back to the last-known-good release — and when the new release had migrations, **restores the backup first**. After a green deploy it installs the matching `archeto` escript. `archeto doctor` reports the last deploy (tag, time, outcome, backup path).
 
 #### Migration ordering, and rollback across a migration
 
@@ -310,14 +334,14 @@ old release) rather than a green-wait timeout, the message says the new
 release's migrations *may* have been applied rather than claiming they were —
 a release that never booted never ran its boot migrator.
 
-### Worker jail unmask (`WARDMAST_WORKER_JAIL_UNMASK`)
+### Worker jail unmask (`ARCHETO_WORKER_JAIL_UNMASK`)
 
 The worker jail hides credential directories such as `~/.config/glab-cli`. To
-re-expose one, set `WARDMAST_WORKER_JAIL_UNMASK` (e.g. in `~/.archeto/archeto.env`)
+re-expose one, set `ARCHETO_WORKER_JAIL_UNMASK` (e.g. in `~/.archeto/archeto.env`)
 to colon- or comma-separated absolute paths; `~` expands against `HOME`:
 
 ```sh
-echo "WARDMAST_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.archeto/archeto.env
+echo "ARCHETO_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.archeto/archeto.env
 ```
 
 Malformed (non-absolute) entries are skipped with a warning and never block
@@ -325,7 +349,7 @@ boot. Don't use `ERL_FLAGS=-archeto worker_jail_unmask ...`: systemd strips the
 quotes and every release then refuses to boot. `archeto server doctor` lists the
 unmasked paths ("worker jail unmask").
 
-### Server bind address (`WARDMAST_BIND_ADDRESS`)
+### Server bind address (`ARCHETO_BIND_ADDRESS`)
 
 The dashboard's auth model is "a loopback peer is trusted; there is no login" —
 LiveView pages, including a terminal into every worker session, have no
@@ -338,15 +362,15 @@ prod/release, in dev and runtime config alike.
 with a permissive security group. An install that relied on that for remote
 access will stop being reachable after upgrading. Use an SSH port-forward
 instead (`ssh -L 4848:127.0.0.1:4848 <host>`), which needs no server-side
-change; or, if off-loopback really is required, set `WARDMAST_BIND_ADDRESS`
+change; or, if off-loopback really is required, set `ARCHETO_BIND_ADDRESS`
 explicitly (below) — `archeto server doctor` will keep warning about it every time
 as a reminder of the exposure.
 
-To bind elsewhere, set `WARDMAST_BIND_ADDRESS` to any address `:inet.parse_address/1`
+To bind elsewhere, set `ARCHETO_BIND_ADDRESS` to any address `:inet.parse_address/1`
 accepts (e.g. `0.0.0.0`, `::`, a specific interface IP):
 
 ```sh
-echo "WARDMAST_BIND_ADDRESS=0.0.0.0" >> ~/.archeto/archeto.env
+echo "ARCHETO_BIND_ADDRESS=0.0.0.0" >> ~/.archeto/archeto.env
 ```
 
 Any non-loopback value logs a boot `WARNING` naming the exposure, and
@@ -438,13 +462,13 @@ By default, `archeto` talks to a local server on `http://127.0.0.1:4848` (loopba
 - **Local loopback** (`ARB_HOST` unset or `http://127.0.0.1:4848`) needs no `ARB_TOKEN` from your own shell: `archeto` mints a short-lived token over the operator socket for each invocation (bd-asawcq). The server itself no longer exempts localhost; a bare `curl` to `/api` gets 401.
 - **Remote access** requires both `ARB_HOST` and `ARB_TOKEN`, *and* the server
   must be reachable at that address in the first place — since the server now
-  binds loopback-only by default (above), that means either `WARDMAST_BIND_ADDRESS`
+  binds loopback-only by default (above), that means either `ARCHETO_BIND_ADDRESS`
   set server-side, or reaching it through an SSH port-forward / VPN tunnel that
   terminates on `127.0.0.1` locally. The API's own token check is unaffected
   either way; only the dashboard's login-free LiveView pages are the reason to
-  prefer a tunnel over a raw `WARDMAST_BIND_ADDRESS` override.
+  prefer a tunnel over a raw `ARCHETO_BIND_ADDRESS` override.
 
-### Encryption key (`WARDMAST_CLOAK_KEY`) — required
+### Encryption key (`ARCHETO_CLOAK_KEY`) — required
 
 Archeto encrypts workspace secrets (tracker / merger credentials) at rest using
 AES-256-GCM via [`ash_cloak`](https://hex.pm/packages/ash_cloak). **The server
@@ -452,11 +476,11 @@ refuses to start without an encryption key.** Generate a 32-byte Base64 key and
 add it to your environment before deploying:
 
 ```sh
-echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> ~/.archeto/archeto.env
+echo "ARCHETO_CLOAK_KEY=$(openssl rand -base64 32)" >> ~/.archeto/archeto.env
 # (for a non-service run, put it in the project-root .archeto.env or export it)
 ```
 
-`archeto install service` forwards `WARDMAST_CLOAK_KEY` from the installing shell
+`archeto install service` forwards `ARCHETO_CLOAK_KEY` from the installing shell
 into `~/.archeto/archeto.env` automatically if it is set. Treat this key like a
 database password: back it up and keep it stable — rotating it (re-encrypting
 existing secrets) is a separate runbook and is not yet automated. Losing it
@@ -685,8 +709,8 @@ or set `ARB_ALLOW_FANOUT=1`.
 The OTP apps, modules and release are `Archeto.*` (release binary
 `bin/archeto`, config `config :archeto`). Operator environment variables are
 read as `ARCHETO_*` first, then `WARDMAST_*`; the legacy `ARB_*` / `ARBITER_*` spelling still works
-and logs a one-time deprecation warning (`WARDMAST_CLOAK_KEY` for
-`ARBITER_CLOAK_KEY`, `WARDMAST_DATA_HOME` for `ARB_DATA_HOME`, ...). The
+and logs a one-time deprecation warning (`ARCHETO_CLOAK_KEY` for
+`ARBITER_CLOAK_KEY`, `ARCHETO_DATA_HOME` for `ARB_DATA_HOME`, ...). The
 variables the server exports to workers and the `archeto` CLI (`ARB_TOKEN`,
 `ARB_HOST`, `ARB_WORKSPACE`, `ARB_WORKER_BEAD_ID`, ...) are stable. <!-- rename:keep: functional env var names the code reads -->
 
@@ -696,14 +720,14 @@ variables the server exports to workers and the `archeto` CLI (`ARB_TOKEN`,
 
 Architecture and design decision records live in [`docs/`](docs/):
 
-- [Licensing Model & Open-Core Architecture](docs/licensing-model.md) — Core vs. Pro distribution, license choices, CLA requirements, and extension seams.
+- [Licensing Model](docs/licensing-model.md) — the core licence, paid-tier boundary, CLA and extension seams.
 - [Core/Pro Extension Seams](docs/pro-extension-seams.md) — Inventory and gap analysis of core/Pro extension seams.
 - [Pluggable Agent Harness Design](docs/agent-harness-design.md) — Pluggable agent adapters and routing policies.
 - [MCP Server Design](docs/mcp-server-design.md) — Streamable HTTP MCP server architecture.
 - [Quota and Auth Posture](docs/quota-and-auth.md) — Provider quota management and credential lifecycle.
 - [Worker Security Policy](docs/worker-security.md) — Execution sandbox and security isolation for agent workers.
 - [Remote Access](docs/remote-access.md) — Connecting to dashboard and sessions over SSH tunnels.
-- [Remote Workers Runbook](docs/remote-workers-runbook.md) — Joining, operating and debugging remote worker nodes.
+- [Remote Workers Runbook](docs/remote-workers-runbook.md) — Remote execution is a Pro feature, included in current releases as a preview. Joining, operating and debugging remote worker nodes.
 - [Operating Archeto on Postgres](docs/postgres-operations.md) — Config, TLS, pooling, backups, sizing, and the two-flavour developer note.
 
 ## Contributing
@@ -727,5 +751,5 @@ dependencies and their licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_P
 
 Archeto follows an open-core model: future commercially-licensed components ship
 as separate packages and are not covered by this repository's license. See
-[Licensing Model & Open-Core Architecture](docs/licensing-model.md) for details.
+[Licensing Model](docs/licensing-model.md) for details.
 

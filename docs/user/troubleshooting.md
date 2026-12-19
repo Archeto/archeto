@@ -26,11 +26,11 @@ log, with secrets redacted. Read it before you attach it anywhere.
 - Is the server running? Desktop app: is it open (tray icon)? Service:
   `systemctl --user status archeto.service`, or on macOS
   `launchctl print gui/$(id -u)/com.archeto.server`.
-- Wrong data home or port. The desktop app on macOS keeps data in
-  `~/Library/Application Support/Wardmast`; point the CLI there with
-  `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
+- Wrong data home or port. The desktop app on macOS keeps data in its own
+  folder under `~/Library/Application Support`; point the CLI there with
+  `export ARCHETO_DATA_HOME="$HOME/Library/Application Support/<the app's folder>"`.
   `archeto server doctor` flags a data-home mismatch. The desktop app picks a
-  free port if 4848 is taken; the CLI follows `WARDMAST_PORT` if set.
+  free port if 4848 is taken; the CLI follows `ARCHETO_PORT` if set.
 - `archeto: command not found`: add `~/.local/bin` to `PATH`.
 - Version mismatch between `archeto` and the server: `archeto self-update`, or
   upgrade the server ([Upgrade](upgrade.md)).
@@ -39,11 +39,11 @@ log, with secrets redacted. Read it before you attach it anywhere.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Boot fails mentioning `WARDMAST_CLOAK_KEY` | The encryption key is missing or its pointer cannot be resolved. Server install: add the key to `archeto.env`. Restore it from your backup if you lost it ([key recovery](backup-and-key-recovery.md)). |
+| Boot fails mentioning the encryption key (`ARCHETO_CLOAK_KEY`) | The encryption key is missing or its pointer cannot be resolved. Server install: add the key to `archeto.env`. Restore it from your backup if you lost it ([key recovery](backup-and-key-recovery.md)). |
 | Desktop app refuses to start, naming a keychain item | Keychain locked or unreachable, or the item is missing. Unlock it, or restore the item from your key backup. On Linux this needs a running Secret Service and `secret-tool`. |
-| Desktop app refuses, naming `wardmast.service` | A systemd service already runs on the same data home. Stop it (`systemctl --user stop wardmast.service`). |
+| Desktop app refuses, naming a systemd service | A systemd user service already runs on the same data home. Stop it (`systemctl --user stop archeto.service`). |
 | Desktop window shows a failure page with output | The server did not become ready after three tries. Read the output, fix, and press **Try again**. Quit still works. |
-| Port already in use | Another server holds 4848. Stop it, or set `WARDMAST_PORT`. |
+| Port already in use | Another server holds 4848. Stop it, or set `ARCHETO_PORT`. |
 | macOS: "cannot be opened because the developer cannot be verified" | The app or tarball is unsigned or quarantined. Only after the checksum matched, clear it: `xattr -dr com.apple.quarantine <path>`. See [running on macOS](../running-on-macos.md). |
 
 Logs: the journal for a systemd service

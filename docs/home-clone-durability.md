@@ -15,8 +15,8 @@ them when it is gone. It never pushes a work-in-progress ref to the forge.
 
 | Setting | Effect |
 | --- | --- |
-| `WARDMAST_HOME_BUNDLES=on` / `off` | forces mirroring (and the rebuild) on or off |
-| unset (default) | on exactly when `WARDMAST_OBJECT_STORE=s3` |
+| `ARCHETO_HOME_BUNDLES=on` / `off` | forces mirroring (and the rebuild) on or off |
+| unset (default) | on exactly when `ARCHETO_OBJECT_STORE=s3` |
 
 A host install on the default `Local` store keeps its clones on its own disk and
 writes nothing. `config :archeto, :home_bundles, enabled: true | false | :auto`

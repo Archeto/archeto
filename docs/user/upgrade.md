@@ -17,7 +17,7 @@ be interrupted and automatically resumed.
 On the desktop app the update is downloaded from the project's GitHub
 Releases and installed only after its signature, checksum, platform and
 version all verify. Nothing is installed without your click. To turn off the
-update check, set `WARDMAST_UPDATE_CHECK=0` for the server.
+update check, set `ARCHETO_UPDATE_CHECK=0` for the server.
 
 The banner then shows *Updating to vX…* and, when the server is back, the
 result: success, or the rollback and where the backup is.

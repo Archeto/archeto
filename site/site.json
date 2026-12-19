@@ -11,8 +11,8 @@
   "verify_docs_path": "docs/release-process.md#verifying-a-download",
   "unsigned_docs_path": "docs/user/install.md",
   "pricing": {
-    "pro": { "checkout_url": null, "price": null, "waitlist_url": null },
+    "pro": { "checkout_url": null, "price": null, "waitlist_url": "https://tally.so/r/0VMg0B" },
     "team": { "checkout_url": null, "price": null }
   },
-  "legal": { "privacy_url": null, "terms_url": null, "entity": null }
+  "legal": { "privacy_url": "https://github.com/Archeto/archeto/blob/main/docs/privacy-policy.md", "terms_url": null, "entity": null, "contact_email": "support@archeto.dev" }
 }

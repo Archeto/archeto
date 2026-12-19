@@ -216,6 +216,24 @@ defmodule Archeto.Nodes.ClusterInstallTest do
                @controller
     end
 
+    # bd-yprynn: a pod-mode server names the release's own controller image (GHCR), which
+    # is not under `nodes.registry`; it is still the canary's image. Any other ref outside
+    # the registry is not.
+    test "the canary accepts the release controller image a pod-mode server names" do
+      release = "ghcr.io/archeto/archeto-controller@sha256:" <> String.duplicate("c", 64)
+      elsewhere = "evil.example.test/archeto/controller@sha256:" <> String.duplicate("c", 64)
+
+      assert ClusterInstall.controller_facts(
+               published: [%{kind: :controller, ref: release}],
+               images: []
+             ).canary_image == release
+
+      assert ClusterInstall.controller_facts(
+               published: [%{kind: :controller, ref: elsewhere}],
+               images: []
+             ).canary_image == nil
+    end
+
     # bd-b2t0kw: what a cluster controller needs before it advertises `caps.agy`: a
     # published worker image that carries agy (`arbiter.cli-providers` has `gemini`) and
     # a service-account key the primary can hand its agy pods. Booleans, never a value.

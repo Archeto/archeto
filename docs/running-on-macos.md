@@ -29,15 +29,15 @@ This:
 
 1. Records the checkout as the project root, so `arb start/restart/update`
    resolve it from any directory.
-2. Writes `<arbiter_home>/wardmast.env` (captured secrets and `PATH`) and the
-   wrapper `<arbiter_home>/launchd-run.sh`, which loads that env file and then
+2. Writes `<data home>/archeto.env` (captured secrets and `PATH`) and the
+   wrapper `<data home>/launchd-run.sh`, which loads that env file and then
    `exec`s the checkout's `.run-server.sh`.
-3. Writes `~/Library/LaunchAgents/com.wardmast.server.plist` and loads it into
+3. Writes `~/Library/LaunchAgents/com.archeto.server.plist` and loads it into
    your `gui/<uid>` launchd domain (`launchctl bootstrap` + `enable`).
 
 The agent has `RunAtLoad` and `KeepAlive = {SuccessfulExit = false}`: it starts
 at login and is respawned after a crash (10 s throttle), but a clean exit or
-`bootout` leaves it stopped. Output goes to `<arbiter_home>/log/wardmast.log`.
+`bootout` leaves it stopped. Output goes to `<data home>/log/archeto.log`.
 
 Refused with an explanatory message: installing while a system-wide
 LaunchDaemon exists (see below), and running from a directory that is not a
@@ -48,32 +48,32 @@ source checkout without a release install.
 | Command | Effect |
 | --- | --- |
 | `arb restart` | `launchctl kickstart -k` (bootstraps the plist if not loaded) |
-| `launchctl bootout gui/$(id -u)/com.wardmast.server` | Stop the service (unloads the job so `KeepAlive` does not respawn it) |
-| `launchctl print gui/$(id -u)/com.wardmast.server` | Show service state |
+| `launchctl bootout gui/$(id -u)/com.archeto.server` | Stop the service (unloads the job so `KeepAlive` does not respawn it) |
+| `launchctl print gui/$(id -u)/com.archeto.server` | Show service state |
 | `arb install service --uninstall` | unloads the job and removes the plist (idempotent) |
 
 Re-run `arb install service` after changing `PATH` or secrets to refresh
-`wardmast.env`.
+`archeto.env`.
 
 ### Data home pin
 
 launchd runs the job with your real `HOME`, not the installing shell's
 environment, so a release install (agent, daemon and the Linux systemd unit)
-exports `WARDMAST_DATA_HOME` (and the legacy `ARB_DATA_HOME`) in the plist, always,
-even when it equals `~/.wardmast`. The install summary prints the resolved data
+exports `ARCHETO_DATA_HOME` (and the legacy `ARB_DATA_HOME`) in the plist, always,
+even when it equals `~/.archeto`. The install summary prints the resolved data
 home and where it came from:
 
 | Source | When |
 | --- | --- |
-| explicit env | `WARDMAST_DATA_HOME` (or legacy `ARB_DATA_HOME`) was set in the installing shell |
-| ARB_HOME release | release install with `ARB_HOME` set: `<ARB_HOME>/.wardmast`, or `ARB_HOME` itself when `current/` lives there |
-| default | `<HOME>/.wardmast` (so `HOME=<dir> arb install service` uses `<dir>/.wardmast`) |
+| explicit env | `ARCHETO_DATA_HOME` (or legacy `ARB_DATA_HOME`) was set in the installing shell |
+| ARB_HOME release | release install with `ARB_HOME` set: `<ARB_HOME>/.archeto`, or `ARB_HOME` itself when `current/` lives there |
+| default | `<HOME>/.archeto` (so `HOME=<dir> arb install service` uses `<dir>/.archeto`) |
 
 A source-checkout (dev) install never derives the data home from `ARB_HOME`
-(that is the checkout); it exports `WARDMAST_DATA_HOME` only when you set it
+(that is the checkout); it exports `ARCHETO_DATA_HOME` only when you set it
 explicitly. `HOME` itself is never written to the plist or unit. A scratch
-install (data home other than your real `~/.wardmast`) warns when
-`com.wardmast.server` is already installed: the label is global per user, so it
+install (data home other than your real `~/.archeto`) warns when
+`com.archeto.server` is already installed: the label is global per user, so it
 replaces that job. Re-run `arb install service` after upgrading to pick up the pin.
 
 ## Team Mac: system-wide LaunchDaemon
@@ -94,18 +94,18 @@ Linux team host uses the systemd system service, `sudo archeto install service
    your macOS version before using it:
 
    ```sh
-   sudo sysadminctl -addUser _wardmast -fullName "Archeto service" \
-     -home /Users/_wardmast -shell /usr/bin/false -password -
-   sudo createhomedir -c -u _wardmast   # if /Users/_wardmast was not created
+   sudo sysadminctl -addUser _archeto -fullName "Archeto service" \
+     -home /Users/_archeto -shell /usr/bin/false -password -
+   sudo createhomedir -c -u _archeto   # if /Users/_archeto was not created
    ```
 
    Hide it from the login window if you like
-   (`sudo dscl . create /Users/_wardmast IsHidden 1`).
+   (`sudo dscl . create /Users/_archeto IsHidden 1`).
 
 2. **Install**, as root (the daemon itself never runs as root):
 
    ```sh
-   sudo archeto install service --system                    # account _wardmast
+   sudo archeto install service --system                    # account _archeto
    sudo archeto install service --system --service-user ci  # or another account
    ```
 
@@ -113,18 +113,18 @@ Linux team host uses the systemd system service, `sudo archeto install service
    daemon is release mode only; it never runs out of someone's checkout:
 
    ```sh
-   sudo -H -u _wardmast archeto server deploy
+   sudo -H -u _archeto archeto server deploy
    ```
 
-4. **Verify**: `sudo launchctl print system/com.wardmast.server`, then
+4. **Verify**: `sudo launchctl print system/com.archeto.server`, then
    `archeto doctor`: the `launchd mode` check reports `daemon mode` and the
    account (the agent reports `agent mode`).
 
 What `--system` does, in order: refuses unless root; refuses `root` or any
 uid-0 account as the service user; refuses while the per-user LaunchAgent is
 installed (two servers would fight over the one port; remove one first);
-creates `<service home>/.wardmast` (mode `0700`, owned by the account);
-captures secrets and `PATH` into its `wardmast.env`; writes the env-sourcing
+creates `<service home>/.archeto` (mode `0700`, owned by the account);
+captures secrets and `PATH` into its `archeto.env`; writes the env-sourcing
 wrapper; writes the plist; creates the log directory; `launchctl bootstrap
 system`. Re-running is idempotent. `sudo archeto install service --system
 --uninstall` unloads and removes the plist only. The account, its data and
@@ -133,7 +133,7 @@ refused the same way.
 
 Secret capture reads the *installing* environment, and `sudo` strips most of
 it, so expect to add API keys and tokens to
-`<service home>/.wardmast/wardmast.env` yourself (or use the `*_REF` secret
+`<service home>/.archeto/archeto.env` yourself (or use the `*_REF` secret
 manager pointers, see [secrets-at-rest.md](secrets-at-rest.md)). The captured
 `PATH` is root's; make sure the Homebrew directories are on it
 (`archeto doctor` checks).
@@ -142,13 +142,13 @@ manager pointers, see [secrets-at-rest.md](secrets-at-rest.md)). The captured
 
 | Thing | Agent (default) | Daemon (`--system`) |
 | --- | --- | --- |
-| Plist | `~/Library/LaunchAgents/com.wardmast.server.plist` | `/Library/LaunchDaemons/com.wardmast.server.plist`, `root:wheel`, `0644` |
+| Plist | `~/Library/LaunchAgents/com.archeto.server.plist` | `/Library/LaunchDaemons/com.archeto.server.plist`, `root:wheel`, `0644` |
 | launchd domain | `gui/<uid>` | `system` |
 | Runs as | the logged-in user | `UserName`/`GroupName` of the service account |
 | Starts | at login | at boot |
-| Data home | `~/.wardmast` | `<service home>/.wardmast`, `0700`, service account only |
-| Log | `<data home>/log/wardmast.log` | `/Library/Logs/Wardmast/wardmast.log` (`0750`, service account) |
-| Restart / stop | `arb restart`, `launchctl bootout gui/<uid>/…` | `sudo launchctl kickstart -k system/com.wardmast.server`, `sudo launchctl bootout system/com.wardmast.server` |
+| Data home | `~/.archeto` | `<service home>/.archeto`, `0700`, service account only |
+| Log | `<data home>/log/archeto.log` | `/Library/Logs/Archeto/archeto.log` (`0750`, service account) |
+| Restart / stop | `arb restart`, `launchctl bootout gui/<uid>/…` | `sudo launchctl kickstart -k system/com.archeto.server`, `sudo launchctl bootout system/com.archeto.server` |
 
 `archeto restart` run without root against a daemon stops with a "needs root"
 hint (the `sudo launchctl kickstart -k` command) and does not touch launchd.
@@ -159,9 +159,9 @@ The point of the daemon is a service that does not belong to any one person's
 login. Read these before putting it on a shared machine:
 
 - **Data is private to the service account.** The data home is `0700`: the
-  database, `wardmast.env` (captured secrets) and the run directory are not
+  database, `archeto.env` (captured secrets) and the run directory are not
   readable by the host's other users. Operators read logs with `sudo`
-  (`/Library/Logs/Wardmast` is `0750`).
+  (`/Library/Logs/Archeto` is `0750`).
 - **The plist is the privilege boundary.** launchd only trusts a daemon plist
   that is root-owned and not group/world-writable, which is how the installer
   writes it; `archeto doctor` warns if it is not, and warns if a daemon plist
@@ -183,7 +183,7 @@ login. Read these before putting it on a shared machine:
   server's user is the service account, so a team member's own login is a
   *foreign uid* and is refused by design: being an admin on the box is not
   operator proof. Operator actions are performed *as the service account*,
-  from outside the server's process tree (`sudo -H -u _wardmast archeto mcp token
+  from outside the server's process tree (`sudo -H -u _archeto archeto mcp token
   mint`), which makes "who may be operator" an explicit `sudoers` decision
   instead of an accident of who is logged in.
   On macOS the socket identifies the caller with `LOCAL_PEERCRED` (uid) and
@@ -207,33 +207,32 @@ login. Read these before putting it on a shared machine:
 The installer, plist and doctor check are covered by unit tests with a stubbed
 `launchctl`/`dscl`/`chown` runner; none of it has been run against a real
 launchd. Before relying on it, run through the steps above once on the
-target Mac and confirm `sudo launchctl print system/com.wardmast.server`
+target Mac and confirm `sudo launchctl print system/com.archeto.server`
 shows `state = running` and the process owner is the service account.
 
 ## Release install (Apple Silicon)
 
-Each tagged release publishes `arbiter-<tag>-darwin-arm64.tar.gz` and its
+Each tagged release publishes `archeto-<tag>-darwin-arm64.tar.gz` and its
 `.sha256` on the GitHub Release. Apple Silicon gets `darwin-arm64`; Intel Macs get
-`arbiter-<tag>-darwin-x86_64.tar.gz` (built on the `macos-15-intel` runner; `arb server deploy`
+`archeto-<tag>-darwin-x86_64.tar.gz` (built on the `macos-15-intel` runner; `arb server deploy`
 picks the right one). The tarball is the OTP release tree (no Erlang/Elixir needed), its
 Mach-O files are **ad-hoc codesigned** (not notarized or Developer-ID signed),
 and it contains no systemd unit.
 
 ```sh
 TAG=vX.Y.Z
-D="$HOME/.wardmast"                     # the data home
+D="$HOME/.archeto"                     # the data home
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
-gh release download "$TAG" -R <owner>/<repo> -p "arbiter-$TAG-darwin-arm64.tar.gz*"
-shasum -a 256 -c "arbiter-$TAG-darwin-arm64.tar.gz.sha256"
-tar -xzf "arbiter-$TAG-darwin-arm64.tar.gz" -C "$D/releases/$TAG"
+gh release download "$TAG" -R <owner>/<repo> -p "archeto-$TAG-darwin-arm64.tar.gz*"
+shasum -a 256 -c "archeto-$TAG-darwin-arm64.tar.gz.sha256"
+tar -xzf "archeto-$TAG-darwin-arm64.tar.gz" -C "$D/releases/$TAG"
 ln -sfn "releases/$TAG" "$D/current"
 ```
 
 Then install the `arb` CLI from the same release and register the service:
 `arb install service` writes the LaunchAgent so it runs
-`<data-home>/current/bin/archeto start` (`current/bin/wardmast` for a
-`com.wardmast.server` job installed before R5). Verify with `arb doctor`.
+`<data-home>/current/bin/archeto start`. Verify with `arb doctor`.
 
 ### Running `archeto` without a system Erlang
 
@@ -266,9 +265,9 @@ set the attribute.
 If you downloaded in a browser, clear it on the unpacked tree before first run:
 
 ```sh
-xattr -dr com.apple.quarantine "$HOME/.wardmast/releases/$TAG"   # or: xattr -cr
-xattr -lr "$HOME/.wardmast/releases/$TAG" | head                 # quarantine should be gone
-find "$HOME/.wardmast/releases/$TAG/" -type f \( -perm +111 -o -name '*.so' \) | while read f; do
+xattr -dr com.apple.quarantine "$HOME/.archeto/releases/$TAG"   # or: xattr -cr
+xattr -lr "$HOME/.archeto/releases/$TAG" | head                 # quarantine should be gone
+find "$HOME/.archeto/releases/$TAG/" -type f \( -perm +111 -o -name '*.so' \) | while read f; do
   file -b "$f" | grep -q Mach-O && { codesign --verify --strict "$f" || echo "UNSIGNED: $f"; }
 done
 ```
@@ -305,7 +304,7 @@ migrations; see [self-update.md](self-update.md#rollback-and-restoring-the-backu
 To roll back by hand:
 
 ```sh
-launchctl bootout gui/$(id -u)/com.wardmast.server      # stop first
+launchctl bootout gui/$(id -u)/com.archeto.server      # stop first
 cp "$D/snapshots/wardmast-pre-$TAG-<utc>.sqlite3" <database path>   # only if the new release ran migrations
 ln -sfn "releases/<previous-tag>" "$D/current"
 arb restart
@@ -320,7 +319,7 @@ aside rather than deleting it.
 | --- | --- | --- |
 | Terminal sessions (`arb-session-*`) | **Supported, without a scope.** Each session is a detached tmux server (`Archeto.Sessions.Runner.Darwin`) in `/tmp/arb-<hash>/sessions` (short, `0700`: macOS's 104-byte socket limit rules out `$TMPDIR`), tracked by a pidfile plus `tmux has-session`. They survive a server restart (`AbandonProcessGroup = true`) and are re-adopted at boot. A stop is `tmux kill-server` + `SIGTERM`, not a cgroup kill, so a deliberately `nohup`-ed grandchild can outlive it. `arb session list` / `attach` work with the server down. | Supported (systemd scope) |
 | Worker sandbox | **None.** Workers run unconfined as your user. | bwrap sandbox |
-| Per-worker memory cap | **Optional, best-effort.** There is no cgroup equivalent, so nothing is enforced by the kernel. Set `WARDMAST_WORKER_MEMORY_MAX` (e.g. `12G`, `40%`) and a watchdog polls the RSS of each worker's process group every 5 s and kills the group over the cap, recording `memory_cap_exceeded`. Off unless set; see [worker-memory-cap.md](worker-memory-cap.md#on-macos-an-optional-rss-watchdog). A runaway can outgrow the cap between polls. | systemd cgroup limits (default 40% of RAM) |
+| Per-worker memory cap | **Optional, best-effort.** There is no cgroup equivalent, so nothing is enforced by the kernel. Set `ARCHETO_WORKER_MEMORY_MAX` (e.g. `12G`, `40%`) and a watchdog polls the RSS of each worker's process group every 5 s and kills the group over the cap, recording `memory_cap_exceeded`. Off unless set; see [worker-memory-cap.md](worker-memory-cap.md#on-macos-an-optional-rss-watchdog). A runaway can outgrow the cap between polls. | systemd cgroup limits (default 40% of RAM) |
 | Operator proof (`archeto mcp token mint`, dashboard login) | **Supported, without the cgroup check.** The peer comes from `LOCAL_PEERCRED`/`LOCAL_PEERPID`, its ancestry from `ps`, and sessions from their pidfiles. A worker's double-forked orphan is reparented to launchd and is not refused. See [worker-security.md](worker-security.md#on-macos-bd-5tg348). | Ancestry, service cgroup and session scope |
 | `:strict` isolation mode | **Unavailable**, because it depends on the sandbox. | Available |
 | Workers surviving a server restart | **No.** The plist sets `AbandonProcessGroup = true` (so detached terminal sessions survive), which means launchd no longer kills the group; the server's own shutdown and the boot-time orphan sweep reap each worker's process group instead. Re-run `arb install service` to refresh an older plist that still says `false`. | Supported |
@@ -356,7 +355,7 @@ warning when the shell gave no answer.
 
 ## Troubleshooting
 
-- Service not starting: read `<arbiter_home>/log/wardmast.log` and
-  `launchctl print gui/$(id -u)/com.wardmast.server`.
+- Service not starting: read `<data home>/log/archeto.log` and
+  `launchctl print gui/$(id -u)/com.archeto.server`.
 - Tools not found: re-run `arb install service` from a shell where they are on
   `PATH`.

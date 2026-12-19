@@ -1,0 +1,1 @@
+{"jobs":[{"name":"macOS compile (warnings as errors)","status":"completed","conclusion":"success","runner_name":"GitHub Actions 1","steps":[{"name":"Set up job","conclusion":"success"}]},{"name":"macOS smoke","status":"in_progress","conclusion":null,"runner_name":"GitHub Actions 3","steps":[]}]}

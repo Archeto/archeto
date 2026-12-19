@@ -4,7 +4,9 @@ class Archeto < Formula
   url "https://github.com/@REPO@/releases/download/@TAG@/archeto"
   version "@VERSION@"
   sha256 "@CLI_SHA256@"
-  license :cannot_represent
+  # SPDX id for the Functional Source License
+  # (Homebrew formulae take any SPDX id as a string).
+  license "FSL-1.1-ALv2"
 
   depends_on "erlang"
 

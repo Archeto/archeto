@@ -56,6 +56,8 @@ spec:
         {{- end }}
       {{- end }}
     spec:
+      # A Service named after the release makes Kubernetes inject ARCHETO_PORT=tcp://...
+      enableServiceLinks: false
       serviceAccountName: {{ include "archeto.serviceAccountName" . }}
       # Only the tailscale sidecar talks to the API server (its state Secret); the server does not.
       automountServiceAccountToken: {{ $ts.enabled }}

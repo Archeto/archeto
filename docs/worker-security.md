@@ -414,7 +414,7 @@ building this spawn's argv.
 
 * **Writable:** the worktree, the git common dir (commits need its objects and
   refs), the worker's own agy `$HOME`, and any `sandbox.writable_paths`.
-  Everything else, including the rest of the operator's `$HOME`, `~/.wardmast`
+  Everything else, including the rest of the operator's `$HOME`, `~/.archeto`
   and the main checkout, is read-only: a write fails with `EROFS`
   (`read-only file system`), whichever tool makes it.
 * **Read-only on top**, after every writable bind so no `writable_paths` entry
@@ -943,10 +943,10 @@ actually being enforced by the running adapter.
 
 A worker child used to **inherit the server's whole OS environment** (`Port.open`
 / `System.cmd` only *extend* it) and then had every linked provider account's
-credential added on top. A Claude worker could see `WARDMAST_CLOAK_KEY`,
+credential added on top. A Claude worker could see `ARCHETO_CLOAK_KEY`,
 `SECRET_KEY_BASE`, `DATABASE_PATH`, `SSH_AUTH_SOCK`, `DBUS_SESSION_BUS_ADDRESS`
-and the Codex/Gemini keys. `WARDMAST_CLOAK_KEY` plus a readable
-`~/.wardmast/arbiter.sqlite3` decrypts every workspace secret and provider
+and the Codex/Gemini keys. `ARCHETO_CLOAK_KEY` plus a readable
+`~/.archeto/arbiter.sqlite3` decrypts every workspace secret and provider
 credential; `SECRET_KEY_BASE` is the default MCP token signing key.
 
 `Archeto.Worker.SpawnEnv` is now the single builder. The child starts from an
@@ -974,10 +974,10 @@ explicitly unset) and receives only:
    `GH_TOKEN` / `GITLAB_TOKEN` comes from), the task-scoped dev-server
    `DATABASE_PATH` / `PORT` (`DevServerEnv`), and `ARB_WORKER_BEAD_ID`.
 
-**Never reaches a worker:** `ARBITER_*` (including `WARDMAST_CLOAK_KEY`),
+**Never reaches a worker:** `ARBITER_*` (including `ARCHETO_CLOAK_KEY`),
 `SECRET_KEY_BASE`, `DATABASE_PATH` / `DATABASE_URL` *of the server*,
 `RELEASE_*` / `ROOTDIR` / `BINDIR`, `MIX_ENV`, `SSH_AUTH_SOCK`,
-`XDG_RUNTIME_DIR`, and anything else in `~/.wardmast/wardmast.env` that is not
+`XDG_RUNTIME_DIR`, and anything else in `~/.archeto/archeto.env` that is not
 listed above. (`DATABASE_PATH` is still *set* in a worker, but to a per-task
 throwaway sqlite file under the temp dir so a worker-started `mix phx.server`
 cannot open the live database; it is never the server's value.)
@@ -1018,7 +1018,7 @@ quota probes (`CloudCode` agy usage, `GrantRefresher`).
   agy worker is unauthenticated. No other provider receives it.
 * **`MIX_ENV` is not inherited**; a worker's `mix` picks its own.
 * **Agent-CLI config vars set in the server's env are no longer inherited.**
-  An install that exported any of these in `~/.wardmast/wardmast.env` and relied
+  An install that exported any of these in `~/.archeto/archeto.env` and relied
   on workers picking them up loses that behaviour silently: `ANTHROPIC_BASE_URL`,
   `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CONFIG_DIR` (when
   worker config isolation is off; with isolation on, Archeto sets its own),
@@ -1029,14 +1029,14 @@ quota probes (`CloudCode` agy usage, `GrantRefresher`).
 ### Residual risk: same UID, same filesystem
 
 Environment scrubbing removes the secrets handed over *for free*. A worker still
-runs as the operator's UID, so it can **read `~/.wardmast/wardmast.env` and
-`~/.wardmast/arbiter.sqlite3` directly** (and `~/.ssh`, `~/.config/gh`, the agy
+runs as the operator's UID, so it can **read `~/.archeto/archeto.env` and
+`~/.archeto/arbiter.sqlite3` directly** (and `~/.ssh`, `~/.config/gh`, the agy
 isolated `HOME`'s symlinked passthrough of `.ssh` / `.arbiter`, and
 `/proc/<server pid>/environ` of any same-UID process outside a PID namespace).
-With `WARDMAST_CLOAK_KEY` in `wardmast.env` that is the same break as before, just
+With `ARCHETO_CLOAK_KEY` in `archeto.env` that is the same break as before, just
 one `cat` away. Closing it is file-level isolation, not env hygiene: the jail
-(bd-7o08mj masks `/run`; bd-8381tk masks `wardmast.env` and the release
-cookie for jailed workers, see below; bd-3q2djr hides the rest of `~/.wardmast`
+(bd-7o08mj masks `/run`; bd-8381tk masks `archeto.env` and the release
+cookie for jailed workers, see below; bd-3q2djr hides the rest of `~/.archeto`
 and the credential dirs from an agy worker, see "Hidden read paths" below)
 and the guardrail-profile work (bd-8apkz6). Until then treat any worker with shell
 access as able to reach everything the operator's account can read.
@@ -1052,7 +1052,7 @@ is shadowed with `/dev/null`, and only paths that exist on the host are listed
 | Class | Hidden |
 |---|---|
 | Credential dirs | `~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/gh`, `~/.config/gcloud`, `~/.ssh`, `~/.aws`, `~/.kube`, `~/.docker`; files `~/.netrc`, `~/.pgpass`, `~/.git-credentials` |
-| The install | the data dir (`~/.wardmast`: `arbiter.sqlite3` and its WAL, `accounts.json`, releases), the configured DB path and its `-wal`/`-shm`/`-journal` when it lives elsewhere, the accounts and sessions roots |
+| The install | the data dir (`~/.archeto`: `arbiter.sqlite3` and its WAL, `accounts.json`, releases), the configured DB path and its `-wal`/`-shm`/`-journal` when it lives elsewhere, the accounts and sessions roots |
 | Other workers | the durable output-log root, the worktree root (the worker's own worktree is bound back), the agy HOME root (other workers' `mcp_config.json` scope tokens; the own HOME is bound back), the Claude worker config dir (`.credentials.json`) |
 | Other workspaces | every workspace's `repo_paths` entry except the repo the worker's own worktree belongs to |
 
@@ -1070,7 +1070,7 @@ symlinks (`.ssh`, `.arbiter`, `.config`) resolve into the masks.
   holds no secret there), so `gh pr view` / `diff` / `checks` keep working. If
   `hosts.yml` holds a plaintext token the dir stays hidden and `gh` needs
   `GH_TOKEN`/`GITHUB_TOKEN` in the workspace's `worker_env`.
-- Coordinator-side data under `~/.wardmast` is gone from their view.
+- Coordinator-side data under `~/.archeto` is gone from their view.
 
 `config :archeto, :worker_jail_unmask, ["~/.config/gh/hosts.yml"]` is the
 escape hatch: an entry equal to a hidden path unhides it; an entry beneath
@@ -1090,7 +1090,7 @@ workspace's repo can be read from inside
 ## The server's Erlang distribution (bd-51m9ba, GitHub #156)
 
 The release keeps Erlang distribution on so the operator can still run
-`~/.wardmast/current/bin/wardmast rpc '…'` / `remote` (e.g. to disable a
+`~/.archeto/current/bin/archeto rpc '…'` / `remote` (e.g. to disable a
 provider account). Distribution is a code-execution channel: anyone who
 holds the cookie and can reach epmd and the node's listener runs arbitrary
 code in the server, with no MCP token or scope check in the way. Before this
@@ -1108,7 +1108,7 @@ What the release does now (`rel/env.sh.eex`, `rel/vm.args.eex`,
   is not an option: it resolves the host name, often to a LAN address, where a
   loopback-only epmd does not answer and `rpc` would break.
 * **A per-install cookie.** `env.sh` creates `<data-home>/release.cookie`
-  (`WARDMAST_DATA_HOME`, default `~/.wardmast`): 32 random bytes, hex-encoded, under
+  (`ARCHETO_DATA_HOME`, default `~/.archeto`): 32 random bytes, hex-encoded, under
   `umask 077`, published atomically with `ln`. It exports that file's contents
   as `RELEASE_COOKIE` and runs `chmod 600` on it at every invocation. The
   server, `rpc`, `remote` and `stop` all read the same file, so the operator's
@@ -1121,7 +1121,7 @@ What the release does now (`rel/env.sh.eex`, `rel/vm.args.eex`,
   uses it any more.
 * **The agy jail shadows the cookie.** `Archeto.Worker.Jail.secret_files/0`
   binds `/dev/null` over `<data-home>/release.cookie` (alongside the
-  bundled `releases/COOKIE` and `wardmast.env`, bd-8381tk) after every writable
+  bundled `releases/COOKIE` and `archeto.env`, bd-8381tk) after every writable
   bind. The jail shares the host network, so without this a jailed worker
   could read the cookie and reach epmd over loopback. The jail's escape probe,
   which runs behind `arb doctor`'s "agy jail escape" check, now fails if the
@@ -1144,7 +1144,7 @@ service's cgroup and is restarted with it. Doctor reports one that wasn't.
 
 * **An unjailed same-UID worker can still get in.** Claude workers are not
   jailed today. They run as the operator's UID, so they can `cat` the 0600
-  `~/.wardmast/release.cookie` or read `RELEASE_COOKIE` from
+  `~/.archeto/release.cookie` or read `RELEASE_COOKIE` from
   `/proc/<server pid>/environ`, then run `bin/archeto rpc` over loopback. File
   modes and loopback binding do nothing against the same UID. Closing this
   needs worker read-masking: G3, hiding sensitive read paths
@@ -1531,7 +1531,7 @@ came from. Everything Archeto runs is started by the server's own BEAM:
 `beam.smp` → `erl_child_setup` → the agent CLI → its shell → the tools it
 runs. The operator's terminal or ssh session is not. Under systemd,
 everything the server starts also inherits its service cgroup
-(`…/app.slice/wardmast.service`). The operator's shell lives in a terminal
+(`…/app.slice/archeto.service`). The operator's shell lives in a terminal
 scope or an ssh `session-N.scope`.
 
 `Archeto.MCP.OperatorSocket` listens on a Unix domain socket (only when the
@@ -1556,7 +1556,7 @@ cgroups; see "On macOS" below for what replaces each.)
    (`Archeto.Sessions.launch_argv/2`). The tmux server daemonizes, so its
    processes descend from `systemd --user`, not the server, and their
    cgroup `…/app.slice/arb-session-<id>.scope` is a *sibling* of
-   `wardmast.service`. Checks 2 and 3 both miss them by design (that is how
+   `archeto.service`. Checks 2 and 3 both miss them by design (that is how
    sessions survive a server restart). So a peer whose cgroup path has any
    segment starting with `arb-session-` (`Archeto.Sessions.Naming.unit_prefix/0`)
    is refused, `in_session_scope`. This check runs on dev servers too.
@@ -1568,8 +1568,8 @@ reply, and every mint and refusal is logged with the peer pid.
 Socket path, shared by the server and `arb`:
 `/run/user/<uid>/arbiter/operator-<port>.sock`, or
 `<data home>/run/operator-<port>.sock` on a host without a per-user runtime
-dir (`<data home>` is `:data_dir`, else `WARDMAST_DATA_HOME`/`ARB_DATA_HOME`, else
-`~/.wardmast`; `ARB_HOME`, the checkout, is ignored; `Jail.mask_paths/0` masks
+dir (`<data home>` is `:data_dir`, else `ARCHETO_DATA_HOME`/`ARB_DATA_HOME`, else
+`~/.archeto`; `ARB_HOME`, the checkout, is ignored; `Jail.mask_paths/0` masks
 the relocated dir via `socket_dir/0`). `<port>` is the HTTP port, so a dev server and the release don't
 collide. `ARB_OPERATOR_SOCKET` overrides the path on both sides. Keep an
 override **outside** every worker-writable path: the jail's writable binds
@@ -1590,7 +1590,7 @@ darwin host (`os: :darwin`); Linux is unchanged.
 | Peer credentials | `SO_PEERCRED`: pid, uid and gid as of `connect()` | `LOCAL_PEERCRED` (a `struct xucred`): the uid as of `connect()`. `LOCAL_PEERPID`: the pid |
 | 1. The server's uid | the owner of `/proc/self` | `ps -o uid=` for the server's own pid |
 | 2. Not descended from the server | walk `/proc/<pid>/stat` | walk `/bin/ps -o ppid= -p <pid>`, one pid at a time, up to launchd (pid 1) |
-| 3. Not in the server's service cgroup | the `wardmast.service` cgroup | **none**: macOS has no cgroups |
+| 3. Not in the server's service cgroup | the `archeto.service` cgroup | **none**: macOS has no cgroups |
 | 4. Not in a session | a cgroup segment starting `arb-session-` | below a session's tmux server: the pid `Archeto.Sessions.Runner.Darwin` records in the session's pidfile (`session-<id>.pid`, beside its socket), as long as that pid still runs a tmux |
 
 Every failure fails closed with `peer_unreadable`, as on Linux: a pid `ps`
@@ -1616,7 +1616,7 @@ workers on Linux (see the same-UID reasoning below), and it is weaker:**
   check 3. A worker process that double-forks, or calls `setsid` and lets its
   parent exit, is reparented to launchd, and nothing records that the server
   started it. From there `arb mcp token mint` gets a coordinator token. On
-  Linux the release's `wardmast.service` cgroup catches this. On macOS
+  Linux the release's `archeto.service` cgroup catches this. On macOS
   nothing does, in agent and daemon mode alike.
 * **Check 4 trusts the pidfile.** A session process that double-forks gets
   past it the same way, and so does one that deletes its session's pidfile
@@ -1670,9 +1670,9 @@ socket isn't reachable at all:
   the fallback or override directory, because a socket on a read-only bind is
   still connectable.
 * `systemd-run --user` fails (the bus is masked), so a jailed worker can't
-  leave `wardmast.service` either.
+  leave `archeto.service` either.
 * `Jail.secret_files/0` binds `/dev/null` over the files that would skip
-  the proof entirely: `~/.wardmast/wardmast.env` (it holds `SECRET_KEY_BASE`,
+  the proof entirely: `~/.archeto/archeto.env` (it holds `SECRET_KEY_BASE`,
   the MCP signing key, so a reader could sign their own coordinator token)
   and the Erlang distribution cookies, `<data-home>/release.cookie` (the
   per-install one, bd-51m9ba) and `$RELEASE_ROOT/releases/COOKIE` (the
@@ -1718,7 +1718,7 @@ escript built from this branch:
   `systemd-run --user` (the last demo above is exactly that), move itself to
   another cgroup under the user's delegated subtree, `ptrace` the operator's
   shell (`kernel.yama.ptrace_scope` was 0 on the host this was verified on), or read
-  `~/.wardmast/wardmast.env` directly and sign its own token. Closing that
+  `~/.archeto/archeto.env` directly and sign its own token. Closing that
   takes the OS jail for Claude workers (G7 in
   [design/guardrail-profiles.md](design/guardrail-profiles.md)), or a
   separate Unix user.
@@ -1733,7 +1733,7 @@ escript built from this branch:
   applies when the server runs as a `.service` unit. A worker of a dev
   server (`mix phx.server` from a terminal) that runs `setsid -f` ends up
   reparented to `systemd --user` in the terminal's own scope, so it passes
-  checks 2 and 3. Run the release as `wardmast.service` for the full check.
+  checks 2 and 3. Run the release as `archeto.service` for the full check.
 
 ### The jailed worker's Archeto bridge is the worker (bd-c1qq7l, G9)
 
@@ -1795,10 +1795,10 @@ page carries, and the pages are refused.
   route, so rotate the signing key once after deploying. This invalidates
   every outstanding token:
   1. Generate a new key (`openssl rand -base64 64 | tr -d '\n'`) and replace
-     `SECRET_KEY_BASE` in `~/.wardmast/wardmast.env`. If
+     `SECRET_KEY_BASE` in `~/.archeto/archeto.env`. If
      `config :archeto, Archeto.MCP, secret:` is set, rotate that instead;
      it takes precedence for token signing.
-  2. `systemctl --user restart wardmast`.
+  2. `systemctl --user restart archeto`.
   3. Re-mint every coordinator token (`arb mcp token mint`, `arb init
      --force`) and update each `.mcp.json` and `ARB_TOKEN`. Running
      Archeto sessions hold tokens signed with the old key, so restart them.
@@ -1883,7 +1883,7 @@ checks.
 The same-UID limits from bd-8381tk apply unchanged. A worker that escapes
 its spawn tree on purpose (a transient `systemd-run --user` unit) can still
 mint over the operator socket, and an unjailed one can read
-`~/.wardmast/wardmast.env` and sign its own token. What is gone is the
+`~/.archeto/archeto.env` and sign its own token. What is gone is the
 zero-effort path: a worker's `curl`, or its own `arb` with `ARB_TOKEN`
 unset, is no longer coordinator-equivalent.
 

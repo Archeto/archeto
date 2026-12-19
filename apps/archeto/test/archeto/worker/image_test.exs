@@ -9,6 +9,7 @@ defmodule Archeto.Worker.ImageTest do
   use ExUnit.Case, async: true
 
   alias Archeto.Worker.Image
+  alias Archeto.Worker.Image.Pins
 
   @digest String.duplicate("a", 64)
   @other_digest String.duplicate("b", 64)
@@ -415,6 +416,54 @@ defmodule Archeto.Worker.ImageTest do
                Image.plan(repo, "main", opts(source: :containerfile))
 
       assert message =~ "1.19.4"
+    end
+
+    test "pod mode refuses a repo's own Containerfile before any base pin lookup (bd-yprynn)" do
+      repo = repo_with(%{".arbiter/Containerfile" => @repo_containerfile})
+
+      for source <- [:auto, :containerfile] do
+        assert {:error, {:pod_mode_no_builder, %{repo_custom?: true}}} =
+                 Image.plan(
+                   repo,
+                   "main",
+                   opts(
+                     source: source,
+                     pod_mode: true,
+                     resolver: fn ref -> flunk("resolver asked for #{ref}") end
+                   )
+                 )
+      end
+    end
+
+    test "pod mode refuses a prebuilt image before skopeo or podman run (bd-yprynn)" do
+      repo = repo_with(%{"README.md" => "x"})
+      runner = fn cmd, _args, _opts -> flunk("ran #{cmd}") end
+
+      assert {:error, {:pod_mode_no_builder, %{repo_custom?: true}}} =
+               Image.plan(
+                 repo,
+                 "main",
+                 source: :prebuilt,
+                 pod_mode: true,
+                 image: %{ref: "registry.example.test/x/ci:1"},
+                 runner: runner
+               )
+    end
+
+    test "pod mode keeps a generated plan on the base pin path (no repo Containerfile)" do
+      repo = repo_with(%{".arbiter/Containerfile" => @repo_containerfile})
+
+      assert {:error,
+              {:unpinned_base, _,
+               {:pod_mode_no_builder, %{repo_custom?: false, needs: :base_pin}}}} =
+               Image.plan(
+                 repo,
+                 "main",
+                 source: :generated,
+                 pod_mode: true,
+                 arb_otp: "29",
+                 resolver: &Pins.resolve_remote(&1, pod_mode: true)
+               )
     end
 
     test "falls back to the configured defaults when there is no pin file" do

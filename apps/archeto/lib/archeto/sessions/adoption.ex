@@ -124,6 +124,9 @@ defmodule Archeto.Sessions.Adoption do
               "(live scopes=#{result.live_units}, live sockets=#{result.live_sockets})"
           )
 
+        {:error, :no_systemctl} ->
+          Logger.debug("Archeto.Sessions adoption sweep skipped: no systemctl on this host")
+
         {:error, reason} ->
           Logger.warning(
             "Archeto.Sessions adoption sweep skipped, no rows touched: #{inspect(reason)}"
@@ -144,11 +147,13 @@ defmodule Archeto.Sessions.Adoption do
 
   # Live session scopes, as full unit names. Runs the exact command §4.6 names.
   defp live_units(runner) do
-    case runner.run(
-           "systemctl",
-           ["--user", "list-units"] ++ Naming.unit_globs() ++ ["--no-legend", "--plain"],
-           stderr_to_stdout: true
-         ) do
+    case run_systemctl(runner) do
+      :no_systemctl ->
+        # A pod image ships no systemd, so there is no scope to adopt. Nothing
+        # was enumerated, so no row is judged either.
+        Logger.debug("Archeto.Sessions adoption sweep: systemctl not installed, skipping")
+        {:error, :no_systemctl}
+
       {output, 0} ->
         {:ok, parse_units(output)}
 
@@ -160,6 +165,18 @@ defmodule Archeto.Sessions.Adoption do
 
         {:error, {:enumerate_failed, String.trim(output)}}
     end
+  end
+
+  # Spawning a missing executable raises `ErlangError` `:enoent`.
+  defp run_systemctl(runner) do
+    runner.run(
+      "systemctl",
+      ["--user", "list-units"] ++ Naming.unit_globs() ++ ["--no-legend", "--plain"],
+      stderr_to_stdout: true
+    )
+  rescue
+    e in ErlangError ->
+      if e.original == :enoent, do: :no_systemctl, else: reraise(e, __STACKTRACE__)
   end
 
   defp parse_units(output) do

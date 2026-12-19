@@ -75,6 +75,35 @@ set -e
 [ "$code" -ne 0 ] && grep -q "\.rpm" "$d4/stderr" \
   && ok "missing .rpm fails loudly" || fail "missing .rpm did not fail ($code)"
 
+# --- 5. rpm smoke: strict boot supplies runtime.exs' required env --------------
+rpm_smoke="$here/smoke-rpm-fedora.sh"
+d5="$root/rpm-smoke"
+mkdir -p "$d5/bin"
+# Fake bin/wardmast: exits non-zero unless the env runtime.exs requires is set
+# (prod, primary role: only SECRET_KEY_BASE, runtime.exs:194).
+cat >"$d5/bin/wardmast" <<'FAKE'
+#!/usr/bin/env bash
+[ -n "${SECRET_KEY_BASE:-}" ] || { echo "environment variable SECRET_KEY_BASE is missing" >&2; exit 1; }
+echo "ok $*"
+FAKE
+cat >"$d5/bin/runuser" <<'FAKE'
+#!/usr/bin/env bash
+shift 3; exec "$@"
+FAKE
+chmod +x "$d5/bin/wardmast" "$d5/bin/runuser"
+{
+  echo 'smoke_secret_key_base="$(head -c 64 /dev/urandom | base64 -w0)"'
+  sed -n '/run_release() {/,/^  }/p' "$rpm_smoke" \
+    | sed "s#/usr/lib/Archeto/release/bin/wardmast#$d5/bin/wardmast#"
+  echo 'run_release eval x'
+} >"$d5/run.sh"
+set +e
+env -u SECRET_KEY_BASE PATH="$d5/bin:$PATH" bash "$d5/run.sh" >"$d5/out" 2>&1
+code=$?
+set -e
+[ "$code" -eq 0 ] && ok "run_release supplies the env runtime.exs requires (fake wardmast)" \
+  || fail "fake wardmast rejected run_release env ($code): $(cat "$d5/out")"
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)" >&2
   exit 1

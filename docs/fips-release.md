@@ -1,6 +1,6 @@
 # FIPS-Capable Release Build (`archeto-<ver>-fips`)
 
-Archeto ships an optional FIPS-capable Linux x86_64 release variant (`archeto-<tag>-fips.tar.gz` and `ghcr.io/<owner>/archeto-controller:<ver>-fips`; the pre-rename `wardmast-<tag>-fips.tar.gz` and `wardmast-controller` twins are published too) whose BEAM `:crypto` NIF links OpenSSL 3 statically (`--disable-dynamic-ssl-lib`, `no-shared`) and bundles the OpenSSL 3 FIPS provider (`fips.so`) so FIPS mode can be enabled at boot with `WARDMAST_FIPS=1`.
+Archeto ships an optional FIPS-capable Linux x86_64 release variant (`archeto-<tag>-fips.tar.gz` and `ghcr.io/<owner>/archeto-controller:<ver>-fips`; the legacy-named `wardmast-<tag>-fips.tar.gz` and `wardmast-controller` twins are published too) whose BEAM `:crypto` NIF links OpenSSL 3 statically (`--disable-dynamic-ssl-lib`, `no-shared`) and bundles the OpenSSL 3 FIPS provider (`fips.so`) so FIPS mode can be enabled at boot with `WARDMAST_FIPS=1`.
 
 The standard non-FIPS release (`archeto-<tag>-linux.tar.gz` and `archeto-controller:<ver>`) is unchanged.
 
@@ -52,7 +52,7 @@ At boot:
 
 When `Archeto.Fips.enabled?/0` is true:
 - **Phoenix Endpoint (`ArchetoWeb.Endpoint`)** `:https` (if configured), **Pod Channel listeners** (`Archeto.NodeAgent.PodChannel.Tls` on `:9443` and `:9444`), **outbound `Req` / `Finch` HTTP** (`Archeto.Fips.ReqPlugin` on the server/agent, `ArchetoCli.FipsReqPlugin` on the `archeto`/`arb` CLI escript, and `ArchetoWeb.Finch`), and **Node Agent WebSocket** (`Archeto.NodeAgent.WsClient`) restrict TLS to:
-  - Protocols: TLS 1.3 and TLS 1.2 (or TLS 1.2-only when `WARDMAST_BRIDGE_TLS12_ONLY=true`)
+  - Protocols: TLS 1.3 and TLS 1.2 (or TLS 1.2-only when `ARCHETO_BRIDGE_TLS12_ONLY=true`)
   - Ciphers: AES-256-GCM and AES-128-GCM with ECDHE/DHE-RSA (`TLS_AES_256_GCM_SHA384`, `TLS_AES_128_GCM_SHA256`, `ECDHE-{ECDSA,RSA}-AES{256,128}-GCM-SHA{384,256}`, `DHE-RSA-AES{256,128}-GCM-SHA{384,256}`) — `chacha20_poly1305`, `dhe_dss`, static `ecdh_*`, CBC, 3DES, and RC4 are excluded
   - Curves / Groups: NIST P-384, P-256, P-521 (`:secp384r1`, `:secp256r1`, `:secp521r1`) — `x25519`, `x448`, and `brainpool*` are excluded
   - Signature algorithms: NIST ECDSA, RSA-PSS, RSA-PKCS1 with SHA-256/384/512

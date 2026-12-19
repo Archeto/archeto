@@ -248,6 +248,9 @@ defmodule Archeto.NodeAgent.Connection do
 
   # -- connect ---------------------------------------------------------------------------------
 
+  defp ca_transport_opts(nil), do: []
+  defp ca_transport_opts(path), do: [cacertfile: path]
+
   defp connect(state) do
     config = state.config
 
@@ -255,6 +258,7 @@ defmodule Archeto.NodeAgent.Connection do
            url: Config.socket_url(config),
            owner: self(),
            proxy: config.proxy,
+           transport_opts: ca_transport_opts(config.ca_file),
            connect_timeout_ms: config.connect_timeout_ms
          ) do
       {:ok, client} ->

@@ -1,16 +1,14 @@
-> **DRAFT: not approved, not in force.** For operator review. Replace `[LEGAL ENTITY]`, `[CONTACT EMAIL]` and `[EFFECTIVE DATE]` and delete this banner before publishing.
-
 # Archeto Privacy Policy
 
-**Effective date:** [EFFECTIVE DATE]
+**Effective date:** 2026-12-19
 
 ## Who we are
 
-Archeto (also called Arbiter) is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY]** ("we", "the project"). Contact: **[CONTACT EMAIL]**.
+Archeto is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY: TODO, name the controller once the legal entity exists]** ("we", "the project"). Contact: **support@archeto.dev**.
 
-The short version: **the project receives nothing from your install unless you opt in to crash reporting.** Apart from the GitHub version check (section 2), the dashboard fonts (section 3) and the public package and image sources listed in section 4, your install contacts only services you configure. None of these requests carry data about you or your work.
+The short version: **the project receives nothing from your install unless you opt in to crash reporting or join the waitlist.** Apart from the GitHub version check (section 2), the dashboard fonts (section 3) and the public package and image sources listed in section 4, your install contacts only services you configure. None of these requests carry data about you or your work.
 
-## 1. Opt-in crash reporting (the only data the project receives)
+## 1. Opt-in crash reporting
 
 - **Off by default.** With no API key configured the feature is hidden and sends nothing, queues nothing and makes no DNS lookup. Even with a key, it stays off until you turn it on in **Settings → Crash reporting**.
 - **Opt out any time** on the same screen. Sending stops immediately, an in-flight send is cancelled, and unsent reports (including pending desktop-shell panic files) are deleted.
@@ -37,9 +35,19 @@ AppSignal, as the receiving service, also sees the network address the request c
 
 Reports are rate-limited, retried a bounded number of times, and dropped if delivery fails.
 
+## 1a. The Pro and Team waitlist
+
+The only other data the project receives is what you type into the waitlist form for the paid Pro and Team tiers, if you choose to join it.
+
+- **What we collect:** the email address you enter, and any other answers the form asks for. The form tool also records when you submitted it.
+- **Why:** to tell you when the paid tiers are available, and to understand interest in them. We do not use it for anything else and do not sell or share it.
+- **Processor:** the form is run by Tally (`tally.so`), which stores the responses on our behalf and sees your IP address and browser details when you open the form. See Tally's own privacy policy.
+- **Not linked to your install:** the form is a web page you open yourself. Your install never sends it anything, and it carries no install ID.
+- **Remove yourself:** email **support@archeto.dev** and we will delete your entry.
+
 ## 2. Update checks
 
-On a production install the server asks GitHub for the latest release (`GET <github api>/repos/<release repo>/releases/latest`, plus the release's migration manifest) about every 6 hours, and the CLI (`arb version`, `arb self-update`, `arb server deploy`) and node agents (`arb` upgrade) fetch release files from the same place. These are ordinary requests that GitHub sees as coming from your IP address; they carry no install ID, no account data and no project data. If you set `GITHUB_TOKEN`, it is sent to GitHub to authenticate the request. Disable the server check with `WARDMAST_UPDATE_CHECK=0` (for air-gapped installs).
+On a production install the server asks GitHub for the latest release (`GET <github api>/repos/<release repo>/releases/latest`, plus the release's migration manifest) about every 6 hours, and the CLI (`arb version`, `arb self-update`, `arb server deploy`) and node agents (`arb` upgrade) fetch release files from the same place. These are ordinary requests that GitHub sees as coming from your IP address; they carry no install ID, no account data and no project data. If you set `GITHUB_TOKEN`, it is sent to GitHub to authenticate the request. Disable the server check with `ARCHETO_UPDATE_CHECK=0` (for air-gapped installs).
 
 ## 3. Fonts in the web dashboard
 
@@ -66,7 +74,7 @@ Archeto is a developer tool and is not directed at children under 16. We do not 
 
 ## 7. Your rights and contact
 
-The crash-report data is keyed by a random install ID and holds no name or email, so we usually cannot tie it to a person. If you want a report deleted, send **[CONTACT EMAIL]** your install ID (shown on the Settings screen) and we will ask AppSignal to delete it. Reset the install ID on the Settings screen to break the link to earlier reports.
+The crash-report data is keyed by a random install ID and holds no name or email, so we usually cannot tie it to a person. If you want a report deleted, send **support@archeto.dev** your install ID (shown on the Settings screen) and we will ask AppSignal to delete it. Reset the install ID on the Settings screen to break the link to earlier reports.
 
 ## 8. Changes
 

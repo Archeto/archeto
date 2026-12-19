@@ -12,7 +12,7 @@ same gate as the images: the `sign` dispatch input or the repository variable
 
 | Asset | What it is |
 |---|---|
-| `archeto-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below); the pre-rename `arbiter-<tag>-sbom.cdx.json` twin is published too (see "Dual-published names") |
+| `archeto-<tag>-sbom.cdx.json` | CycloneDX 1.5 SBOM (below); the `arbiter-<tag>-sbom.cdx.json` twin is published too (see "Dual-published names") |
 | `<asset>.sigstore.json` | cosign keyless (Sigstore) bundle for each of: the Linux and darwin tarballs and their `.sha256`, `archeto`, `archeto.sha256`, `ward`, `ward.sha256`, `arb`, `arb.sha256`, the SBOM, the migrations manifest and the update manifest | <!-- rename:keep -->
 | GitHub attestation | SLSA build provenance for all of the above (`actions/attest-build-provenance`) |
 
@@ -50,9 +50,9 @@ its `.sigstore.json`, then:
       archeto-<tag>-linux.tar.gz
 
 Releases cut before the repository moved to `Archeto/archeto` were signed by the
-workflow of `Wardmast/wardmast` (the certificate identity is baked into the
+workflow of `wardmast/wardmast` (the certificate identity is baked into the
 signature; the GitHub redirect does not change it). To verify one of those, use
-`(Archeto/archeto|Wardmast/wardmast)` in place of `Archeto/archeto` above; the
+`(Archeto/archeto|wardmast/wardmast)` in place of `Archeto/archeto` above; the
 `archeto server deploy --verify-signature` and `install.sh` checks accept both for
 the project's own repo. A fork verifies against its own `<owner>/<repo>` only.
 
@@ -70,8 +70,7 @@ The `arbiter-<tag>-*` twins verify the same way under their own names.
 
 Opt-in; without the flag the deploy is unchanged. After the sha256 check and
 before anything is unpacked, the deploy downloads
-`archeto-<tag>-linux.tar.gz.sigstore.json` (the darwin asset name on macOS; a
-release from before the rename has `arbiter-<tag>-*`) and
+`archeto-<tag>-linux.tar.gz.sigstore.json` (the darwin asset name on macOS; the legacy `arbiter-<tag>-*` name is also accepted) and
 runs the `cosign verify-blob` command above, pinned to the release workflow of
 the repo the release came from. It refuses (exit non-zero, nothing unpacked or
 swapped) if `cosign` is not on `PATH`, the release has no bundle, or the
@@ -90,7 +89,7 @@ The release workflow's `homebrew` job renders `archeto-desktop.rb` (cask for the
 `.dmg`s) and `archeto.rb` (formula for the `archeto` CLI) from `packaging/homebrew/`
 with the release's real version and sha256 values, checks `ruby -c`, and attaches
 them to the release as `archeto-desktop-cask.rb` and `archeto-formula.rb`. Its final step
-publishes them to the public tap `Archeto/homebrew-tap` (the slug is the
+publishes them to the public tap `wardmast/homebrew-tap` (the slug is the
 `HOMEBREW_TAP` env var at the top of the job): `Casks/archeto-desktop.rb` and
 `Formula/archeto.rb`, committed as `archeto <version>` and pushed to `main`.
 The cask token is `archeto-desktop` because a formula and a cask of the same token
@@ -104,19 +103,19 @@ The cask token is `archeto-desktop` because a formula and a cask of the same tok
 - Draft and prerelease releases are skipped; the tap tracks full releases.
 - Re-running for a version already in the tap is a no-op.
 
-### Moving users off the old `Wardmast/homebrew-tap`
+### Moving users off the old `wardmast/homebrew-tap`
 
 `packaging/homebrew/old-tap/tap_migrations.json` is the file the **old** tap needs
 (this repo cannot push to it; it is a tap-repo patch, applied once by the operator):
 
     {"wardmast": "archeto/tap/archeto-desktop", "ward": "archeto/tap/archeto", "archeto": "archeto/tap"}
 
-1. In `Wardmast/homebrew-tap`: copy that file to the repo root as
+1. In `wardmast/homebrew-tap`: copy that file to the repo root as
    `tap_migrations.json`, and delete `Casks/wardmast.rb` and `Formula/archeto.rb`
    (and any `Formula/ward.rb`). Homebrew only follows a migration for a name the tap
    no longer provides.
 2. **Keep the old tap repository** (do not delete it, and never create a new
-   `Wardmast/wardmast` repo, which would break the GitHub transfer redirects). A user
+   `wardmast/wardmast` repo, which would break the GitHub transfer redirects). A user
    who runs `brew update && brew upgrade` is moved to `archeto/tap` automatically.
 3. Check on a Mac with Homebrew: `brew tap wardmast/tap && brew install ward` should
    print the migration notice and install `archeto/tap/archeto`. The value format

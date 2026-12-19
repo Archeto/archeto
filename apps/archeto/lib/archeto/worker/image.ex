@@ -66,11 +66,13 @@ defmodule Archeto.Worker.Image do
   """
 
   alias Archeto.NodeAgent.K8s.PodScripts
+  alias Archeto.PodMode
   alias Archeto.Screenshots.Capture.RunnerImage
   alias Archeto.Worker.ArbCli
   alias Archeto.Worker.Image.Builder
   alias Archeto.Worker.Image.KnownHosts
   alias Archeto.Worker.Image.Pins
+  alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.Prebuilt
   alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.Toolchain
@@ -277,9 +279,31 @@ defmodule Archeto.Worker.Image do
   """
   @spec plan(String.t(), String.t(), keyword()) :: {:ok, plan()} | {:error, term()}
   def plan(repo_path, default_branch, opts \\ []) when is_binary(repo_path) do
-    if Keyword.get(opts, :source, :auto) == :prebuilt,
-      do: Prebuilt.plan(repo_path, default_branch, opts),
-      else: plan_built(repo_path, default_branch, opts)
+    source = Keyword.get(opts, :source, :auto)
+
+    cond do
+      # bd-yprynn: a pod has no skopeo or podman, so a repo's own image is refused here, before
+      # `Prebuilt.fetch/2` or a base-pin lookup could fail with `podman exited 127`.
+      source in [:prebuilt, :containerfile] and pod_mode?(opts) ->
+        PodImages.no_builder(needs: :worker_image, repo_custom?: true)
+
+      source == :prebuilt ->
+        Prebuilt.plan(repo_path, default_branch, opts)
+
+      true ->
+        plan_built(repo_path, default_branch, opts)
+    end
+  end
+
+  defp pod_mode?(opts), do: Keyword.get_lazy(opts, :pod_mode, &PodMode.enabled?/0)
+
+  # A committed `.arbiter/Containerfile` that `:auto` would take is a repo's own image too.
+  defp check_pod_repo_image(nil, _opts), do: :ok
+
+  defp check_pod_repo_image(_repo_cf, opts) do
+    if pod_mode?(opts),
+      do: PodImages.no_builder(needs: :worker_image, repo_custom?: true),
+      else: :ok
   end
 
   defp plan_built(repo_path, default_branch, opts) do
@@ -290,6 +314,7 @@ defmodule Archeto.Worker.Image do
          {:ok, tool_versions} <- read_file(repo_path, ref, ".tool-versions"),
          {:ok, repo_cf} <- read_file(repo_path, ref, ".arbiter/Containerfile"),
          {:ok, repo_cf} <- choose_source(Keyword.get(opts, :source, :auto), repo_cf),
+         :ok <- check_pod_repo_image(repo_cf, opts),
          :ok <- check_final_user(repo_cf),
          # bd-3fnqi8: a pin the image cannot honour is an error, not the default.
          :ok <- Toolchain.check_containerfile(tool_versions, repo_cf),

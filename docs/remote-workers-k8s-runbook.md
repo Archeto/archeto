@@ -336,6 +336,28 @@ egress is evaluated after DNAT. `k2-operator-check.sh` prints these addresses. A
 Secret created after the pod started reaches it after about 90 s (the kubelet sync period), so expect that wait
 before the node shows `online`. Then steps 7-8.
 
+**NetworkPolicy egress: the API server and the primary (bd-xm2kvv).** The
+`controller-egress` policy allows the controller exactly three destinations: the API server,
+cluster DNS, and the primary. A CNI that evaluates egress *after* DNAT (k3s / k3d's
+kube-router) matches the endpoint's address and port, not the Service's, so:
+
+* **API server.** `networkPolicy.apiServerCIDRs` takes the `kubernetes` Service ClusterIP
+  *and* the node IP(s) from `kubectl get endpoints kubernetes`, e.g. on k3d
+  `--set 'networkPolicy.apiServerCIDRs={10.43.0.1/32,172.18.0.3/32}'`. Without the node IP the
+  controller logs `econnrefused` to the API server. `networkPolicy.apiServerPorts` (default
+  `[6443, 443]`: the endpoint's port and the Service's) covers a non-default API port.
+* **The primary.** The `direct` rule allows `networkPolicy.controllerEgress.primaryCIDRs`
+  on the port of `primary.url`. When the primary is an in-cluster TLS front on another
+  port (a Service on 443 whose pods listen on 8443), the policy sees 8443, so set
+  `networkPolicy.controllerEgress.primaryPorts={8443}`. Empty keeps the URL's port.
+
+**A primary behind a private CA.** Create the bundle in the controller's namespace
+(`kubectl -n wardmast-workers create configmap primary-ca --from-file=ca.crt=./ca.pem`, or a
+`secret generic`) and set `primary.caBundle.configMapName=primary-ca` (or `secretName`;
+one, not both; `key` defaults to `ca.crt`). The chart mounts it read-only at `/etc/arb/ca`
+and sets `ARB_PRIMARY_CA_FILE`, which the controller trusts for its WebSocket and HTTP calls
+to the primary, in place of the default trust store. Do not hand-patch the Deployment.
+
 **Upgrade.** Helm owns the controller image: the Role has no write verb on the Deployment
 and `ARB_K8S_SELF_UPGRADE=false`. The node reports the exact command, of the form
 `helm upgrade <release> <chartRef> --version <v> -n wardmast-workers --reset-then-reuse-values`.
@@ -359,7 +381,7 @@ existing objects into a release is possible but optional.
 * Controller image from a private registry or mirror: create a `docker-registry` Secret in
   the namespace and set `imagePullSecrets: [<name>]`, with `image.repository` (and
   `image.digest`, which wins over the tag) pointing at the mirror. The default, public
-  GHCR (`ghcr.io/archeto/archeto-controller`), needs none. (Pre-rename installs keep
+  GHCR (`ghcr.io/archeto/archeto-controller`), needs none. (Installs on the legacy names keep
   pulling `ghcr.io/wardmast/wardmast-controller` and the `wardmast-node` chart, which
   releases keep publishing for the shim window: `docs/release-process.md`, "Dual-published names".)
 * Worker image registries: one `registries[]` entry per registry, `prefix:

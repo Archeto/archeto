@@ -12,8 +12,7 @@ failed. The version check passes. The "use our ChatGPT login this way" check doe
   #16286 / #16287 / #16288, merged to `main` on 2026-03-31
   (<https://github.com/openai/codex/pull/16288>). Both versions above are later.
 - Documented in the advanced config reference
-  (<https://learn.chatgpt.com/docs/config-file/config-advanced.md>, formerly
-  developers.openai.com/codex/config-advanced): `[model_providers.<id>.auth]` takes `command`,
+  (<https://learn.chatgpt.com/docs/config-file/config-advanced.md>): `[model_providers.<id>.auth]` takes `command`,
   `args`, `timeout_ms` and `refresh_interval_ms`. The command gets no stdin and prints the token
   to stdout. Codex trims it, treats an empty token as an error, and refreshes on the interval
   (`0` means only after an auth retry).
