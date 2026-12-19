@@ -64,8 +64,10 @@ defmodule Archeto.Worker.Image.Publisher do
   use GenServer
 
   alias Archeto.Nodes.Prefetch
+  alias Archeto.PodMode
   alias Archeto.Settings
   alias Archeto.Worker.CliSet
+  alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.Prebuilt
   alias Archeto.Worker.Image.Publisher.Pipeline
   alias Archeto.Worker.Image.PublishLedger
@@ -99,12 +101,21 @@ defmodule Archeto.Worker.Image.Publisher do
   @spec ensure_ready(map(), keyword()) ::
           {:ok, Pipeline.result()} | {:pending, term()} | :disabled | {:error, term()}
   def ensure_ready(%{plan: _} = ctx, opts \\ []) do
+    pod_mode = pod_mode?(opts)
+
     case Registry.resolve(Map.get(ctx, :workspace), Map.get(ctx, :repo), opts) do
       :unset ->
         :disabled
 
       {:error, _} = error ->
         error
+
+      # bd-yprynn: a pod has no builder; say so instead of failing on `podman exited 127`.
+      {:ok, _cfg} when pod_mode ->
+        PodImages.no_builder(
+          needs: :worker_image,
+          repo_custom?: get_in(ctx, [:plan, :source]) in [:repo, :prebuilt, :containerfile]
+        )
 
       {:ok, cfg} ->
         key = image_key(ctx, cfg, opts)
@@ -227,11 +238,37 @@ defmodule Archeto.Worker.Image.Publisher do
         flight(
           {:controller, cfg.registry},
           :controller,
-          fn -> Pipeline.publish_controller(cfg, opts) end,
+          publish_controller_fun(cfg, opts),
           opts
         )
     end
   end
+
+  @doc """
+  The release's worker base image by digest, in pod mode only (`PodImages.worker/1`; a
+  primary with a builder builds its own images, so elsewhere this is `:disabled`).
+  """
+  @spec publish_worker_base(keyword()) :: {:ok, Pipeline.result()} | :disabled | {:error, term()}
+  def publish_worker_base(opts \\ []) do
+    with true <- pod_mode?(opts),
+         {:ok, cfg} <- Registry.fetch(opts) do
+      flight({:worker_base, cfg.registry}, :worker_base, fn -> PodImages.worker(opts) end, opts)
+    else
+      false -> :disabled
+      :unset -> :disabled
+      {:error, _} = error -> error
+    end
+  end
+
+  # Pod mode (bd-yprynn): the server image has no podman or skopeo, so the controller image
+  # is the release's own, named by digest, never built.
+  defp publish_controller_fun(cfg, opts) do
+    if pod_mode?(opts),
+      do: fn -> PodImages.controller(opts) end,
+      else: fn -> Pipeline.publish_controller(cfg, opts) end
+  end
+
+  defp pod_mode?(opts), do: Keyword.get_lazy(opts, :pod_mode, &PodMode.enabled?/0)
 
   @doc """
   What to do when `ensure_ready/2` gave no image, by `worker.placement`:
@@ -339,10 +376,18 @@ defmodule Archeto.Worker.Image.Publisher do
   @spec published(keyword()) :: [map()]
   def published(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).published
 
+  @doc "The last publish failure since boot (`\"<kind>: <reason>\"`), or `nil`."
+  @spec last_error(keyword()) :: String.t() | nil
+  def last_error(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).last_error
+
+  @doc "The publish failures still standing since boot, by image kind (`kind => \"<kind>: <reason>\"`)."
+  @spec errors(keyword()) :: %{atom() => String.t()}
+  def errors(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).errors
+
   defp snapshot(server) do
     GenServer.call(server, :snapshot, 5_000)
   catch
-    :exit, _ -> %{published: [], last_error: nil, seed_excluded: []}
+    :exit, _ -> %{published: [], last_error: nil, errors: %{}, seed_excluded: []}
   end
 
   defp anonymous_probe, do: config(:anonymous_probe, &Registry.anonymous_read/2)
@@ -368,7 +413,8 @@ defmodule Archeto.Worker.Image.Publisher do
        tasks: %{},
        failed: %{},
        published: %{},
-       last_error: nil,
+       boot_opts: Keyword.get(opts, :boot_opts, []),
+       errors: %{},
        seed_excluded: []
      }}
   end
@@ -422,7 +468,8 @@ defmodule Archeto.Worker.Image.Publisher do
     {:reply,
      %{
        published: state.published |> Map.values() |> Enum.sort_by(& &1.at, {:desc, DateTime}),
-       last_error: state.last_error,
+       last_error: latest_error(state.errors),
+       errors: Map.new(state.errors, fn {kind, {_at, message}} -> {kind, message} end),
        seed_excluded: state.seed_excluded
      }, state}
   end
@@ -430,18 +477,9 @@ defmodule Archeto.Worker.Image.Publisher do
   @impl true
   def handle_info(:boot, state) do
     state =
-      case Registry.fetch() do
+      case Registry.fetch(Keyword.take(state.boot_opts, [:config])) do
         {:ok, cfg} ->
-          key = {:controller, cfg.registry}
-
-          join_or_start(
-            state,
-            key,
-            :controller,
-            fn -> Pipeline.publish_controller(cfg, []) end,
-            nil,
-            Settings.default_publish_timeout_ms()
-          )
+          boot_publish(state, cfg)
 
         :unset ->
           state
@@ -476,6 +514,36 @@ defmodule Archeto.Worker.Image.Publisher do
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
+
+  # The controller image after each start, so the upgrade target exists before a node is
+  # told to move; in pod mode also the worker base, the other image a node can be handed.
+  defp boot_publish(state, cfg) do
+    opts = state.boot_opts
+    timeout = Settings.default_publish_timeout_ms()
+
+    state =
+      join_or_start(
+        state,
+        {:controller, cfg.registry},
+        :controller,
+        publish_controller_fun(cfg, opts),
+        nil,
+        timeout
+      )
+
+    if pod_mode?(opts) do
+      join_or_start(
+        state,
+        {:worker_base, cfg.registry},
+        :worker_base,
+        fn -> PodImages.worker(opts) end,
+        nil,
+        timeout
+      )
+    else
+      state
+    end
+  end
 
   defp join_or_start(state, key, kind, fun, from, flight_timeout) do
     waiters = List.wrap(from)
@@ -523,7 +591,7 @@ defmodule Archeto.Worker.Image.Publisher do
 
         {:error, reason} ->
           Logger.warning("Image.Publisher: #{kind} publish failed: #{inspect(reason)}")
-          %{state | last_error: "#{kind}: #{inspect(reason)}"}
+          record_error(state, kind, reason)
       end
 
     state = remember_failure(state, key, waiters, result)
@@ -586,9 +654,23 @@ defmodule Archeto.Worker.Image.Publisher do
       state
       | cache: state.cache |> drop_superseded(key) |> Map.put(key, published),
         published: Map.put(state.published, kind, entry),
-        last_error: nil,
+        errors: Map.delete(state.errors, kind),
         seed_excluded: if(kind == :worker, do: excluded, else: state.seed_excluded)
     }
+  end
+
+  # bd-yprynn: a failure is held per image kind, so a sibling image that publishes later (the
+  # controller and the worker base are resolved concurrently at boot) does not clear it.
+  defp record_error(state, kind, reason) do
+    entry = {System.monotonic_time(), "#{kind}: #{inspect(reason)}"}
+    %{state | errors: Map.put(state.errors, kind, entry)}
+  end
+
+  defp latest_error(errors) when map_size(errors) == 0, do: nil
+
+  defp latest_error(errors) do
+    {_at, message} = errors |> Map.values() |> Enum.max_by(&elem(&1, 0))
+    message
   end
 
   defp announce_published(key) do

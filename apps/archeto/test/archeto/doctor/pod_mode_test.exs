@@ -83,6 +83,72 @@ defmodule Archeto.Doctor.PodModeTest do
     end
   end
 
+  describe "image publishing (bd-yprynn)" do
+    @controller "ghcr.io/archeto/archeto-controller@sha256:" <> String.duplicate("a", 64)
+    @worker "ghcr.io/archeto/archeto-worker-base@sha256:" <> String.duplicate("b", 64)
+
+    setup do
+      Application.put_env(:archeto, PodMode, enabled: true, env: %{})
+      :ok
+    end
+
+    defp images(facts), do: Doctor.report(capture_status: fn -> :ok end, images: fn -> facts end)
+
+    test "ok: names both release images by digest, and says run images are not built here" do
+      facts = %{
+        registry: "registry.example.test/arbiter",
+        published: [%{kind: :controller, ref: @controller}, %{kind: :worker_base, ref: @worker}],
+        last_error: nil
+      }
+
+      assert %{status: "ok", detail: detail} = check(images(facts), "images")
+      assert detail =~ @controller
+      assert detail =~ @worker
+      assert detail =~ "not built in pod mode"
+    end
+
+    test "fail: lists what exists, what is missing and why" do
+      facts = %{
+        registry: "registry.example.test/arbiter",
+        published: [%{kind: :controller, ref: @controller}],
+        last_error: "worker_base: {:error, {:image_not_published, \"ghcr.io/x:1\"}}"
+      }
+
+      assert %{status: "fail", detail: detail, hint: hint} = check(images(facts), "images")
+      assert detail =~ @controller
+      assert detail =~ "worker base: missing"
+      assert detail =~ "image_not_published"
+      assert hint =~ "released"
+    end
+
+    test "fail: a per-image error is shown against the image it belongs to" do
+      facts = %{
+        registry: "registry.example.test/arbiter",
+        published: [%{kind: :worker_base, ref: @worker}],
+        last_error: "worker_base: stale",
+        errors: %{controller: "controller: {:registry_unreachable, \"ghcr.io\", :nxdomain}"}
+      }
+
+      assert %{status: "fail", detail: detail} = check(images(facts), "images")
+      assert detail =~ "controller (and canary): missing (controller: {:registry_unreachable"
+      assert detail =~ "worker base: " <> @worker
+    end
+
+    test "fail: nothing resolved yet says the boot task has not finished or failed" do
+      facts = %{registry: "registry.example.test/arbiter", published: [], last_error: nil}
+
+      assert %{status: "fail", detail: detail} = check(images(facts), "images")
+      assert detail =~ "controller (and canary): missing"
+      assert detail =~ "worker base: missing"
+    end
+
+    test "fail: no nodes.registry means a node has no prefix to pull under" do
+      facts = %{registry: nil, published: [], last_error: nil}
+      assert %{status: "fail", hint: hint} = check(images(facts), "images")
+      assert hint =~ "nodes.registry"
+    end
+  end
+
   describe "pod checks (K8S-7)" do
     setup do
       Application.put_env(:archeto, PodMode, enabled: true, env: %{})

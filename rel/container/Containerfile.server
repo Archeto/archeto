@@ -14,6 +14,11 @@
 # login in a hidden tmux session), tini as PID 1, and the pinned `claude` CLI.
 # `codex` (its quota poll is plain HTTP) and `agy` (useless without a keyring)
 # are NOT here; the build below fails if either appears.
+#
+# No image builder either (podman, skopeo, buildah; bd-yprynn): a rootless builder needs
+# setuid newuidmap/newgidmap or a relaxed PodSecurity profile, and this image stays non-root
+# with no setuid binary added. A pod-mode server names its own release's controller and
+# worker base images by digest instead of building (docs/kubernetes-pod-mode-images.md).
 ARG BASE_IMAGE=docker.io/library/debian:trixie-slim
 
 # -- stage 1: fetch the pinned claude CLI, integrity-checked --------------------
@@ -45,7 +50,7 @@ ADD release.tar.gz /opt/
 
 # Build-time check: claude runs; codex and agy are absent; git/ssh/tmux/tini are there.
 RUN claude --version \
- && for cli in codex agy; do \
+ && for cli in codex agy podman skopeo buildah; do \
       if command -v "$cli" >/dev/null 2>&1; then echo "$cli must not be in the server image" >&2; exit 1; fi; \
     done \
  && git --version && ssh -V && tmux -V && test -x /usr/bin/tini \

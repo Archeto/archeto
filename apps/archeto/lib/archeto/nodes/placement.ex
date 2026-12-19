@@ -129,6 +129,7 @@ defmodule Archeto.Nodes.Placement do
   alias Archeto.Nodes.Overview
   alias Archeto.Settings
   alias Archeto.Worker.GitCredential
+  alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.RepoConfig
   alias Archeto.Worker.Sandbox
 
@@ -1028,6 +1029,37 @@ defmodule Archeto.Nodes.Placement do
   @spec image_hold(%{required(:task_id) => String.t(), optional(atom()) => term()}, term()) ::
           info()
   def image_hold(request, reason) do
+    if pod_mode_no_builder?(reason),
+      do: no_builder_hold(request, reason),
+      else: publish_hold(request, reason)
+  end
+
+  defp pod_mode_no_builder?({:image_unavailable, inner}), do: pod_mode_no_builder?(inner)
+  defp pod_mode_no_builder?({:pod_mode_no_builder, _}), do: true
+  defp pod_mode_no_builder?(_), do: false
+
+  # bd-yprynn: a pod-mode server has no builder, so waiting for a publish is pointless.
+  defp no_builder_hold(request, reason) do
+    {:pod_mode_no_builder, _} = inner = unwrap_no_builder(reason)
+    why = PodImages.describe_error(inner)
+
+    %{
+      task_id: request.task_id,
+      node: nil,
+      mode: :remote_only,
+      nodes_known: 1,
+      image_error: reason,
+      phrase: "no image builder in this pod (#{why})",
+      message:
+        "held — #{request.task_id} needs a worker image and #{why}; worker.placement is " <>
+          "remote_only, so it does not run on the pod."
+    }
+  end
+
+  defp unwrap_no_builder({:image_unavailable, inner}), do: unwrap_no_builder(inner)
+  defp unwrap_no_builder(inner), do: inner
+
+  defp publish_hold(request, reason) do
     %{
       task_id: request.task_id,
       node: nil,

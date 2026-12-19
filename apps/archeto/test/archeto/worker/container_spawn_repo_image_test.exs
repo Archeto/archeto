@@ -101,6 +101,56 @@ defmodule Archeto.Worker.ContainerSpawnRepoImageTest do
     refute_received {:published, _}
   end
 
+  # bd-yprynn: a pod-mode server has no skopeo or podman; a repo's own image is refused at
+  # planning with a typed error, before any pin lookup or `skopeo inspect` (exit 127).
+  describe "pod mode (no builder)" do
+    defp pod_opts(workspace, repo) do
+      test = self()
+      base = opts(workspace, repo)
+
+      runner = fn cmd, _args, _opts ->
+        send(test, {:ran, cmd})
+        {"#{cmd}: not found", 127}
+      end
+
+      Keyword.update!(base, :plan, &(&1 ++ [pod_mode: true, runner: runner]))
+    end
+
+    test "a committed .arbiter/Containerfile is refused as a repo's own image", %{tmp_dir: tmp} do
+      repo_path = repo!(tmp, %{".arbiter/Containerfile" => @containerfile})
+
+      assert {:error, {:image_unavailable, {:pod_mode_no_builder, %{repo_custom?: true}}}} =
+               ContainerSpawn.preflight_image(repo_path, registry_node(), pod_opts(nil, "vstim"))
+
+      refute_received {:resolved, _}
+      refute_received {:ran, _}
+      refute_received {:published, _}
+    end
+
+    test "a prebuilt image is refused without running skopeo or podman", %{tmp_dir: tmp} do
+      repo_path = repo!(tmp, %{"README.md" => "hi\n"})
+
+      workspace =
+        ws(%{
+          "repos" => %{
+            "vstim" => %{
+              "image" => %{"source" => "prebuilt", "ref" => "registry.example.com/ci:1"}
+            }
+          }
+        })
+
+      assert {:error, {:image_unavailable, {:pod_mode_no_builder, %{repo_custom?: true}}}} =
+               ContainerSpawn.preflight_image(
+                 repo_path,
+                 registry_node(),
+                 pod_opts(workspace, "vstim")
+               )
+
+      refute_received {:ran, _}
+      refute_received {:published, _}
+    end
+  end
+
   # SI11 (§21.5): the image's labels, not the host, say which providers can run.
   describe "provider_not_in_image preflight (SI11)" do
     defp with_providers(opts, providers) do
