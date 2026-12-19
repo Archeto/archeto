@@ -19,6 +19,27 @@
 #
 # RUNNER. macos-15 (Apple Silicon): GitHub retired the macos-14 image (bd-4l2gra
 # made the same move for macos-spike.yml).
+#
+# NEVER-ACQUIRED RUNNERS (bd-2mccm6, #1921). GitHub sometimes ends a macOS job
+# with "job was not acquired by Runner": conclusion `failure` (not `cancelled`),
+# no runner assigned (runner_name empty) and zero steps. No code of ours ran.
+# Job data from past runs is recorded in docs/macos-ci-reliability.md.
+# The mechanism, by layer (a per-job check run cannot be made neutral from
+# inside the run, so the jobs are healed or flagged rather than hidden):
+#   1. The aggregate "macOS smoke" job reads the run's jobs through the API and
+#      classifies them with scripts/macos_ci_classify.exs: no runner + no steps
+#      is "runner not acquired" = neutral, like cancelled; any job that really
+#      ran and failed (or timed out) is red. The aggregate emits a warning
+#      annotation when it passes neutral, so the signal stays visible.
+#   2. macos-retry.yml (workflow_run) re-runs the failed jobs ONCE (attempt 1
+#      only) when every failed job was never acquired, never when any job
+#      really failed. A re-run replaces the failed check runs on the commit,
+#      so a recovered run leaves main green.
+#   3. macos-stale.yml opens/updates an issue when no macOS run on main has
+#      completed for real in 3 days (never-acquired runs do not count).
+# Chosen over a separate single-check workflow: the check runs of any workflow
+# are attached to the commit, so splitting would not hide a failed job; the
+# retry replaces it instead. The trigger is unchanged: every push to main.
 name: macOS smoke
 
 on:
@@ -176,20 +197,41 @@ jobs:
     timeout-minutes: 10
     needs: [compile, test-shard]
     if: ${{ always() }}
+    permissions:
+      contents: read
+      actions: read
     steps:
-      # A "cancelled" result with no test error is a runner that was never
-      # acquired ("not acquired by Runner") or a superseded queued run, not a
-      # test failure (bd-79hkc6). Only a real failure turns the gate red; a
-      # cancelled group is surfaced as a warning so it stays visible.
-      # Step-level timeout-minutes (below the job limits) make a hung or slow
-      # step fail rather than cancel the job, so timeouts still go red.
-      - name: Require compile and every shard green (cancelled or abandoned is neutral)
+      - uses: actions/checkout@v4
+
+      - name: Install Erlang/Elixir (for the job classifier)
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+
+      # Never-acquired jobs (no runner, no steps) and cancelled jobs are neutral
+      # (bd-79hkc6, bd-2mccm6); a job that really ran and failed turns the gate
+      # red. Step-level timeout-minutes (below the job limits) make a hung step
+      # fail rather than cancel the job, so timeouts still go red.
+      - name: Require compile and every shard green (never-acquired or cancelled is neutral)
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
           COMPILE: ${{ needs.compile.result }}
           SHARDS: ${{ needs.test-shard.result }}
         run: |
           echo "compile: $COMPILE"
           echo "test-shard: $SHARDS"
-          case "$COMPILE $SHARDS" in *cancelled*|*abandoned*) echo "::warning::macOS run cancelled or abandoned (runner not acquired or run superseded); not a test failure" ;; esac
-          case "$COMPILE" in success|cancelled|abandoned) ;; *) exit 1 ;; esac
-          case "$SHARDS" in success|cancelled|abandoned|skipped) ;; *) exit 1 ;; esac
+          gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            | jq '{jobs: [.[].jobs[]]}' > "$RUNNER_TEMP/jobs.json"
+          elixir scripts/macos_ci_classify.exs "$RUNNER_TEMP/jobs.json" --exclude "macOS smoke" | tee "$RUNNER_TEMP/verdict"
+          . "$RUNNER_TEMP/verdict"
+          if [ "$verdict" = "fail" ]; then
+            echo "::error::macOS run has $real_failures real job failure(s)"
+            exit 1
+          fi
+          if [ "$verdict" = "neutral" ]; then
+            echo "::warning::macOS run had $never_acquired job(s) with no runner acquired and $cancelled cancelled; not a test failure (macos-retry.yml re-runs never-acquired jobs once)"
+          fi
