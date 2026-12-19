@@ -52,6 +52,15 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
        "Download #{file} from the release page and run `sudo apt install ./#{file}` to update."}
   end
 
+  defp check_kind("rpm", tag) do
+    file =
+      if tag, do: "Wardmast-#{tag}-linux-x86_64.rpm", else: "Wardmast-<version>-linux-x86_64.rpm"
+
+    {:refused, :rpm,
+     "Archeto was installed from an .rpm package, which the app does not modify. " <>
+       "Download #{file} from the release page and run `sudo dnf install ./#{file}` to update."}
+  end
+
   defp check_kind(nil, _tag) do
     {:refused, :not_desktop,
      "This server was not started by the Archeto desktop app, so the desktop updater does not apply. " <>

@@ -314,11 +314,12 @@ matching its host.
 ## Linux app
 
 PKG 22 (bd-a8ygv2). The `desktop-linux` job in `.github/workflows/release.yml`
-turns a tagged release into `Wardmast-<version>-linux-x86_64.deb` and
+turns a tagged release into `Wardmast-<version>-linux-x86_64.deb`,
+`Wardmast-<version>-linux-x86_64.rpm` and
 `Wardmast-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
 the same GitHub Release as the tarballs. It `needs: build` and nothing needs
 it, so a failed desktop build turns the run red without blocking or removing the
-server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
+server tarball. All three packages embed the `redhat/ubi8` x86_64 release under
 `release/` (`tauri.release.conf.json`).
 
 * **Data home and writable `RELEASE_TMP`.** With no `WARDMAST_DATA_HOME` /
@@ -333,6 +334,11 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
     then `sudo apt install ./Wardmast-<version>-linux-x86_64.deb` (pulls
     `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`, and
     `libsecret-tools` for `secret-tool` per `tauri.linux.conf.json`).
+  * **Fedora / RHEL (`.rpm`):** verify with `sha256sum -c Wardmast-<version>-linux-x86_64.rpm.sha256`,
+    then `sudo dnf install ./Wardmast-<version>-linux-x86_64.rpm` (pulls
+    `webkit2gtk4.1`, `gtk3`, `libayatana-appindicator-gtk3` and `libsecret` for
+    `secret-tool` per `tauri.linux.conf.json`). On RHEL,
+    `libayatana-appindicator-gtk3` comes from EPEL.
   * **AppImage (any supported x86_64 distro):** verify with
     `sha256sum -c Wardmast-<version>-linux-x86_64.AppImage.sha256`, then
     `chmod +x Wardmast-<version>-linux-x86_64.AppImage && ./Wardmast-<version>-linux-x86_64.AppImage`.
@@ -343,6 +349,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
     `SECRET_KEY_BASE_REF` are set in the environment.
 * **Upgrade:**
   * **`.deb`:** `sudo apt install ./Wardmast-<new-version>-linux-x86_64.deb`.
+  * **`.rpm`:** `sudo dnf install ./Wardmast-<new-version>-linux-x86_64.rpm`.
   * **`.AppImage`:** replace the `.AppImage` file, `chmod +x`, and launch it.
   * On launch, if an older desktop-managed release is still running on the same
     data home, `release_lock` drains it with `SIGTERM` and starts the new
