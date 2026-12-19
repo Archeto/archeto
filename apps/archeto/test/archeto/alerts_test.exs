@@ -152,6 +152,23 @@ defmodule Archeto.AlertsTest do
     end
   end
 
+  describe "dismiss/2" do
+    test "clears an active alert, records the actor, and refuses a cleared one" do
+      Phoenix.PubSub.subscribe(Archeto.PubSub, Archeto.Events.pubsub_topic(@ws))
+      {:ok, alert} = raise_one(:credential_expired, key(), "stuck")
+
+      assert {:ok, cleared} = Alerts.dismiss(alert.id, Archeto.Actor.operator("ryan"))
+      assert cleared.cleared_at
+      assert Alerts.active(workspace_id: @ws) == []
+
+      assert_receive {:event,
+                      %{kind: "alert", event: "dismissed", alert_id: id, actor: "operator:ryan"}}
+
+      assert id == alert.id
+      assert {:error, :not_found} = Alerts.dismiss(alert.id)
+    end
+  end
+
   describe "serialize/1" do
     test "renders the JSON shape the API and MCP return" do
       {:ok, alert} = raise_one(:overage_alert, key(), "$12")
