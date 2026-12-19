@@ -135,7 +135,7 @@ defmodule Archeto.Worker.Image.RegistryClient do
     Enum.reduce_while(schemes(session), {:error, {:unreachable, :no_scheme}}, fn scheme, _ ->
       session = %{session | scheme: scheme}
 
-      case raw(session, :get, base_url(session) <> "/v2/", []) do
+      case send_request(session, :get, base_url(session) <> "/v2/", []) do
         {:ok, %Req.Response{status: 200}} -> {:halt, {:ok, %{session | auth: :none}}}
         {:ok, %Req.Response{status: 401} = resp} -> {:halt, authenticate(session, resp)}
         {:ok, resp} -> {:halt, {:error, status_error(session, resp, resp.body)}}
@@ -180,7 +180,7 @@ defmodule Archeto.Worker.Image.RegistryClient do
 
     token_opts = [params: params, headers: realm_login(session), body_limit: @token_limit]
 
-    case raw(session, :get, session.realm, token_opts) do
+    case send_request(session, :get, session.realm, token_opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         case token(body) do
           nil -> {:error, {:denied, 200}}
@@ -494,7 +494,7 @@ defmodule Archeto.Worker.Image.RegistryClient do
     renewable? =
       session.auth in [:none, :bearer] and not retried? and same_origin?(session, url)
 
-    case raw(session, method, url, Keyword.put(opts, :headers, headers)) do
+    case send_request(session, method, url, Keyword.put(opts, :headers, headers)) do
       {:ok, %Req.Response{status: 401} = resp} when renewable? ->
         with {:ok, session} <- authenticate(session, resp),
              do: call(session, method, url, opts, true)
@@ -529,8 +529,9 @@ defmodule Archeto.Worker.Image.RegistryClient do
   # Every request goes to an http(s) URL with a host (a realm or a Location the registry
   # named included): anything else is refused here, typed, rather than raised by the
   # adapter. A body not read through `fetch/6`'s collector is read up to `:body_limit`
-  # (an error's text, a token), never whole.
-  defp raw(session, method, url, extra) do
+  # (an error's text, a token), never whole. Not named `raw`: sobelow's XSS.Raw check reads
+  # any call to a `raw` as `Phoenix.HTML.raw/1` and fails `mix audit` on it.
+  defp send_request(session, method, url, extra) do
     if http_url?(url),
       do: request(session, method, url, extra),
       else: {:error, {:bad_url, origin(url)}}
