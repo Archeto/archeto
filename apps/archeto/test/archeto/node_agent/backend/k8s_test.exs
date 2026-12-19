@@ -171,7 +171,11 @@ defmodule Archeto.NodeAgent.Backend.K8sTest do
                "agy" => false,
                "agy_missing" => "image",
                # bd-4cjf9b: the library images only; the S3 image needs an allowlist entry
-               "test_services" => ["postgres"]
+               "test_services" => ["postgres"],
+               # bd-671hxe: a run the restarted primary holds is left running for a new Worker
+               # to adopt (`adopt{run}`), or for the `quiesce` that collects it
+               "run_hold" => "quiesce",
+               "run_adopt" => "attach"
              }
 
       # SI10: so placement may send a Codex run to a cluster node (SI11's check)
@@ -384,9 +388,47 @@ defmodule Archeto.NodeAgent.Backend.K8sTest do
       _ = env
     end
 
-    test "there is no run adoption across a primary restart, and nothing to detach", _env do
-      assert {:error, :unsupported} = Backend.K8s.adopt("run-1")
+    # bd-671hxe: a run the restarted primary held goes to the new Worker; one that cannot be
+    # continued is refused with the controller's reason, which the connection passes on as
+    # `adopt.refused{run, reason}`.
+    test "adopt hands a held run over; one that cannot be continued is refused with why", env do
+      {:ok, "run-1"} = start!(1)
+      running(env, 1)
+      {:ok, "run-2"} = start!(2)
+
+      assert :ok = Backend.K8s.adopt("run-1")
+      assert_receive {:run_push, "run-1", "run.ready", %{"adopted" => true}}, 5_000
+
+      assert {:error, {:refused, "pending"}} = Backend.K8s.adopt("run-2")
+      assert {:error, :not_found} = Backend.K8s.adopt("run-9")
+      assert deleted_pods(env) == []
       assert :ok = Backend.K8s.detach_all()
+    end
+
+    test "with no controller to ask, adopt says the run is gone", _env do
+      stop_supervised!(Controller)
+      assert {:error, :not_found} = Backend.K8s.adopt("run-1")
+    end
+
+    # bd-671hxe: the agent's restart_grace ran out (or its heartbeat fence did) while the primary
+    # was away; the primary reads `fenced` and collects the run rather than adopt it.
+    test "a fenced run says so in hello and hb, and adopting it is refused", env do
+      {:ok, "run-1"} = start!(1)
+      running(env, 1)
+
+      assert [%{"id" => "run-1", "state" => "running"} = before] = Backend.K8s.inventory()
+      refute Map.has_key?(before, "fenced")
+
+      assert :ok = Backend.K8s.fence_all()
+
+      assert [%{"id" => "run-1", "state" => "running", "fenced" => true}] =
+               Backend.K8s.heartbeat(env.config, 2)["runs"]
+
+      assert [%{"fenced" => true}] =
+               Backend.K8s.hello(env.config, Backend.K8s.readiness())["inventory"]["runs"]
+
+      assert {:error, {:refused, "fenced"}} = Backend.K8s.adopt("run-1")
+      assert deleted_pods(env) == []
     end
 
     # K15

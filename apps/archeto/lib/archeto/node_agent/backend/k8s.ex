@@ -148,7 +148,11 @@ defmodule Archeto.NodeAgent.Backend.K8s do
           # the snapshotter uploads each rotation to `:9444/credential` and the controller
           # relays it to `PUT /nodes/runs/:run/credentials/<provider>`. The providers are the
           # machine agent's (`RunSpec.login/1` finds the login by the same map).
-          "credential_sync" => CredentialWatch.providers()
+          "credential_sync" => CredentialWatch.providers(),
+          # bd-671hxe: a run a restarted primary answers `hold` keeps its pod, unattached, until
+          # that primary pushes `quiesce` (collect it) or `adopt` (`Controller.adopt/2`).
+          "run_hold" => "quiesce",
+          "run_adopt" => "attach"
         }
         |> Map.merge(agy_caps(cluster)),
       "capacity" => report.capacity,
@@ -237,8 +241,10 @@ defmodule Archeto.NodeAgent.Backend.K8s do
   @impl true
   def quiesce(run), do: cancel_with_grace(run, "quiesced")
 
+  # bd-671hxe: the controller attaches the held pod for the new Worker, or says why it cannot
+  # (`{:error, {:refused, reason}}`, which the connection passes on as `adopt.refused`).
   @impl true
-  def adopt(_run), do: {:error, :unsupported}
+  def adopt(run), do: call({:error, :not_found}, &Controller.adopt(&1, run))
 
   # -- helpers -----------------------------------------------------------------------
 
