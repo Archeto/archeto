@@ -26,6 +26,9 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
     * `:fill_delay_ms` — delay before the boot fill (default 10 seconds): the
       cache fill alone, with no upstream check or bump, so workers can spawn
       right after a start or an upgrade instead of waiting out the first run.
+      A fresh install has no pin to fill, so a fill that finds `claude` or `codex` unpinned
+      is followed at once by the full run (which sets the pins and fetches them), instead
+      of leaving the first compose to fail with `cli_not_cached` for `:initial_delay_ms`.
       A pinned version already cached costs no network. `:infinity` skips it.
 
   Where the scheduler is off, `mix archeto.fetch_clis` (a release:
@@ -129,7 +132,13 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
   # leaves `checked_at` and the upstream view alone.
   def handle_info({ref, {:fill, ensured}}, %{task: %Task{ref: ref}} = state) do
     Process.demonitor(ref, [:flush])
-    {:noreply, %{state | report: %{state.report | ensured: ensured}, task: nil}}
+    state = %{state | report: %{state.report | ensured: ensured}, task: nil}
+
+    # bd-dd15zd: a fresh install pins nothing, so the fill has nothing to fetch and composes
+    # failed with `cli_not_cached` until the first full run, 5 minutes on. Run it now.
+    if unpinned_clis?(ensured),
+      do: {:noreply, start_run(state, :full)},
+      else: {:noreply, state}
   end
 
   def handle_info({ref, report}, %{task: %Task{ref: ref}} = state) do
@@ -197,6 +206,9 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
 
     ensured
   end
+
+  defp unpinned_clis?(ensured),
+    do: Enum.any?(~w(claude codex), &(Map.get(ensured, &1) == :unpinned))
 
   defp latest_version({:ok, version}), do: version
   defp latest_version(_), do: nil

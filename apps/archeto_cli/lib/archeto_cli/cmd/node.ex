@@ -362,9 +362,39 @@ defmodule ArchetoCli.Cmd.Node do
         fo
       )
 
+  # The URLs the server names are built from `nodes.public_url`, which is the address the
+  # *cluster* reaches it at and may resolve only inside it (bd-dd15zd: `-o FILE` died with
+  # nxdomain from a laptop). The routes are the same on the server this CLI talks to, so
+  # fetch the path and query from `Client.base_url/0` first and fall back to the URL as named.
+  defp fetch_text(url, fo) do
+    case Client.probe_url(via_base_url(url), [decode_body: false] ++ fo) do
+      {:ok, body} when is_binary(body) ->
+        {:ok, body}
+
+      first ->
+        if via_base_url(url) == url,
+          do: first,
+          else: Client.probe_url(url, [decode_body: false] ++ fo)
+    end
+  end
+
+  @doc false
+  def __via_base_url__(url), do: via_base_url(url)
+
+  defp via_base_url(url) do
+    case URI.parse(url) do
+      %URI{path: "/" <> _ = path, query: query} ->
+        base = String.trim_trailing(Client.base_url(), "/")
+        base <> path <> if(query, do: "?" <> query, else: "")
+
+      _ ->
+        url
+    end
+  end
+
   defp fetch_to_file(url, path, what, instead, fo) do
     with url when is_binary(url) <- url,
-         {:ok, yaml} when is_binary(yaml) <- Client.probe_url(url, [decode_body: false] ++ fo),
+         {:ok, yaml} when is_binary(yaml) <- fetch_text(url, fo),
          :ok <- File.write(path, yaml, [:exclusive]) do
       path
     else
@@ -385,10 +415,7 @@ defmodule ArchetoCli.Cmd.Node do
   # `--format values` without `-o`: the values file and nothing else on stdout, so
   # `arb node add ... --format values --token-file t > values.yaml` is a file `helm -f` reads.
   defp print_values(cluster, expires, token_file, fo) do
-    case Client.probe_url(
-           get_in(cluster, ["helm", "values_url"]) || "",
-           [decode_body: false] ++ fo
-         ) do
+    case fetch_text(get_in(cluster, ["helm", "values_url"]) || "", fo) do
       {:ok, yaml} when is_binary(yaml) ->
         IO.write(yaml)
 

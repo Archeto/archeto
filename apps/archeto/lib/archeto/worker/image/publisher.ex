@@ -78,6 +78,7 @@ defmodule Archeto.Worker.Image.Publisher do
   require Logger
 
   @default_boot_delay_ms 15_000
+  @registry_fields ~w(nodes_registry nodes_registry_username nodes_registry_password nodes_registry_insecure nodes_registry_public_ok)a
 
   # -- client -------------------------------------------------------------------
 
@@ -407,6 +408,15 @@ defmodule Archeto.Worker.Image.Publisher do
       Process.send_after(self(), :boot, Keyword.get(opts, :boot_delay_ms, @default_boot_delay_ms))
     end
 
+    # bd-dd15zd: `nodes.registry` set at runtime publishes now, not at the next restart.
+    if Keyword.get(
+         opts,
+         :watch_settings,
+         config(:watch_settings, Keyword.get(opts, :boot, config(:boot, true)))
+       ) do
+      _ = Phoenix.PubSub.subscribe(Archeto.PubSub, Settings.topic())
+    end
+
     {:ok,
      %{
        sup: sup,
@@ -492,6 +502,10 @@ defmodule Archeto.Worker.Image.Publisher do
 
     {:noreply, state}
   end
+
+  def handle_info({:installation_settings_changed, field}, state)
+      when field in @registry_fields,
+      do: handle_info(:boot, state)
 
   def handle_info({:flight_timeout, key, ref, timeout_ms}, %{tasks: tasks} = state) do
     case Map.get(tasks, ref) do

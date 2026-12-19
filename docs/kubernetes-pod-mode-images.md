@@ -180,6 +180,31 @@ start, a network install per run that is slow and goes against the self-sufficie
 and (B) a separate podman-capable builder host, which defeats the point of moving the server into
 the cluster.
 
+## Setting `nodes.registry` after the install (bd-dd15zd)
+
+`arb settings set nodes.registry <host/path>` (and its username, password, `insecure` and
+`public_ok`) takes effect **without a server restart**: the publisher watches the setting and,
+on a change, resolves the release controller and worker-base images against the new registry
+right away. The node leaves `degraded` once the controller's canary has run against the
+published controller image. The canary (`ReadinessMonitor`) runs every 10 minutes, but a run
+that found **no image to use** (the primary had published none yet) is repeated every 30 seconds
+until one is named, so the node does not sit failed for the rest of the interval after the
+publish lands.
+
+The controller's `NetworkPolicy` is an allowlist, and it has to include the registry: the
+controller probes `nodes.registry` (`GET /v2/`) and reports it `reachable` or `unreachable`. `arb
+node add` renders `networkPolicy.controllerEgress.registryCIDRs` and `registryPorts` (and the
+raw manifests the same rule) from `nodes.registry` as the primary resolves it: its host's
+addresses as `/32`s, on the registry's own port only, never a catch-all. If the host does not
+resolve from the primary, no rule is rendered; add one under `networkPolicy.controllerEgress.extra`.
+A registry inside the cluster needs none. When every online node reports the registry unreachable,
+placement holds the card with `registry_unreachable{registry=..., nodes=[...]}`, naming the
+registry, not "no node has capacity".
+
+`custom_base_url` accounts (a Claude account's `endpoint_config`) must be **`https://`** in pod mode: the
+egress proxy only supports `CONNECT`, so a plain `http://` gateway answers `405`. The endpoint
+config is refused at set time with that message.
+
 ## What a pod still cannot do
 
 * **A repo's own image** (`image.source: containerfile`, a committed `.arbiter/Containerfile` that
@@ -225,6 +250,14 @@ the cluster.
    `mix archeto.fetch_clis` (a release: `Archeto.Release.fetch_clis/0`) fills it by hand. Until it
    is filled a compose fails with `{:cli_unavailable, {:cli_not_cached, "claude"}}`, and the run is
    held and tried again at its next placement.
+
+   **First boot of a fresh install.** Nothing is pinned yet (`worker.cli.versions` is empty), so
+   the 10-second boot fill has nothing to fetch. The scheduler follows that fill at once with the
+   full run, which pins the latest `claude` and `codex` and fetches them (and `agy` and `arb`), so
+   the window in which composes fail with `cli_not_cached` is that download, not the 5 minutes
+   (`initial_delay_ms`) it used to be. Until it ends, the hold message says the CLI is not cached
+   and how to fill it; the next placement after it succeeds.
+   Where the scheduler is off, run `mix archeto.fetch_clis` once.
 
 `arb doctor` shows a `pod mode: node images` row: the controller (and canary) and the worker base by
 digest when resolved, otherwise which one is missing and why (a development build has no release
