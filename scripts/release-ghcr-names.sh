@@ -24,6 +24,7 @@ CONTROLLER=ghcr.io/${owner}/archeto-controller
 WORKER_BASE=ghcr.io/${owner}/archeto-worker-base
 CHARTS=oci://ghcr.io/${owner}/charts
 CHART_REPO=ghcr.io/${owner}/charts/archeto-node
+SERVER_CHART_REPO=ghcr.io/${owner}/charts/archeto
 LEGACY_OWNER=${legacy}
 LEGACY_CONTROLLER=ghcr.io/${legacy}/wardmast-controller
 LEGACY_WORKER_BASE=ghcr.io/${legacy}/wardmast-worker-base

@@ -5,8 +5,8 @@ Archeto server (the primary, `WARDMAST_ROLE=primary`) as a container image, buil
 by the `publish-server-image` job in `.github/workflows/release.yml` from the
 release tarball (the POSTGRES-flavour `linux-postgres` release, PG-9: k8s is Postgres
 only, and the SQLite tarball stays the host, desktop and systemd build) and
-`rel/container/Containerfile.server`. It is the image the server Helm chart (K8S-6)
-runs. The existing `wardmast-controller` and
+`rel/container/Containerfile.server`. It is the image the server Helm chart (`charts/archeto`, K8S-6) runs; see its README
+for the values, Secrets and pod mode it sets. The existing `wardmast-controller` and
 `wardmast-worker-base` images and the release tarball are not touched by it.
 Design inputs: provider CLIs in a pod (K8S-4, bd-cyigc4 §3) and the storage layout
 (K8S-1, bd-1ox9yn).

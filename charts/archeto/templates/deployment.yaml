@@ -1,0 +1,394 @@
+{{- /*
+The server pod. One replica, always: a second writer is fenced by the K8S-13 lease on Postgres
+(Archeto.Leader) and excluded by a ReadWriteOnce volume + Recreate on SQLite. Pod mode
+(WARDMAST_POD_MODE=1, K8S-14, Archeto.PodMode) makes the image the release: no self-deploy or
+self-update, the install id from config, local_max_workers 0, worker.placement remote_only.
+*/ -}}
+{{- $fullname := include "archeto.fullname" . }}
+{{- $db := .Values.database }}
+{{- $pg := $db.postgres }}
+{{- $sqlite := eq $db.type "sqlite" }}
+{{- $ts := .Values.tailscale }}
+{{- $port := int .Values.server.port }}
+{{- $store := .Values.objectStore }}
+{{- $strategy := include "archeto.strategy" . }}
+{{- if and .Values.ingress.enabled (not .Values.service.enabled) }}
+{{- fail "ingress.enabled needs service.enabled (the Ingress routes to the Service)" }}
+{{- end }}
+{{- if and (not $ts.enabled) $ts.dashboardLogins }}
+{{- fail "tailscale.dashboardLogins is set but tailscale.enabled is false" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "archeto.labels" . | nindent 4 }}
+spec:
+  # Fixed at 1, not a value: see the header.
+  replicas: 1
+  strategy:
+    type: {{ $strategy }}
+    {{- if eq $strategy "RollingUpdate" }}
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+    {{- end }}
+  selector:
+    matchLabels:
+      {{- include "archeto.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "archeto.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations (and $ts.enabled $ts.serve) }}
+      annotations:
+        {{- if and $ts.enabled $ts.serve }}
+        checksum/tailscale-serve: {{ include "archeto.tailscaleServe" . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "archeto.serviceAccountName" . }}
+      # Only the tailscale sidecar talks to the API server (its state Secret); the server does not.
+      automountServiceAccountToken: {{ $ts.enabled }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if .Values.priorityClass.name }}
+      priorityClassName: {{ .Values.priorityClass.name }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.scheduling.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or .Values.scheduling.preferNode .Values.scheduling.affinity }}
+      affinity:
+        {{- with .Values.scheduling.affinity }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.scheduling.preferNode }}
+        {{- if and .Values.scheduling.affinity .Values.scheduling.affinity.nodeAffinity }}
+        {{- fail "scheduling.preferNode and scheduling.affinity.nodeAffinity are both set: put the preference in affinity" }}
+        {{- end }}
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - {{ .Values.scheduling.preferNode | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.scheduling.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduling.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "archeto.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+              protocol: TCP
+          env:
+            - name: WARDMAST_ROLE
+              value: primary
+            # K8S-14, Archeto.PodMode: the image is the release; one switch for the whole profile.
+            - name: WARDMAST_POD_MODE
+              value: "1"
+            {{- if .Values.installId.existingSecret }}
+            {{- if .Values.installId.value }}
+            {{- fail "installId: set only one of value and existingSecret" }}
+            {{- end }}
+            - name: WARDMAST_INSTALL_ID_FILE
+              value: /etc/archeto/install/{{ .Values.installId.key }}
+            {{- else }}
+            - name: WARDMAST_INSTALL_ID
+              value: {{ required "installId.value (or installId.existingSecret) is required: a replacement pod must keep the install id its node containers are labelled with" .Values.installId.value | quote }}
+            {{- end }}
+            - name: WARDMAST_BIND_ADDRESS
+              value: 0.0.0.0
+            - name: WARDMAST_PORT
+              value: {{ $port | quote }}
+            {{- with .Values.server.host }}
+            - name: PHX_HOST
+              value: {{ . | quote }}
+            {{- end }}
+            # ---- database (Archeto.DbConfig: exactly one source family) ----
+            {{- with $db.poolSize }}
+            - name: POOL_SIZE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $sqlite }}
+            {{- if or $pg.host $pg.uri.existingSecret $pg.uri.ref }}
+            {{- fail "database.type=sqlite but database.postgres.* is set: unset it, or use database.type=postgres" }}
+            {{- end }}
+            - name: DATABASE_PATH
+              value: {{ $db.sqlite.path | quote }}
+            {{- else }}
+            {{- $uri := or $pg.uri.existingSecret $pg.uri.ref }}
+            {{- if and $uri $pg.host }}
+            {{- fail "database.postgres: set exactly one of uri (existingSecret or ref) or host/parts, not both" }}
+            {{- end }}
+            {{- if $uri }}
+            {{- include "archeto.secretEnv" (dict "name" "DATABASE_URL" "spec" $pg.uri "path" "database.postgres.uri" "required" true) | nindent 12 }}
+            {{- else if $pg.host }}
+            - name: WARDMAST_DB_HOST
+              value: {{ $pg.host | quote }}
+            - name: WARDMAST_DB_PORT
+              value: {{ $pg.port | quote }}
+            - name: WARDMAST_DB_USER
+              value: {{ $pg.user | quote }}
+            - name: WARDMAST_DB_NAME
+              value: {{ $pg.name | quote }}
+            - name: WARDMAST_DB_SSLMODE
+              value: {{ $pg.sslmode | quote }}
+            {{- with include "archeto.secretEnv" (dict "name" "WARDMAST_DB_PASSWORD" "spec" $pg.passwordSecret "path" "database.postgres.passwordSecret" "required" false) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- if $pg.sslCa.existingSecret }}
+            - name: WARDMAST_DB_SSL_CA_FILE
+              value: /etc/archeto/db-ca/{{ $pg.sslCa.key }}
+            {{- end }}
+            {{- else }}
+            {{- fail "database.postgres: set uri.existingSecret (or uri.ref), or host and the other parts" }}
+            {{- end }}
+            {{- end }}
+            # ---- secrets, by reference ----
+            {{- include "archeto.secretEnv" (dict "name" "SECRET_KEY_BASE" "spec" .Values.secrets.secretKeyBase "path" "secrets.secretKeyBase" "required" true) | nindent 12 }}
+            {{- include "archeto.secretEnv" (dict "name" "WARDMAST_CLOAK_KEY" "spec" .Values.secrets.cloakKey "path" "secrets.cloakKey" "required" true) | nindent 12 }}
+            # ---- object store (docs/object-store.md) ----
+            {{- if eq $store.type "s3" }}
+            - name: WARDMAST_OBJECT_STORE
+              value: s3
+            - name: WARDMAST_OBJECT_STORE_BUCKET
+              value: {{ required "objectStore.bucket is required for objectStore.type=s3" $store.bucket | quote }}
+            {{- with $store.endpoint }}
+            - name: WARDMAST_OBJECT_STORE_ENDPOINT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $store.region }}
+            - name: WARDMAST_OBJECT_STORE_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $store.prefix }}
+            - name: WARDMAST_OBJECT_STORE_PREFIX
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if not (kindIs "invalid" $store.pathStyle) }}
+            - name: WARDMAST_OBJECT_STORE_PATH_STYLE
+              value: {{ $store.pathStyle | quote }}
+            {{- end }}
+            {{- $c := $store.credentials }}
+            {{- if $c.existingSecret }}
+            - name: WARDMAST_OBJECT_STORE_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.existingSecret | quote }}
+                  key: {{ $c.accessKeyIdKey | quote }}
+            - name: WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.existingSecret | quote }}
+                  key: {{ $c.secretAccessKeyKey | quote }}
+            {{- with $c.sessionTokenKey }}
+            - name: WARDMAST_OBJECT_STORE_SESSION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.existingSecret | quote }}
+                  key: {{ . | quote }}
+            {{- end }}
+            {{- else }}
+            {{- with $c.accessKeyIdRef }}
+            - name: WARDMAST_OBJECT_STORE_ACCESS_KEY_ID_REF
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $c.secretAccessKeyRef }}
+            - name: WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY_REF
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            {{- if not (include "archeto.dataPersistent" .) }}
+            {{- fail "objectStore.type=local needs storage.data.persistence.enabled=true: /data is an emptyDir and would lose every object with the pod (use objectStore.type=s3)" }}
+            {{- end }}
+            - name: WARDMAST_OBJECT_STORE
+              value: local
+            {{- end }}
+            {{- if and $ts.enabled }}
+            {{- with $ts.dashboardLogins }}
+            - name: WARDMAST_DASHBOARD_TAILSCALE_LOGINS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range .Values.extraEnv }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
+            {{- range .Values.extraSecretEnv }}
+            {{- include "archeto.secretEnv" (dict "name" .name "spec" . "path" (printf "extraSecretEnv[%s]" .name) "required" true) | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            {{- toYaml .Values.probes.startup | nindent 12 }}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: cache
+              mountPath: /data/cache
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.installId.existingSecret }}
+            - name: install-id
+              mountPath: /etc/archeto/install
+              readOnly: true
+            {{- end }}
+            {{- if and (not $sqlite) $pg.sslCa.existingSecret }}
+            - name: db-ca
+              mountPath: /etc/archeto/db-ca
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- if $ts.enabled }}
+        - name: tailscale
+          image: {{ include "archeto.tailscaleImage" . | quote }}
+          env:
+            - name: TS_USERSPACE
+              value: "true"
+            - name: TS_HOSTNAME
+              value: {{ default $fullname $ts.hostname | quote }}
+            # Node state lives in a Secret, not on a disk: it survives the pod and the node.
+            - name: TS_KUBE_SECRET
+              value: {{ include "archeto.tailscaleStateSecret" . | quote }}
+            - name: TS_SOCKET
+              value: /tmp/tailscaled.sock
+            {{- with $ts.tags }}
+            - name: TS_EXTRA_ARGS
+              value: --advertise-tags={{ join "," . }}
+            {{- end }}
+            {{- if $ts.serve }}
+            - name: TS_SERVE_CONFIG
+              value: /etc/tailscale/serve.json
+            {{- end }}
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "tailscale.authKey.existingSecret is required when tailscale.enabled" $ts.authKey.existingSecret | quote }}
+                  key: {{ $ts.authKey.key | quote }}
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - |-
+                  tailscale --socket=/tmp/tailscaled.sock status --json | grep -q '"BackendState": "Running"'
+            periodSeconds: 5
+            failureThreshold: 12
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $ts.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $ts.serve }}
+            - name: tailscale-serve
+              mountPath: /etc/tailscale
+              readOnly: true
+            {{- end }}
+        {{- end }}
+      volumes:
+        - name: data
+          {{- if include "archeto.dataPersistent" . }}
+          persistentVolumeClaim:
+            claimName: {{ include "archeto.dataClaimName" . }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.storage.data.sizeLimit }}
+          {{- end }}
+        - name: cache
+          {{- if eq .Values.storage.cache.type "ephemeral" }}
+          ephemeral:
+            volumeClaimTemplate:
+              spec:
+                accessModes: [ReadWriteOnce]
+                {{- with .Values.storage.cache.storageClass }}
+                storageClassName: {{ . | quote }}
+                {{- end }}
+                resources:
+                  requests:
+                    storage: {{ .Values.storage.cache.size }}
+          {{- else }}
+          emptyDir:
+            sizeLimit: {{ .Values.storage.cache.size }}
+            {{- with .Values.storage.cache.medium }}
+            medium: {{ . }}
+            {{- end }}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        {{- if .Values.installId.existingSecret }}
+        - name: install-id
+          secret:
+            secretName: {{ .Values.installId.existingSecret | quote }}
+        {{- end }}
+        {{- if and (not $sqlite) $pg.sslCa.existingSecret }}
+        - name: db-ca
+          secret:
+            secretName: {{ $pg.sslCa.existingSecret | quote }}
+        {{- end }}
+        {{- if and $ts.enabled $ts.serve }}
+        - name: tailscale-serve
+          configMap:
+            name: {{ printf "%s-tailscale-serve" $fullname }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

@@ -1,6 +1,7 @@
 #!/bin/sh
 # CI's `helm-chart` job (bd-2u4lpp, docs/design/remote-workers.md §20.5): lint the
-# wardmast-node chart, render it for every mode and reach variant, and validate each
+# archeto-node chart (and, from K8S-6 bd-2n3eur, the archeto server chart), render it for
+# every mode and reach variant, and validate each
 # render against the Kubernetes OpenAPI schemas with kubeconform. Needs `helm` and
 # `kubeconform` on PATH; run it from anywhere:
 #
@@ -74,5 +75,65 @@ refuse "catch-all primary CIDR" --set primary.url=https://arbiter.example.test \
 refuse "proxy without cidrs" --set primary.url=https://arbiter.example.test --set reach.mode=proxy \
   --set reach.proxy.url=http://proxy.example.test:3128
 refuse "admission policy without registries" $direct --set admissionPolicy.enabled=true
+
+# ---- charts/archeto (the server, K8S-6 bd-2n3eur) --------------------------------------------
+server="$(cd "$(dirname "$0")/.." && pwd)/charts/archeto"
+
+for v in postgres-uri postgres-parts sqlite tailscale ingress; do
+  echo "== archeto lint --strict ($v)"
+  helm lint --strict "$server" -f "$server/ci/$v-values.yaml"
+done
+
+server_check() {
+  name="$1"
+  values="$2"
+  echo "== archeto: $name"
+  helm template archeto "$server" --namespace archeto -f "$server/ci/$values-values.yaml" |
+    kubeconform -strict -summary -kubernetes-version "$kube_version" -
+}
+
+server_check "postgres by URI" postgres-uri
+server_check "postgres by parts" postgres-parts
+server_check "sqlite" sqlite
+server_check "tailscale sidecar" tailscale
+server_check "ingress" ingress
+
+# No secret value in a render, a Secret holding data, or a PersistentVolumeClaim by default.
+echo "== archeto: secrets only by reference, no PVC in the default render"
+for v in postgres-uri postgres-parts tailscale ingress; do
+  out="$(helm template archeto "$server" --namespace archeto -f "$server/ci/$v-values.yaml")"
+  if printf "%s\n" "$out" | grep -E "^kind: PersistentVolumeClaim$" >/dev/null; then
+    echo "helm-chart-check: archeto $v renders a PersistentVolumeClaim by default" >&2
+    exit 1
+  fi
+  # Every Secret object must be empty (only the tailscale state Secret exists).
+  if printf "%s\n" "$out" | awk "BEGIN{RS=\"---\\n\"} /kind: Secret/ && (/\ndata:/ || /\nstringData:/) {bad=1} END{exit bad?0:1}"; then
+    echo "helm-chart-check: archeto $v renders a Secret holding data" >&2
+    exit 1
+  fi
+done
+
+server_refuse() {
+  name="$1"
+  shift
+  echo "== archeto refused: $name"
+  # shellcheck disable=SC2068
+  if helm template archeto "$server" --namespace archeto -f "$server/ci/postgres-uri-values.yaml" $@ >/dev/null 2>&1; then
+    echo "helm-chart-check: expected archeto '$name' to be refused" >&2
+    exit 1
+  fi
+}
+
+server_refuse "two replicas" --set replicas=2
+server_refuse "unknown key" --set databse.type=postgres
+server_refuse "database type outside postgres|sqlite" --set database.type=mysql
+server_refuse "uri and parts together" --set database.postgres.host=pg
+server_refuse "no cloak key" --set secrets.cloakKey.existingSecret=
+server_refuse "no SECRET_KEY_BASE" --set secrets.secretKeyBase.existingSecret=
+server_refuse "no install id" --set installId.value=
+server_refuse "priority class not above CI" --set priorityClass.value=0
+server_refuse "local object store on an emptyDir" --set objectStore.type=local
+server_refuse "rolling update on sqlite" --set database.type=sqlite --set database.postgres.uri.existingSecret= --set strategy.type=RollingUpdate
+server_refuse "tailscale without an auth key Secret" --set tailscale.enabled=true
 
 echo "helm-chart-check: ok"

@@ -1,0 +1,22 @@
+Archeto server {{ include "archeto.fullname" . }} installed in namespace {{ .Release.Namespace }}.
+
+Database: {{ .Values.database.type }}. Object store: {{ .Values.objectStore.type }}. One replica; pod mode on
+(no self-update: upgrade with `helm upgrade {{ .Release.Name }} {{ .Values.chartRef }} --version <release>`).
+Probes: /healthz (liveness), /readyz (readiness; 503 on a standby, while draining, or with the database down).
+Check the pod: kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "archeto.fullname" . }}
+
+Reach the dashboard:
+{{- if .Values.tailscale.enabled }}
+  https://{{ default (include "archeto.fullname" .) .Values.tailscale.hostname }}.<your-tailnet>.ts.net  (the tailscale sidecar; log in with `arb dashboard login`
+  or list tailscale.dashboardLogins)
+{{- else if .Values.ingress.enabled }}
+  http{{ if .Values.ingress.tls.secretName }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "archeto.fullname" . }} {{ int .Values.server.port }}:{{ int .Values.server.port }}
+{{- end }}
+
+Run workers on this cluster: install the archeto-node chart (workers are remote_only here):
+  helm install <NODE-NAME> oci://ghcr.io/archeto/charts/archeto-node --version <same release> \
+    -n <worker-namespace> --set primary.url=<https URL of this server, a verified chain> ...
+  primary.url must be https with a verified certificate chain: the tailnet name above, or the Ingress host.
+See the chart README ("Workers") for the join token and the network policy.

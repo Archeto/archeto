@@ -1,0 +1,22 @@
+# Postgres by URI (the URI, which carries the password, is in a Secret) and an S3-compatible
+# bucket. Every secret is a reference; the Secrets are made by the operator.
+installId:
+  value: a1b2c3d4e5f60718a1b2c3d4e5f60718
+database:
+  type: postgres
+  postgres:
+    uri:
+      existingSecret: archeto-db
+      key: uri
+secrets:
+  secretKeyBase:
+    existingSecret: archeto-secrets
+  cloakKey:
+    existingSecret: archeto-secrets
+objectStore:
+  type: s3
+  endpoint: https://s3.example.test
+  bucket: archeto-data
+  region: auto
+  credentials:
+    existingSecret: archeto-objects
