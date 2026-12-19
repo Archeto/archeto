@@ -64,7 +64,9 @@ same image itself, over the registry HTTP API alone (`Archeto.Worker.Image.Compo
    `linux/amd64` for `linux-x64`, `linux/arm64` for `linux-arm64`; attestation entries never
    match), then its config, each checked against its digest. The config's `os/architecture` must
    be the CLI set's platform (`{:platform_mismatch, ...}` otherwise), since a binary built for
-   another architecture would only fail at run time.
+   another architecture would only fail at run time. A config the composer cannot carry through
+   (an `Env` that is not a list of strings, `Labels` that are not an object, ...) is refused,
+   typed (`{:base_unreadable, ref, {:bad_config, digest, field}}`), before anything is built.
 2. **One CLI layer.** The files are the ones the primary's CLI layers `COPY`: the pinned set from
    the server's verified CLI cache (`Archeto.Worker.CliSet`, `CliFetcher`). `claude` and `codex`
    are pinned by version and checked against the npm registry's `sha512` integrity, `agy` against
@@ -87,7 +89,8 @@ same image itself, over the registry HTTP API alone (`Archeto.Worker.Image.Compo
    same base config and compares the two configs field by field. On top: the CLI set's labels (`arbiter.cli-set`,
    `arbiter.cli-providers`, `arbiter.cli.<name>.version|integrity|sha256|source`),
    `arbiter.base-image` (the base by digest), the layer's `diff_id`, one history entry, and
-   `created` at the epoch. The manifest keeps the base's flavour (Docker schema 2 or OCI): the
+   `created` at the epoch. One base label is dropped: `org.opencontainers.image.source` (see "Why
+   the run image is never public"). The manifest keeps the base's flavour (Docker schema 2 or OCI): the
    base's layer descriptors verbatim, then the CLI layer. Both are written with sorted keys and no
    whitespace, so the same base and CLI set always give the **same manifest digest**.
 4. **The push.** To `<nodes.registry>/<repo-slug>/worker` (the repository a primary's run image
@@ -111,10 +114,26 @@ it to a 0600 auth file in a 0700 directory under the scratch root, removed when 
 returns. `Archeto.Worker.Image.RegistryClient` reads it from that file and sends it **only** to the
 registry it belongs to: to that registry's token realm (over TLS, unless the registry is marked
 `insecure`) or, for a registry with Basic auth, with its own API calls. Nothing is on argv (no
-process is started at all) or in an environment variable, and it is never logged. The release
-registry is read anonymously and its blob CDN (GHCR answers a blob read with a redirect to it) never
-receives an `Authorization` header. A registry error is reported with its codes and messages,
-scrubbed of the bearer token and passed through `Registry.redact/2` before it is stored or shown.
+process is started at all) or in an environment variable, and it is never logged.
+
+* Only the registry's own origin (scheme, host and port) gets an `Authorization` header. A redirect
+  target never does, such as the blob CDN GHCR answers a blob read with.
+* An upload URL the registry names on another origin (another host, or plain http behind a TLS
+  proxy) is refused before a byte of the layer is sent there.
+* A token realm that is not an http(s) URL is never requested.
+* `nodes.registry` is plain http only by its own `insecure` setting. The release registry's never
+  carries over to it.
+* The release registry is read anonymously. If the base lives on the same host as
+  `nodes.registry`, the auth file's login for that host is used, as docker's own auth file would;
+  it is the same service.
+* A registry error is reported with its codes and messages. The whole text is scrubbed of the
+  bearer token and the login before it is cut short, in each form a body may carry them (as sent,
+  JSON-escaped, form-encoded), and passed through `Registry.redact/2` before it is stored or
+  shown. Error bodies are read far enough for the longest secret to be whole, and a token answer
+  is read up to 64 KB, never whole.
+* A compose the publisher stops at its timeout is killed before it can remove its auth file and
+  work directory. The next compose removes the `registry-auth-*` and `compose-*` directories in
+  its scratch that are a day old.
 
 ### Why the run image is never public
 
@@ -124,9 +143,23 @@ CI does not publish it: its GHCR packages are public. The composed image goes on
 `nodes.registry`, never back to the release registry. Before composing, the publisher asks the
 target repository whether an anonymous client can read it (`Registry.anonymous_read/3`: an
 unauthenticated tag list, following a bearer challenge with an anonymous token as GHCR and GitLab
-need): a repository that answers is refused with `{:public_registry, repository}` and nothing is
+need). A repository that answers is refused with `{:public_registry, repository}` and nothing is
 pushed, unless the registry sets `public_ok` (`nodes.registry_public_ok`, for a registry you know to
 be private behind something the probe cannot see).
+
+"Answers" includes **a 404**. A registry that tells an anonymous client the repository does not
+exist yet would list it to anyone once it is pushed. Examples are an open `registry:2`, k3d's own
+registry, and a public Harbor project. So such a registry is refused on the first push too, not
+only after the image is already readable. GHCR answers an anonymous token request for a private or
+missing package with 403, which stays private. A registry set to hide what a client may not read
+behind a 404 looks public here; give it `public_ok` only if you know it is private.
+
+The run image also leaves out the base's `org.opencontainers.image.source` label. The release
+names its public repository there (`https://github.com/Archeto/archeto`). GHCR links a package with
+that label to the repository it names and lets it take that repository's visibility, so a run
+image pushed under the same owner could turn public on its first push. No probe made beforehand
+can see that. A run image built by a primary (`FROM` the base) still inherits the label, so on a
+primary keep `nodes.registry` out of that owner's GHCR namespace.
 
 ### What the composed image does not have
 
@@ -168,7 +201,9 @@ the cluster.
 1. `nodes.registry` is set and **private**, with a login that can push
    (`arb settings set nodes.registry <host/path>` and its username and password). A node pulls under
    that prefix (the controller refuses to boot without it), and the server pushes the run images it
-   composes there.
+   composes there. k3d's registry (`k3d registry create`) has no auth, so the probe finds it public.
+   Either put it behind htpasswd, or, since only the cluster can reach it, set
+   `nodes.registry_public_ok`.
 2. The node's `registries` (chart value `registries[]`, KH13) includes the release prefix, because the
    pod builder only admits digest-pinned images under a configured prefix, next to the
    `nodes.registry` prefix with its pull secret:
@@ -179,7 +214,10 @@ the cluster.
    ```
 3. The server pod can reach the release registry (egress on 443 to `ghcr.io`, and to the CDN host its
    blob reads redirect to, `pkg-containers.githubusercontent.com`, where egress is allow-listed by
-   name; or to your mirror) and `nodes.registry`.
+   name; or to your mirror) and `nodes.registry`, **directly**: the server's HTTP client does not
+   use an `HTTPS_PROXY`. The first compose for a release base copies every base layer into
+   `nodes.registry` (about 560 MB for the current base) through the server's scratch directory.
+   Later composes on the same base send one layer, one config and one manifest.
 4. The server's CLI cache holds the pinned CLIs the layer is made of. The CLI fetcher
    (`Archeto.Worker.CliFetcher.Scheduler`) fills it shortly after boot and checks for new versions
    daily, so the pod needs egress to where the pins are fetched from (the npm registry for `claude`
