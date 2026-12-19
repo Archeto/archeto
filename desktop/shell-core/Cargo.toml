@@ -2,6 +2,7 @@
 name = "arbiter-shell-core"
 version = "0.0.0"
 edition = "2021"
+license = "FSL-1.1-ALv2"
 publish = false
 description = "Lifecycle core of the Archeto desktop shell prototype (bd-aisgkf)"
 

@@ -4,6 +4,7 @@ description: >-
   The Archeto server (the primary): Postgres or SQLite, an S3-compatible object store,
   an optional Tailscale sidecar or Ingress, probes, drain and a PriorityClass. Runs
   workers on a cluster through the archeto-node chart.
+# Licence: FSL-1.1-ALv2 (see LICENSE). Chart.yaml has no licence field, so the SPDX id lives in this comment.
 type: application
 # The release workflow stamps `version` and `appVersion` with the release being cut
 # (`helm package --version X --app-version X`), so a chart is never older or newer than

@@ -13,6 +13,10 @@ cask "archeto-desktop" do
   desc "Coordinator for AI coding agents (desktop app)"
   homepage "https://github.com/@REPO@"
 
+  # Casks have no `license` stanza (that DSL is formula-only), so the SPDX id
+  # FSL-1.1-ALv2 cannot go here. The app bundle carries it in its own metadata
+  # (desktop/src-tauri/tauri.conf.json, bundle.license).
+
   depends_on macos: ">= :ventura"
 
   app "Archeto.app"

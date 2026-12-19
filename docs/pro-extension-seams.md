@@ -1,10 +1,50 @@
 # Core/Pro Extension Seams — Inventory and Gaps
 
-**Status:** Proposal for the operator to rule on (bd-89v7hp). This proposal changes no code and files no issues.
-**Companion to:** [Licensing Model & Open-Core Architecture](licensing-model.md) §5 ("Extension Seams in the Existing Codebase").
-**Baseline:** `main` at `a99a3735` (2026-09-23). Every `file:line` below is at that commit and is relative to `apps/archeto/lib/archeto/` unless it starts with `apps/`, `docs/`, or `test/`.
+**Status:** Current reference, refreshed against `main` at `cd10bf2ab` (2026-12-19). The seam inventory (§1, §2) and the gap analyses (§5, §6) are still the design record; the "Status at `cd10bf2ab`" section below says which of them have since been built, which are still open, and which TEAM tickets (T1, T2, T6) add the rest.
+**Companion to:** [Licensing Model](licensing-model.md) (the core licence, the paid tier and the tier boundary policy).
+**Baseline:** the analysis in §0 to §7 was written against `main` at `a99a3735` (2026-09-23), and its `file:line` citations are at that commit, relative to `apps/archeto/lib/archeto/` unless they start with `apps/`, `docs/`, or `test/`. **Current baseline: `cd10bf2ab`.** Line numbers may have drifted; the status table in "Status at `cd10bf2ab`" is the source of truth for what exists today.
 
-This document does **not** decide what goes into Pro. It decides where the *hinges* should go, so that the later decision is cheap in either direction.
+This document does **not** decide what goes into the paid tier. It records where the *hinges* are, so that moving a capability is cheap in either direction.
+
+---
+
+## Status at `cd10bf2ab`
+
+Each "seam work" item in §7 and each finding in §0 (numbered 0.1 to 0.6) is classified as **Exists** (built, verified on main), **Open** (still true), or **TEAM Tn** (planned by that ticket).
+
+| Item | Status | Evidence on `cd10bf2ab` |
+|---|---|---|
+| §7.1 Open registration (`Archeto.Extension`, `Archeto.Extensions`) | **Exists** | `extension.ex`, `extensions.ex`, `extensions/core.ex`; core adapters register through the same path. Details in §4.5. |
+| §7.2 Actor and auth plug slot (RBAC/SSO groundwork) | **Partly exists; rest TEAM T1** | `Archeto.Actor` (`actor.ex`) exists and is threaded through writes, but it is attribution only: nothing authorizes on it and there is no users table. Users, roles and SSO are TEAM T1. |
+| §7.3 Persisted-atom `one_of` → registry validation (`Issue.tracker_type`, `Session.provider`) | **Exists** | `Archeto.Extensions.RegisteredAtom` (`extensions/registered_atom.ex`) validates against the registry. `Issue.tracker_type` uses it (`tasks/issue.ex:1483`, `constraints seam: :tracker`), as does `Session.provider` (`sessions/session.ex:469`, `seam: :session_provider`). |
+| §7.4 `Usage.Attributor` write hook | **Exists** | `usage/attributor.ex` (default `Attributor.Default`; selected with `config :archeto, :usage_attributor`). Team-level reporting on top of it is TEAM T2. |
+| §7.5 `prepare/2` callbacks on `Agent`, `Tracker`, `Merger` | **Exists** | `@callback prepare` in `agents/agent.ex`, `trackers/tracker.ex`, `mergers/merger.ex`. |
+| §7.6 `Quota.Gate` board-hold callback, demoted global override | **Partly exists** | The global `:gate` override is demoted and `quota.gate` selection exists (§4.5). A `board_hold` callback was not found on `Quota.Gate` at this commit: **Open**. |
+| §7.7 Single routing decision and real ledger snapshot for `Routing.Policy.choose/3` | **Exists** | `agents/routing.ex` `decide/3` makes one decision per dispatch, `Dispatch` threads it as `:routing_choice` (`worker/dispatch.ex:2453`), and `ledger_snapshot/1` supplies a real snapshot. The "always empty" and "called several times" findings in §2.5 are stale. Missing inputs (repo, role) and an account-level output remain open. |
+| §7.8 `MCP.Catalog` reads `Extension.mcp_tools/0` | **Exists** | `mcp/catalog.ex` merges `Archeto.Extensions.mcp_tools()` into `visible/1`, `fetch/1` and `call/3`; `all/0` stays static by design. §5's "No" is **stale**. |
+| §7.9 Audit sink and `Retention.Policy` | **Partly exists; rest TEAM T6** | `Events.Retention.Policy` exists (`events/retention/policy.ex`), and `Events.broadcast/3` emits `[:archeto, :events, :broadcast]` telemetry (`events.ex`). There is no `Audit.Sink` behaviour or export: audit export is TEAM T6. |
+| §7.10 `Workspace.ConfigPolicy` hook | **Exists** | `tasks/workspace/config_policy.ex`, invoked from `ValidateConfig` (`tasks/workspace/changes/validate_config.ex`). Merge-policy content on top is TEAM T2. |
+| §7.11 `Pricing` behaviour | **Exists** | `pricing.ex` (default `Pricing.Default`; selected with `config :archeto, :pricing`). |
+| §7.12 Documentation fixes | **Done** | `licensing-model.md` was rewritten as current state only; `docs/provider-account-design.md` now marks `Workflows.QuotaGate` as deleted (historical notes at its lines 364, 367, 511). |
+
+### Stale items from the original findings (§0, findings 0.1 to 0.6)
+
+| Finding | Now |
+|---|---|
+| Finding 0.1 "none of the six can accept an implementation from outside the umbrella" | **Stale.** Registries are open through `Archeto.Extensions` (§4.5). |
+| Finding 0.2 `get_env/3` should not become the mechanism | **Still the design.** Registration is install-global config, selection is per workspace. |
+| Finding 0.3 "16 `@callback` modules" | **Stale count.** There are now more behaviours (for example `Extension`, `Pricing`, `Usage.Attributor`, `ConfigPolicy`, `Events.Retention.Policy`, `Quota.Gate.Snapshot.Source`); the §1 table is the 2026-09-23 classification and was not re-run. `Workflows.QuotaGate` stays deleted. |
+| Finding 0.4 `MCP.Catalog` cannot admit external tools | **Stale** (§7.8 above). |
+| Finding 0.5 `Quota.Gate` wrong shape for a paid gate | **Partly fixed**; the board-hold callback is still open (§7.6 above). |
+| Finding 0.6 `Routing.Policy` wrong shape | **Mostly fixed** (§7.7 above): single decision and real ledger. Richer inputs and account output are still open (§2.5). |
+
+### What TEAM tickets add
+
+* **TEAM T1:** users, roles and SSO (the Team-tier "users and SSO" feature), building on `Archeto.Actor`. Closes the §6 RBAC row.
+* **TEAM T2:** merge policy and team-level usage reporting, using `ConfigPolicy` and `Usage.Attributor`.
+* **TEAM T6:** audit export, using the retention and telemetry hooks. Closes the §6 audit row.
+
+The seams are for the paid tier described in [Licensing Model](licensing-model.md): the private repository and licence-keyed bundle load through `Archeto.Extensions`.
 
 ---
 
@@ -263,9 +303,9 @@ The description cites `worker/dispatch.ex:747`. At this baseline that line is in
 
 "An installation can run multiple workspaces side by side, each with its own repos, tracker, and merge settings". A paid capability that can only be switched on for the whole installation forces the operator to buy Pro for every workspace, or for none. It also makes a gradual rollout (one workspace first) impossible.
 
-The good news is that **per-workspace *selection* already exists for four of the five genuine seams.** What is missing is **open *registration***, and registration does not need to be per workspace: the paid-tier bundle is installed per release, not per workspace (distribution is a private repo plus a licence-keyed compiled bundle, no Hex; see `licensing-model.md` §0.1, which supersedes the earlier Hex-package plan).
+The good news is that **per-workspace *selection* already exists for four of the five genuine seams.** What is missing is **open *registration***, and registration does not need to be per workspace: the paid-tier bundle is installed per release, not per workspace (distribution is a private repo plus a licence-keyed compiled bundle, no Hex; see `licensing-model.md`, "The paid tier").
 
-### 4.4 Proposed mechanism: install-global registry, per-workspace selection
+### 4.4 Mechanism (implemented, see §4.5): install-global registry, per-workspace selection
 
 1. **`Archeto.Extension` behaviour** (new):
 
@@ -278,7 +318,7 @@ The good news is that **per-workspace *selection* already exists for four of the
 2. **Registration:** `config :archeto, :extensions, [ArchetoPro.Extension]`, read once at boot. This is the one legitimate install-global `get_env`.
 3. **`Archeto.Extensions`** (new) loads the list in `Archeto.Application.start/2` before any consumer starts. It:
    * checks that each contributed module exports every non-optional callback of the seam's behaviour (`behaviour_info(:callbacks)`);
-   * **fails boot** on a key that collides with a core key, so Pro can add but never shadow core, per the additive-only policy in `licensing-model.md` §6;
+   * **fails boot** on a key that collides with a core key, so Pro can add but never shadow core, per `licensing-model.md` §5 ("The paid tier");
    * stores the merged maps in `:persistent_term`. A lookup is one term read, so the per-dispatch cost is negligible.
 4. **Each dispatcher's registry becomes `core ∪ extensions`:** `Agents.adapters/0`, `Trackers.adapters/0`, `Mergers.adapters/0`, `Routing.policies/0`, `Sessions.Provider.adapter/1`, `MCP.AgentConfig`, and the quota-gate and snapshot lookups. The `valid_*` lists derive from the merged maps, so `ValidateConfig` accepts `tracker.type: "azure_devops"` exactly when a package that provides it is installed.
 5. **Selection stays in `workspace.config`**, under keys that already exist: `agent.type`, `tracker.type`, `merge.strategy`, `routing.policy`. There is one new key, `quota.gate`: a registry key, with the existing `quota.on_exhaustion` kept as core shorthand. `ValidateConfig` already allows unknown top-level keys (`validate_config.ex:47`), so a Pro-specific config block needs no migration.
@@ -331,23 +371,23 @@ Items 1–5 of §4.4 are implemented: `Archeto.Extension`, `Archeto.Extensions` 
 * **Seams opened:** `:agent`, `:tracker`, `:merger`, `:routing_policy`, `:quota_gate`, `:session_provider`, `:mcp_agent_config`. `:quota_snapshot` is opened too, behind a new behaviour, `Archeto.Quota.Gate.Snapshot.Source` (`normalize/2`). A source is keyed by the quota struct's module name (`Atom.to_string(MyApp.FooQuota)`); `Snapshot.normalize/2` looks the row's `__struct__` up in the registry and returns `nil` (fail open) when none is registered. The Anthropic, Codex and Google projections moved out of `snapshot.ex` into `Snapshot.Anthropic` / `.Codex` / `.Google`, which `Extensions.Core` registers like any extension.
 * **Collisions:** the rule is uniform. Any `{seam, key}` that is already registered fails boot, and core is simply loaded first.
 * **`quota.gate`** (item 5) is read by `Quota.gate_for_workspace/1` and validated by `ValidateConfig` against the registered `:quota_gate` keys. It sits *below* the install-global `:archeto, :quota, :gate` override; demoting that override is §7 item 6 and is not done here.
-* `Extension.mcp_tools/0` is collected by `Extensions.mcp_tools/0`, but `MCP.Catalog` does not read it yet (§7 item 8).
+* `Extension.mcp_tools/0` is collected by `Extensions.mcp_tools/0`, and `MCP.Catalog` has since started reading it (§7 item 8, **Exists**).
 * `valid_agent_types/0`, `Routing.valid_policies/0`, `Workspace.valid_tracker_types/0` and `Workspace.valid_merger_strategies/0` now derive from the registry, in registration order (core first), so `ValidateConfig` accepts an extension's key exactly while it is installed.
 
 Disposition of the §4.1 `Application.get_env/3` sites:
 
 | Key | Disposition |
 |---|---|
-| `:quota` → `:gate` | Demoted (seams #6, bd-60115o): still read first, but only a core gate (`Throttle` / `Continue`) is honoured; any other value is ignored, so it can never install a policy. A workspace selects an *installed* gate through `quota.gate`. `Quota.Gate` also has a `board_hold/3` callback, and `Board.Snapshot.quota_hold/2` asks the resolved gate. |
+| `:quota` → `:gate` | Demoted (seams #6, bd-60115o): still read first, but only a core gate (`Throttle` / `Continue`) is honoured; any other value is ignored, so it can never install a policy. A workspace selects an *installed* gate through `quota.gate`. At `cd10bf2ab` `Quota.Gate` declares only `check/4`: no `board_hold` callback was found, so the board-level callback remains **Open** (§7 item 6). |
 | `:review_gate_fix_round_dispatcher`, `:merge_queue_conflict_resolver`, `:merge_queue_revise_dispatcher`, `:dispatch_queue_dispatcher`, `:migrations_module` | Test-only seams over §1 "Internal" behaviours. Not extension points, deliberately left alone. |
 | `:sessions_runner`, `:sessions_terminal` | Test-only (`Terminal` is "uncertain", §1 row 11; revisit only with a hosted tier). |
 | `:github_limiter_server` | Swaps a registered process name, not a behaviour. |
 
-Not done here, and still open for their own tickets: the hard-coded `case` seeding in `Agents.prepare/2`, `Trackers.prepare/2` and `Mergers.prepare/1` (§7 item 5; an external adapter needing per-process config is not seeded), the persisted-atom `one_of` on `Issue.tracker_type` and `Session.provider` (§7 item 3), `Quota`'s `@provider_codes`, and the `arb workspace create` client-side `--tracker-type`/`--merger-strategy` allow-lists in `archeto_cli`, which cannot read the server's registry.
+Not done here, and still open for their own tickets: the hard-coded `case` seeding in `Agents.prepare/2`, `Trackers.prepare/2` and `Mergers.prepare/1` (§7 item 5, since partly addressed by `prepare/2` callbacks; an external adapter needing per-process config is not seeded), `Quota`'s `@provider_codes`, and the `arb workspace create` client-side `--tracker-type`/`--merger-strategy` allow-lists in `archeto_cli`, which cannot read the server's registry.
 
 ---
 
-## 5. Can `Archeto.MCP.Catalog` accept tools from an external package? **No.**
+## 5. Can `Archeto.MCP.Catalog` accept tools from an external package? **No at the baseline; yes now (see "Status at `cd10bf2ab`")**
 
 * **The tool list is fixed at compile time.** It is a compile-time literal, `@raw_tools [...]` (`mcp/catalog.ex:134`), post-processed into the module attribute `@tools` (`mcp/catalog.ex:2206`).
 * **Every read goes through `@tools` and nothing else.** That covers:
@@ -378,9 +418,9 @@ The fix is small. Build `@tools ++ Extensions.mcp_tools()` at boot into `:persis
 
 ---
 
-## 7. Proposed seam work, prioritized
+## 7. Seam work, prioritized (status in the table at the top)
 
-This list is ordered by **(cost to add later) − (cost to add now)**: the widest gap comes first. Sizes are D0–D4. These are proposals for the operator to rule on; none has been filed.
+Statuses are in the table at the top. This list is ordered by **(cost to add later) − (cost to add now)**: the widest gap comes first. Sizes are D0–D4. They were written as proposals; that table records what was built.
 
 1. **Open registration: `Archeto.Extension` plus `Archeto.Extensions` (§4.4 items 1–5).** **D3.** Every other Pro seam depends on it. Once a Pro package exists, it would have to monkey-patch closed maps, and changing the registry contract then breaks a shipped customer artifact.
 2. **Actor threading and an auth plug slot (RBAC/SSO groundwork).** **D4.** This touches every Ash call site and LiveView mount. It grows linearly with the codebase every week, and retrofitting it under a paying customer's SSO integration is the single most expensive item on this list.
@@ -394,8 +434,7 @@ This list is ordered by **(cost to add later) − (cost to add now)**: the wides
 10. **`Workspace.ConfigPolicy` hook in `ValidateConfig`** (cross-workspace policy). **D1.** There is one choke point (`validate_config.ex:56`), so it is cheap now and only moderately worse later.
 11. **`Pricing` behaviour replacing the per-provider price tables.** **D1.** It is small and isolated. Later-cost stays low because prices are read at a few sites.
 12. **Documentation fixes.**
-    * `docs/licensing-model.md` §5 should say 16 behaviours, drop the claim that seams are "already established", and re-describe `Sessions.Provider`.
-    * `docs/provider-account-design.md:313,438,784` still describes the removed `Workflows.QuotaGate`.
+    * **Done.** `docs/licensing-model.md` was rewritten as current state, and `docs/provider-account-design.md` already marks `Workflows.QuotaGate` as deleted.
 
     **D0.** This is cheap at any time. It is listed last only because it carries no later-cost penalty, but it should ride along with item 1.
 
