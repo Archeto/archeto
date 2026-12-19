@@ -42,6 +42,8 @@ defmodule Archeto.RenameGuardTest do
   @marker_allowlist %{
     "README.md" =>
       "functional old names (legacy env vars, unit and env-file fallbacks) are kept on purpose",
+    "docs/user/backup-and-key-recovery.md" =>
+      "the Linux desktop app's data home (~/.wardmast) is functional",
     "docs/user/install.md" =>
       "the old tap name (wardmast/tap) is functional: its tap_migrations.json forwards the cask",
     "apps/archeto/test/archeto/legacy_module_name_test.exs" =>

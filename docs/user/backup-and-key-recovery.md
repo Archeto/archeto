@@ -7,7 +7,7 @@ Two things matter, and they are different:
 | **The database** — tickets, runs, settings, encrypted secrets | one SQLite file in the data home | Your history and configuration are gone |
 | **The encryption key** (`WARDMAST_CLOAK_KEY`, the "Cloak key") | the OS keychain (desktop app) or `archeto.env` / a secret manager (server) | Every stored secret — tracker tokens, provider credentials — is permanently unreadable. The database itself still opens. |
 
-The data home is `~/.archeto` (Linux and the server), or
+The data home is `~/.archeto` for a server install, `~/.wardmast` for the Linux desktop app <!-- rename:keep: the desktop shell's functional data home -->, or
 `~/Library/Application Support/Wardmast` for the macOS app. A database backup
 without the key cannot restore your secrets, and the key without a database
 restores nothing, so keep both.
@@ -44,7 +44,7 @@ upgrade, into `<data home>/snapshots/` (it keeps the newest five). See
    `systemctl --user stop archeto.service` on a server). Wait for
    `archeto scheduler status` to report `quiescent` first if workers are running.
 2. Copy the database file and any `-wal` and `-shm` files beside it. They are
-   in the data home (`ls "$HOME/.archeto"/*.sqlite3*`).
+   in the data home (`ls "<data home>"/*.sqlite3*`).
 3. Start the server again.
 
 Copying the file while the server runs can produce a torn copy; do not.

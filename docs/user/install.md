@@ -46,7 +46,7 @@ What it does and does not do:
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
 - `--component server` unpacks the tarball into `~/.archeto/releases/<tag>`
-  (or the existing `~/.wardmast` of a older install; `--dest` or
+  (or the existing `~/.wardmast` of an older install; `--dest` or
   `ARCHETO_INSTALL_DEST` picks another) and links `archeto`, as in
   [Server tarball](#server-tarball-linux).
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
