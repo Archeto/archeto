@@ -98,8 +98,7 @@ only gets its final name if it passes. The path is in the deploy's text and
 
 - No database file yet (a fresh host) → the backup is skipped, and the output
   says so.
-- The database path is `DATABASE_PATH`, else the one in `<data-home>/archeto.env`
-  (`archeto.env` on a host not yet moved, `docs/migrate-to-archeto.md`),
+- The database path is `DATABASE_PATH`, else the one in `<data-home>/archeto.env`,
   else `<data-home>/arbiter.sqlite3`.
 - `ARB_DEPLOY_BACKUP_RETAIN` (default `5`) is how many snapshots to keep.
 - No `sqlite3` CLI is needed anywhere.
@@ -146,7 +145,7 @@ be determined).
 
       systemd-run --user --unit=wardmast-deploy-<tag> --collect \
         --property=EnvironmentFile=-<data-home>/archeto.env \
-        --setenv=ARCHETO_DATA_HOME=<data-home> --setenv=ARCHETO_DATA_HOME=<data-home> \
+        --setenv=ARCHETO_DATA_HOME=<data-home> \
         ~/.local/bin/arb server deploy --version <tag> --json
 
   because the deploy restarts `archeto.service`. The transient unit belongs to the

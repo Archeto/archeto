@@ -212,9 +212,9 @@ shows `state = running` and the process owner is the service account.
 
 ## Release install (Apple Silicon)
 
-Each tagged release publishes `arbiter-<tag>-darwin-arm64.tar.gz` and its
+Each tagged release publishes `archeto-<tag>-darwin-arm64.tar.gz` and its
 `.sha256` on the GitHub Release. Apple Silicon gets `darwin-arm64`; Intel Macs get
-`arbiter-<tag>-darwin-x86_64.tar.gz` (built on the `macos-15-intel` runner; `arb server deploy`
+`archeto-<tag>-darwin-x86_64.tar.gz` (built on the `macos-15-intel` runner; `arb server deploy`
 picks the right one). The tarball is the OTP release tree (no Erlang/Elixir needed), its
 Mach-O files are **ad-hoc codesigned** (not notarized or Developer-ID signed),
 and it contains no systemd unit.
@@ -224,9 +224,9 @@ TAG=vX.Y.Z
 D="$HOME/.archeto"                     # the data home
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
-gh release download "$TAG" -R <owner>/<repo> -p "arbiter-$TAG-darwin-arm64.tar.gz*"
-shasum -a 256 -c "arbiter-$TAG-darwin-arm64.tar.gz.sha256"
-tar -xzf "arbiter-$TAG-darwin-arm64.tar.gz" -C "$D/releases/$TAG"
+gh release download "$TAG" -R <owner>/<repo> -p "archeto-$TAG-darwin-arm64.tar.gz*"
+shasum -a 256 -c "archeto-$TAG-darwin-arm64.tar.gz.sha256"
+tar -xzf "archeto-$TAG-darwin-arm64.tar.gz" -C "$D/releases/$TAG"
 ln -sfn "releases/$TAG" "$D/current"
 ```
 
