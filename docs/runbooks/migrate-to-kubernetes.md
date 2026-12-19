@@ -247,7 +247,7 @@ run as the images define; the server pod itself already meets `restricted`.)
 ### Step 4.2 - the Secrets for the server (cloak key, SECRET_KEY_BASE) taken from the laptop's env file
 
 ```sh
-f="$HOME_DIR/archeto.env"; cloak=""; sbase=""; val() { grep -E "^$1=" "$f" | tail -1 | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"']\$//"; }; cloak="$(val ARCHETO_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val WARDMAST_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val ARB_CLOAK_KEY)"; sbase="$(val SECRET_KEY_BASE)"; [ -n "$sbase" ] || sbase="$(val WARDMAST_SECRET_KEY_BASE)"; { printf 'secret-key-base=%s\ncloak-key=%s\n' "$sbase" "$cloak"; } > "$WORK/server-secrets.env" && chmod 600 "$WORK/server-secrets.env" && kubectl -n "$NS" create secret generic archeto-secrets --from-env-file="$WORK/server-secrets.env" && awk -F= '{print $1" length="length($0)-length($1)-1}' "$WORK/server-secrets.env"
+f="$HOME_DIR/archeto.env"; cloak=""; sbase=""; val() { grep -E "^$1=" "$f" | tail -1 | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"']\$//"; }; cloak="$(val ARCHETO_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val WARDMAST_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val ARB_CLOAK_KEY)"; sbase="$(val SECRET_KEY_BASE)"; { printf 'secret-key-base=%s\ncloak-key=%s\n' "$sbase" "$cloak"; } > "$WORK/server-secrets.env" && chmod 600 "$WORK/server-secrets.env" && kubectl -n "$NS" create secret generic archeto-secrets --from-env-file="$WORK/server-secrets.env" && awk -F= '{print $1" length="length($0)-length($1)-1}' "$WORK/server-secrets.env"
 ```
 
 **Expect:** `secret/archeto-secrets created` and `secret-key-base length=64`, `cloak-key length=44` (a 32-byte
