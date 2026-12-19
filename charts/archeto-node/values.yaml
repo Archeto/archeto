@@ -26,6 +26,15 @@ node:
 primary:
   # ARB_PRIMARY_URL: where the controller dials out to (https, verified chain).
   url: ""
+  # A PEM CA bundle the controller trusts for primary.url's chain, for a primary behind a
+  # private CA. Name an EXISTING Secret or ConfigMap (one, not both); it is mounted read-only
+  # at /etc/arb/ca and ARB_PRIMARY_CA_FILE points at `key`. It applies to the connection to
+  # the primary only.
+  #   kubectl -n NS create configmap primary-ca --from-file=ca.crt=./ca.pem
+  caBundle:
+    secretName: ""
+    configMapName: ""
+    key: ca.crt
 
 # The controller image. Tag defaults to the chart's appVersion, which is the release.
 image:
@@ -135,12 +144,22 @@ networkPolicy:
   # The API server: the kubernetes Service's ClusterIP (10.43.0.1 on k3s) PLUS, on a
   # CNI that evaluates egress after DNAT (k3s's kube-router), the node address(es) of the
   # API server endpoints (`kubectl get endpoints kubernetes`) as /32s.
+  #
+  # k3d / k3s example (node addresses from `kubectl get endpoints kubernetes`):
+  #   --set 'networkPolicy.apiServerCIDRs={10.43.0.1/32,172.18.0.3/32}'
   apiServerCIDRs: [10.43.0.1/32]
+  # The TCP ports of that rule: the Service's (443) and the endpoint's (6443).
+  apiServerPorts: [6443, 443]
   # Excluded from the wide rule that reach.mode=tailscale needs.
   clusterCIDRs: [10.42.0.0/16, 10.43.0.0/16]
   controllerEgress:
     # reach.mode=direct: the primary's address(es), never a /0. The port is primary.url's.
     primaryCIDRs: []
+    # reach.mode=direct: the TCP port(s) the rule allows. Empty = the port of primary.url.
+    # Set it when the policy sees another port than the URL names: a CNI that evaluates
+    # egress after DNAT sees the backend's targetPort, so an in-cluster TLS front dialled
+    # on 443 but listening on 8443 needs 8443 here.
+    primaryPorts: []
     # Extra egress rules for the controller, verbatim NetworkPolicy egress entries.
     extra: []
   # v1 renders plain Kubernetes policies; an FQDN-capable flavor comes later.
