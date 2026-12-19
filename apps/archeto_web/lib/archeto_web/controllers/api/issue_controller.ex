@@ -838,8 +838,10 @@ defmodule ArchetoWeb.Api.IssueController do
   `send_back` / `reject`) and `reasoning` (both required); optional `gate`,
   `actor`, `round`, `fix_round_attempt`, `head_sha`. Returns the recorded
   resolution (201). Only `accept_as_is` / `amend` permit a merge without a fresh
-  reviewer APPROVE; `send_back` means another review round follows.
-  See `Archeto.ReviewGate.Resolutions.record/1`.
+  reviewer APPROVE; `send_back` dispatches the implementer again and means another
+  review round follows. The body also carries `dispatch` (`status` + `reason`):
+  what the resolution set in motion, or why nothing started.
+  See `Archeto.ReviewGate.Resolutions.record_with_dispatch/2`.
   """
   def resolve(conn, %{"id" => id} = params) do
     attrs =
@@ -848,11 +850,15 @@ defmodule ArchetoWeb.Api.IssueController do
       |> Map.put("actor", Params.actor_label(conn.assigns[:mcp_scope]) || "coordinator")
       |> Map.put("task_id", id)
 
-    case Archeto.ReviewGate.Resolutions.record(attrs, require_confirm_merge: true) do
-      {:ok, resolution} ->
+    case Archeto.ReviewGate.Resolutions.record_with_dispatch(attrs, require_confirm_merge: true) do
+      {:ok, resolution, outcome} ->
         conn
         |> put_status(:created)
-        |> json(Archeto.ReviewGate.Resolutions.serialize(resolution))
+        |> json(
+          resolution
+          |> Archeto.ReviewGate.Resolutions.serialize()
+          |> Map.put(:dispatch, Archeto.ReviewGate.Resolutions.serialize_outcome(outcome))
+        )
 
       {:error, _} = error ->
         error

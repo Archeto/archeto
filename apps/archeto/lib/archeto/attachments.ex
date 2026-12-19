@@ -1,7 +1,23 @@
 defmodule Archeto.Attachments do
   @moduledoc """
-  Image attachments on a ticket (bd-5hlegn; limits and retention from
-  `docs/design/ui-screenshot-capture.md` §10).
+  Attachments on a ticket: screenshots and, since bd-0vq96f, any file (bd-5hlegn;
+  limits and retention from `docs/design/ui-screenshot-capture.md` §10).
+
+  ## Kinds
+
+    * `"image"`: a `png`, `webp` or `jpg` whose type is sniffed from the bytes.
+      The screenshot path: dimension limits, before/after pairing, rendered inline
+      by the dashboard. Unchanged.
+    * `"file"`: everything else (fonts, SVG, `.ico`, JSON, Markdown, archives,
+      documents, ...). Stored as-is; the dashboard only ever serves it as a
+      download. Its `content_type` is informational, derived from the file's
+      extension through a fixed table (unknown is `application/octet-stream`) and
+      never from the request. A `.png` whose bytes are not a PNG is a file.
+
+  A row may carry a relative `path` (`repo/apps/web/favicon.ico`) so a folder
+  keeps its layout; `create_many/3` attaches a batch all-or-nothing. A worker
+  reads the bytes back with `fetch/1` (MCP `ticket_attachment_get`), or from
+  `.arbiter/attachments/` when `Archeto.Attachments.Materializer` ran at dispatch.
 
   ## Storage
 
@@ -11,12 +27,18 @@ defmodule Archeto.Attachments do
   bytes attached twice within a workspace share one blob. The root is
   `config :archeto, :attachments, root: …`, default `<data home>/attachments`.
 
+  With an S3 object store (`WARDMAST_OBJECT_STORE=s3`) those files are a
+  read-through cache and the durable copy is the object
+  `attachments/<workspace_id>/<sha256>.<ext>`; see `Archeto.Attachments.BlobStore`.
+  With the Local backend nothing changes.
+
   ## Limits (`limits/0`, overridable under `config :archeto, :attachments`)
 
   | Limit | Default |
   |---|---|
   | image types | `png`, `webp`, `jpg`, sniffed from the bytes |
   | per image | 2 MiB, 3840 px wide, 8000 px tall |
+  | per non-image file | 5 MiB (`max_file_bytes`; a request body is parsed up to 8 MB) |
   | per ticket | 100 MiB, 200 files |
   | global | 5 GiB; at the limit, **closed** tickets' blobs are pruned oldest first, open tickets' never |
 
@@ -48,6 +70,8 @@ defmodule Archeto.Attachments do
   import Ecto.Query
 
   alias Archeto.Attachments.Attachment
+  alias Archeto.Attachments.BlobStore
+  alias Archeto.Attachments.FileType
   alias Archeto.Attachments.Image
   alias Archeto.Repo
   alias Archeto.Tasks.Issue
@@ -62,6 +86,7 @@ defmodule Archeto.Attachments do
     max_image_bytes: 2 * 1024 * 1024,
     max_width: 3840,
     max_height: 8000,
+    max_file_bytes: 5 * 1024 * 1024,
     max_ticket_bytes: 100 * 1024 * 1024,
     max_ticket_files: 200,
     max_total_bytes: 5 * 1024 * 1024 * 1024,
@@ -93,24 +118,17 @@ defmodule Archeto.Attachments do
   # --- create ---------------------------------------------------------------
 
   @doc """
-  Attach an image to `issue` by hand. `attrs` takes `:data` (the raw bytes) and
-  optionally `:filename`, `:caption`, `:role` (`"before"`/`"after"`), `:shot_id`
-  (the key that pairs a before with its after), `:viewport` and `:theme`. The
-  `source:` option is required and must be `"worker"`, `"coordinator"` or
-  `"operator"`.
+  Attach a file to `issue` by hand: an image (png, webp, jpg) or any other file.
+  `attrs` takes `:data` (the raw bytes) and optionally `:filename`, `:caption`,
+  `:path` (a relative path such as `kit/fonts/a.woff2`) and, for images only,
+  `:role` (`"before"`/`"after"`), `:shot_id` (the key that pairs a before with its
+  after), `:viewport` and `:theme`. The `source:` option is required and must be
+  `"worker"`, `"coordinator"` or `"operator"`.
   """
   @spec create(Issue.t(), map(), keyword()) :: {:ok, Attachment.t()} | {:error, error()}
   def create(%Issue{} = issue, attrs, opts) do
-    case Keyword.fetch(opts, :source) do
-      {:ok, source} when source in @manual_sources ->
-        store(issue, attrs, source, manual_fields())
-
-      {:ok, @capture_source} ->
-        {:error,
-         {:forbidden, "the #{@capture_source} source is written only by the capture pass"}}
-
-      _ ->
-        {:error, {:invalid, "source must be one of #{Enum.join(@manual_sources, ", ")}"}}
+    with {:ok, source} <- manual_source(opts) do
+      store(issue, attrs, source, manual_fields())
     end
   end
 
@@ -125,15 +143,19 @@ defmodule Archeto.Attachments do
 
   @doc """
   Decode a base64 `data` argument (standard or URL-safe alphabet, padded or
-  not). Refuses before decoding what could not fit under the per-image limit, so
-  a huge string is not inflated into memory first.
+  not). Refuses before decoding what could not fit under the largest per-file
+  limit (`max_file_bytes` or `max_image_bytes`), so a huge string is not inflated
+  into memory first.
   """
   @spec decode_base64(term()) :: {:ok, binary()} | {:error, error()}
   def decode_base64(data) when is_binary(data) do
-    max = limits().max_image_bytes
+    %{max_image_bytes: image_max, max_file_bytes: file_max} = limits()
+    max = max(image_max, file_max)
     # base64 is 4 chars per 3 bytes; allow slack for line breaks / padding.
     if byte_size(data) > div(max * 4, 3) + 1024 do
-      {:error, too_large(max)}
+      {:error,
+       {:invalid, "file exceeds the #{max}-byte per-file limit",
+        %{reason: "too_large", limit: max}}}
     else
       cleaned = String.replace(data, ~r/\s+/, "")
 
@@ -144,17 +166,79 @@ defmodule Archeto.Attachments do
     end
   end
 
-  def decode_base64(_), do: {:error, {:invalid, "data (base64 image bytes) is required"}}
+  def decode_base64(_), do: {:error, {:invalid, "data (the file bytes, base64) is required"}}
 
-  defp manual_fields, do: ~w(filename caption role shot_id viewport theme)a
+  defp manual_fields, do: ~w(filename caption path role shot_id viewport theme)a
+
+  @doc """
+  Attach a batch of files to `issue` in one call, all or nothing: every entry is
+  validated and the ticket's file and byte ceilings are checked against the
+  whole batch before anything is written. Each entry is an `attrs` map as for
+  `create/3` (`:data`, `:path`, `:filename`, `:caption`, ...). Returns the rows in
+  order; an error names the offending entry (`files[2]: ...`) and stores nothing.
+  """
+  @spec create_many(Issue.t(), [map()], keyword()) :: {:ok, [Attachment.t()]} | {:error, error()}
+  def create_many(%Issue{} = issue, entries, opts) when is_list(entries) do
+    with {:ok, source} <- manual_source(opts),
+         :ok <- check_batch(entries),
+         {:ok, prepared} <- prepare_all(issue, entries, source),
+         :ok <- check_room(issue, length(prepared), Enum.sum(Enum.map(prepared, & &1.size))) do
+      persist_all(prepared)
+    end
+  end
+
+  defp manual_source(opts) do
+    case Keyword.fetch(opts, :source) do
+      {:ok, source} when source in @manual_sources -> {:ok, source}
+      {:ok, @capture_source} -> {:error, {:forbidden, capture_only()}}
+      _ -> {:error, {:invalid, "source must be one of #{Enum.join(@manual_sources, ", ")}"}}
+    end
+  end
+
+  defp check_batch([]), do: {:error, {:invalid, "files must hold at least one file"}}
+  defp check_batch(_), do: :ok
+
+  defp prepare_all(issue, entries, source) do
+    entries
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {attrs, index}, {:ok, acc} ->
+      attrs = Map.take(attrs, [:data | manual_fields()])
+
+      case prepare(issue, attrs, source) do
+        {:ok, prepared} ->
+          {:cont, {:ok, [prepared | acc]}}
+
+        {:error, error} ->
+          {:halt, {:error, prefix_error(error, "files[#{index}]")}}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end
+  end
+
+  defp prefix_error({kind, message}, label), do: {kind, "#{label}: #{message}"}
+  defp prefix_error({kind, message, meta}, label), do: {kind, "#{label}: #{message}", meta}
 
   defp store(%Issue{} = issue, attrs, source, allowed) do
     attrs = Map.take(attrs, [:data | allowed])
 
+    with {:ok, prepared} <- prepare(issue, attrs, source),
+         :ok <- check_room(issue, 1, prepared.size) do
+      write_and_insert(prepared.row, prepared.ext, prepared.data)
+    end
+  end
+
+  # Validate one attachment without writing anything. The kind comes from the
+  # bytes: a sniffed png/webp/jpg is an image (dimension limits, pairing), every
+  # other byte string is a plain file. A header that is cut short stays an error.
+  defp prepare(%Issue{} = issue, attrs, source) do
     with {:ok, data} <- fetch_data(attrs),
-         {:ok, info} <- check_image(data),
+         {:ok, kind, info} <- classify(data),
+         :ok <- capture_is_image(source, kind),
          {:ok, fields} <- clean_fields(Map.delete(attrs, :data)),
-         :ok <- check_room(issue, byte_size(data)) do
+         :ok <- check_file_fields(kind, fields) do
       sha = Base.encode16(:crypto.hash(:sha256, data), case: :lower)
 
       row =
@@ -162,44 +246,96 @@ defmodule Archeto.Attachments do
         |> Map.merge(%{
           task_id: issue.id,
           workspace_id: issue.workspace_id,
+          kind: kind,
           content_type: info.type,
           byte_size: byte_size(data),
-          width: info.width,
-          height: info.height,
+          width: info[:width],
+          height: info[:height],
           sha256: sha,
           source: source
         })
+        |> default_filename()
+        |> put_file_type(kind)
 
-      write_and_insert(row, info.ext, data)
+      {:ok, %{row: row, ext: info.ext, data: data, size: byte_size(data)}}
     end
   end
 
+  # The capture pass writes screenshots; a plain file never carries that source.
+  defp capture_is_image(@capture_source, "file"),
+    do: {:error, {:invalid, "a capture is an image", %{reason: "unsupported_type"}}}
+
+  defp capture_is_image(_source, _kind), do: :ok
+
   defp fetch_data(%{data: data}) when is_binary(data) and data != "", do: {:ok, data}
-  defp fetch_data(_), do: {:error, {:invalid, "data (the image bytes) is required"}}
+  defp fetch_data(_), do: {:error, {:invalid, "data (the file bytes) is required"}}
+
+  defp classify(data) do
+    case check_image(data) do
+      {:ok, info} -> {:ok, "image", info}
+      {:error, {:invalid, _, %{reason: "unsupported_type"}}} -> check_file(data)
+      {:error, _} = error -> error
+    end
+  end
+
+  defp check_file(data) do
+    max = limits().max_file_bytes
+
+    if byte_size(data) > max do
+      {:error,
+       {:invalid, "file exceeds the #{max}-byte per-file limit",
+        %{reason: "too_large", limit: max}}}
+    else
+      {:ok, "file", %{type: FileType.generic(), ext: "bin"}}
+    end
+  end
+
+  # Pairing keys and capture provenance belong to screenshots.
+  defp check_file_fields("file", fields) do
+    if Enum.any?(~w(role shot_id viewport theme)a, &Map.has_key?(fields, &1)),
+      do:
+        {:error,
+         {:invalid,
+          "role, shot_id, viewport and theme (before/after pairing) apply to images only"}},
+      else: :ok
+  end
+
+  defp check_file_fields(_kind, _fields), do: :ok
+
+  # A file's display name defaults to the last segment of its path.
+  defp default_filename(%{path: path} = row) when not is_map_key(row, :filename),
+    do: Map.put(row, :filename, Path.basename(path))
+
+  defp default_filename(row), do: row
+
+  # A non-image's informational type comes from its name, via the fixed table.
+  defp put_file_type(row, "file"),
+    do: %{row | content_type: FileType.content_type(row[:path] || row[:filename])}
+
+  defp put_file_type(row, _), do: row
 
   defp check_image(data) do
     %{max_image_bytes: max, max_width: max_w, max_height: max_h} = limits()
 
-    if byte_size(data) > max do
-      {:error, too_large(max)}
-    else
-      case Image.inspect_binary(data) do
-        {:ok, %{width: w, height: h}} when w > max_w or h > max_h ->
-          {:error,
-           {:invalid, "image is #{w}x#{h}px; the limit is #{max_w}x#{max_h}px",
-            %{reason: "dimensions", limit_width: max_w, limit_height: max_h}}}
+    # An image-sized check only applies once the bytes sniff as an image; a
+    # non-image is held to `max_file_bytes` in `check_file/1`.
+    case Image.inspect_binary(data) do
+      {:ok, _} when byte_size(data) > max ->
+        {:error, too_large(max)}
 
-        {:ok, info} ->
-          {:ok, info}
+      {:ok, %{width: w, height: h}} when w > max_w or h > max_h ->
+        {:error,
+         {:invalid, "image is #{w}x#{h}px; the limit is #{max_w}x#{max_h}px",
+          %{reason: "dimensions", limit_width: max_w, limit_height: max_h}}}
 
-        {:error, :unsupported_type} ->
-          {:error,
-           {:invalid, "only png, webp and jpg images can be attached",
-            %{reason: "unsupported_type"}}}
+      {:ok, info} ->
+        {:ok, info}
 
-        {:error, :corrupt} ->
-          {:error, {:invalid, "the image header is truncated or corrupt", %{reason: "corrupt"}}}
-      end
+      {:error, :unsupported_type} ->
+        {:error, {:invalid, "not an image", %{reason: "unsupported_type"}}}
+
+      {:error, :corrupt} ->
+        {:error, {:invalid, "the image header is truncated or corrupt", %{reason: "corrupt"}}}
     end
   end
 
@@ -208,8 +344,11 @@ defmodule Archeto.Attachments do
       {:invalid, "image exceeds the #{max}-byte per-image limit",
        %{reason: "too_large", limit: max}}
 
+  defp capture_only, do: "the #{@capture_source} source is written only by the capture pass"
+
   @field_rules %{
     filename: {:text, 120},
+    path: :path,
     caption: {:text, 500},
     role: {:enum, @roles},
     shot_id: {:regex, ~r/^[a-z0-9][a-z0-9-]{0,62}$/},
@@ -234,10 +373,39 @@ defmodule Archeto.Attachments do
 
   defp clean_field(key, value) do
     case {Map.fetch!(@field_rules, key), value} do
+      {:path, v} when is_binary(v) -> path(v)
       {{:text, max}, v} when is_binary(v) -> text(key, v, max)
       {{:enum, allowed}, v} when is_binary(v) -> enum(key, v, allowed)
       {{:regex, re}, v} when is_binary(v) -> regex(key, v, re)
       _ -> {:error, {:invalid, "#{key} must be a string"}}
+    end
+  end
+
+  # A relative path, for a file that keeps its place in a folder. Validated, never
+  # trusted: no absolute path, no `..`, no backslash or control character, so what
+  # reaches a worktree (`Materializer`) cannot escape its directory.
+  @max_path 512
+
+  defp path(value) do
+    segments = value |> String.split("/") |> Enum.reject(&(&1 in ["", "."]))
+
+    cond do
+      not String.valid?(value) or String.match?(value, ~r/[\x00-\x1F\x7F\\]/u) ->
+        {:error,
+         {:invalid, "path must be a relative path without backslashes or control characters"}}
+
+      String.starts_with?(value, "/") or Enum.any?(segments, &(&1 == "..")) ->
+        {:error,
+         {:invalid, "path must be relative and stay inside its folder (no leading / or ..)"}}
+
+      segments == [] ->
+        {:error, {:invalid, "path is empty"}}
+
+      byte_size(Enum.join(segments, "/")) > @max_path ->
+        {:error, {:invalid, "path is longer than #{@max_path} bytes"}}
+
+      true ->
+        {:ok, Enum.join(segments, "/")}
     end
   end
 
@@ -279,12 +447,12 @@ defmodule Archeto.Attachments do
 
   # Per-ticket and global ceilings. The global one makes room by pruning closed
   # tickets' blobs, oldest first; an open ticket's attachment is never touched.
-  defp check_room(issue, incoming) do
+  defp check_room(issue, count, incoming) do
     limits = limits()
     {files, bytes} = ticket_usage(issue.id)
 
     cond do
-      files + 1 > limits.max_ticket_files ->
+      files + count > limits.max_ticket_files ->
         {:error,
          {:conflict,
           "ticket already holds #{files} attachments (limit #{limits.max_ticket_files})",
@@ -332,7 +500,7 @@ defmodule Archeto.Attachments do
   defp write_and_insert(row, ext, data) do
     path = blob_path(row.workspace_id, row.sha256, ext)
 
-    with :ok <- write_blob(path, data) do
+    with :ok <- write_blob(path, blob_key(row, ext), data) do
       case Repo.insert(struct(Attachment, row)) do
         {:ok, att} ->
           {:ok, att}
@@ -345,24 +513,52 @@ defmodule Archeto.Attachments do
     end
   end
 
-  defp write_blob(path, data) do
-    if File.exists?(path) do
-      :ok
-    else
-      tmp = path <> ".#{System.unique_integer([:positive])}.tmp"
+  # Insert a validated batch in one transaction; the blobs are written first
+  # (content-addressed, so a re-run is harmless) and any left unreferenced by a
+  # failed insert are removed again.
+  defp persist_all(prepared) do
+    written =
+      Enum.reduce_while(prepared, :ok, fn p, :ok ->
+        case write_blob(
+               blob_path(p.row.workspace_id, p.row.sha256, p.ext),
+               blob_key(p.row, p.ext),
+               p.data
+             ) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+      end)
 
-      with :ok <- File.mkdir_p(Path.dirname(path)),
-           :ok <- File.write(tmp, data),
-           :ok <- File.rename(tmp, path) do
-        :ok
-      else
+    with :ok <- written do
+      case insert_all(prepared) do
+        {:ok, atts} ->
+          {:ok, atts}
+
         {:error, reason} ->
-          _ = File.rm(tmp)
-          Logger.error("attachment blob write failed: #{inspect(reason)}")
-          {:error, {:invalid, "could not store the attachment"}}
+          Logger.error("attachment batch insert failed: #{inspect(reason)}")
+
+          Enum.each(
+            prepared,
+            &remove_blob_if_unreferenced(&1.row.workspace_id, &1.row.sha256, &1.ext)
+          )
+
+          {:error, {:invalid, "could not record the attachments"}}
       end
     end
   end
+
+  defp insert_all(prepared) do
+    Repo.transaction(fn ->
+      Enum.map(prepared, fn p ->
+        case Repo.insert(struct(Attachment, p.row)) do
+          {:ok, att} -> att
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
+    end)
+  end
+
+  defp write_blob(path, key, data), do: BlobStore.write(path, key, data)
 
   # --- read -----------------------------------------------------------------
 
@@ -389,9 +585,21 @@ defmodule Archeto.Attachments do
   def read_blob(%Attachment{pruned_at: %DateTime{}}), do: {:error, :pruned}
 
   def read_blob(%Attachment{} = att) do
-    case File.read(path_for(att)) do
-      {:ok, data} -> {:ok, data}
-      {:error, _} -> {:error, :missing}
+    BlobStore.read(path_for(att), key_for(att))
+  end
+
+  @doc """
+  The stored bytes with their sha256, checked against the hash recorded when the
+  file was attached: `{:ok, bytes, sha256}`, or `{:error, :pruned | :missing |
+  :integrity}`. `:integrity` means the blob on disk no longer hashes to the
+  recorded value, so a reader never gets bytes that are not the ones attached.
+  """
+  @spec fetch(Attachment.t()) ::
+          {:ok, binary(), String.t()} | {:error, :pruned | :missing | :integrity}
+  def fetch(%Attachment{} = att) do
+    with {:ok, data} <- read_blob(att) do
+      sha = Base.encode16(:crypto.hash(:sha256, data), case: :lower)
+      if sha == att.sha256, do: {:ok, data, sha}, else: {:error, :integrity}
     end
   end
 
@@ -447,6 +655,8 @@ defmodule Archeto.Attachments do
       workspace_id: a.workspace_id,
       filename: a.filename,
       caption: a.caption,
+      kind: a.kind,
+      path: a.path,
       content_type: a.content_type,
       byte_size: a.byte_size,
       width: a.width,
@@ -613,7 +823,10 @@ defmodule Archeto.Attachments do
           where: a.workspace_id == ^workspace_id and a.sha256 == ^sha and is_nil(a.pruned_at)
       )
 
-    unless live?, do: _ = File.rm(blob_path(workspace_id, sha, ext))
+    unless live?,
+      do:
+        BlobStore.delete(blob_path(workspace_id, sha, ext), BlobStore.key(workspace_id, sha, ext))
+
     :ok
   end
 
@@ -643,14 +856,18 @@ defmodule Archeto.Attachments do
 
   # --- paths ----------------------------------------------------------------
 
+  defp key_for(%Attachment{} = a), do: BlobStore.key(a.workspace_id, a.sha256, ext_of(a))
+  defp blob_key(row, ext), do: BlobStore.key(row.workspace_id, row.sha256, ext)
+
   defp path_for(%Attachment{} = a), do: blob_path(a.workspace_id, a.sha256, ext_of(a))
 
   defp blob_path(workspace_id, sha, ext),
     do: Path.join([root(), workspace_id, String.slice(sha, 0, 2), "#{sha}.#{ext}"])
 
-  defp ext_of(%Attachment{content_type: "image/png"}), do: "png"
-  defp ext_of(%Attachment{content_type: "image/webp"}), do: "webp"
-  defp ext_of(%Attachment{content_type: "image/jpeg"}), do: "jpg"
+  defp ext_of(%Attachment{content_type: "image/png", kind: "image"}), do: "png"
+  defp ext_of(%Attachment{content_type: "image/webp", kind: "image"}), do: "webp"
+  defp ext_of(%Attachment{content_type: "image/jpeg", kind: "image"}), do: "jpg"
+  defp ext_of(%Attachment{}), do: "bin"
 
   defp config, do: Application.get_env(:archeto, :attachments, [])
 end

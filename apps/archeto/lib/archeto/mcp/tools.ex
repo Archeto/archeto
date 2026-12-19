@@ -339,14 +339,18 @@ defmodule Archeto.MCP.Tools do
     with {:ok, _task_id} <- require_string(args, "task_id"),
          {:ok, _decision} <- require_string(args, "decision"),
          {:ok, _reasoning} <- require_string(args, "reasoning"),
-         {:ok, resolution} <-
+         {:ok, resolution, outcome} <-
            args
            |> Map.take(
              ~w(task_id decision reasoning gate round fix_round_attempt head_sha confirm_merge)
            )
            |> Map.put("actor", Archeto.Params.actor_label(scope) || "coordinator")
-           |> Resolutions.record(require_confirm_merge: true) do
-      {:ok, %{resolution: Resolutions.serialize(resolution)}}
+           |> Resolutions.record_with_dispatch(require_confirm_merge: true) do
+      {:ok,
+       %{
+         resolution: Resolutions.serialize(resolution),
+         dispatch: Resolutions.serialize_outcome(outcome)
+       }}
     end
   rescue
     e -> {:error, {:internal, "review_gate_resolve failed: #{Exception.message(e)}"}}
@@ -1901,6 +1905,7 @@ defmodule Archeto.MCP.Tools do
   defdelegate dep_list(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate ticket_attach(scope, args), to: Archeto.MCP.Tools.Attachment
   defdelegate ticket_attachment_list(scope, args), to: Archeto.MCP.Tools.Attachment
+  defdelegate ticket_attachment_get(scope, args), to: Archeto.MCP.Tools.Attachment
   defdelegate dep_list_default_limit(), to: Archeto.MCP.Tools.Task
 
   defdelegate workspace_show(scope, args), to: Archeto.MCP.Tools.Workspace

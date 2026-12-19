@@ -1,4 +1,4 @@
-//! Lifecycle core of the Wardmast desktop shell prototype (bd-aisgkf, PKG 8).
+//! Lifecycle core of the Archeto desktop shell prototype (bd-aisgkf, PKG 8).
 //!
 //! See `docs/desktop-shell.md` for the decisions this encodes.
 

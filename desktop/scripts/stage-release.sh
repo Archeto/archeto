@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage a Wardmast release for bundling into the desktop app.
+# Stage an Archeto release for bundling into the desktop app.
 #
 #   desktop/scripts/stage-release.sh <release-dir-or-tarball>
 #
