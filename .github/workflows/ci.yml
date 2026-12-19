@@ -777,3 +777,15 @@ jobs:
 
       - name: Lint and validate the chart
         run: scripts/helm-chart-check.sh
+
+  # bd-hr5l36: workers have no shellcheck binary, so warnings in the e2e drill
+  # scripts slipped through. Pinned image; any warning-or-worse finding fails.
+  shellcheck-e2e:
+    name: shellcheck (scripts/e2e)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck scripts/e2e/*.sh
+        run: |
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0 \
+            --severity=warning scripts/e2e/*.sh
