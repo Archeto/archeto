@@ -457,6 +457,8 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
   `:chart_ref` the node reports back for `helm upgrade` (optional).
   """
   @type values_server :: [
+          registry_resolver: (charlist(), :inet | :inet6 ->
+                                {:ok, [:inet.ip_address()]} | {:error, term()}),
           primary_url: String.t(),
           registry: String.t(),
           chart_ref: String.t(),
@@ -489,7 +491,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
          "concurrency" => %{"max" => spec.max_concurrent},
          "workers" => worker_values(spec),
          "reach" => reach_values(spec),
-         "networkPolicy" => network_values(spec),
+         "networkPolicy" => network_values(spec, server),
          "quota" => %{"hard" => quota(spec)["spec"]["hard"]},
          "limitRange" => limit_range_values(spec)
        }
@@ -561,10 +563,64 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
 
   defp reach_values(spec), do: %{"mode" => to_string(spec.reach)}
 
-  defp network_values(spec) do
+  defp network_values(spec, server) do
+    registry = registry_egress(Keyword.get(server, :registry), server)
+
+    egress =
+      %{}
+      |> put_value("primaryCIDRs", spec.primary_cidrs)
+      |> put_value("registryCIDRs", registry && registry.cidrs)
+      |> put_value("registryPorts", registry && [registry.port])
+
     %{"apiServerCIDRs" => api_cidrs(spec), "clusterCIDRs" => spec.cluster_cidrs}
-    |> put_value("controllerEgress", put_value(%{}, "primaryCIDRs", spec.primary_cidrs))
+    |> put_value("controllerEgress", egress)
   end
+
+  # bd-dd15zd: the controller's registry probe (`RegistryProbe`) dials `nodes.registry`, so
+  # the allowlist names it, on the registry's own port only. A NetworkPolicy cannot name a
+  # hostname, so the host becomes the addresses it resolves to now (`:registry_resolver`,
+  # default `:inet.getaddrs/2`) as /32s (/128s), or itself as an IP literal; the catch-all
+  # CIDR stays out. A host that does not resolve gets no rule (`networkPolicy.controllerEgress.extra`
+  # covers it). Without this the registry showed unreachable and placement held every card.
+  @doc false
+  @spec registry_egress(String.t() | nil, keyword()) ::
+          %{cidrs: [String.t()], port: pos_integer()} | nil
+  def registry_egress(registry, server \\ [])
+
+  def registry_egress(registry, server) when is_binary(registry) and registry != "" do
+    uri = registry |> String.replace(~r{\A[a-z]+://}, "") |> then(&URI.parse("//" <> &1))
+
+    with host when is_binary(host) and host != "" <- uri.host,
+         [_ | _] = cidrs <- registry_cidrs(host, Keyword.get(server, :registry_resolver)) do
+      %{cidrs: cidrs, port: uri.port || 443}
+    else
+      _ -> nil
+    end
+  end
+
+  def registry_egress(_registry, _server), do: nil
+
+  defp registry_cidrs(host, resolver) do
+    ips =
+      case :inet.parse_address(String.to_charlist(host)) do
+        {:ok, ip} -> [ip]
+        {:error, _} -> resolve(host, resolver || (&:inet.getaddrs/2))
+      end
+
+    ips |> Enum.map(&ip_cidr/1) |> Enum.uniq() |> Enum.sort()
+  end
+
+  defp resolve(host, resolver) do
+    Enum.flat_map([:inet, :inet6], fn family ->
+      case resolver.(String.to_charlist(host), family) do
+        {:ok, ips} -> ips
+        _ -> []
+      end
+    end)
+  end
+
+  defp ip_cidr(ip) when tuple_size(ip) == 4, do: "#{:inet.ntoa(ip)}/32"
+  defp ip_cidr(ip), do: "#{:inet.ntoa(ip)}/128"
 
   # The raw LimitRange's `Container` and `Pod` entries, in the chart's key names.
   defp limit_range_values(spec) do
@@ -797,30 +853,31 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
         ]
       }),
       network_policy(spec, "controller-egress", controller, ["Egress"], %{
-        "egress" => [
-          %{
-            "to" => Enum.map(api_cidrs(spec), &%{"ipBlock" => %{"cidr" => &1}}),
-            "ports" => [
-              %{"protocol" => "TCP", "port" => 6443},
-              %{"protocol" => "TCP", "port" => 443}
-            ]
-          },
-          %{
-            "to" => [
-              %{
-                "namespaceSelector" => %{
-                  "matchLabels" => %{"kubernetes.io/metadata.name" => "kube-system"}
-                },
-                "podSelector" => %{"matchLabels" => %{"k8s-app" => "kube-dns"}}
-              }
-            ],
-            "ports" => [
-              %{"protocol" => "UDP", "port" => 53},
-              %{"protocol" => "TCP", "port" => 53}
-            ]
-          },
-          reach_rule(spec, server)
-        ]
+        "egress" =>
+          [
+            %{
+              "to" => Enum.map(api_cidrs(spec), &%{"ipBlock" => %{"cidr" => &1}}),
+              "ports" => [
+                %{"protocol" => "TCP", "port" => 6443},
+                %{"protocol" => "TCP", "port" => 443}
+              ]
+            },
+            %{
+              "to" => [
+                %{
+                  "namespaceSelector" => %{
+                    "matchLabels" => %{"kubernetes.io/metadata.name" => "kube-system"}
+                  },
+                  "podSelector" => %{"matchLabels" => %{"k8s-app" => "kube-dns"}}
+                }
+              ],
+              "ports" => [
+                %{"protocol" => "UDP", "port" => 53},
+                %{"protocol" => "TCP", "port" => 53}
+              ]
+            },
+            reach_rule(spec, server)
+          ] ++ registry_rules(spec, server)
       })
     ]
   end
@@ -859,6 +916,22 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
         %{"protocol" => "UDP", "port" => 3478}
       ]
     }
+  end
+
+  # The registry rule (bd-dd15zd): see `registry_egress/2`. Same shape as the chart's.
+  defp registry_rules(_spec, server) do
+    case registry_egress(Keyword.get(server, :registry), server) do
+      nil ->
+        []
+
+      %{cidrs: cidrs, port: port} ->
+        [
+          %{
+            "to" => Enum.map(cidrs, &%{"ipBlock" => %{"cidr" => &1}}),
+            "ports" => [%{"protocol" => "TCP", "port" => port}]
+          }
+        ]
+    end
   end
 
   # `URI.parse/1` knows the scheme defaults (https 443, http 80).

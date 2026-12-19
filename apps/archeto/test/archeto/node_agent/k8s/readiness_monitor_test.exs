@@ -202,6 +202,25 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitorTest do
            "no canary pod is created without an image"
   end
 
+  test "a run that found no image is retried soon, and clears once one is published", ctx do
+    script(ctx.api, @all_closed)
+    image = "#{Fx.registry()}/beam@sha256:#{Fx.digest()}"
+    published = start_supervised!({Agent, fn -> false end}, id: :published)
+
+    server =
+      start!(ctx,
+        retry_ms: 20,
+        image: fn ->
+          if Agent.get(published, & &1), do: {:ok, image}, else: {:error, :not_published}
+        end
+      )
+
+    assert_receive {:k8s_readiness, ^server, %{degraded: ["netpol_unenforced"]}}, 5_000
+    Agent.update(published, fn _ -> true end)
+
+    assert_receive {:k8s_readiness, ^server, %{degraded: []}}, 5_000
+  end
+
   test "a throw inside a run is inconclusive too", ctx do
     server = start!(ctx, config_fun: fn -> throw(:oops) end)
 

@@ -839,6 +839,51 @@ defmodule Archeto.NodeAgent.K8s.InstallManifestTest do
       assert values["workers"]["limits"] == %{"cpu" => "2", "memory" => "4Gi"}
     end
 
+    test "the controller may reach nodes.registry: its resolved addresses, on its own port (bd-dd15zd)" do
+      resolver = fn
+        ~c"registry.example.test", :inet -> {:ok, [{203, 0, 113, 7}]}
+        _host, _family -> {:error, :nxdomain}
+      end
+
+      server =
+        @values_server
+        |> Keyword.put(:registry, "registry.example.test:5443/arbiter")
+        |> Keyword.put(:registry_resolver, resolver)
+
+      egress = values!(%{"name" => "n"}, server)["networkPolicy"]["controllerEgress"]
+      assert egress["registryCIDRs"] == ["203.0.113.7/32"]
+      assert egress["registryPorts"] == [5443]
+
+      {:ok, docs} =
+        InstallManifest.render(
+          parse!(%{"name" => "n"}),
+          Keyword.merge(@server, registry: server[:registry], registry_resolver: resolver)
+        )
+
+      rules = egress_rules(docs)
+
+      assert [_api, _dns, _primary, registry] = rules
+      assert cidrs_of(registry) == ["203.0.113.7/32"]
+      assert registry["ports"] == [%{"protocol" => "TCP", "port" => 5443}]
+    end
+
+    test "an IP-literal registry is its own /32, and the port defaults to 443" do
+      server =
+        @values_server
+        |> Keyword.put(:registry, "10.9.0.5/arbiter")
+        |> Keyword.put(:registry_resolver, fn _, _ -> {:error, :nxdomain} end)
+
+      egress = values!(%{"name" => "n"}, server)["networkPolicy"]["controllerEgress"]
+      assert egress["registryCIDRs"] == ["10.9.0.5/32"]
+      assert egress["registryPorts"] == [443]
+    end
+
+    test "a registry that does not resolve adds no rule" do
+      server = Keyword.put(@values_server, :registry_resolver, fn _, _ -> {:error, :nxdomain} end)
+      egress = values!(%{"name" => "n"}, server)["networkPolicy"]["controllerEgress"]
+      refute Map.has_key?(egress, "registryCIDRs")
+    end
+
     test "the quota and limit range are the raw renderer's numbers, for any sizing" do
       params = %{"name" => "mesaana", "max" => "5", "cpu" => "500m", "memory" => "1Gi"}
       values = values!(params)

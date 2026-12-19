@@ -76,7 +76,8 @@ defmodule Archeto.Accounts.Endpoint do
     case Map.keys(updates) -- @keys do
       [] ->
         with {:ok, validated} <- validate_entries(updates, mode),
-             :ok <- if(mode == :set, do: validate_complete(validated), else: :ok) do
+             :ok <- if(mode == :set, do: validate_complete(validated), else: :ok),
+             :ok <- if(mode == :set, do: validate_pod_scheme(validated), else: :ok) do
           {:ok, validated}
         end
 
@@ -166,6 +167,22 @@ defmodule Archeto.Accounts.Endpoint do
 
   defp validate_non_empty_string(key, value),
     do: invalid_endpoint("#{key} must be a non-empty string (got #{inspect(value)})")
+
+  # In pod mode a worker's only way out is the egress proxy, which supports CONNECT
+  # (HTTPS tunnels) only. A plain `http://` gateway reaches it as a forwarded request
+  # and comes back "405", so refuse it here instead of at the first run.
+  defp validate_pod_scheme(%{"kind" => "custom_base_url", "base_url" => "http://" <> _}) do
+    if Archeto.PodMode.enabled?() do
+      invalid_endpoint(
+        "base_url must be https:// in pod mode: the egress proxy only supports CONNECT, " <>
+          "so a plain http:// gateway fails with 405"
+      )
+    else
+      :ok
+    end
+  end
+
+  defp validate_pod_scheme(_validated), do: :ok
 
   defp validate_base_url(value) when is_binary(value) do
     trimmed = String.trim(value)

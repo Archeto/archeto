@@ -28,6 +28,14 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
   that never passed has nothing to keep. The per-pod gate (`PodScripts.gate/0`) is the
   other half: a pod started while the CNI does not enforce fails closed on its own.
 
+  ## Retrying when no image is published yet
+
+  A run that has no canary image (the primary has not published one: `nodes.registry` was
+  set a moment ago, or the release images are not in the registry yet) creates no pod, so
+  it is cheap, and waiting out the 10-minute interval after the publish lands would hold
+  the node degraded for no reason (bd-dd15zd). Such a run is repeated every `:retry_ms`
+  until an image is named, then the normal cadence resumes.
+
   ## The listener
 
   The `controller_port` probe only proves something if a socket accepts there, so with
@@ -39,7 +47,9 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
   (the digest-pinned image the canary runs, or a `fn -> {:ok, image} | {:error, reason}`
   asked on every run; no image is an inconclusive run), `:targets`
   (`Canary.targets_from_env/1`),
-  `:interval_ms` (default 600 000; `nil` for none), `:stale_after_ms`, `:poll_ms` /
+  `:interval_ms` (default 600 000; `nil` for none), `:retry_ms` (default 30 000; `nil`
+  for none: how soon a run that found **no image to run** is repeated, see below),
+  `:stale_after_ms`, `:poll_ms` /
   `:timeout_ms` (the canary's), `:listen_port`, `:notify` (a pid, also `subscribe/2`),
   `:config_loader` (a `ConfigLoader`: the monitor subscribes itself at start, so a
   restarted monitor re-subscribes and a config change re-runs the canary),
@@ -55,6 +65,7 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
   require Logger
 
   @default_interval_ms 600_000
+  @default_retry_ms 30_000
   @unenforced "netpol_unenforced"
   @psa_unenforced "psa_unenforced"
 
@@ -108,6 +119,8 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
       image: opts[:image],
       targets: Keyword.get(opts, :targets, %{}),
       interval_ms: interval,
+      retry_ms: Keyword.get(opts, :retry_ms, @default_retry_ms),
+      retry_timer: nil,
       stale_after_ms: Keyword.get(opts, :stale_after_ms, (interval || @default_interval_ms) * 3),
       canary_opts: Keyword.take(opts, [:poll_ms, :timeout_ms]),
       now_ms_fun: now_ms_fun,
@@ -155,6 +168,15 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
   @impl true
   def handle_info(:run, %{run: nil} = state), do: {:noreply, state |> start_run() |> schedule()}
   def handle_info(:run, state), do: {:noreply, schedule(%{state | rerun?: true})}
+
+  def handle_info(:retry, state) do
+    state = %{state | retry_timer: nil}
+
+    case state.run do
+      nil -> {:noreply, start_run(state)}
+      _running -> {:noreply, %{state | rerun?: true}}
+    end
+  end
 
   def handle_info({:controller_config, _loader, _config}, %{run: nil} = state),
     do: {:noreply, start_run(state)}
@@ -251,8 +273,17 @@ defmodule Archeto.NodeAgent.K8s.ReadinessMonitor do
     for from <- state.waiters, do: GenServer.reply(from, report)
     state = %{state | waiters: []}
 
+    state = maybe_retry(state, outcome)
     if state.rerun?, do: start_run(%{state | rerun?: false}), else: state
   end
+
+  # Only the no-image run is retried early: it made no pod, so repeating it is cheap.
+  defp maybe_retry(%{retry_ms: ms, retry_timer: nil} = state, {:inconclusive_run, {:no_image, _}})
+       when is_integer(ms) and ms > 0 do
+    %{state | retry_timer: Process.send_after(self(), :retry, ms)}
+  end
+
+  defp maybe_retry(state, _outcome), do: state
 
   defp inconclusive(reason) do
     %{

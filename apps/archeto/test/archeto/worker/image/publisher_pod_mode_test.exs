@@ -117,6 +117,67 @@ defmodule Archeto.Worker.Image.PublisherPodModeTest do
     end
   end
 
+  describe "nodes.registry changed at runtime (bd-dd15zd)" do
+    test "publishes the release images without a restart", %{opts: opts} do
+      boot_opts = Keyword.drop(opts, [:server])
+
+      server =
+        start_supervised!(
+          {Publisher, name: nil, boot: false, watch_settings: true, boot_opts: boot_opts},
+          id: :watching
+        )
+
+      assert Publisher.published(server: server) == []
+
+      Phoenix.PubSub.broadcast(
+        Archeto.PubSub,
+        Archeto.Settings.topic(),
+        {:installation_settings_changed, :nodes_registry}
+      )
+
+      kinds = fn ->
+        Publisher.published(server: server) |> Enum.map(& &1.kind) |> Enum.sort()
+      end
+
+      eventually(fn -> kinds.() == [:controller, :worker_base] end)
+    end
+
+    test "an unrelated setting changing publishes nothing", %{opts: opts} do
+      boot_opts = Keyword.drop(opts, [:server])
+
+      server =
+        start_supervised!(
+          {Publisher, name: nil, boot: false, watch_settings: true, boot_opts: boot_opts},
+          id: :watching
+        )
+
+      Phoenix.PubSub.broadcast(
+        Archeto.PubSub,
+        Archeto.Settings.topic(),
+        {:installation_settings_changed, :worker_cli_versions}
+      )
+
+      _ = :sys.get_state(server)
+      assert Publisher.published(server: server) == []
+    end
+  end
+
+  defp eventually(fun, tries \\ 100) do
+    cond do
+      fun.() ->
+        :ok
+
+      tries == 0 ->
+        flunk("condition never held")
+
+      true ->
+        receive do
+        after
+          20 -> eventually(fun, tries - 1)
+        end
+    end
+  end
+
   describe "ensure_ready/2: the run image is composed, not built (bd-iy285l)" do
     setup %{opts: opts, tmp_dir: tmp} do
       agent = start_supervised!(FakeOciRegistry)

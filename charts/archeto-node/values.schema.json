@@ -225,6 +225,8 @@
           "properties": {
             "primaryCIDRs": {"type": "array", "items": {"$ref": "#/definitions/cidr"}},
             "primaryPorts": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
+            "registryCIDRs": {"type": "array", "items": {"type": "string", "pattern": "^[0-9A-Fa-f:.]+/[0-9]{1,3}$"}},
+            "registryPorts": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
             "extra": {"type": "array", "items": {"type": "object"}}
           }
         },
