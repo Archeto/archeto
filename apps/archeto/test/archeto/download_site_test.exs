@@ -110,7 +110,7 @@ defmodule Archeto.DownloadSiteTest do
   test "product name is not hard-coded in the page source" do
     files =
       Enum.flat_map(
-        ~w(index.html.tmpl build.exs assets/* lib/*),
+        ~w(index.html.tmpl marketing.html.tmpl build.exs assets/*.css assets/*.js lib/*),
         &Path.wildcard(Path.join(@site, &1))
       )
 
