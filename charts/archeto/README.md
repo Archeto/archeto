@@ -262,4 +262,4 @@ cd apps/archeto && mix test test/archeto/server_chart_test.exs
 `server_chart_test.exs` renders each `ci/` value set (when `helm` is on `PATH`) and asserts the
 secrets, storage, pod-mode, probe, priority, tailscale and ingress contracts above. CI does not run
 `ct install` on kind: a pod only starts with a real Postgres, a bucket and the Secrets above, so the
-install rehearsal on a live cluster is K8S-17 (bd-9e1kvh).
+install rehearsal on a live cluster is K8S-17 (bd-9e1kvh), and moving an existing laptop install onto it is [docs/runbooks/migrate-to-kubernetes.md](../../docs/runbooks/migrate-to-kubernetes.md).

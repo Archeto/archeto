@@ -178,6 +178,33 @@ defmodule Archeto.Release do
   end
 
   @doc """
+  One-shot upload of the finished run transcripts, prompts and session archives under
+  the output-log root into the object store (K8S-17, `Archeto.Worker.RunLogStore.migrate/1`).
+  Idempotent: a run whose transcript is already stored is skipped. Needs
+  `WARDMAST_OBJECT_STORE=s3`; with the Local backend it prints that there is nothing to
+  copy. Touches no database, so it is safe beside a live server.
+
+      bin/archeto eval 'Archeto.Release.migrate_run_logs()'
+  """
+  @spec migrate_run_logs() :: {:ok, map()} | {:error, :disabled}
+  def migrate_run_logs do
+    {:ok, _} = Application.ensure_all_started(:req)
+
+    case Archeto.Worker.RunLogStore.migrate() do
+      {:ok, t} = ok ->
+        IO.puts("run logs: uploaded #{t.copied}, already stored #{t.skipped}, failed #{t.failed}")
+        ok
+
+      {:error, :disabled} = error ->
+        IO.puts(
+          "run logs: the run-log store is off (the object store is not s3); nothing to copy"
+        )
+
+        error
+    end
+  end
+
+  @doc """
   Print the draw calibration (bd-3is1nz, R3): the window share per weighted token
   for each (account, pool, window, model), fitted from `quota_snapshots` against
   `usage_events` (`Archeto.Loop.Scarcity.Draw`). Read-only and **shadow output

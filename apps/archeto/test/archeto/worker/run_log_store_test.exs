@@ -162,6 +162,40 @@ defmodule Archeto.Worker.RunLogStoreTest do
     end
   end
 
+  describe "migrate/1 (the one-shot upload of finished transcripts, K8S-17)" do
+    test "uploads every local transcript, skips those already stored, and converges", %{
+      log_root: log_root,
+      opts: opts
+    } do
+      for id <- ~w(run-a run-b) do
+        {:ok, h} = OutputLog.open(id)
+        OutputLog.append(h, "hello #{id}")
+        OutputLog.close(h)
+        :ok = PromptLog.write(id, "prompt #{id}")
+      end
+
+      assert {:ok, %{copied: 2, skipped: 0, failed: 0}} = RunLogStore.migrate(log_root)
+
+      assert {:ok, body} = ObjectStore.get(RunLogStore.transcript_key("run-a"), opts)
+      assert :zlib.gunzip(body) == "hello run-a\n"
+      assert {:ok, "prompt run-b"} = ObjectStore.get(RunLogStore.prompt_key("run-b"), opts)
+
+      assert {:ok, %{copied: 0, skipped: 2, failed: 0}} = RunLogStore.migrate(log_root)
+    end
+
+    test "an empty or missing root copies nothing", %{log_root: log_root} do
+      assert {:ok, %{copied: 0, skipped: 0, failed: 0}} = RunLogStore.migrate(log_root)
+    end
+
+    test "is refused while the store is off (nothing would be uploaded)", %{
+      log_root: log_root,
+      config: config
+    } do
+      Application.put_env(:archeto, RunLogStore, object_store: config, enabled: false)
+      assert {:error, :disabled} = RunLogStore.migrate(log_root)
+    end
+  end
+
   describe "finalize/1 and the read fallback" do
     test "uploads the gzipped transcript, the prompt and the session archive", %{
       run_id: run_id,

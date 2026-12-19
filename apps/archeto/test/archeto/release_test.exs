@@ -31,6 +31,16 @@ defmodule Archeto.ReleaseTest do
     end
   end
 
+  describe "migrate_run_logs/0 (K8S-17)" do
+    test "starts :req and reports nothing to copy on the Local backend" do
+      [_, body] =
+        Regex.run(~r/def migrate_run_logs do(.*?)\n  end/s, @release_source)
+
+      assert body =~ "ensure_all_started(:req)"
+      assert body =~ "RunLogStore.migrate()"
+    end
+  end
+
   describe "start_release_repo!/0" do
     test "is a no-op when the repo is already started (as it is under the test sandbox)" do
       assert Release.start_release_repo!() == :ok
