@@ -72,3 +72,16 @@ containers:
 Use `/healthz` for liveness so a database outage never restarts the pod; only
 `/readyz` reacts to it. `failureThreshold: 1` on readiness lets the drain's 503 take
 the pod out of the Service promptly.
+
+## Coordinator sessions are unsupported in pod mode (K8S-16)
+
+Browser/PTY coordinator sessions keep their raw transcript, tmux socket and PTY
+on the server host, and the session runner shells out to a local `tmux`. A
+server pod has an ephemeral per-replica filesystem and no tmux, so we decided
+**not** to move those transcripts onto the object store: the session itself
+cannot run there, so a durable transcript would have nothing to record. Run and
+worker transcripts, prompts and the session-JSONL archive do use the object
+store (K8S-10). Run coordinator sessions on a host-mode (SQLite) install.
+
+`arb server doctor` warns about this in its `tmux` check when the server is the
+Postgres flavour (`Archeto.Sessions.PodMode`).

@@ -77,6 +77,7 @@ defmodule Archeto.Accounts.LoginRunner do
   alias Archeto.Sessions
   alias Archeto.Sessions.Layout
   alias Archeto.Sessions.Naming
+  alias Archeto.Sessions.PodMode
 
   require Logger
 
@@ -209,7 +210,9 @@ defmodule Archeto.Accounts.LoginRunner do
 
   Options: `:find_executable` (1-arity, default `System.find_executable/1`) and
   `:probe_version` (default `true`; `false` skips running `tmux -V`, for a
-  caller that only needs presence).
+  caller that only needs presence) and `:flavour` (default the build's). The map
+  also carries `pod_mode` and, in pod mode, `coordinator_sessions`: why browser/PTY
+  coordinator sessions are unsupported there (`Archeto.Sessions.PodMode`).
   """
   @spec tmux_diagnosis(keyword()) :: %{
           required(:available) => boolean(),
@@ -217,6 +220,20 @@ defmodule Archeto.Accounts.LoginRunner do
         }
   def tmux_diagnosis(opts \\ []) do
     find = Keyword.get(opts, :find_executable, &System.find_executable/1)
+    flavour = Keyword.get(opts, :flavour, Archeto.DbFlavour.current())
+
+    opts
+    |> Keyword.put(:find_executable, find)
+    |> base_tmux_diagnosis()
+    |> Map.put(:pod_mode, PodMode.unsupported?(flavour))
+    |> put_pod_message(PodMode.message(flavour))
+  end
+
+  defp put_pod_message(diagnosis, nil), do: diagnosis
+  defp put_pod_message(diagnosis, msg), do: Map.put(diagnosis, :coordinator_sessions, msg)
+
+  defp base_tmux_diagnosis(opts) do
+    find = Keyword.fetch!(opts, :find_executable)
 
     case find.("tmux") do
       nil ->
