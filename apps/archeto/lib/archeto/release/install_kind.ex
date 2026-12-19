@@ -136,8 +136,8 @@ defmodule Archeto.Release.InstallKind do
       "rpm" ->
         file =
           if tag,
-            do: "Wardmast-#{tag}-linux-x86_64.rpm",
-            else: "Wardmast-<version>-linux-x86_64.rpm"
+            do: "Archeto-#{tag}-linux-x86_64.rpm",
+            else: "Archeto-<version>-linux-x86_64.rpm"
 
         "Installed from an .rpm, so dnf manages it: download #{file} from the release page " <>
           "and run `sudo dnf install ./#{file}`."

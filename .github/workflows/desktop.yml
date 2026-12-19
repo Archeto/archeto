@@ -251,7 +251,7 @@ jobs:
       - name: Smoke test .rpm in a fedora:latest container (dnf install, metadata, linkage)
         run: |
           desktop/scripts/smoke-rpm-fedora.sh \
-            "${RUNNER_TEMP}/linux-desktop/Wardmast-0.0.0-linux-x86_64.rpm"
+            "${RUNNER_TEMP}/linux-desktop/Archeto-0.0.0-linux-x86_64.rpm"
 
       - name: Upload the Linux desktop packages (.deb, .rpm, AppImage, sha256)
         uses: actions/upload-artifact@v4

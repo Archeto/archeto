@@ -54,7 +54,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
 
   defp check_kind("rpm", tag) do
     file =
-      if tag, do: "Wardmast-#{tag}-linux-x86_64.rpm", else: "Wardmast-<version>-linux-x86_64.rpm"
+      if tag, do: "Archeto-#{tag}-linux-x86_64.rpm", else: "Archeto-<version>-linux-x86_64.rpm"
 
     {:refused, :rpm,
      "Archeto was installed from an .rpm package, which the app does not modify. " <>

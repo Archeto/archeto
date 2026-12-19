@@ -255,7 +255,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "linux desktop with rpm but no dpkg saves the .rpm and prints sudo dnf install without running it" do
-      name = "Wardmast-1.2.3-linux-x86_64.rpm"
+      name = "Archeto-1.2.3-linux-x86_64.rpm"
       root = release!([{name, "rpmbytes", nil}])
 
       {out, 0} = run(["--version", @tag_name], with_rpm(root))

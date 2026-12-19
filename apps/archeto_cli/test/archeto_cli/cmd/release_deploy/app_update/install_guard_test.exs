@@ -51,7 +51,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuardTest do
   test "an .rpm is never updated in place and is told to use dnf", %{home: home} do
     record_kind(home, "rpm")
     assert {:refused, :rpm, msg} = InstallGuard.check("v2.0.0")
-    assert msg =~ "sudo dnf install ./Wardmast-v2.0.0-linux-x86_64.rpm"
+    assert msg =~ "sudo dnf install ./Archeto-v2.0.0-linux-x86_64.rpm"
   end
 
   test "a systemd-managed server install is refused with `arb server deploy`", %{home: home} do
