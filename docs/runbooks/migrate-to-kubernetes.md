@@ -16,7 +16,7 @@ Kubernetes (PG-11, the Team install docs).
 
 | | Decision | What it means below |
 | --- | --- | --- |
-| Q7 | **Bundled Postgres** | one Postgres in the `archeto` namespace on mesaana, next to the server pod; backed up and restore-checked in section 4 |
+| Q7 | **Bundled Postgres** | one Postgres in the `archeto` namespace on mesaana, next to the server pod; the *backup* is restore-checked in step 6.3 (a dry-run import into a throw-away database), and the cluster's own `pg_dump` is taken in step 10.1 and restore-checked in step 10.3 |
 | Q8 | **Reuse the existing mesaana Garage** (`garage-0/1/2`) | a dedicated bucket, key and Secret for Archeto in that Garage; **no second object store**, and the chart's own object-store options stay unused |
 | Q9 | **Two weeks** | the laptop install stays stopped but intact for 14 days after the cutover; section 10 has the dated removal step |
 
@@ -176,27 +176,30 @@ name), any desktop autostart entry (`dev.arbiter.desktop.desktop`), the laptop's
 ### Step 2.4 - enrolled nodes, workspaces, repos and open work
 
 ```sh
-archeto node list --json > "$WORK/nodes.json"; archeto workspace list; for w in $(archeto workspace list --json | jq -r ".[].id"); do archeto config get repo_paths --json -w "$w" > "$WORK/repo_paths-$w.json"; done; archeto ticket list --json > "$WORK/tickets-before.json"; archeto worker list --json > "$WORK/open-runs-before.json"; jq 'length' "$WORK"/*.json
+archeto node list --json > "$WORK/nodes.json"; archeto workspace list; for w in $(archeto workspace list --json | jq -r ".data[].id"); do archeto config get repo_paths --json -w "$w" > "$WORK/repo_paths-$w.json"; done; archeto ticket list --json > "$WORK/tickets-before.json"; archeto worker list --json > "$WORK/open-runs-before.json"; jq -r 'input_filename, (.data // .nodes // . | length)' "$WORK/tickets-before.json" "$WORK/open-runs-before.json" "$WORK/nodes.json"
 ```
 
 **Expect:** the nodes (`mesaana` and any host node), your workspaces, each repo's `path` and (if any) `url`,
-every ticket with its state, and the runs that are live now.
-**Check:** `repo_paths.json` lists a `path` for every repo. Each path must become `/data/cache/repos/<name>`
+every ticket with its state, and the runs that are live now, then a file name and a count for each of the
+ticket, run and node lists. (`workspace list`, `ticket list` and `worker list` print `{"data": [...]}`, `node list`
+prints `{"local": ..., "nodes": [...]}`, `attention` prints `{"attention": [...]}`: count the array, not the object.)
+**Check:** each `repo_paths-<workspace>.json` lists a `path` for every repo. Each path must become `/data/cache/repos/<name>`
 on the cluster with a `url` the forge can clone (steps 6.6 and 7.4). Every node other than the cluster ones is a
 separate move: a host node dials the old URL and must be re-pointed (step 7.7).
 
 ### Step 2.5 - provider credentials, attachments and transcripts
 
 ```sh
-ls -ld ~/.claude/.credentials.json ~/.codex/auth.json "$HOME_DIR"/attachments 2>&1; grep -E '^(WARDMAST|ARCHETO)_OUTPUT_LOG_ROOT=' "$HOME_DIR/archeto.env" || echo "output logs: default ~/dev/arbiter-worker-logs"; ls "${LOGROOT:-$HOME/dev/arbiter-worker-logs}" | wc -l
+ls -ld ~/.claude/.credentials.json ~/.codex/auth.json "$HOME_DIR"/attachments 2>&1; grep -E '^(WARDMAST|ARCHETO)_OUTPUT_LOG_ROOT=' "$HOME_DIR/archeto.env" || echo "output logs: default ~/dev/arbiter-worker-logs"; find "${LOGROOT:-$HOME/dev/arbiter-worker-logs}" -maxdepth 1 -name '*.log' | wc -l
 ```
 
 **Expect:** which provider credential *files* still exist, the attachments directory, and the output-log
-directory with a file count. The `provider_credentials` rows are in the database and move with it,
+directory with a count of its `*.log` transcripts (the directory also holds `.prompt`, `.jsonl.gz`, `.prepush/`
+and `.subagents/` entries; only `<run_id>.log` is uploaded, as `RunLogStore.migrate/1` does). The `provider_credentials` rows are in the database and move with it,
 encrypted with the cloak key. Files like `~/.claude/.credentials.json` do not move: the server-side
 `claude` in the pod logs in again (step 7.6).
 **Check:** set `LOGROOT` to the output-log directory (from the env file or the default) and write down the
-file count; the object-store upload in step 6.5 must report the same number of transcripts.
+`*.log` count; the object-store upload in step 6.5 must report the same number of transcripts.
 
 ## 3. Backup, and a restore check, before anything changes
 
@@ -244,15 +247,18 @@ run as the images define; the server pod itself already meets `restricted`.)
 ### Step 4.2 - the Secrets for the server (cloak key, SECRET_KEY_BASE) taken from the laptop's env file
 
 ```sh
-f="$HOME_DIR/archeto.env"; val() { grep -E "^$1=" "$f" | tail -1 | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"']\$//"; }; { printf 'secret-key-base=%s\ncloak-key=%s\n' "$(val SECRET_KEY_BASE)" "$(val ARCHETO_CLOAK_KEY)"; } > "$WORK/server-secrets.env" && chmod 600 "$WORK/server-secrets.env" && kubectl -n "$NS" create secret generic archeto-secrets --from-env-file="$WORK/server-secrets.env" && awk -F= '{print $1" length="length($0)-length($1)-1}' "$WORK/server-secrets.env"
+f="$HOME_DIR/archeto.env"; cloak=""; sbase=""; val() { grep -E "^$1=" "$f" | tail -1 | sed -E "s/^[^=]*=//; s/^[\"']//; s/[\"']\$//"; }; cloak="$(val ARCHETO_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val WARDMAST_CLOAK_KEY)"; [ -n "$cloak" ] || cloak="$(val ARB_CLOAK_KEY)"; sbase="$(val SECRET_KEY_BASE)"; [ -n "$sbase" ] || sbase="$(val WARDMAST_SECRET_KEY_BASE)"; { printf 'secret-key-base=%s\ncloak-key=%s\n' "$sbase" "$cloak"; } > "$WORK/server-secrets.env" && chmod 600 "$WORK/server-secrets.env" && kubectl -n "$NS" create secret generic archeto-secrets --from-env-file="$WORK/server-secrets.env" && awk -F= '{print $1" length="length($0)-length($1)-1}' "$WORK/server-secrets.env"
 ```
 
 **Expect:** `secret/archeto-secrets created` and `secret-key-base length=64`, `cloak-key length=44` (a 32-byte
 base64 key is 44 characters).
-**Check:** both lengths are non-zero and the cloak key is 44. The cloak key is **the laptop's**, not a new
+**Check:** both lengths are non-zero and the cloak key is 44. (R5 keeps the `*_CLOAK_KEY*` variables under their
+`WARDMAST_` names in `archeto.env`, [migrate-to-archeto.md](../migrate-to-archeto.md), so the command falls back from
+`ARCHETO_CLOAK_KEY` to `WARDMAST_CLOAK_KEY` and `ARB_CLOAK_KEY`; if the length is `0`, run `grep -i cloak "$HOME_DIR/archeto.env"`
+for the name your file uses.) The cloak key is **the laptop's**, not a new
 one: the encrypted columns are copied byte for byte and only the same key reads them. The
 `SECRET_KEY_BASE` is reused too, so signed tokens and dashboard sessions stay valid. If the env file holds
-`ARCHETO_CLOAK_KEY_REF` (a `keychain:` or `file:` pointer) instead of the value, fetch the value once with
+`ARCHETO_CLOAK_KEY_REF` / `WARDMAST_CLOAK_KEY_REF` (a `keychain:` or `file:` pointer) instead of the value, fetch the value once with
 the tool the pointer names (`secret-tool lookup service <service> account <account>`) and put it in
 `$WORK/server-secrets.env` by hand. **Not rehearsed:** a laptop whose key is a keychain pointer.
 
@@ -418,17 +424,17 @@ read what is still in flight; do not stop the server under a live merge.
 ### Step 5.2 - record the open runs and the board
 
 ```sh
-archeto worker list --json > "$WORK/open-runs-frozen.json"; archeto ticket list --json > "$WORK/tickets-frozen.json"; archeto attention --json > "$WORK/attention-frozen.json"; jq 'length' "$WORK"/*-frozen.json
+archeto worker list --json > "$WORK/open-runs-frozen.json"; archeto ticket list --json > "$WORK/tickets-frozen.json"; archeto attention --json > "$WORK/attention-frozen.json"; jq '.data | length' "$WORK/open-runs-frozen.json" "$WORK/tickets-frozen.json"; jq '.attention | length' "$WORK/attention-frozen.json"
 ```
 
-**Expect:** three counts. `open-runs-frozen.json` should be `0`, or list only runs that are parked or waiting.
-**Check:** you can account for every entry in `open-runs-frozen.json`. A run that cannot finish is interrupted
+**Expect:** three counts, in the order runs, tickets, attention items. The first should be `0`, or list only runs that are parked or waiting.
+**Check:** you can account for every entry in `open-runs-frozen.json` (`.data[]`). A run that cannot finish is interrupted
 by the stop and **resumed by the cluster server's reconciler** at first boot; note its ticket id.
 
 ### Step 5.3 - stop the laptop server and fingerprint what is left
 
 ```sh
-systemctl --user stop "$UNIT" && ! archeto server version >/dev/null 2>&1 && echo stopped && sha256sum "$HOME_DIR"/arbiter.sqlite3 | tee "$WORK/laptop-sqlite-at-freeze.sha256" && ls "$HOME_DIR"/arbiter.sqlite3-wal 2>&1
+systemctl --user stop "$UNIT" && ! systemctl --user is-active --quiet "$UNIT" && ! curl -fsS --max-time 3 http://127.0.0.1:4848/healthz >/dev/null 2>&1 && echo stopped && sha256sum "$HOME_DIR"/arbiter.sqlite3 | tee "$WORK/laptop-sqlite-at-freeze.sha256" && ls "$HOME_DIR"/arbiter.sqlite3-wal 2>&1
 ```
 
 **Expect:** `stopped`, the SHA-256 of the database file, and `No such file` for the `-wal` (a clean stop
@@ -524,14 +530,16 @@ record.
 ### Step 6.5 - upload the attachments and the transcripts to the Garage bucket
 
 ```sh
-kubectl -n "$NS" cp "$HOME_DIR/attachments" archeto-import:/data/attachments && kubectl -n "$NS" cp "${LOGROOT:-$HOME/dev/arbiter-worker-logs}" archeto-import:/import/output-logs && kubectl -n "$NS" exec archeto-import -- /opt/archeto/bin/archeto eval 'Archeto.Release.migrate_attachments()' && kubectl -n "$NS" exec archeto-import -- /opt/archeto/bin/archeto eval 'Archeto.Release.migrate_run_logs()'
+LOGROOT="${LOGROOT:-$HOME/dev/arbiter-worker-logs}"; if [ -d "$HOME_DIR/attachments" ]; then kubectl -n "$NS" cp "$HOME_DIR/attachments" archeto-import:/data/attachments; else echo "no attachments directory: nothing to copy"; fi && kubectl -n "$NS" exec archeto-import -- mkdir -p /import/output-logs && find "$LOGROOT" -maxdepth 1 -name '*.log' -printf '%P\0' | tar -C "$LOGROOT" --null -T - -cf - | kubectl -n "$NS" exec -i archeto-import -- tar -C /import/output-logs -xf - && kubectl -n "$NS" exec archeto-import -- /opt/archeto/bin/archeto eval 'Archeto.Release.migrate_attachments()' && kubectl -n "$NS" exec archeto-import -- /opt/archeto/bin/archeto eval 'Archeto.Release.migrate_run_logs()'
 ```
 
 **Expect:** `attachments: copied N, already stored 0, failed 0` then
 `run logs: uploaded M, already stored 0, failed 0`. Both are idempotent: run them again and they
 report `copied 0` / `uploaded 0` and everything under `already stored`. Keys land under
 `attachments/<workspace_id>/<sha256>.<ext>` and `runs/<run_id>/...` ([object-store.md](../object-store.md)).
-**Check:** `failed` is `0` in both, and `M` equals the transcript file count from step 2.5. List a sample:
+With no attachments directory the first line says `copied 0`.
+**Check:** `failed` is `0` in both, and `M` equals the `*.log` count from step 2.5 (only `*.log` files are copied, so the
+`.prompt`, `.jsonl.gz` and `.subagents` entries are left out on purpose). List a sample:
 `kubectl -n "$GARAGE_NS" exec garage-0 -- /garage bucket info archeto-server` shows a non-zero object count.
 Re-run on a non-zero `failed`. **Not rehearsed:** the transcript upload (`migrate_run_logs`, added by
 this ticket and unit-tested against a fake store, never against Garage).
@@ -539,10 +547,10 @@ this ticket and unit-tested against a fake store, never against Garage).
 ### Step 6.6 - list every repo's clone URL for the cluster (read-only; step 7.4 applies it)
 
 ```sh
-for f in "$WORK"/repo_paths-*.json; do echo "== $f"; jq -r 'to_entries[] | "\(.key)\t\(.value.path)\t\(.value.url // "NO-URL")"' "$f"; done | tee "$WORK/repo-urls.txt"
+for f in "$WORK"/repo_paths-*.json; do echo "== $f"; jq -r 'to_entries[] | .value as $v | [.key, (if ($v | type) == "object" then ($v.path // "NO-PATH") else $v end), (if ($v | type) == "object" then ($v.url // "NO-URL") else "NO-URL" end)] | @tsv' "$f"; done | tee "$WORK/repo-urls.txt"
 ```
 
-**Expect:** one row per repo: its name, its laptop path and the forge URL, or `NO-URL`. Nothing is changed: this
+**Expect:** one row per repo: its name, its laptop path and the forge URL, or `NO-URL`. (A `repo_paths` entry can be a bare path string instead of an object; it is listed with `NO-URL`.) Nothing is changed: this
 step only reads files in `$WORK`, because the laptop's database must stay exactly as it was for the rollback.
 **Check:** no row says `NO-URL`; write the clone URL for any that does
 (`https://github.com/<owner>/<name>.git`). On the cluster each repo's `path` becomes `/data/cache/repos/<name>` (step 7.4).
@@ -586,7 +594,7 @@ export ARB_HOST="https://archeto-server.<tailnet>.ts.net"; kubectl -n "$NS" exec
 **Check:** the version answers over the tailnet name. From here until step 9 or the end of the runbook, every
 `archeto` command in this shell talks to the cluster; `unset ARB_HOST ARB_TOKEN` to talk to the laptop again.
 **Not rehearsed:** whether `mcp token mint` works through `kubectl exec` (it proves operator identity over a local
-socket, [remote-access.md](../remote-access.md)); if it refuses, use `archeto dashboard login` on the pod
+socket, [remote-access.md](../remote-access.md)); if it refuses, use `archeto dashboard login` in the pod (step 7.6)
 the same way and mint the token from the dashboard.
 
 ### Step 7.4 - repos and the install-wide URL
@@ -594,10 +602,10 @@ the same way and mint the token from the dashboard.
 Repeat the first two commands for each repo in `$WORK/repo-urls.txt` and each workspace:
 
 ```sh
-archeto config set repo_paths.<repo>.path /data/cache/repos/<repo> -w <workspace>; archeto config set repo_paths.<repo>.url https://github.com/<owner>/<repo>.git -w <workspace>; archeto settings set nodes.public_url "$ARB_HOST"; archeto settings get nodes.public_url; archeto scheduler status
+archeto config set repo_paths.<repo>.path /data/cache/repos/<repo> -w <workspace> --force; archeto config set repo_paths.<repo>.url https://github.com/<owner>/<repo>.git -w <workspace> --force; archeto settings set nodes.public_url "$ARB_HOST"; archeto settings get nodes.public_url; archeto scheduler status
 ```
 
-**Expect:** one `config set` pair per repo, `nodes.public_url` now the cluster server's https URL, and the scheduler
+**Expect:** one `config set` pair per repo (`--force` is required: the imported repos already hold their laptop `path`, and `archeto config set` refuses to overwrite a non-empty value without it), `nodes.public_url` now the cluster server's https URL, and the scheduler
 `paused` (the pause is part of the imported data, so the cluster starts paused).
 **Check:** the pod turns **Ready** within a minute or two as the repos clone (step 7.5). The clone uses the scoped
 `git_credentials` entries from the database ([git-credentials.md](../git-credentials.md)).
@@ -605,24 +613,26 @@ archeto config set repo_paths.<repo>.path /data/cache/repos/<repo> -w <workspace
 ### Step 7.5 - readiness probes green, and the doctor clean
 
 ```sh
-kubectl -n "$NS" wait --for=condition=Ready pod -l app.kubernetes.io/instance="$REL" --timeout=300s && kubectl -n "$NS" exec deploy/"$REL" -c server -- wget -qO- localhost:4848/readyz && archeto server doctor --all && archeto ticket list --json | jq length
+kubectl -n "$NS" wait --for=condition=Ready pod -l app.kubernetes.io/instance="$REL" --timeout=300s && kubectl -n "$NS" exec deploy/"$REL" -c server -- wget -qO- localhost:4848/readyz && archeto server doctor --all && archeto ticket list --json | jq '.data | length'
 ```
 
 **Expect:** `condition met`, `{"status":"ok"}` from `/readyz`, then the doctor's checks grouped with **no `fail`** (exit 0), then
 the ticket count. Pod mode adds `pod mode: install id`, `pod mode: node images`, `pod mode: PTY sessions` (unsupported, K8S-16),
 the object store (a `put`, `head` and `delete` of a probe object in the Garage bucket) and that the pod holds the leader
 lease ([server-image.md](../server-image.md), "Pod mode"); checks that only describe a host install are skipped.
-**Check:** the ticket count equals `jq length "$WORK/tickets-frozen.json"`, and the object-store line is `ok`. A `503` from
+**Check:** the ticket count equals `jq '.data | length' "$WORK/tickets-frozen.json"`, and the object-store line is `ok`. A `503` from
 `/readyz` names what is not ready: `database`, `repos`, `supervisors` or `draining`, or the pod is a standby that does not
 hold the lease (look for a second pod; the chart runs exactly one).
 
 ### Step 7.6 - provider logins that were files on the laptop
 
 ```sh
-archeto dashboard login
+kubectl -n "$NS" exec deploy/"$REL" -c server -- archeto dashboard login
 ```
 
-**Expect:** a one-time link (120 s, single use). Open it over the tailnet name, go to Accounts, and for each provider
+**Expect:** a one-time link (120 s, single use) that starts with `http://127.0.0.1:4848`. `dashboard login` mints over the
+server host's local operator socket, not over `ARB_HOST`, so it has to run **in the pod** (on the laptop the server is stopped and it
+fails). Replace that prefix with `$ARB_HOST` and open it over the tailnet name, go to Accounts, and for each provider
 whose credential was a laptop file (step 2.5) sign in again; the rows that were in `provider_credentials` arrived with the
 database and need nothing.
 **Check:** every account you use shows healthy in the dashboard and `archeto server doctor --all` has no
@@ -650,11 +660,14 @@ in-cluster `http://` Service URL will not do. A host node (step 2.4) is re-point
 ### Step 8.1 - resume the scheduler on the cluster and file a one-line ticket
 
 ```sh
-archeto ticket create "Smoke: migration to mesaana" --description "Add the line 'cluster smoke ok' to docs/cluster-smoke.md." --priority P3 --json | jq -r .id | tee "$WORK/smoke-id" && archeto ticket ready "$(cat "$WORK/smoke-id")" && archeto scheduler resume
+archeto ticket create "Smoke: migration to mesaana" --description "Add the line 'cluster smoke ok' to docs/cluster-smoke.md." --acceptance "docs/cluster-smoke.md contains the line 'cluster smoke ok'" --difficulty D0 --priority P3 --json | jq -r .id | tee "$WORK/smoke-id" && archeto ticket promote "$(cat "$WORK/smoke-id")" && archeto scheduler resume
 ```
 
 **Expect:** a new ticket id, the ticket in Ready, and the scheduler running.
-**Check:** `archeto scheduler status` says `running`. Use a scratch repo or a repo you can revert in.
+**Check:** `archeto scheduler status` says `running` and `archeto ticket show "$(cat "$WORK/smoke-id")" --json | jq -r .state` is `queued` (Ready).
+(`archeto ticket ready` lists ready tickets and ignores an id; `promote` is the verb that moves a ticket from Backlog to Ready. A
+feature with no acceptance criteria is refused, hence `--acceptance` and `--difficulty D0`. In a workspace with several repos and no
+`default_repo`, add `--repo <owner>/<name>` to `ticket create`.) Use a scratch repo or a repo you can revert in.
 
 ### Step 8.2 - it runs on a cluster worker and merges
 
@@ -694,12 +707,12 @@ stop, and write down what changed.
 ### Step 9.2 - reconcile the tickets changed on the cluster
 
 ```sh
-jq -r --slurpfile before "$WORK/tickets-frozen.json" '($before[0] | map({(.id): .state}) | add) as $f | .[] | select($f[.id] != .state) | [.id, .state, .title] | @tsv' "$WORK/tickets-cluster-final.json" | tee "$WORK/changed-on-cluster.tsv" | wc -l
+jq -r --slurpfile before "$WORK/tickets-frozen.json" '($before[0].data | map({(.id): .state}) | add // {}) as $f | .data[] | select($f[.id] != .state) | [.id, .state, .title] | @tsv' "$WORK/tickets-cluster-final.json" | tee "$WORK/changed-on-cluster.tsv" | wc -l
 ```
 
 **Expect:** a count, and in `changed-on-cluster.tsv` every ticket whose state differs from `tickets-frozen.json` plus every ticket that did
 not exist at the freeze (id, new state, title). Review it as a diff, not as a script: nothing carries writes from Postgres
-back to SQLite. (**Not rehearsed:** it assumes `ticket list --json` is an array of objects with `id`, `state` and `title`; adjust
+back to SQLite. (**Not rehearsed:** it assumes `ticket list --json` is `{"data": [...]}` holding objects with `id`, `state` and `title`; adjust
 the field names if yours differ.)
 **Check:** for each line, act on the laptop once it is running (step 9.4): a ticket the cluster **closed because its PR
 merged** is merged in the forge, so `archeto ticket close <id>` on the laptop; a ticket the cluster **created** is created
@@ -716,8 +729,8 @@ systemctl --user start "$UNIT" && sleep 15 && archeto server doctor && archeto s
 
 **Expect:** the unit active, the doctor with no `fail`, and `nodes.public_url` the **laptop's** URL (the database
 that came back never had the cluster's value).
-**Check:** `archeto server version` answers on the laptop and `archeto ticket list --json | jq length` equals
-`jq length "$WORK/tickets-frozen.json"`. The scheduler on the laptop is still `paused` (the freeze set it):
+**Check:** `archeto server version` answers on the laptop and `archeto ticket list --json | jq '.data | length'` equals
+`jq '.data | length' "$WORK/tickets-frozen.json"`. The scheduler on the laptop is still `paused` (the freeze set it):
 resume it only after step 9.4.
 
 ### Step 9.4 - re-point the nodes back, apply the reconciliation, and resume
@@ -765,7 +778,7 @@ Use the autostart file name you wrote down in step 2.3.
 kubectl -n "$NS" exec -i archeto-postgres-0 -- sh -c 'createdb -U archeto archeto_restore_check && pg_restore -U archeto -d archeto_restore_check' < "$WORK"/archeto-cluster-*.dump && kubectl -n "$NS" exec archeto-postgres-0 -- psql -U archeto -d archeto_restore_check -tAc 'select count(*) from issues' && kubectl -n "$NS" exec archeto-postgres-0 -- dropdb -U archeto archeto_restore_check
 ```
 
-**Expect:** the restore runs without error and the `issues` count equals `archeto ticket list --json | jq length`
+**Expect:** the restore runs without error and the `issues` count equals `archeto ticket list --json | jq '.data | length'`
 (on the cluster) or more. Only then retire the laptop data: keep `$WORK` and `~/.archeto/snapshots` on the second drive;
 `~/.archeto` itself is removed **by you**, by hand, after you have checked the dump restores. Nothing in this runbook deletes it.
 **Check:** the count matches. Then clean up: `kubectl -n "$NS" delete pod archeto-import --ignore-not-found` (it exits by itself after a day),
