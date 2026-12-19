@@ -1,0 +1,55 @@
+# One automatic retry for a macOS smoke run whose only failures were jobs GitHub
+# never gave a runner ("job was not acquired by Runner": no runner_name, no
+# steps, conclusion `cancelled`; bd-2mccm6, #1921). See the header of macos.yml for the whole mechanism.
+#
+# GUARDS: runs only for attempt 1 (so a run is retried at most once); fetches the
+# run's jobs and classifies them with scripts/macos_ci_classify.exs; re-runs the
+# never-acquired jobs only when `retry=true` (>= 1 never-acquired job AND zero real
+# failures). A run with any really-failed job is never retried.
+name: macOS smoke retry
+
+on:
+  workflow_run:
+    workflows: ["macOS smoke"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  retry:
+    name: Retry never-acquired macOS jobs once
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.event.workflow_run.run_attempt == 1 }}
+    steps:
+      # The default-branch checkout; the classifier is not run-specific.
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29.1.1"
+          elixir-version: "1.20.4"
+
+      - name: Re-run failed jobs once if every failure was a never-acquired runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          gh api --paginate --slurp "repos/$REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
+            | jq '{jobs: [.[].jobs[]]}' > "$RUNNER_TEMP/jobs.json"
+          elixir scripts/macos_ci_classify.exs "$RUNNER_TEMP/jobs.json" --exclude "macOS smoke" | tee "$RUNNER_TEMP/verdict"
+          . "$RUNNER_TEMP/verdict"
+          if [ "$retry" = "true" ]; then
+            echo "::warning::macOS run $RUN_ID: $never_acquired job(s) never acquired a runner; re-running them once"
+            # One run-level call: a job re-run is refused while the run is queued or
+            # in progress, so per-job calls would fail from the second id onward.
+            # `--failed` re-runs failed and cancelled jobs plus their dependents; the
+            # classifier guard above already ruled out any real failure.
+            gh run rerun "$RUN_ID" --repo "$REPO" --failed \
+              || echo "::warning::macOS run $RUN_ID: re-run request failed; not retried"
+          else
+            echo "no retry (verdict=$verdict, real_failures=$real_failures, never_acquired=$never_acquired)"
+          fi

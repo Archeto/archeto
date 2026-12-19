@@ -1,0 +1,1 @@
+{"jobs":[{"id":50376560988001,"name":"macOS test (archeto_web 2/2)","status":"completed","conclusion":"cancelled","runner_id":0,"runner_name":"","runner_group_name":"","labels":["macos-15"],"started_at":"2026-12-18T20:04:27Z","completed_at":"2026-12-18T20:28:57Z","steps":[]}]}
