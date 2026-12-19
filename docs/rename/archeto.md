@@ -4,7 +4,8 @@ Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surf
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
 "What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
 phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
-operator runbook is `docs/migrate-to-archeto.md`. The remaining releases follow
+operator runbook is `docs/migrate-to-archeto.md`; R6 (the cluster chart move) has
+`docs/migrate-to-archeto-cluster.md`. The remaining releases follow
 this document.
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
@@ -306,7 +307,7 @@ ticket's deployment notes; what the code and CI now do:
   identity for the project's own repo, and for no fork.
 - **GHCR and chart.** `scripts/release-ghcr-names.sh` is the one source of names:
   `ghcr.io/archeto/archeto-{controller,worker-base}` and `charts/archeto-node` (the chart
-  directory is `charts/archeto-node`; object names inside it stay `wardmast-*` until R6).
+  directory is `charts/archeto-node`; object names inside it stay `wardmast-*`; see "What R6 did").
   The legacy `ghcr.io/wardmast/wardmast-*` images and the `wardmast-node` chart are copied
   by digest / re-packaged (`scripts/stage-legacy-chart.sh`) when `LEGACY_GHCR_TOKEN`
   is configured.
@@ -441,6 +442,25 @@ split-brain check). Decisions that differ from the playbook above:
     unit or label and `archeto install service`.
   - The worker jail masks every env file of either generation and the migrate
     backups (`Footprint.env_files/1`).
+
+#### What R6 did (cluster)
+
+The runbook is `docs/migrate-to-archeto-cluster.md`; the pin is
+`HelmChartMigrationTest` (`apps/archeto/test/archeto/node_agent/k8s/helm_chart_migration_test.exs`).
+It differs from the playbook step 7 above because nothing needed to move:
+
+- **No `--helm-notes` flag was built.** The Archeto chart renders the same (kind, name)
+  set as the Wardmast chart (every object stays `wardmast-*`, as the R4 section says), so
+  mesaana moved with one `helm upgrade` of the same release (rev 122 -> 123, v0.6.69):
+  no Secret copy, no Deployment replace. Rollback is `helm rollback mesaana 122`.
+- **`--reset-then-reuse-values` keeps the old `image.repository`**, so the upgrade must
+  set `image.repository=ghcr.io/archeto/archeto-controller` and `image.tag` explicitly.
+- **The Secret-ownership / Deployment-delete / Lease-Service steps** are kept in the
+  runbook as the fallback for an install whose `helm template` diff is not empty, and as
+  the list of what a later rename of object names needs.
+- **Chart:** only `Chart.yaml` text changed. The `part-of: wardmast` label and the
+  Deployment selector are unchanged, so the old release's objects stay readable.
+  The namespace `arbiter-workers` and `tag:arbiter-node` stay.
 
 ### Phase 5: cleanup (R8, dated)
 

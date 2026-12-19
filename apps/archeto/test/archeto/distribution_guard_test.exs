@@ -36,6 +36,8 @@ defmodule Archeto.DistributionGuardTest do
     "scripts/rename/" => "the rename tool's rules name what they rewrite",
     "scripts/migrate-from-arbiter.sh" => "the Arbiter-era migration, frozen",
     "docs/migrate-from-arbiter.md" => "the Arbiter-era migration, frozen",
+    "docs/migrate-to-archeto-cluster.md" =>
+      "the cluster chart migration runbook: the old chart and image are what it moves from",
     ".github/workflows/release.yml" =>
       "publishes the legacy GHCR names and checks pre-transfer signatures (shim window)",
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/signature.ex" =>
