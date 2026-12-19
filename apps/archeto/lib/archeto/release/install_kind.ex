@@ -134,6 +134,15 @@ defmodule Archeto.Release.InstallKind do
         "Installed from a .deb, so apt manages it: download #{file} from the release page " <>
           "and run `sudo apt install ./#{file}`."
 
+      "rpm" ->
+        file =
+          if tag,
+            do: "Archeto-#{tag}-linux-x86_64.rpm",
+            else: "Archeto-<version>-linux-x86_64.rpm"
+
+        "Installed from an .rpm, so dnf manages it: download #{file} from the release page " <>
+          "and run `sudo dnf install ./#{file}`."
+
       other ->
         "Installed as #{inspect(other)}, which the app cannot update itself: download the new " <>
           "package from the release page and install it the way you installed this one."
