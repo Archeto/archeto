@@ -81,7 +81,15 @@ defmodule Archeto.Worker.Image.Composer.Oci do
           config: map(),
           layers: [map()]
         }
-  @type base :: %{manifest: manifest(), config: map(), ref: String.t()}
+  # What `compose/3` reads of the release base. Open: the composer's base also carries the
+  # digest and the session it was read with, which a closed map type would refuse (dialyzer
+  # then reads the call as one that cannot succeed and everything after it as dead code).
+  @type base :: %{
+          optional(atom()) => term(),
+          manifest: manifest(),
+          config: map(),
+          ref: String.t()
+        }
   @type image :: %{
           config: binary(),
           config_digest: String.t(),

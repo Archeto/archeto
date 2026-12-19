@@ -277,8 +277,8 @@ defmodule Archeto.Worker.Image.RegistryClient do
           :file.close(fd)
         end
       else
-        {:error, reason} when is_atom(reason) -> {:error, {:unwritable, reason}}
-        {:error, _} = error -> error
+        # Only the mkdir and the open land here, and both fail with an atom (a posix code).
+        {:error, reason} -> {:error, {:unwritable, reason}}
       end
 
     if result != :ok, do: File.rm(path)
