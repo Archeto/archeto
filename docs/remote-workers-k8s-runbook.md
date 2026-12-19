@@ -493,9 +493,20 @@ most `grace_s`), and a restarted controller adopts the running pods again with t
 channel (K15, `docs/design/remote-workers.md`). A pod that had not fetched its `/boot` when
 the old controller went away cannot be served it by the new one and fails its `seed` step.
 
-Still not in the tree (the design's K17): run adoption across a primary restart, and a
-run of any of it against a real cluster: everything above is tested against a fake API
-server. Codex credential delivery and carry-back in pods (`SI10`, §8) and `agy` ADC
+Across a primary restart (the design's K17, bd-671hxe) the controller advertises
+`run_hold`/`run_adopt`. The restarted primary holds each live run (its pod keeps running,
+unattached), and a new Worker adopts it: the same pod and run row, its output carrying on
+from the cursor the old primary acknowledged. The server logs `Nodes.Recovery: run … adopted
+by a new Worker`. A run the controller cannot hand over is collected instead, its pod
+deleted with its grace period so the snapshotter takes the final checkpoint. That covers a
+run it fenced because the primary was away longer than `restart_grace` (180 s), one past its
+wall budget (`ARB_K8S_MAX_WALL_S`), and one whose controller restarted too while the primary
+was down (`no_cursor`: nobody can say how much of its output the primary has). The
+controller logs `run … not handed to a new Worker: <reason>`. Codex runs are collected, not
+adopted (only Claude runs are).
+
+Still not in the tree: a run of any of it against a real cluster. Everything above is
+tested against a fake API server. Codex credential delivery and carry-back in pods (`SI10`, §8) and `agy` ADC
 (`bd-b2t0kw`) are in the tree as well, with their unit and pod-runtime tests.
 
 What a server pod restart does to live cluster runs, and the fence and restart-time budgets, are in

@@ -5,12 +5,13 @@ defmodule Archeto.Nodes.Salvage do
 
   `Archeto.Nodes.Session.checkout_context/2` accepts a node's checkpoint and transcript
   uploads for a run only while the session holds the run's stream or a recovery for it is
-  `:pulling`. A cluster node (the k8s backend) breaks both: after a primary restart the
-  run is unknown to the new session, the backend advertises no `run_hold`/`run_adopt` and
-  reports `inventory.retained: []`, so `Nodes.Recovery` waits for a `retained` event that
-  never comes and never opens the recovery. The pod's snapshotter, which is the only copy
-  of the work off the pod's `emptyDir`, then gets 404 for its periodic and its SIGTERM
-  salvage upload, and the run falls back to an older checkpoint (or to none).
+  `:pulling`. A cluster node (the k8s backend) breaks both: after a primary restart the new
+  session holds no stream for the run until a new Worker adopts it (bd-671hxe: the run is
+  held meanwhile, or `unknown` to a primary with no live row for it), the backend reports
+  `inventory.retained: []`, and a cluster run's collect waits for its pod's `exit`
+  (`:settling`), never `:pulling`. The pod's snapshotter, which is the only copy of the work
+  off the pod's `emptyDir`, would then get 404 for its periodic and its SIGTERM salvage
+  upload, and the run would fall back to an older checkpoint (or to none).
 
   `context/3` answers with the same context `Nodes.Recovery.context/1` builds for a
   recovery (the ticket's home clone, branch and base) when all of this holds:

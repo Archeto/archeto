@@ -475,6 +475,7 @@ defmodule Archeto.NodeAgent.Connection do
         :ok -> Logger.info("node agent: primary adopted held run #{run}")
         {:error, :not_found} -> adopt_refused(run, "gone")
         {:error, :unsupported} -> adopt_refused(run, "unsupported")
+        {:error, {:refused, reason}} -> adopt_refused(run, reason)
       end
 
       %{state | held: MapSet.delete(state.held, run)}

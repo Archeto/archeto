@@ -27,6 +27,14 @@ defmodule Archeto.NodeAgent.K8s.RunReport do
   @spec ready(entry()) :: map()
   def ready(entry), do: %{"run" => entry.run, "container" => entry.pod}
 
+  @doc """
+  The `run.ready` of a run a new Worker adopted (bd-671hxe, the machine agent's
+  `adopted: true`). No `acked`: a cluster stream resumes at an opaque cursor, which the
+  controller holds, not at a byte offset the primary would read.
+  """
+  @spec adopted(entry()) :: map()
+  def adopted(entry), do: Map.put(ready(entry), "adopted", true)
+
   @spec refused(String.t(), atom() | String.t(), String.t() | nil) :: map()
   def refused(run, reason, detail),
     do: %{"run" => run, "reason" => to_string(reason), "detail" => detail}
@@ -75,6 +83,7 @@ defmodule Archeto.NodeAgent.K8s.RunReport do
     %{"id" => entry.run, "run" => entry.run, "pod" => entry.pod, "state" => state_word(entry)}
     |> put_present("reason", entry |> Map.get(:detail, %{}) |> Map.get(:reason) |> word())
     |> put_present("message", entry |> Map.get(:detail, %{}) |> Map.get(:message))
+    |> put_present("fenced", if(fenced?(entry), do: true))
   end
 
   # -- internals ----------------------------------------------------------------
@@ -91,6 +100,11 @@ defmodule Archeto.NodeAgent.K8s.RunReport do
 
   defp state_word(%{phase: :live, state: state}), do: Atom.to_string(state)
   defp state_word(%{phase: phase}), do: Atom.to_string(phase)
+
+  # bd-671hxe: the node agent fenced the run (the primary was away past `fence_after` or
+  # `restart_grace`), so the pod is only held for its collect: no Worker may adopt it.
+  defp fenced?(%{phase: :live, fenced_at: %DateTime{}}), do: true
+  defp fenced?(_entry), do: false
 
   defp word(nil), do: nil
   defp word(atom) when is_atom(atom), do: Atom.to_string(atom)

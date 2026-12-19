@@ -689,4 +689,111 @@ defmodule Archeto.Nodes.SessionClusterTest do
       assert_receive {^handle, {:outcome, %{pod_disrupted?: true, node_lost?: false}}}
     end
   end
+
+  # bd-671hxe: a cluster controller that advertises `run_hold` keeps the runs a restarted
+  # primary answers `hold` running and unattached. One no Worker adopts is collected: the
+  # primary has to quiesce it now (the controller no longer does at `hello`), and its recovery
+  # is settled by the pod's exit. One the controller fenced is not offered to a Worker at all.
+  describe "held cluster runs (bd-671hxe)" do
+    @ctx %{home: "/h", branch: "arbiter/b", base: "main", seeded_paths: [], config_dir: "/c"}
+
+    defp hold_caps,
+      do: %{
+        "backend" => "k8s",
+        "image" => "registry",
+        "limits" => "pod",
+        "run_hold" => "quiesce",
+        "run_adopt" => "attach"
+      }
+
+    defp live_row!(node) do
+      Ash.create!(Archeto.Workers.Run, %{
+        node_id: node.id,
+        task_id: "bd-k8s-hold",
+        base_task_id: "bd-k8s-hold",
+        repo: "trib/repo",
+        kind: :implement,
+        provider: "claude",
+        state: :working,
+        started_at: DateTime.utc_now()
+      })
+    end
+
+    defp held_hello(runs), do: cluster_hello(%{"caps" => hold_caps(), "runs" => runs})
+
+    test "a held run that Recovery collects is quiesced, and settled by its pod's exit", %{
+      node: node
+    } do
+      %{id: run} = live_row!(node)
+
+      {:ok, %{pid: pid, hello_ok: ok}} =
+        attach(node, held_hello([%{"id" => run, "state" => "running"}]))
+
+      assert ok["runs"] == %{run => "hold"}
+      refute_received {:node_session, {:push, "quiesce", _}}
+
+      waiter = Task.async(fn -> Session.recover(pid, run, @ctx, 5_000) end)
+      assert_receive {:node_session, {:push, "quiesce", %{"run" => ^run}}}, 2_000
+      refute Task.yield(waiter, 50)
+
+      # the controller deleted the pod with its grace period; the snapshotter's final upload
+      # went first, then the exit
+      Session.node_event(pid, "exit", %{
+        "run" => run,
+        "status" => nil,
+        "cancelled" => true,
+        "reason" => "quiesced"
+      })
+
+      assert {:ok, %{agent: %{"settled" => "exit"}}} = Task.await(waiter)
+
+      # quiesced once: the hold is over, so its expiry has nothing left to quiesce
+      send(pid, {:hold_expired, run})
+      _ = Session.snapshot(pid)
+      refute_received {:node_session, {:push, "quiesce", _}}
+    end
+
+    test "a held run whose pod already exited is settled at once, and quiesced so the controller lets it go",
+         %{node: node} do
+      %{id: run} = live_row!(node)
+
+      {:ok, %{pid: pid}} =
+        attach(node, held_hello([%{"id" => run, "state" => "exited", "exited" => true}]))
+
+      assert {:ok, %{agent: %{"settled" => "exited"}}} = Session.recover(pid, run, @ctx, 1_000)
+      assert_receive {:node_session, {:push, "quiesce", %{"run" => ^run}}}, 2_000
+    end
+
+    test "a fenced run is not offered to a Worker: the node's restart_grace ran out", %{
+      node: node
+    } do
+      %{id: fenced} = live_row!(node)
+      %{id: running} = live_row!(node)
+
+      {:ok, %{pid: pid, hello_ok: ok}} =
+        attach(
+          node,
+          held_hello([
+            %{"id" => fenced, "state" => "running", "fenced" => true},
+            %{"id" => running, "state" => "running"}
+          ])
+        )
+
+      assert ok["runs"] == %{fenced => "hold", running => "hold"}
+      assert {:error, :fenced} = Session.adoptable(pid, fenced)
+      assert :ok = Session.adoptable(pid, running)
+
+      # a heartbeat that says the controller fenced it since counts too
+      {:ok, _} =
+        Session.heartbeat(pid, %{
+          "seq" => 1,
+          "runs" => [
+            %{"id" => fenced, "state" => "running", "fenced" => true},
+            %{"id" => running, "state" => "running", "fenced" => true}
+          ]
+        })
+
+      assert {:error, :fenced} = Session.adoptable(pid, running)
+    end
+  end
 end

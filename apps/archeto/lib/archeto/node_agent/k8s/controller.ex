@@ -85,6 +85,23 @@ defmodule Archeto.NodeAgent.K8s.Controller do
       went away cannot be served it by the new one (the seed files were only in memory) and
       fails its `seed` step.
 
+  ## A primary restart: held runs and the new Worker (bd-671hxe)
+
+  The node advertises `caps.run_hold`/`run_adopt`, so a restarted primary answers a run
+  it has a live row for `hold` (`docs/design/remote-workers.md` §10.4). Held, the run keeps
+  its pod and is left out of `attach_all/2`: no follower, no output pushed, nothing deleted.
+  `adopt/2` hands it to the new Worker: `run.ready` with `adopted: true`, and a follower
+  from the cursor the old primary last acknowledged (`ack/3`, kept across the socket's
+  loss), so the new owner gets what the old one had not taken, and at most the frames in
+  flight when the socket closed again. A run that cannot be continued is refused, with why,
+  and left as it is for the `quiesce` that collects it: `fenced` (`fence/2` ran: the
+  primary was away past `restart_grace` or `fence_after`), `deadline` (`max_wall_s` since
+  the run began is spent: its pod's `activeDeadlineSeconds` is near), `no_cursor` (this
+  controller restarted too, and no primary has said where its output stands: reading
+  from the start would replay it), or the run's state when it is not running (`pending`,
+  `starting`, `terminating`, `exited`, `cancelling`, `quiescing`). A fenced run reports
+  `fenced: true` in `report/1`, so the primary collects it without starting a Worker.
+
   ## Still not here
 
   The numbering filter of K§3.4 item 3 (`stream_gap`): a gap in the kubelet's rotated log
@@ -245,6 +262,22 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   """
   @spec attach(GenServer.server(), String.t()) :: :ok | {:error, :not_found}
   def attach(controller \\ __MODULE__, run), do: GenServer.call(controller, {:attach, run})
+
+  @doc """
+  A new Worker on a restarted primary takes over `run`, which that primary held across its
+  restart (bd-671hxe: the cluster's `adopt{run}`, `docs/design/remote-workers.md` §10.4.3). A
+  run whose worker is running and that nothing is stopping is attached again, as on a
+  reconnect: `run.ready` says `adopted: true`, and its output is resent from the last cursor
+  the primary acknowledged. Any other run is `{:error, {:refused, reason}}` and left as it is,
+  for the quiesce that collects it: `pending`, `starting`, `terminating`, `exited`, `refused`,
+  `cancelling`, `quiescing`; `fenced` (the node agent's `restart_grace` ran out first);
+  `deadline` (the pod's wall budget, `max_wall_s`, is spent); `no_cursor` (this controller
+  restarted since and no primary has said how much of the output it has: the resend would
+  replay it). `{:error, :not_found}` for a run the table does not hold.
+  """
+  @spec adopt(GenServer.server(), String.t()) ::
+          :ok | {:error, :not_found | {:refused, String.t()}}
+  def adopt(controller \\ __MODULE__, run), do: GenServer.call(controller, {:adopt, run})
 
   @doc """
   The primary's `reap{install, live_set}`. `%{containers: [], pods: names, dirs: []}`
@@ -410,6 +443,21 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
       :error ->
         {:reply, {:error, :not_found}, state}
+    end
+  end
+
+  def handle_call({:adopt, run}, _from, state) do
+    with {:ok, entry} <- Map.fetch(state.runs, run),
+         nil <- adopt_refusal(entry, state) do
+      push(state, run, "run.ready", RunReport.adopted(entry))
+      {:reply, :ok, attach_follower(state, entry)}
+    else
+      :error ->
+        {:reply, {:error, :not_found}, state}
+
+      reason ->
+        Logger.info("k8s controller: run #{run} not handed to a new Worker: #{reason}")
+        {:reply, {:error, {:refused, reason}}, state}
     end
   end
 
@@ -1194,6 +1242,42 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   defp put_checkout(payload, {:error, reason}),
     do:
       Map.put(payload, "checkout", "failed: " <> inspect(reason, limit: 5, printable_limit: 200))
+
+  # --- adoption across a primary restart (bd-671hxe) ----------------------------------
+
+  # Why `entry` cannot go to a new Worker, or nil when it can: its worker is running, nothing
+  # is stopping it, the agent's `restart_grace` did not run out (that is what fenced it), its
+  # wall budget is not spent, and where the primary stands in its stream is known.
+  defp adopt_refusal(%{phase: :live, cancelled: @quiesced}, _state), do: "quiescing"
+
+  defp adopt_refusal(%{phase: :live, cancelled: reason}, _state) when is_binary(reason),
+    do: "cancelling"
+
+  defp adopt_refusal(%{phase: :live, fenced_at: %DateTime{}}, _state), do: "fenced"
+
+  defp adopt_refusal(%{phase: :live, state: :running} = entry, state) do
+    cond do
+      wall_spent?(entry, state) -> "deadline"
+      not cursor_known?(entry, state) -> "no_cursor"
+      true -> nil
+    end
+  end
+
+  defp adopt_refusal(%{phase: :live, state: word}, _state), do: Atom.to_string(word)
+  defp adopt_refusal(%{phase: phase}, _state), do: Atom.to_string(phase)
+
+  # The pod's `activeDeadlineSeconds` is `max_wall_s` plus a slack for its end: a run older
+  # than `max_wall_s` has spent its budget, and the kubelet stops it soon.
+  defp wall_spent?(entry, %{identity: %{max_wall_s: max}} = state) when is_integer(max),
+    do: DateTime.diff(state.now_fun.(), entry.created_at) >= max
+
+  defp wall_spent?(_entry, _state), do: false
+
+  # This controller assigned the run (it has seen every ack since), or a primary has said where
+  # it stands (`ack/3`, `resume/2`). A pod adopted after a controller restart with no such word
+  # could only be read from the start, which would hand the new Worker the output again.
+  defp cursor_known?(entry, state),
+    do: entry.assigned_at != nil or Map.has_key?(state.acked, entry.run)
 
   # --- deleting pods -------------------------------------------------------------
 

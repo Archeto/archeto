@@ -99,8 +99,13 @@ defmodule Archeto.NodeAgent.Backend do
   @doc "The primary does not know `run`, or asked for it to be collected (`quiesce{run}`)."
   @callback quiesce(run) :: :ok | {:error, :not_found}
 
-  @doc "A new Worker on the primary takes a held `run` over (`adopt{run}`)."
-  @callback adopt(run) :: :ok | {:error, :not_found | :unsupported}
+  @doc """
+  A new Worker on the primary takes a held `run` over (`adopt{run}`). A backend that answers
+  the refusal itself returns `{:error, {:refused, reason}}`, which the connection sends as
+  `adopt.refused{run, reason}` (the cluster's controller, bd-671hxe); the machine's run process
+  delivers its own.
+  """
+  @callback adopt(run) :: :ok | {:error, :not_found | :unsupported | {:refused, String.t()}}
 
   @backends %{
     "podman" => Archeto.NodeAgent.Backend.Podman,
