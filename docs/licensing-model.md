@@ -1,155 +1,97 @@
-# Licensing Model & Open-Core Architecture
+# Licensing Model
 
-**Status:** Decided — the 2026-09-18 Apache-2.0 decision is **superseded** by §0 (2026-11-14)  
-**Date:** 2026-09-18 (original); 2026-11-14 (FSL revision); 2026-11-15 (paid-tier distribution, §0.1)  
-**Prior versions:** versions released before the FSL relicense (#1361) remain licensed under Apache-2.0 permanently.  
-**Task:** bd-gjw1ze · **Tracker:** github:1868  
+**Status:** Current. This document describes the licensing position as it stands today and nothing else. Earlier reasoning is kept in [`docs/history/licensing-decisions-2026.md`](history/licensing-decisions-2026.md).
+**Companion to:** [Core/Pro Extension Seams](pro-extension-seams.md) (where the paid tier plugs into the core).
 
 ---
 
-## 0.1 Paid-Tier Distribution (2026-11-15): private repo + licence-keyed bundle
+## 1. The core licence
 
-> **Supersedes** the "closed-source Hex package distributed through an authenticated private Hex repository" wording in §0 point 3 and §1. Those passages are kept as the historical record; where they conflict with this section, this section governs. Tracked in bd-chxiip.
+The Archeto core, this repository, is licensed under the **Functional Source License, Version 1.1, ALv2 Future License**, SPDX id **`FSL-1.1-ALv2`**. The full text is in [`LICENSE`](../LICENSE); the copyright notice is in [`NOTICE`](../NOTICE). Archeto has a single copyright holder, and contributors grant relicensing rights through the CLA (§6).
 
-**Decision.** The paid tier is a **separate private repository**, built and shipped as a **compiled bundle** that is unlocked by an **offline licence key**. It is not published to Hex or npm, and there is no private Hex repository to authenticate against.
+Every package manifest in the repository that carries a licence field uses the same id. Where a format has no licence field (the Homebrew cask, the Helm chart), a comment says so and points here.
 
-1. **Separate private repo.** The paid-tier source lives outside this repository. There is still no in-repo license zoning and no dual licensing (§1).
-2. **Compiled bundle.** The paid tier is delivered as a compiled artifact, not as a package fetched from a package registry.
-3. **Offline licence key.** The bundle is enabled by a licence key that is verified locally, without a call to a licensing server.
-4. **Extension seams are unchanged.** The seams in §5 and `docs/pro-extension-seams.md` still apply; only the delivery mechanism changes (the bundle is loaded per release, not per workspace).
-5. **Naming.** This document says "the paid tier" neutrally; the product/tier name is being settled in the Archeto rebrand (bd-2ua50p).
+## 2. What source-available means for users
 
----
+The source is public. You may:
 
-## 0. Current Decision (2026-11-14): Core is FSL-1.1-ALv2
+* use Archeto for any purpose except a competing use (below);
+* read, modify and self-host it;
+* redistribute it, with the licence, for permitted purposes.
 
-> **Supersedes** the 2026-09-18 Apache-2.0 open-core decision recorded in §1–§6 below. Those sections are kept as the historical record; where they conflict with this section, this section governs.
+You may **not** use it to offer a **competing commercial product or hosted service**: something that substitutes for Archeto, or that offers substantially similar functionality to what Archeto offers. `LICENSE` is the authority on the exact terms; this summary does not replace it.
 
-**Decision.** Future releases of the Archeto core are licensed under the **Functional Source License, Version 1.1, ALv2 Future License (`FSL-1.1-ALv2`)**. The owner is the sole copyright holder (see `NOTICE`).
+Archeto is source-available, not OSI-approved open source, until a release converts (§3).
 
-1. **Delayed conversion to Apache-2.0.** Each release converts automatically to Apache-2.0 on the second anniversary of the date it was made available. Releases already published under Apache-2.0 stay Apache-2.0 permanently (§6 point 2 is unchanged).
-2. **Rationale — supersedes §2.2.** §2.2 rejected BUSL/FSL on the grounds that no source-available license defends Archeto against a real threat and that it costs OSI status. That reasoning is withdrawn. The goal now is to protect the product against others selling it commercially (a competing paid product or hosted service built from our code) while the code stays public and free to use, modify and self-host for any permitted purpose. FSL's competing-use restriction does that; the two-year conversion keeps the long-run commitment to open source. The accepted cost is that Archeto is source-available, not OSI-approved open source, until each release converts.
-3. **Package-level boundary stays.** *(Distribution wording superseded by §0.1.)* A separate commercial "Archeto Pro" package, closed-source and historically planned for distribution through an authenticated private Hex repository, was the model; there is still no in-repo license zoning and no dual licensing (§1).
-4. **§6 "additive only" is revised.** Point 3 of §6 (no capability subtractions) no longer holds absolutely: some existing team/infrastructure features are planned to move to the commercial tier. Which features, and how they are gated, is a separate design ticket and is deliberately **not** decided or enumerated here. Already-published releases remain Apache-2.0 and forkable regardless.
+## 3. The two-year conversion
 
-Elsewhere in this document, "Apache-2.0" describes the 2026-09-18 position and releases published under it. The CLA (§4) already grants the Maintainer relicensing rights, so it covers this change.
+Each release converts automatically to **Apache-2.0** on the **second anniversary** of the date that release was made available. After that date, that release is plain Apache-2.0 with no competing-use restriction. The conversion is a term of the licence itself, so it needs no further action from us and cannot be withdrawn.
 
----
+## 4. Earlier releases stay Apache-2.0 and forkable
 
-## 1. The Decision, in Short (superseded 2026-11-14 — see §0)
+Releases published before the relicense (#1361) were published under Apache-2.0, and that grant is irrevocable. They stay Apache-2.0 permanently and stay publicly forkable, including their history and tags. This includes the nodes code published from 2026-10-06 onward, before the relicense.
 
-Archeto adopts an **open-core** licensing and distribution model:
+Likewise, **every published release stays forkable under the terms it was published with**. Removing a capability from future versions of this repository never withdraws a release that is already out.
 
-* **Core:** Licensed under the **Apache License, Version 2.0 (Apache-2.0)** and developed openly in this repository.
-* **Commercial ("Archeto Pro"):** *(Distribution superseded by §0.1: a private repo shipped as a licence-keyed compiled bundle, no Hex.)* Was planned as a separate, closed-source Hex package in a dedicated private repository, distributed through an authenticated private Hex repository (the Oban model).
+## 5. The paid tier: a private repository plus a licence-keyed bundle
 
-This architecture is **explicitly not dual licensing**, and **explicitly not in-repo license zoning** (such as an `ee/` directory or per-file proprietary markers).
+The paid tier is a **separate private repository**, built and shipped as a **compiled bundle**. It is enabled by an **offline licence key** that is verified locally, with no call to a licensing server. It is not published to Hex or npm.
 
-### Why Not Dual Licensing?
-Dual licensing generates commercial revenue only when the free tier is copyleft (such as GPL/AGPL). Under dual licensing, commercial customers pay to escape the copyleft requirement when embedding or redistributing code. When the open codebase is permissively licensed (such as Apache-2.0), there is no copyleft obligation to escape, rendering dual licensing structurally ineffective as a revenue mechanism.
+* The repository has **no in-repo licence zoning** (no `ee/` directory, no per-file proprietary markers) and **no dual licensing**.
+* The bundle plugs into the core through the extension seams documented in [Core/Pro Extension Seams](pro-extension-seams.md). Registration is install-global, selection stays per workspace, and an extension can add keys but can never shadow one the core already registers.
+* The bundle is loaded per release, not per workspace.
 
-### Why Not In-Repo License Zoning?
-Distributing open and proprietary code within a single git tree (GitLab-style `ee/` directories or dual-licensed trees) introduces substantial ongoing operational friction:
-* Complicated build and release tooling to strip proprietary code for open-source distributions.
-* Ambiguity around dependency imports and accidental license contamination across file boundaries.
-* Contributor confusion regarding which parts of the tree accept external contributions.
+### Protection levels
 
-Drawing the boundary strictly at the **package level** keeps the core repository pure Apache-2.0, preserves standard Elixir dependency semantics, and delegates commercial tier access control entirely to authenticated package distribution.
+What protects each part, and why the choice differs. Copyright over largely agent-authored code is thin, so the paid tier does not rely on it.
 
----
+| Level | What | Protection |
+|---|---|---|
+| Core | This repository | `FSL-1.1-ALv2`: the competing-use restriction, enforced by licence terms and copyright. Becomes Apache-2.0 per release after two years. |
+| Pre-relicense releases | Releases published under Apache-2.0 | None needed or possible: irrevocably Apache-2.0 and forkable. |
+| Paid tier | The private repository and its bundle | Contract (the customer licence terms), trade secret (the source is never distributed) and the licence key. Not copyright alone. |
+| Licence key | The offline key that enables the bundle | A technical control, not a security boundary. It keeps honest customers honest; the contract is what binds. |
 
-## 2. Alternatives Considered and Rejected
+## 6. Contributor License Agreement (CLA)
 
-### 2.1. MIT License
-* **Rationale for rejection:** MIT lacks an explicit patent grant (Section 3 of Apache-2.0) and lacks a patent-retaliation termination clause. In AI orchestration, agent tooling, and developer infrastructure—spaces with high concentrations of aggressive software patent filings—an explicit patent grant is vital protection for both the project and downstream adopters. Furthermore, corporate legal teams regularly clear Apache-2.0 projects without friction, whereas MIT without patent indemnification occasionally prompts extended legal scrutiny.
+External contributions require a signed **Contributor License Agreement**. A Developer Certificate of Origin (DCO) is not enough: a DCO only certifies the right to submit a contribution under the repository's licence, and grants the maintainer no right to relicense it.
 
-### 2.2. BUSL-1.1 / Functional Source License (FSL) — superseded 2026-11-14 (FSL adopted, see §0)
-* **Rationale for rejection:** Source-available licenses (such as Business Source License 1.1 or FSL) are primarily designed to defend cloud-hosted software products against hyperscalers and managed-service competitors (e.g., AWS launching a hosted wrapper around an open database). Archeto is a self-hosted control plane that coordinates local git worktrees and agent sessions on developer machines; nobody runs or consumes Archeto as a generic multi-tenant hosted SaaS. The realistic competitive threat to Archeto is platform vendors shipping native fleet orchestration within their own developer tools—a scenario no source-available license prevents. In exchange for zero competitive defense, adopting BUSL/FSL imposes a substantial "adoption tax" by forfeiting OSI-approved open-source status, creating friction for corporate evaluation and community contribution.
+The CLA grants the maintainer the rights to relicense and to use contributions in the paid tier. Without it, a contribution to the core would be locked to the licence it arrived under, and the maintainer could not adapt it into the paid tier or move it between licences. The CLA is what made the move to FSL possible. See [CONTRIBUTING.md](../CONTRIBUTING.md) for the signing process.
 
-### 2.3. AGPLv3 + Commercial Exception
-* **Rationale for rejection:** While an AGPL + commercial exception model can monetize enterprises whose corporate policies strictly forbid AGPL in developer environments, AGPL's core enforcement mechanism—the network-use copyleft trigger—does not bite for a self-hosted developer CLI and workspace control plane. More critically, at early-stage adoption with zero existing users, frictionless adoption is vastly more valuable than a monetization barrier that no user exists to pay for.
+## 7. Tier boundary policy
 
----
+### The free core
 
-## 3. Archeto Pro Protection: Contract and Trade Secret, Not Copyright
+The free core is **the full core on one machine, for one person, self-hosted**.
 
-Archeto is an **agent-authored codebase**. Under current United States Copyright Office policy and guidance regarding machine-generated output, copyright protection over purely AI-generated code is thin; legal copyright extends primarily to human selection, coordination, and arrangement.
+The free tier includes the GitHub and GitLab integrations, plus **one** enterprise tracker workspace (Jira, Linear or Shortcut). Beyond that is Pro.
 
-* For the **Apache-2.0 core**, thin copyright is immaterial: the core code is freely licensed, redistributable, and modified under clear permissive terms.
-* For **Archeto Pro**, relying solely on copyright enforcement would introduce critical legal vulnerability.
+### Paid-tier features
 
-Consequently, Archeto Pro's commercial protection rests on **contractual agreements and non-distribution of source (trade secret protection)**, backed by authenticated package repository access controls, rather than relying on statutory copyright infringement claims. Any commercial tier whose defense depends solely on copyright must not be built.
+**Pro** is for one developer who goes beyond one box:
 
----
+* remote execution;
+* account pools;
+* tracker workspaces past the free limit.
 
-## 4. Contributor License Agreement (CLA) Requirement
+**Team** is priced per seat and is for groups:
 
-Before this repository accepts external contributions, a **Contributor License Agreement (CLA)** is mandatory. A Developer Certificate of Origin (DCO) is insufficient.
+* users and SSO;
+* merge policy;
+* audit export;
+* review engagements.
 
-### Why a DCO is Insufficient
-A DCO only certifies that the contributor has the legal right to submit the work under the repository's open-source license (Apache-2.0). It does **not** grant the project maintainers any right to relicense that contribution under proprietary terms.
+This list names the features. It deliberately states no prices and no numeric limits; those are published with the tiers, not here.
 
-### Why Open Core Requires a CLA
-Under a pure open-source project that never intends to monetize proprietary extensions, a CLA may be optional. Under an open-core architecture, however:
-* Maintainers may need to adapt or migrate core logic into Pro capabilities.
-* If an external contributor submits code under Apache-2.0 to a core module without executing a CLA that assigns or grants full relicensing rights to the maintainer, that module is permanently locked under Apache-2.0. The maintainer cannot subsequently incorporate or adapt that code into the closed commercial package.
+### Moving a capability from core to a paid tier
 
-Therefore, executing a CLA prior to accepting outside contributions is non-optional.
+A capability that moves from core to a paid tier:
 
----
+1. gets a **60-day grandfather period**, during which existing users keep it;
+2. gets an entry in the release notes of the release that announces the move.
 
-## 5. Extension Seams in the Existing Codebase
+Moves are the exception. Whatever is already published stays forkable (§4).
 
-The Archeto architecture defines 16 `@callback`-bearing Elixir behaviours. While these behaviours designate candidate extension points, open registration mechanisms are required before external packages can supply implementations without modifying core (see [Core/Pro Extension Seams](pro-extension-seams.md)).
+### The "never in core first" rule
 
-The following six behaviours are designated as the intended core/Pro extension seams (module names spelled exactly as defined):
-
-1. `Archeto.Agents.Agent` — Autonomous agent runner harness and CLI interaction.
-2. `Archeto.Trackers.Tracker` — Issue tracker integrations (Jira, GitHub, Linear, enterprise trackers).
-3. `Archeto.Mergers.Merger` — Merge request, forge, and merge queue strategies.
-4. `Archeto.Sessions.Provider` — CLI command and environment configuration for coordinator tmux session panes (a companion of `Agents.Agent`, rather than a PTY/process launch provider; see [Core/Pro Extension Seams](pro-extension-seams.md) §2.4).
-5. `Archeto.Agents.Routing.Policy` — Dynamic model and agent dispatch routing policies.
-6. `Archeto.Quota.Gate` — Provider quota throttling, cost boundaries, and overage gating.
-
-### Resolution Mechanism: Config-Driven Module-Swap
-The resolution mechanism for these extension points is the existing config-driven module-swap idiom (`Application.get_env/3`), as currently demonstrated in `Archeto.Workflows.ReviewGateFixRoundDispatcher`:
-
-```elixir
-# Implementation resolved at runtime via application configuration, falling back to default core module
-impl = Application.get_env(:archeto, :review_gate_fix_round_dispatcher, Archeto.Workflows.ReviewGateFixRoundDispatcher)
-```
-
-Pro packages register advanced implementations via workspace configuration or application environment, cleanly swapping out or wrapping core behaviours without requiring core code changes.
-
----
-
-## 6. Core-to-Pro Migration Policy
-
-To maintain trust with the open-source community while sustaining commercial viability, all core and Pro development adheres to a four-point policy:
-
-1. **Sole Copyright Retains Relicensing Rights:** As sole copyright holder (or via CLA grant), licensing the core codebase under Apache-2.0 grants broad rights to third parties but surrenders none. The author may copy core code into Pro and distribute it under proprietary terms at any time.
-2. **Published Releases are Permanent:** Once a version or module is published under Apache-2.0, that grant is irrevocable. Every release published under Apache-2.0 remains Apache-2.0 forever and remains publicly forkable. Removing a capability from future versions of the core repository does not erase it from the public domain or historical tags.
-3. **Additive Pattern Only (No Capability Subtractions) — revised 2026-11-14, see §0:** Pro features must follow an **additive pattern**: Pro provides more capable implementations behind established core behaviours, or introduces entirely new capabilities that never existed in core. Core capabilities that users depend on must **not** be stripped or retroactively gated behind a paywall. Gating previously open features behind commercial licenses is what caused severe community backlash in the Redis, Elastic, and Terraform relicensing controversies.
-4. **Operational Consequence:** Any feature or capability intended for Archeto Pro must **never be shipped in the core repository first**. Once published in core under Apache-2.0, that code is permanently public and cannot be withdrawn.
-
----
-
-## 7. Open Questions
-
-The following questions remain unresolved and are explicitly deferred:
-
-1. **Trademark Clearance on "Archeto":**
-   * *Status:* Unresolved.
-   * *Detail:* The name "Archeto" is generic and has established usage across distributed systems vocabularies (e.g., etcd consensus arbiters, Kubernetes cluster arbiters, MongoDB arbiters).
-   * *Next Step:* Conduct a comprehensive trademark knockout search to evaluate registration viability and conflict risks.
-2. **Archeto Pro Tier Scope:**
-   * *Status:* Unresolved.
-   * *Detail:* The precise boundaries and feature set of Archeto Pro (e.g., advanced multi-tenant analytics, proprietary enterprise tracker integrations, complex fleet coordination policies) are deferred until customer demand and commercial feedback are established.
-
----
-
-## 8. Merge Preconditions
-
-* **Leo Technologies IP Waiver:**
-  * Prior to merging the official `LICENSE` file and concluding the initial licensing milestone, an IP waiver from Leo Technologies is a required merge precondition.
-  * This addresses the **215 commits** in project history authored under the git identity `ryan.born@leotechnologies.com` to ensure unambiguous ownership and unencumbered licensing rights.
+A feature intended for the paid tier is **never shipped in the core repository first**. Once code is published here under any licence, a copy of it is public and cannot be withdrawn. Paid-tier features are built in the private repository from the start. This is why a paid-tier feature is never "moved out" of core: if it was in core, it follows the rule above instead.

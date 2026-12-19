@@ -696,7 +696,7 @@ variables the server exports to workers and the `archeto` CLI (`ARB_TOKEN`,
 
 Architecture and design decision records live in [`docs/`](docs/):
 
-- [Licensing Model & Open-Core Architecture](docs/licensing-model.md) — Core vs. Pro distribution, license choices, CLA requirements, and extension seams.
+- [Licensing Model](docs/licensing-model.md) — the core licence, paid-tier boundary, CLA and extension seams.
 - [Core/Pro Extension Seams](docs/pro-extension-seams.md) — Inventory and gap analysis of core/Pro extension seams.
 - [Pluggable Agent Harness Design](docs/agent-harness-design.md) — Pluggable agent adapters and routing policies.
 - [MCP Server Design](docs/mcp-server-design.md) — Streamable HTTP MCP server architecture.
@@ -727,5 +727,5 @@ dependencies and their licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_P
 
 Archeto follows an open-core model: future commercially-licensed components ship
 as separate packages and are not covered by this repository's license. See
-[Licensing Model & Open-Core Architecture](docs/licensing-model.md) for details.
+[Licensing Model](docs/licensing-model.md) for details.
 
