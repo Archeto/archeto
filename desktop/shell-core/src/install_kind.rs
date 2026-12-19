@@ -98,7 +98,12 @@ mod tests {
     #[test]
     fn macos_is_a_macos_app() {
         assert_eq!(
-            detect_with(true, None, Some(Path::new("/Applications/Wardmast.app")), false),
+            detect_with(
+                true,
+                None,
+                Some(Path::new("/Applications/Wardmast.app")),
+                false,
+            ),
             "macos-app"
         );
     }
@@ -107,7 +112,12 @@ mod tests {
     fn appimage_env_wins_over_the_exe_path() {
         let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/wardmast-desktop");
         assert_eq!(
-            detect_with(false, Some(OsStr::new("/home/me/A.AppImage")), Some(&exe), false),
+            detect_with(
+                false,
+                Some(OsStr::new("/home/me/A.AppImage")),
+                Some(&exe),
+                false,
+            ),
             "appimage"
         );
     }
@@ -121,7 +131,12 @@ mod tests {
     #[test]
     fn a_package_path_is_a_deb() {
         assert_eq!(
-            detect_with(false, None, Some(Path::new("/usr/bin/wardmast-desktop")), false),
+            detect_with(
+                false,
+                None,
+                Some(Path::new("/usr/bin/wardmast-desktop")),
+                false,
+            ),
             "deb"
         );
         assert_eq!(
