@@ -53,6 +53,18 @@ defmodule Archeto.Nodes.Agent do
          true <- Regex.match?(@tag_re, tag) do
       tag
     else
+      _ -> pod_release_tag()
+    end
+  end
+
+  # A pod has no `current` symlink: the image is the release, so the running
+  # version names it (the controller image tag is the release tag).
+  defp pod_release_tag do
+    with true <- Archeto.PodMode.enabled?(),
+         tag = "v" <> Archeto.Version.app_version(),
+         true <- Regex.match?(@tag_re, tag) do
+      tag
+    else
       _ -> nil
     end
   end

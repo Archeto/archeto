@@ -341,6 +341,25 @@ defmodule Archeto.Sessions.AdoptionTest do
       assert ended.end_reason =~ "adoption sweep"
     end
 
+    test "a pod with no systemctl is an empty set, not a crash" do
+      session = session_row!(:running)
+
+      # The pod image has no systemd: spawning `systemctl` raises :enoent.
+      SessionRunnerStub.script(fn "systemctl", _args, _opts ->
+        raise ErlangError, original: :enoent
+      end)
+
+      log =
+        capture_log(fn ->
+          assert :ok = Adoption.sweep_on_boot(primary?: true, runner: SessionRunnerStub)
+        end)
+
+      refute log =~ "crashed"
+      refute log =~ "[error]"
+      # Nothing could be enumerated, so no row is judged.
+      assert {:ok, %{status: :running}} = Sessions.get(session.id)
+    end
+
     test "an enumeration failure is logged and never crashes the boot" do
       SessionRunnerStub.script(fn
         "systemctl", _args, _opts -> {"Failed to connect to bus", 1}
