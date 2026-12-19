@@ -29,7 +29,7 @@ SQLite database, plus the agent processes it launches (*workers*).
 
 | Component | What it is | Where it runs |
 |---|---|---|
-| Coordinator (`wardmast` release, default port 4848) | Dashboard (LiveView), `/api` and `/mcp` (bearer-token), operator socket, schedulers, quota pollers | The host you deploy to |
+| Coordinator (`archeto` release, default port 4848) | Dashboard (LiveView), `/api` and `/mcp` (bearer-token), operator socket, schedulers, quota pollers | The host you deploy to |
 | Database | One SQLite file (`DATABASE_PATH`, under the data home) holding tickets, the audit trail, configuration, run and transcript *references* | Host disk |
 | Output logs / session archive | Plain files (`ARCHETO_OUTPUT_LOG_ROOT`, `docs/session-archive.md`) | Host disk |
 | Workers | Agent CLIs (Claude, Codex, ...) in a git worktree, optionally in a bwrap/podman sandbox with an egress proxy and allowlist (`docs/worker-security.md`) | Coordinator host, or registered remote nodes / Kubernetes (`docs/remote-workers-runbook.md`) |

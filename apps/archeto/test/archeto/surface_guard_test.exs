@@ -104,7 +104,20 @@ defmodule Archeto.SurfaceGuardTest do
         &(String.contains?(&1, ["/node_modules/", "/fixtures/", "/_build/", "/deps/"]) or
             File.dir?(&1))
       )
-      |> Enum.filter(&(Path.extname(&1) in [".md", ".html", ".tmpl", ".json", ".css", ".txt"]))
+      |> Enum.filter(
+        &(Path.extname(&1) in [
+            ".md",
+            ".html",
+            ".tmpl",
+            ".json",
+            ".css",
+            ".txt",
+            ".ex",
+            ".exs",
+            ".js",
+            ".svg"
+          ])
+      )
 
     [Path.join(@root, "README.md") | docs ++ site]
     |> Enum.reject(&(Path.relative_to(&1, @root) in @prose_excluded))

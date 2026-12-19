@@ -19,21 +19,21 @@ moduledoc for the error terms. Keys are relative, `/`-separated, with no empty,
 
 ## Configuration
 
-All settings are `WARDMAST_OBJECT_STORE_*` environment variables, read when used
+All settings are `ARCHETO_OBJECT_STORE_*` environment variables, read when used
 (no restart-time caching beyond the secret cache of `*_REF`).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `WARDMAST_OBJECT_STORE` | `local` | `local` or `s3` |
-| `WARDMAST_OBJECT_STORE_PREFIX` | none | prefix on every key, both backends (`install-1`) |
-| `WARDMAST_OBJECT_STORE_PATH` | `<data home>/objects` | Local root |
-| `WARDMAST_OBJECT_STORE_BUCKET` | required for `s3` | bucket name |
-| `WARDMAST_OBJECT_STORE_ENDPOINT` | `https://s3.<region>.amazonaws.com` | `https://host[:port]`, no path |
-| `WARDMAST_OBJECT_STORE_REGION` | `AWS_REGION`, `AWS_DEFAULT_REGION`, then `us-east-1` | SigV4 region (R2 uses `auto`) |
-| `WARDMAST_OBJECT_STORE_PATH_STYLE` | `false` for AWS, `true` once an endpoint is set | `true`: `endpoint/bucket/key`; `false`: `bucket.endpoint/key` |
-| `WARDMAST_OBJECT_STORE_ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY`, `..._SESSION_TOKEN` | ambient AWS chain | credentials |
+| `ARCHETO_OBJECT_STORE` | `local` | `local` or `s3` |
+| `ARCHETO_OBJECT_STORE_PREFIX` | none | prefix on every key, both backends (`install-1`) |
+| `ARCHETO_OBJECT_STORE_PATH` | `<data home>/objects` | Local root |
+| `ARCHETO_OBJECT_STORE_BUCKET` | required for `s3` | bucket name |
+| `ARCHETO_OBJECT_STORE_ENDPOINT` | `https://s3.<region>.amazonaws.com` | `https://host[:port]`, no path |
+| `ARCHETO_OBJECT_STORE_REGION` | `AWS_REGION`, `AWS_DEFAULT_REGION`, then `us-east-1` | SigV4 region (R2 uses `auto`) |
+| `ARCHETO_OBJECT_STORE_PATH_STYLE` | `false` for AWS, `true` once an endpoint is set | `true`: `endpoint/bucket/key`; `false`: `bucket.endpoint/key` |
+| `ARCHETO_OBJECT_STORE_ACCESS_KEY_ID`, `..._SECRET_ACCESS_KEY`, `..._SESSION_TOKEN` | ambient AWS chain | credentials |
 
-Each credential also accepts a `_REF` pointer (`WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY_REF=file:/var/run/secrets/s3/secret`;
+Each credential also accepts a `_REF` pointer (`ARCHETO_OBJECT_STORE_SECRET_ACCESS_KEY_REF=file:/var/run/secrets/s3/secret`;
 forms: `file:`, `aws-sm:`, `aws-ssm:`, `keychain:`, see `Archeto.SecretRefs.External`).
 A `_REF` wins over the inline value and a broken one is an error, never a silent
 fall-back. Leave the key pair unset to use the ambient AWS chain (environment,
@@ -43,19 +43,19 @@ Examples:
 
 ```sh
 # MinIO / any self-hosted endpoint (path-style is the default with an endpoint)
-WARDMAST_OBJECT_STORE=s3
-WARDMAST_OBJECT_STORE_ENDPOINT=https://minio.storage.svc:9000
-WARDMAST_OBJECT_STORE_BUCKET=wardmast
-WARDMAST_OBJECT_STORE_ACCESS_KEY_ID_REF=file:/var/run/secrets/objstore/access-key-id
-WARDMAST_OBJECT_STORE_SECRET_ACCESS_KEY_REF=file:/var/run/secrets/objstore/secret-access-key
+ARCHETO_OBJECT_STORE=s3
+ARCHETO_OBJECT_STORE_ENDPOINT=https://minio.storage.svc:9000
+ARCHETO_OBJECT_STORE_BUCKET=archeto
+ARCHETO_OBJECT_STORE_ACCESS_KEY_ID_REF=file:/var/run/secrets/objstore/access-key-id
+ARCHETO_OBJECT_STORE_SECRET_ACCESS_KEY_REF=file:/var/run/secrets/objstore/secret-access-key
 
 # Cloudflare R2
-WARDMAST_OBJECT_STORE_ENDPOINT=https://<account>.r2.cloudflarestorage.com
-WARDMAST_OBJECT_STORE_REGION=auto
+ARCHETO_OBJECT_STORE_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+ARCHETO_OBJECT_STORE_REGION=auto
 
 # AWS with an IAM role: bucket (and optionally region) only
-WARDMAST_OBJECT_STORE=s3
-WARDMAST_OBJECT_STORE_BUCKET=wardmast-prod
+ARCHETO_OBJECT_STORE=s3
+ARCHETO_OBJECT_STORE_BUCKET=archeto-prod
 ```
 
 ## Do not put the store on node-pinned storage
@@ -96,7 +96,7 @@ files are the only record, and a Kubernetes node's disk is disposable.
 With the default `Local` backend nothing is written and every reader behaves as
 before.
 
-**Keys** (under `WARDMAST_OBJECT_STORE_PREFIX`, if any):
+**Keys** (under `ARCHETO_OBJECT_STORE_PREFIX`, if any):
 
 ```
 runs/<run_id>/segments/<12-digit byte offset>   live slices of the .log (deleted at run end)
@@ -155,7 +155,7 @@ The default is to keep everything. Two ways to expire, use one:
    }
    ```
 
-   If `WARDMAST_OBJECT_STORE_PREFIX=install-1` is set, the rule prefix is
+   If `ARCHETO_OBJECT_STORE_PREFIX=install-1` is set, the rule prefix is
    `install-1/runs/`. Expiring an object while the database column is already
    cleared is permanent loss of that run's record — choose the window deliberately.
 
