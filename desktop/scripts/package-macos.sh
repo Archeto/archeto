@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sign (when credentials exist), notarise, and package the desktop .app as a .dmg.
 #
-#   desktop/scripts/package-macos.sh <Wardmast.app> <out-dir> <version> [arch]
+#   desktop/scripts/package-macos.sh <Archeto.app> <out-dir> <version> [arch]
 #
 # Three outcomes, chosen from the environment (the names Tauri's own signing
 # docs use, so a secret set up for either works for both):
@@ -20,7 +20,7 @@
 # credentials without a certificate) is an error, not a silent downgrade: an
 # operator who thinks releases are signed must not get unsigned ones.
 #
-# The .dmg is named Wardmast-<version>-macos-<arch>[-unsigned|-unnotarised].dmg;
+# The .dmg is named Archeto-<version>-macos-<arch>[-unsigned|-unnotarised].dmg;
 # <out-dir>/SIGNING_STATUS says which of the three it is. A rejected
 # notarisation fails the script and leaves no .dmg behind.
 #
@@ -29,9 +29,9 @@
 # Offline-testable with fake tools: desktop/scripts/test-package-macos.sh.
 set -euo pipefail
 
-app="${1:?usage: package-macos.sh <Wardmast.app> <out-dir> <version> [arch]}"
-out="${2:?usage: package-macos.sh <Wardmast.app> <out-dir> <version> [arch]}"
-version="${3:?usage: package-macos.sh <Wardmast.app> <out-dir> <version> [arch]}"
+app="${1:?usage: package-macos.sh <Archeto.app> <out-dir> <version> [arch]}"
+out="${2:?usage: package-macos.sh <Archeto.app> <out-dir> <version> [arch]}"
+version="${3:?usage: package-macos.sh <Archeto.app> <out-dir> <version> [arch]}"
 arch="${4:-arm64}"
 entitlements="${ENTITLEMENTS:-$(cd "$(dirname "$0")/../src-tauri" && pwd)/Entitlements.plist}"
 
@@ -138,7 +138,7 @@ case "$status" in
   signed) suffix="-unnotarised" ;;
   *) suffix="" ;;
 esac
-dmg="$out/Wardmast-${version}-macos-${arch}${suffix}.dmg"
+dmg="$out/Archeto-${version}-macos-${arch}${suffix}.dmg"
 rm -f "$dmg"
 
 stage="$work/dmg"
@@ -146,7 +146,7 @@ mkdir -p "$stage"
 # ditto keeps the signature, xattrs and symlinks that cp -R can mangle.
 ditto "$app" "$stage/$(basename "$app")"
 ln -s /Applications "$stage/Applications"
-hdiutil create -volname "Wardmast" -srcfolder "$stage" -ov -format UDZO "$dmg"
+hdiutil create -volname "Archeto" -srcfolder "$stage" -ov -format UDZO "$dmg"
 
 if [ "$have_cert" = 1 ]; then
   codesign --force --timestamp --sign "$identity" --keychain "$keychain" "$dmg"
