@@ -564,3 +564,17 @@ defmodule Archeto.ServerChartTest do
   defp server(deploy), do: Enum.find(all_containers(deploy), &(&1["name"] == "server"))
   defp server_env(deploy), do: Map.new(server(deploy)["env"], &{&1["name"], &1})
 end
+
+defmodule Archeto.ChartServiceLinksTest do
+  @moduledoc "bd-ft7fsb: no chart pod gets Kubernetes service-link env vars (ARCHETO_PORT=tcp://...)."
+  use ExUnit.Case, async: true
+
+  @charts Path.expand("../../../../charts", __DIR__)
+
+  for f <- ["archeto/templates/deployment.yaml", "archeto-node/templates/node/deployment.yaml"] do
+    test "#{f} sets enableServiceLinks: false on the pod spec" do
+      src = File.read!(Path.join(@charts, unquote(f)))
+      assert src =~ ~r/^\s+enableServiceLinks: false$/m
+    end
+  end
+end
