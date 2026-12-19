@@ -2698,6 +2698,22 @@ defmodule ArchetoCli.Cmd.DoctorTest do
       refute result.blocks_readiness
     end
 
+    test "warns that coordinator sessions are unsupported in pod mode" do
+      stub_routes(
+        tmux_routes(%{
+          "available" => true,
+          "version" => "tmux 3.4",
+          "pod_mode" => true,
+          "coordinator_sessions" => "coordinator sessions are not supported in pod mode"
+        })
+      )
+
+      result = Enum.find(Checks.run(), &(&1.name == "tmux"))
+      assert result.status == :warn
+      assert result.detail =~ "not supported in pod mode"
+      refute result.blocks_readiness
+    end
+
     test "warns when the server predates the endpoint" do
       stub_routes(predating(tmux_routes(%{}) |> List.keydelete({"get", "/api/server/tmux"}, 0)))
 

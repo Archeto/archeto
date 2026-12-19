@@ -1930,6 +1930,9 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   # dashboard, but nothing else breaks, so this FAILs without blocking readiness.
   defp check_tmux do
     case Client.get("/api/server/tmux") do
+      {:ok, %{"pod_mode" => true} = tmux} ->
+        tmux_pod_mode_result(tmux)
+
       {:ok, %{"available" => true} = tmux} ->
         %Result{
           name: "tmux",
@@ -1957,6 +1960,19 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       other ->
         unknown_result("tmux", other)
     end
+  end
+
+  defp tmux_pod_mode_result(tmux) do
+    %Result{
+      name: "tmux",
+      status: :warn,
+      detail:
+        Map.get(tmux, "coordinator_sessions") ||
+          "coordinator sessions are not supported in pod mode",
+      hint:
+        "Run coordinator sessions on a host-mode (SQLite) install; see Archeto.Sessions.PodMode.",
+      blocks_readiness: false
+    }
   end
 
   # bd-46xndf: is this host ready for the rootless-podman worker sandbox
