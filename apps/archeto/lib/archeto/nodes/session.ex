@@ -1083,12 +1083,6 @@ defmodule Archeto.Nodes.Session do
   # An exit ends the grant's live time even for a stream already dropped (the owner died
   # first): the agent's last upload precedes this report.
   defp node_event_apply(state, "exit", %{"run" => run} = payload) do
-<<<<<<< HEAD
-    state
-    |> end_grant(run)
-    |> apply_streams(RunStreams.exit(state.streams, run, payload))
-    |> settle_exited(run)
-=======
     state = end_grant(state, run)
 
     if orphan_exit?(state, run) do
@@ -1097,9 +1091,10 @@ defmodule Archeto.Nodes.Session do
       # the run's entry, and the primary keeps counting it, forever.
       run_effects(state, [{:push, "exit_ack", %{"run" => run}}])
     else
-      apply_streams(state, RunStreams.exit(state.streams, run, payload))
+      state
+      |> apply_streams(RunStreams.exit(state.streams, run, payload))
+      |> settle_exited(run)
     end
->>>>>>> 35bbebccb ([bd-ljxebx] Cluster node: stop counting finished/quiesced runs as live; ack exits nobody holds; quiesced runs leave the controller table)
   end
 
   defp node_event_apply(state, "stdout", {:binary, frame}) do
