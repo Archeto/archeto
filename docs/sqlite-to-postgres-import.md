@@ -22,7 +22,7 @@ move an existing install into a cluster. The tool is
 * An empty Postgres database and a role that can `SET session_replication_role`
   (a superuser, or on Postgres 15+ `GRANT SET ON PARAMETER session_replication_role`).
   A dry run also needs `CREATEDB`.
-* `WARDMAST_CLOAK_KEY` (or `_REF`) set to the **same value the SQLite install used**.
+* `ARCHETO_CLOAK_KEY` (or `_REF`) set to the **same value the SQLite install used**.
   Encrypted columns are copied byte for byte; the same key decrypts them.
 * A **plaintext** SQLite file. A SQLCipher-encrypted one is refused: decrypt it
   first with the SQLite release (`bin/archeto eval "Archeto.Release.DbEncrypt.main(:decrypt)"`
@@ -34,7 +34,7 @@ move an existing install into a cluster. The tool is
 ## Cutover
 
 1. **Configure Postgres.** Set `DATABASE_URL` (or `DATABASE_URL_REF`, or the
-   `WARDMAST_DB_*` parts) in the service's `wardmast.env`. Remove `DATABASE_PATH`:
+   `WARDMAST_DB_*` parts) in the service's `archeto.env`. Remove `DATABASE_PATH`:
    exactly one database source may be set. The SQLite path goes to the import as
    `--from`, never as `DATABASE_PATH`.
 2. **Migrate the empty database** with the Postgres release:
@@ -57,7 +57,7 @@ move an existing install into a cluster. The tool is
 
    A dry run prints every verification result and the time it took; use it to
    size the downtime window. Fix whatever it refuses before the real run.
-4. **Stop the SQLite server.** `systemctl --user stop wardmast` (or the dev
+4. **Stop the SQLite server.** `systemctl --user stop archeto` (or the dev
    server). The import refuses while any process has the file open.
 5. **Import.**
 
@@ -67,7 +67,7 @@ move an existing install into a cluster. The tool is
 
    Progress goes to stderr, one line per table. Exit status 0 means every
    verification passed (see below).
-6. **Start the server on Postgres** (`systemctl --user start wardmast`) and check
+6. **Start the server on Postgres** (`systemctl --user start archeto`) and check
    `archeto server doctor`. The `ticket_transitions` triggers are live again; the
    first write after the cutover adds exactly one transition.
 7. **Keep the SQLite file and the snapshot** until you are sure. They are your
@@ -115,7 +115,7 @@ not remembered from the copy):
 * `ticket_transitions` holds exactly the file's rows and no duplicates;
 * `foreign_keys`: no orphan anywhere (the copy ran with them off);
 * `cloak_decrypt`: a sample of every Cloak-encrypted column decrypts with
-  `WARDMAST_CLOAK_KEY`;
+  `ARCHETO_CLOAK_KEY`;
 * `boot_smoke`: all migrations are up and `Archeto.Repo` reads a row of every Ash
   resource through its own types, the way the server will.
 

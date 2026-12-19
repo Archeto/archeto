@@ -23,10 +23,10 @@ At boot the server clones each `repo_paths` entry whose `path` is missing from
 its `"url"` (`{"path": "/cache/repos/app", "url": "https://github.com/acme/app.git"}`),
 authenticated by the repo's scoped `git_credentials` entry, and `git fetch`es
 the ones that already exist (a failed fetch of an existing checkout only logs).
-Set `WARDMAST_CACHE_ROOT` to one volume: `<root>/repos` holds the repos
+Set `ARCHETO_CACHE_ROOT` to one volume: `<root>/repos` holds the repos
 (`Paths.repos_root/0`) and `<root>/worktrees` the worktrees (the default
 `worktree_root`), so the path-based alternates of a private clone stay on one
-filesystem. An explicit `WARDMAST_WORKTREE_ROOT` still wins.
+filesystem. An explicit `ARCHETO_WORKTREE_ROOT` still wins.
 
 The cache root may be lost with the pod: with the `S3` object store, each
 ticket's unpushed branch and checkpoint are mirrored there as thin bundles, and

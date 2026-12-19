@@ -359,7 +359,7 @@ existing objects into a release is possible but optional.
 * Controller image from a private registry or mirror: create a `docker-registry` Secret in
   the namespace and set `imagePullSecrets: [<name>]`, with `image.repository` (and
   `image.digest`, which wins over the tag) pointing at the mirror. The default, public
-  GHCR (`ghcr.io/archeto/archeto-controller`), needs none. (Pre-rename installs keep
+  GHCR (`ghcr.io/archeto/archeto-controller`), needs none. (Installs on the legacy names keep
   pulling `ghcr.io/wardmast/wardmast-controller` and the `wardmast-node` chart, which
   releases keep publishing for the shim window: `docs/release-process.md`, "Dual-published names".)
 * Worker image registries: one `registries[]` entry per registry, `prefix:

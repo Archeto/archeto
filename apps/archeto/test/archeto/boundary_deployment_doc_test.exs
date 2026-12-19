@@ -33,7 +33,8 @@ defmodule Archeto.BoundaryDeploymentDocTest do
 
   test "every environment variable the guide names exists in code", %{doc: doc, code: code} do
     for var <- @env_vars do
-      assert doc =~ var, "#{var} is not mentioned in the guide"
+      documented = String.replace_prefix(var, "WARDMAST_", "ARCHETO_")
+      assert doc =~ documented or doc =~ var, "#{documented} is not mentioned in the guide"
       assert code =~ var, "#{var} is named by the guide but absent from the code"
     end
   end

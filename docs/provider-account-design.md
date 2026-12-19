@@ -790,11 +790,11 @@ reports. An un-migrated install carrying legacy credentials is no longer held
 on the legacy chain: its boot warning and doctor `[fail]` say those workspaces
 cannot spawn. A still-set `WARDMAST_PROVIDER_ACCOUNTS` draws a boot warning,
 and `arb install service` stops copying `CLAUDE_CODE_OAUTH_TOKEN` into
-`wardmast.env`, since nothing reads it there. The only rollback is the
+`archeto.env`, since nothing reads it there. The only rollback is the
 previous release binary. The release notes live in
 [`provider-accounts-release-runbook.md`](provider-accounts-release-runbook.md).
 
-### 7.6 `WARDMAST_CLOAK_KEY` rotation: **keep it separate, and do it first**
+### 7.6 `ARCHETO_CLOAK_KEY` rotation: **keep it separate, and do it first**
 
 The key is considered exposed (printed into a transcript, 2026-09-12). The
 question is whether a re-encryption pass should ride along with this migration.
@@ -822,7 +822,7 @@ question is whether a re-encryption pass should ride along with this migration.
 4. **But the exposure means something concrete for this work, and the order
    matters.** Rotating the Cloak key protects future ciphertext; it does not help
    a provider token that may already have been read. So the correct order is:
-   **(a) rotate `WARDMAST_CLOAK_KEY`, (b) rotate the provider credential itself (a
+   **(a) rotate `ARCHETO_CLOAK_KEY`, (b) rotate the provider credential itself (a
    fresh `claude setup-token` grant), (c) then extract.** Extraction is also what
    makes (b) a one-place operation instead of three — a reason to do it *soon*,
    not a reason to fuse it with (a).
@@ -963,7 +963,7 @@ once the budget, the cap and the quota live on the same object.
   selection policy is the whole of that future feature.
 * **Changing how workers receive credentials at spawn.** They still arrive as env
   pairs; only the source moves.
-* **`WARDMAST_CLOAK_KEY` rotation.** Separate ticket, sequenced *before* this work
+* **`ARCHETO_CLOAK_KEY` rotation.** Separate ticket, sequenced *before* this work
   (§7.6).
 * **Reservations (as opposed to caps) for per-workspace shares.** Needs
   cross-Conductor admission ordering that does not exist. Named in §4.3.

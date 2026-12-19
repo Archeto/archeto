@@ -234,8 +234,8 @@ defmodule Archeto.ServerImageTest do
       doc = File.read!(@doc_path)
 
       for needle <-
-            ~w(WARDMAST_ROLE WARDMAST_DATA_HOME WARDMAST_CACHE_ROOT WARDMAST_OUTPUT_LOG_ROOT
-               WARDMAST_PRIMARY_CHECKOUT WARDMAST_BIND_ADDRESS SECRET_KEY_BASE CLAUDE_VERSION
+            ~w(ARCHETO_ROLE ARCHETO_DATA_HOME ARCHETO_CACHE_ROOT ARCHETO_OUTPUT_LOG_ROOT
+               ARCHETO_PRIMARY_CHECKOUT ARCHETO_BIND_ADDRESS SECRET_KEY_BASE CLAUDE_VERSION
                archeto-server /readyz) do
         assert doc =~ needle, "docs/server-image.md does not mention #{needle}"
       end

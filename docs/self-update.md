@@ -57,7 +57,7 @@ as much as a restart does. See `charts/archeto/README.md` for the chart side and
 
 ## What a deploy does
 
-1. **Resolve the release source.** `WARDMAST_RELEASE_REPO` if exported; otherwise the
+1. **Resolve the release source.** `ARCHETO_RELEASE_REPO` if exported; otherwise the
    running server's own release metadata (`release_repo` on `GET /api/version`);
    otherwise the repo this `arb` was built from. The output names which
    (`Release source: acme/arbiter (from the running server's release metadata).`).
@@ -98,8 +98,7 @@ only gets its final name if it passes. The path is in the deploy's text and
 
 - No database file yet (a fresh host) → the backup is skipped, and the output
   says so.
-- The database path is `DATABASE_PATH`, else the one in `<data-home>/archeto.env`
-  (`wardmast.env` on a host not yet moved, `docs/migrate-to-archeto.md`),
+- The database path is `DATABASE_PATH`, else the one in `<data-home>/archeto.env`,
   else `<data-home>/arbiter.sqlite3`.
 - `ARB_DEPLOY_BACKUP_RETAIN` (default `5`) is how many snapshots to keep.
 - No `sqlite3` CLI is needed anywhere.
@@ -146,10 +145,10 @@ be determined).
 
       systemd-run --user --unit=wardmast-deploy-<tag> --collect \
         --property=EnvironmentFile=-<data-home>/archeto.env \
-        --setenv=ARCHETO_DATA_HOME=<data-home> --setenv=WARDMAST_DATA_HOME=<data-home> \
+        --setenv=ARCHETO_DATA_HOME=<data-home> \
         ~/.local/bin/arb server deploy --version <tag> --json
 
-  because the deploy restarts `wardmast.service`. The transient unit belongs to the
+  because the deploy restarts `archeto.service`. The transient unit belongs to the
   user manager, not to the service, so the restart cannot kill it. Secrets (the
   `GITHUB_TOKEN`) reach it through the environment file, never argv.
 - **One at a time.** A second trigger is refused (409 / a notice) while any
@@ -186,10 +185,10 @@ hint, but never blocks readiness or fails `arb doctor`.
 
 | Variable | Meaning |
 |---|---|
-| `WARDMAST_RELEASE_REPO` | `owner/repo` to take releases from (optional; see above). |
+| `ARCHETO_RELEASE_REPO` | `owner/repo` to take releases from (optional; see above). |
 | `GITHUB_TOKEN` | Authenticates the Releases API / asset downloads (private repos). Never printed or logged. |
-| `WARDMAST_DATA_HOME` | Deploy root (default `~/.wardmast`). |
-| `DATABASE_PATH` | The SQLite database to back up (default from `archeto.env` or `wardmast.env`, else `<data-home>/arbiter.sqlite3`). |
+| `ARCHETO_DATA_HOME` | Deploy root (default `~/.archeto`). |
+| `DATABASE_PATH` | The SQLite database to back up (default from `archeto.env`, else `<data-home>/arbiter.sqlite3`). |
 | `ARB_DEPLOY_BACKUP_RETAIN` | Backups to keep (default `5`). |
 | `ARB_INSTALL_BIN` | Where the `arb` escript is installed (default `~/.local/bin/arb`); the button runs this one. |
 
@@ -198,10 +197,10 @@ hint, but never blocks readiness or fails `arb doctor`.
 If a rollback could not restore the database (or you want to do it by hand):
 
 ```sh
-systemctl --user stop wardmast.service
+systemctl --user stop archeto.service
 # keep what is there, then put the snapshot back
-mv ~/.wardmast/arbiter.sqlite3{,-wal,-shm} ~/.wardmast/snapshots/ 2>/dev/null
-cp ~/.wardmast/snapshots/wardmast-pre-<tag>-<utc>.sqlite3 ~/.wardmast/arbiter.sqlite3
+mv ~/.archeto/arbiter.sqlite3{,-wal,-shm} ~/.archeto/snapshots/ 2>/dev/null
+cp ~/.archeto/snapshots/wardmast-pre-<tag>-<utc>.sqlite3 ~/.archeto/arbiter.sqlite3
 arb server deploy --version <prior-tag> --force
 ```
 
@@ -265,7 +264,7 @@ The shell records how it was installed in `<data-home>/desktop-install.json`
 (`kind`, `exe`, `release_dir`, and its own `shell_pid` / `shell_start`) at every
 launch. The server and the CLI both read it, and an install managed another way
 is **refused, with how to update it**. The file is never removed, and on Linux the
-shell shares `~/.wardmast` with a CLI-started server, so it is not proof that a
+shell shares `~/.archeto` with a CLI-started server, so it is not proof that a
 shell is running: `arb restart`, `arb update` and `arb server deploy` treat the
 server as shell-supervised (stop only, let the shell relaunch) only while
 `shell_pid` is alive and is the same process (`shell_start`); otherwise they start
@@ -275,7 +274,7 @@ the server themselves as usual.
 |---|---|---|
 | macOS `.app` (`macos-app`), Linux AppImage (`appimage`) | yes | |
 | Linux `.deb` (`deb`) | **no** | `sudo apt install ./Archeto-<tag>-linux-x86_64.deb` (the banner shows this instead of a button) |
-| a server run by `wardmast.service` (systemd) or a launchd job | **no** | update with `arb server deploy` or the dashboard button of that install |
+| a server run by `archeto.service` (systemd) or a launchd job | **no** | update with `arb server deploy` or the dashboard button of that install |
 | no record (not started by the desktop app) | **no** | `arb server deploy` |
 | any other `kind` (e.g. `portable`) | **no** | download the package from the release page |
 
@@ -299,14 +298,14 @@ manifest from any feed is still refused unless a key pinned in the app signed it
 That is what lets a manifest on our own site replace GitHub by configuration
 later, with no app change.
 
-**Turning checking off.** `WARDMAST_UPDATE_CHECK=0` (or `false`) in the app's
+**Turning checking off.** `ARCHETO_UPDATE_CHECK=0` (or `false`) in the app's
 environment stops the poll and the banner. The updater only ever runs on the
 user's click, so with checking off nothing contacts the feed at all.
 
 #### Manifest format (`schema: 1`)
 
 One manifest describes one release. On GitHub it is the release asset
-`wardmast-<tag>-update.json` (plus a legacy `arbiter-<tag>-update.json` copy for pre-rename builds) (the feed reads `releases/latest`, which GitHub
+`archeto-<tag>-update.json` (the feed reads `releases/latest`, which GitHub
 defines as the newest non-draft, non-prerelease release, then that asset); on a
 URL feed it is the document itself, and then each artifact needs a `url`.
 
@@ -402,8 +401,8 @@ why the line is removed rather than the key merely replaced.
 | Variable | Meaning |
 |---|---|
 | `WARDMAST_UPDATE_FEED` | The feed (above). Default: public GitHub Releases of `Archeto/archeto`. |
-| `WARDMAST_UPDATE_CHECK` | `0` / `false` turns the check off. |
-| `WARDMAST_UPDATE_CHECK_INTERVAL_HOURS` | Poll interval (default 6). |
+| `ARCHETO_UPDATE_CHECK` | `0` / `false` turns the check off. |
+| `ARCHETO_UPDATE_CHECK_INTERVAL_HOURS` | Poll interval (default 6). |
 | `UPDATE_SIGNING_KEY` (CI secret) | Ed25519 PEM private key the workflow signs with. |
 | `UPDATE_SIGNING_KEY_ID` (CI variable) | Key id written into the manifest (default `k1`). |
 

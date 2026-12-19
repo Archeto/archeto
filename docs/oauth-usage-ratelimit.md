@@ -49,13 +49,13 @@ Setup, on the Archeto host:
 
 ```sh
 cd /tmp   # a neutral dir: never the coordinator dir or a repo
-CLAUDE_CONFIG_DIR=~/.wardmast/quota-claude claude auth login
-arb account rotate claude:default --kind cli_credentials_path --secret ~/.wardmast/quota-claude
+CLAUDE_CONFIG_DIR=~/.archeto/quota-claude claude auth login
+arb account rotate claude:default --kind cli_credentials_path --secret ~/.archeto/quota-claude
 ```
 
 **Server with no persistent disk (a pod).** Store the grant by content instead
 of by path (bd-832hdm, K8S-4e): `arb account rotate claude:default --kind
-cli_credentials_grant --secret-file ~/.wardmast/quota-claude/.credentials.json`.
+cli_credentials_grant --secret-file ~/.archeto/quota-claude/.credentials.json`.
 The file's content is kept encrypted in `provider_credentials`. To refresh it
 the refresher takes a database lease (`quota-grant:<account_id>`), writes it
 to a private tmp `CLAUDE_CONFIG_DIR`, runs the CLI, and stores the rotated
@@ -128,8 +128,8 @@ Both procedures need the dedicated grant to exist:
 
 ```sh
 cd /tmp   # neutral: never the coordinator dir or a repo
-CLAUDE_CONFIG_DIR=~/.wardmast/quota-claude claude auth login
-arb account rotate claude:default --kind cli_credentials_path --secret ~/.wardmast/quota-claude
+CLAUDE_CONFIG_DIR=~/.archeto/quota-claude claude auth login
+arb account rotate claude:default --kind cli_credentials_path --secret ~/.archeto/quota-claude
 ```
 
 Observe both grants with this helper. It prints metadata and a short hash of
@@ -145,13 +145,13 @@ print(sys.argv[1], "expiresAt", t(o.get("expiresAt")),
       "refreshToken#", hashlib.sha256(o["refreshToken"].encode()).hexdigest()[:12])
 PY
 }
-grant ~/.wardmast/quota-claude/.credentials.json
+grant ~/.archeto/quota-claude/.credentials.json
 grant ~/.claude/.credentials.json
 ```
 
 - **P1: does the refresher's argv renew?** Right after the dedicated grant's
   `expiresAt` passes (it is ~8h after login), look for the server log line
-  `Archeto.Quota.GrantRefresher: renewed ~/.wardmast/quota-claude/.credentials.json`,
+  `Archeto.Quota.GrantRefresher: renewed ~/.archeto/quota-claude/.credentials.json`,
   and run `grant` on the file. The expected result is that `expiresAt` jumped
   about 8h later and `refreshToken#` changed. A failure shows up as the
   escalation "Anthropic quota grant needs re-login — …" instead. Record the

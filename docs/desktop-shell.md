@@ -262,7 +262,7 @@ matching its host.
   the app's data, and `arb doctor` reports a mismatch (data-home split-brain).
 * **Menu bar.** The tray icon is a template image drawn at startup
   (`shell-core/src/tray_icon.rs`, no asset), so macOS tints it for light/dark.
-  Its menu is *Open dashboard*, *Start at login* (a check item) and *Quit Arbiter*.
+  Its menu is *Open dashboard*, *Start at login* (a check item) and *Quit Archeto*.
   Quit, and Cmd+Q / the Dock menu, go through `Shell::request_quit`: the drain
   prompt appears when workers are live.
 * **Login item.** *Start at login* writes
@@ -368,7 +368,7 @@ server tarball. All three packages embed the `redhat/ubi8` x86_64 release under
   On launch, `shell-core/src/systemd.rs` checks `systemctl --user show
   wardmast.service` (and `<data-home>/wardmast.pid`). If `wardmast.service` is
   `active` / `activating` / `reloading` / `deactivating` on the **same**
-  `WARDMAST_DATA_HOME` (or another live Wardmast server holds
+  `WARDMAST_DATA_HOME` (or another live Archeto server holds
   `<data-home>/wardmast.pid`), the shell **refuses** to start a second server on
   the database and surfaces `BootFailed` naming `wardmast.service`, the data
   home, and the stop/uninstall commands (`systemctl --user stop
@@ -461,7 +461,7 @@ this is how the shell takes part.
   `WARDMAST_CLOAK_KEY_REF`, keychain refs, never values). The server passes those
   references (and `WARDMAST_UPDATE_FEED`) on to the detached updater.
 * **Release workflow.** The `update-manifest` job signs the release tarballs with
-  the `UPDATE_SIGNING_KEY` secret and attaches `wardmast-<tag>-update.json` (plus a legacy `arbiter-<tag>-update.json` copy for pre-rename builds). It
+  the `UPDATE_SIGNING_KEY` secret and attaches `archeto-<tag>-update.json`. It
   never blocks the release: with the secret absent it warns and publishes nothing.
   Creating the key and the secret, and rotation, are in self-update.md.
 * **Not exercised.** The Rust here (`active_release`, `install_kind`,
@@ -501,7 +501,7 @@ this is how the shell takes part.
    macos, Tauri build on both, Linux `.deb` + `AppImage` smoke test against a
    real release).
 
-## Archeto rename: product name, frozen ids and update continuity (bd-v5pxtz, ARC-R7)
+## Product name, frozen ids and update continuity (bd-v5pxtz, ARC-R7)
 
 * **What is Archeto now (R7).** The product name, window titles, tray menu,
   status page, the `.desktop` autostart `Name=`, `Archeto.app`, `/usr/lib/Archeto`,

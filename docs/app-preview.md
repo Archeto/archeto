@@ -59,7 +59,7 @@ secrets are never inherited — only what `env` and `port_env` set, plus
           "env": {
             "DATABASE_PATH": "/tmp/preview-{{task_id}}.sqlite3",
             "SECRET_KEY_BASE": "preview-only-not-a-secret-preview-only-not-a-secret-preview-only-0000",
-            "WARDMAST_CLOAK_KEY": "…a throwaway base64 key…"
+            "ARCHETO_CLOAK_KEY": "…a throwaway base64 key…"
           },
           "ready_path": "/",
           "ready_timeout": 180
@@ -145,8 +145,8 @@ rows failed and frees their ports; a process left listening is skipped by the
 port probe.
 
 The log (setup, startup, the app's output) is
-`<preview_root>/<repo>/<task_id>/preview.log` (`~/.wardmast/previews`, or
-`WARDMAST_PREVIEW_ROOT`). `archeto preview logs <ticket> [-f]`, `preview_logs` and
+`<preview_root>/<repo>/<task_id>/preview.log` (`~/.archeto/previews`, or
+`ARCHETO_PREVIEW_ROOT`). `archeto preview logs <ticket> [-f]`, `preview_logs` and
 the dashboard read it, also after a stop or a failure.
 
 ## Lifecycle

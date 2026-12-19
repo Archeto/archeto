@@ -29,7 +29,7 @@ is why it is documented as an alternative, not the primary.
 |---|---|---|
 | The SQLite database (+ `-wal`/`-shm`) | yes | yes, if on that volume |
 | Deploy snapshots (`<data home>/snapshots/`) | yes — encrypted under the same key | yes, if on that volume |
-| **Transcript/output logs** (`WARDMAST_OUTPUT_LOG_ROOT`, default `~/dev/arbiter-worker-logs`) | **no** — plain files outside the database | yes, **only if on an encrypted volume** |
+| **Transcript/output logs** (`ARCHETO_OUTPUT_LOG_ROOT`, default `~/dev/arbiter-worker-logs`) | **no** — plain files outside the database | yes, **only if on an encrypted volume** |
 | **Session-JSONL archive** (`docs/session-archive.md`), worktrees, attachments | **no** | yes, only if on an encrypted volume |
 
 So SQLCipher alone does **not** make transcripts encrypted at rest. Put the
@@ -40,7 +40,7 @@ dm-crypt volume and names it as uncovered when it cannot tell.
 ## Configuring the key
 
 ```
-# ~/.wardmast/wardmast.env — no key value on disk
+# ~/.archeto/archeto.env — no key value on disk
 WARDMAST_DB_KEY_REF=aws-sm:prod/arbiter#db_key      # or file:/run/credentials/…, keychain:…
 ```
 
@@ -52,7 +52,7 @@ WARDMAST_DB_KEY_REF=aws-sm:prod/arbiter#db_key      # or file:/run/credentials/�
   (256 000 iterations). Prefer the raw key.
 * **Back the key up separately from the database.** Losing it makes the database
   and every snapshot unrecoverable. It is a different key from the Cloak key
-  (`WARDMAST_CLOAK_KEY`); keep both.
+  (`ARCHETO_CLOAK_KEY`); keep both.
 * **Fail-safe boot.** With a key set, the server refuses to start if the NIF is
   not SQLCipher (a `PRAGMA key` against plain SQLite is a silent no-op that would
   keep writing plaintext), if the file is still plaintext, or if the key does not
@@ -83,7 +83,7 @@ real files.
 
 Offline, with the service **stopped**, using a SQLCipher build:
 
-(`bin/archeto eval` needs the service's environment: `set -a; . ~/.wardmast/wardmast.env; set +a` first.)
+(`bin/archeto eval` needs the service's environment: `set -a; . ~/.archeto/archeto.env; set +a` first.)
 
 1. Take a backup the usual way (`arb server deploy` does; or copy the database
    with the service stopped) and set `WARDMAST_DB_KEY_REF` in the env file.
@@ -179,7 +179,7 @@ on a FIPS-mode boot before relying on it.
 
 ## The alternative: an encrypted volume
 
-Put `WARDMAST_DATA_HOME` (database, snapshots, logs, archives) on a LUKS volume
+Put `ARCHETO_DATA_HOME` (database, snapshots, logs, archives) on a LUKS volume
 or a cloud-encrypted disk, with the key managed by the platform. Then:
 
 * no SQLCipher build and no `WARDMAST_DB_KEY`; the database stays plain SQLite;
