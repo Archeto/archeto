@@ -7,6 +7,10 @@ owns the worker pods; nothing about them is a value here.
 {{- if include "archeto-node.node" . }}
 {{- $reach := .Values.reach.mode }}
 {{- $primary := required "primary.url is required" .Values.primary.url }}
+{{- $ca := .Values.primary.caBundle | default dict }}
+{{- if and $ca.secretName $ca.configMapName }}{{ fail "primary.caBundle: set secretName or configMapName, not both" }}{{ end }}
+{{- $caKey := "" }}
+{{- if or $ca.secretName $ca.configMapName }}{{ $caKey = default "ca.crt" $ca.key }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,6 +31,7 @@ spec:
         app.kubernetes.io/name: wardmast-controller
         app.kubernetes.io/component: controller
     spec:
+      enableServiceLinks: false
       serviceAccountName: wardmast-controller
       {{- with .Values.controller.priorityClassName }}
       priorityClassName: {{ . }}
@@ -52,6 +57,10 @@ spec:
               value: k8s
             - name: ARB_PRIMARY_URL
               value: {{ $primary | quote }}
+            {{- if $caKey }}
+            - name: ARB_PRIMARY_CA_FILE
+              value: {{ printf "/etc/arb/ca/%s" $caKey | quote }}
+            {{- end }}
             - name: ARB_NODE_NAME
               value: {{ include "archeto-node.nodeName" . | quote }}
             - name: ARB_K8S_SELF_UPGRADE
@@ -99,6 +108,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if $caKey }}
+            - name: primary-ca
+              mountPath: /etc/arb/ca
+              readOnly: true
+            {{- end }}
         {{- if eq $reach "tailscale" }}
         - name: tailscale
           image: {{ include "archeto-node.tailscaleImage" . | quote }}
@@ -155,4 +169,20 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 512Mi
+        {{- if $caKey }}
+        - name: primary-ca
+          {{- if $ca.secretName }}
+          secret:
+            secretName: {{ $ca.secretName }}
+            items:
+              - key: {{ $caKey }}
+                path: {{ $caKey }}
+          {{- else }}
+          configMap:
+            name: {{ $ca.configMapName }}
+            items:
+              - key: {{ $caKey }}
+                path: {{ $caKey }}
+          {{- end }}
+        {{- end }}
 {{- end }}

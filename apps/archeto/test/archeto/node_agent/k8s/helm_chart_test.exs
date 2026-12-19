@@ -22,6 +22,37 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
   ]
 
   describe "chart files" do
+    # bd-xm2kvv: these hold without a helm binary; the rendered half is under :helm below.
+    test "the CA bundle and egress-port values exist in values, schema and templates" do
+      values = YamlElixir.read_from_file!(Path.join(@chart, "values.yaml"))
+      schema = Jason.decode!(File.read!(Path.join(@chart, "values.schema.json")))
+
+      assert values["primary"]["caBundle"] == %{
+               "secretName" => "",
+               "configMapName" => "",
+               "key" => "ca.crt"
+             }
+
+      assert values["networkPolicy"]["apiServerPorts"] == [6443, 443]
+      assert values["networkPolicy"]["controllerEgress"]["primaryPorts"] == []
+
+      props = schema["properties"]
+      assert props["primary"]["properties"]["caBundle"]["additionalProperties"] == false
+      assert props["networkPolicy"]["properties"]["apiServerPorts"]
+
+      assert props["networkPolicy"]["properties"]["controllerEgress"]["properties"][
+               "primaryPorts"
+             ]
+
+      deployment = File.read!(Path.join(@chart, "templates/node/deployment.yaml"))
+      assert deployment =~ "ARB_PRIMARY_CA_FILE"
+      assert deployment =~ "/etc/arb/ca"
+
+      policies = File.read!(Path.join(@chart, "templates/bootstrap/networkpolicies.yaml"))
+      assert policies =~ ".Values.networkPolicy.apiServerPorts"
+      assert policies =~ "controllerEgress.primaryPorts"
+    end
+
     test "Chart.yaml names the chart and pins a minimum Kubernetes version" do
       chart = YamlElixir.read_from_file!(Path.join(@chart, "Chart.yaml"))
       assert chart["name"] == "archeto-node"
@@ -395,6 +426,73 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
                  "primary.url=https://p.example.test",
                  "networkPolicy.controllerEgress.primaryCIDRs={0.0.0.0/0}"
                ])
+    end
+
+    # bd-xm2kvv: pod-mode rough edges from the K8S-15 drill.
+    test "primary.caBundle mounts a ConfigMap or Secret and points ARB_PRIMARY_CA_FILE at it" do
+      pod = fn sets ->
+        render!(@direct ++ sets)
+        |> find!("Deployment", "wardmast-controller")
+        |> get_in(["spec", "template", "spec"])
+      end
+
+      # Off by default: no mount, no variable.
+      plain = pod.([])
+      refute Enum.any?(plain["volumes"], &(&1["name"] == "primary-ca"))
+
+      spec = pod.(["primary.caBundle.configMapName=primary-ca"])
+      controller = Enum.find(spec["containers"], &(&1["name"] == "controller"))
+      env = Map.new(controller["env"], &{&1["name"], &1["value"]})
+      assert env["ARB_PRIMARY_CA_FILE"] == "/etc/arb/ca/ca.crt"
+
+      assert %{"mountPath" => "/etc/arb/ca", "readOnly" => true} =
+               Enum.find(controller["volumeMounts"], &(&1["name"] == "primary-ca"))
+
+      assert %{"configMap" => %{"name" => "primary-ca"}} =
+               Enum.find(spec["volumes"], &(&1["name"] == "primary-ca"))
+
+      spec = pod.(["primary.caBundle.secretName=primary-ca", "primary.caBundle.key=bundle.pem"])
+
+      assert %{"secret" => %{"secretName" => "primary-ca"}} =
+               Enum.find(spec["volumes"], &(&1["name"] == "primary-ca"))
+
+      controller = Enum.find(spec["containers"], &(&1["name"] == "controller"))
+      assert Enum.any?(controller["env"], &(&1["value"] == "/etc/arb/ca/bundle.pem"))
+
+      assert {:error, out} =
+               helm_template(
+                 @direct ++ ["primary.caBundle.secretName=a", "primary.caBundle.configMapName=b"]
+               )
+
+      assert out =~ "not both"
+    end
+
+    test "controller egress: API-server ports and the primary port are configurable" do
+      egress = fn sets ->
+        find!(render!(sets), "NetworkPolicy", "controller-egress")["spec"]["egress"]
+      end
+
+      ports = fn rule -> Enum.map(rule["ports"], & &1["port"]) end
+
+      # Defaults: the API server on 6443/443, the primary on the URL's port.
+      default = egress.(@direct)
+      assert ports.(Enum.at(default, 0)) == [6443, 443]
+      assert ports.(Enum.at(default, 2)) == [443]
+
+      tuned =
+        egress.(
+          @direct ++
+            [
+              "networkPolicy.apiServerCIDRs={10.43.0.1/32,172.18.0.3/32}",
+              "networkPolicy.apiServerPorts={6443}",
+              "networkPolicy.controllerEgress.primaryPorts={8443}"
+            ]
+        )
+
+      api = Enum.at(tuned, 0)
+      assert Enum.map(api["to"], & &1["ipBlock"]["cidr"]) == ["10.43.0.1/32", "172.18.0.3/32"]
+      assert ports.(api) == [6443]
+      assert ports.(Enum.at(tuned, 2)) == [8443]
     end
 
     test "the optional admission policy and its binding render only when enabled" do

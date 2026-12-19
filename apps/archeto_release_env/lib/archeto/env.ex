@@ -293,9 +293,43 @@ defmodule Archeto.Env do
   # `ARCHETO_<rest>` first, then `WARDMAST_<rest>` (both current, no warning),
   # then the deprecated `ARB_` / `ARBITER_` spellings.
   defp lookup(name, rest, reader) do
+    reader = &guard_service_link(&1, reader.(&1))
+
     case reader.(@archeto_prefix <> rest) || reader.(@prefix <> rest) do
       nil -> lookup_legacy(name, legacy_names(name), reader)
       value -> {:ok, value}
+    end
+  end
+
+  # Kubernetes service links (`enableServiceLinks`) inject docker-style vars for a
+  # Service named `archeto`: `ARCHETO_PORT=tcp://10.43.0.1:4950`, `ARCHETO_SERVICE_HOST`,
+  # `ARCHETO_PORT_4950_TCP_ADDR`. Such a value is never operator config: skip it so the
+  # next source wins, and warn once per variable.
+  defp guard_service_link(_var, nil), do: nil
+
+  defp guard_service_link(var, value) do
+    if service_link_name?(var) and Regex.match?(~r{\A(tcp|udp)://}, value) do
+      warn_service_link_once(var)
+      nil
+    else
+      value
+    end
+  end
+
+  defp service_link_name?(var) do
+    String.ends_with?(var, ["_HOST", "_PORT"]) or String.contains?(var, ["_SERVICE_", "_PORT_"])
+  end
+
+  defp warn_service_link_once(var) do
+    key = {__MODULE__, :warned, {:service_link, var}}
+
+    unless :persistent_term.get(key, false) do
+      :persistent_term.put(key, true)
+
+      Logger.warning(
+        "#{var} looks like a Kubernetes service link (tcp:// or udp:// value), not " <>
+          "configuration; ignoring it. Set enableServiceLinks: false on the pod."
+      )
     end
   end
 

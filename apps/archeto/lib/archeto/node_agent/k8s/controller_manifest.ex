@@ -106,6 +106,7 @@ defmodule Archeto.NodeAgent.K8s.ControllerManifest do
             "labels" => Map.put(labels, "app.kubernetes.io/component", "controller")
           },
           "spec" => %{
+            "enableServiceLinks" => false,
             "serviceAccountName" => @name,
             "priorityClassName" => @priority_class,
             "securityContext" => %{
