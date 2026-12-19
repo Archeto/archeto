@@ -45,7 +45,7 @@ defmodule Archeto.Test.StubFixRoundDispatcher do
   def await_dispatches(count \\ 1, timeout \\ 5_000) do
     ensure_started()
     Agent.update(@name, fn s -> %{s | subscribers: [self() | s.subscribers]} end)
-    deadline = System.monotonic_time(:millisecond) + timeout
+    deadline = System.monotonic_time(:millisecond) + Archeto.Test.Timing.scale(timeout)
     do_await(count, deadline)
   end
 
@@ -61,7 +61,8 @@ defmodule Archeto.Test.StubFixRoundDispatcher do
         {:fix_round_dispatched, _args} -> do_await(count, deadline)
       after
         remaining ->
-          raise "expected #{count} fix-round dispatch(es) in time, saw #{length(current)}"
+          raise "expected #{count} fix-round dispatch(es) in time, saw #{length(current)} " <>
+                  "(escalations: #{inspect(escalations())})"
       end
     end
   end
