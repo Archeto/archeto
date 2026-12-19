@@ -163,25 +163,32 @@ defmodule ArchetoWeb.RemoteClusterTest do
     })
   end
 
+  # `opts`: `:version`, `:canary_from_primary`, `:env` (more of the pod's environment) and
+  # `:controller` (more `Controller` options, such as its clock).
   defp boot_agent(ctx, opts \\ []) do
     readiness = [interval_ms: nil, poll_ms: 5, timeout_ms: 2_000]
 
     controller_supervisor =
       [listen_port: 0, targets: %{api: "10.43.0.1:443"}, readiness: readiness] ++
-        if(opts[:canary_from_primary], do: [], else: [image: @canary_image])
+        if(opts[:canary_from_primary], do: [], else: [image: @canary_image]) ++
+        controller_opts(opts[:controller])
 
     start_supervised!(
       {Archeto.NodeAgent.Supervisor,
        [
-         env: %{
-           "ARB_AGENT_BACKEND" => "k8s",
-           "ARB_PRIMARY_URL" => ctx.url,
-           "ARB_NODE_NAME" => "k3s-e2e",
-           "ARB_K8S_SELF_UPGRADE" => "true",
-           "KUBERNETES_SERVICE_HOST" => "10.43.0.1",
-           "KUBERNETES_SERVICE_PORT" => "443",
-           "HOSTNAME" => "wardmast-controller-6d9c7-x2b4q"
-         },
+         env:
+           Map.merge(
+             %{
+               "ARB_AGENT_BACKEND" => "k8s",
+               "ARB_PRIMARY_URL" => ctx.url,
+               "ARB_NODE_NAME" => "k3s-e2e",
+               "ARB_K8S_SELF_UPGRADE" => "true",
+               "KUBERNETES_SERVICE_HOST" => "10.43.0.1",
+               "KUBERNETES_SERVICE_PORT" => "443",
+               "HOSTNAME" => "wardmast-controller-6d9c7-x2b4q"
+             },
+             Keyword.get(opts, :env, %{})
+           ),
          app_config: [],
          node_home: ctx.home,
          version: Keyword.get(opts, :version, @version),
@@ -201,6 +208,15 @@ defmodule ArchetoWeb.RemoteClusterTest do
     assert_receive {:node_state, node_id, :online}, ArchetoWeb.Test.Timing.scale(15_000)
     node_id
   end
+
+  # `K8s.NodeTree` gives the controller these; a test's own options replace the list, so it
+  # carries them too.
+  defp controller_opts(nil), do: []
+
+  defp controller_opts(extra),
+    do: [
+      controller: [lease: Lease, sink: Archeto.NodeAgent.Connection, event_feed: false] ++ extra
+    ]
 
   defp wait_until(fun, tries \\ 300) do
     cond do
@@ -551,6 +567,235 @@ defmodule ArchetoWeb.RemoteClusterTest do
       Archeto.NodeAgent.PodChannel.Runs.live_runs(Archeto.NodeAgent.PodChannel.Runs)
     catch
       :exit, _ -> []
+    end
+  end
+
+  # bd-671hxe (K8S-17, `docs/design/remote-workers.md` §10.4 for a cluster): the controller
+  # advertises `run_hold`/`run_adopt`, so a primary restart shorter than the agent's
+  # `restart_grace` leaves a live run's pod running, held, for a new Worker to adopt. A run
+  # the node cannot hand over (fenced, past its wall budget) is collected instead, once.
+  describe "adoption across a primary restart" do
+    alias Archeto.NodeAgent.K8s.Controller
+    alias Archeto.Nodes.{Adoption, Recovery}
+    alias Archeto.Worker
+    alias Archeto.Worker.ClaudeSession
+    alias Archeto.Workers.Run
+
+    # The Worker's row: the run is placed under its id, as a real spawn places it.
+    defp run_row!(node_id) do
+      Ash.create!(Run, %{
+        task_id: "bd-k17-#{System.unique_integer([:positive])}",
+        base_task_id: "bd-k17",
+        repo: "trib/repo",
+        kind: :implement,
+        provider: "claude",
+        state: :working,
+        node_id: node_id,
+        started_at: DateTime.utc_now()
+      })
+    end
+
+    # A placed run whose owner (this process) has taken `line` and left the run to the node,
+    # as a Worker does when the primary stops: not cancelled, its pod left running.
+    defp left_to_node!(ctx, node_id, line) do
+      run = run_row!(node_id)
+      handle = place!(ctx, node_id, run.id)
+
+      FakeK8sApi.push_log(ctx.api, "arb-" <> run.id, line)
+      assert_receive {^handle, {:data, {:eol, ^line}}}, ArchetoWeb.Test.Timing.scale(10_000)
+      # the controller has the primary's cursor for it before the primary goes
+      wait_until(fn -> Map.has_key?(:sys.get_state(Controller).acked, run.id) end)
+
+      :ok = Executor.abandon(handle)
+      run
+    end
+
+    # The primary restarting: every session is gone with its run table, and the new BEAM
+    # draws a new boot_epoch.
+    defp restart_primary! do
+      old = Nodes.boot_epoch()
+
+      for {pid, _} <- Registry.list(),
+          do: Archeto.ProcessTeardown.stop_child(Archeto.Nodes.SessionSupervisor, pid)
+
+      :persistent_term.erase({Nodes, :boot_epoch})
+      refute Nodes.boot_epoch() == old
+    end
+
+    # The Worker side of `Dispatch.adopt/2`, minus the ticket and the spawn's primary half: a
+    # Worker started to adopt the run takes the handle the node hands over.
+    defp worker_adopt(node_id) do
+      fn %Run{} = run, attempt_opts ->
+        {:ok, w} =
+          Worker.start(
+            task_id: run.task_id,
+            repo: "arbiter",
+            meta: %{adopt: Adoption.adopt_info(run)}
+          )
+
+        case Executor.adopt(node_id, %{"run" => run.id, "bridges" => []},
+               owner: w,
+               adopt_timeout_ms: Keyword.get(attempt_opts, :adopt_timeout_ms)
+             ) do
+          {:ok, %{handle: handle, stdout_start: start}} ->
+            args = %{
+              exec: "claude",
+              argv: ["claude"],
+              cd: System.tmp_dir!(),
+              env: [],
+              remote: %{
+                node: node_id,
+                request: %{},
+                run_id: run.id,
+                prepared: handle,
+                stdout_start: start
+              }
+            }
+
+            config =
+              ClaudeSession.build_session_config(run.task_id, nil,
+                provider: "claude",
+                redact_values: [],
+                argv: ["claude"]
+              )
+
+            {:ok, ^handle} = GenServer.call(w, {:__claude_session_open__, args, config})
+            {:ok, %{worker_pid: w}}
+
+          {:error, reason} ->
+            :ok = Worker.abandon_adoption(w)
+            {:error, reason}
+        end
+      end
+    end
+
+    defp recover!(ctx, adopt_fun) do
+      run_ctx = %{home: ctx.home, branch: "arbiter/e2e", base: "main", seeded_paths: []}
+
+      Recovery.await(
+        primary?: true,
+        node_timeout_ms: 20_000,
+        total_timeout_ms: 30_000,
+        cluster_settle_ms: 20_000,
+        adopt_fun: adopt_fun,
+        context_fun: fn %Run{} -> {:ok, run_ctx} end
+      )
+    end
+
+    defp pod_uid(ctx, run),
+      do: FakeK8sApi.handle(ctx.api, {:get, "arb-" <> run.id})["metadata"]["uid"]
+
+    defp deletes_of(ctx, run) do
+      path = "/pods/arb-" <> run.id
+
+      ctx.api
+      |> FakeK8sApi.requests()
+      |> Enum.filter(&(&1.method == "DELETE" and String.ends_with?(&1.path, path)))
+    end
+
+    defp rows_for(task_id) do
+      require Ash.Query
+      Run |> Ash.Query.filter(task_id == ^task_id) |> Ash.read!() |> Enum.map(& &1.id)
+    end
+
+    defp never_adopt, do: fn _run, _opts -> flunk("no Worker is started for this run") end
+
+    test "a new Worker adopts the run: the same pod and row, nothing quiesced, output carries on",
+         ctx do
+      node_id = boot_agent(ctx)
+      lease_held!()
+      run = left_to_node!(ctx, node_id, "line-1")
+      uid = pod_uid(ctx, run)
+
+      restart_primary!()
+      Phoenix.PubSub.subscribe(Archeto.PubSub, "worker:" <> run.task_id)
+
+      assert {:ok, report} = recover!(ctx, worker_adopt(node_id))
+      assert report == %{run.id => :adopted}
+
+      # a new Worker owns the run's row; the pod is the one placed before the restart, and
+      # nothing deleted or quiesced it
+      run_id = run.id
+      adopter = Worker.whereis(run.task_id)
+      assert is_pid(adopter)
+      assert %{run_id: ^run_id} = Worker.state(adopter)
+      assert rows_for(run.task_id) == [run.id]
+      assert %{state: :working, outcome: nil} = Ash.get!(Run, run.id)
+      assert pod_uid(ctx, run) == uid
+      assert deletes_of(ctx, run) == []
+
+      # the pod prints after the adoption: it reaches the new Worker, and the line the old
+      # owner had already taken is not delivered again
+      FakeK8sApi.push_log(ctx.api, "arb-" <> run.id, "line-2")
+      task_id = run.task_id
+
+      assert_receive {:worker_output, ^task_id, "line-2"}, ArchetoWeb.Test.Timing.scale(10_000)
+      refute_received {:worker_output, ^task_id, "line-1"}
+
+      :ok = Worker.stop(adopter, :normal)
+    end
+
+    test "a run the agent fenced while the primary was away is collected, not adopted", ctx do
+      node_id = boot_agent(ctx)
+      lease_held!()
+      run = left_to_node!(ctx, node_id, "line-1")
+
+      # no primary at all for longer than restart_grace: the agent fences the run, which keeps
+      # its pod for the collect (bd-zeyh6x)
+      port = NodeTestEndpoint.port()
+      stop_supervised!(NodeTestEndpoint)
+      restart_primary!()
+      wait_until(fn -> :sys.get_state(Archeto.NodeAgent.Connection).phase != :ready end)
+      send(Archeto.NodeAgent.Connection, :restart_grace_fence)
+
+      wait_until(fn ->
+        Enum.any?(Controller.report(Controller).runs, &(&1["run"] == run.id and &1["fenced"]))
+      end)
+
+      assert deletes_of(ctx, run) == []
+      NodeTestEndpoint.configure(port: port)
+      start_supervised!(NodeTestEndpoint)
+
+      assert {:ok, report} = recover!(ctx, never_adopt())
+      assert report == %{run.id => :collected}
+
+      # quiesced with its grace period, so the snapshotter could take the final checkpoint
+      assert [delete] = deletes_of(ctx, run)
+      assert Jason.decode!(delete.body)["gracePeriodSeconds"] == 120
+      assert Worker.whereis(run.task_id) == nil
+      assert rows_for(run.task_id) == [run.id]
+    end
+
+    test "a run past its wall budget is refused by the node, and collected once", ctx do
+      # the controller's clock, which the test moves on past the pods' wall budget
+      skew = start_supervised!({Agent, fn -> 0 end}, id: :skew)
+      clock = fn -> DateTime.add(DateTime.utc_now(), Agent.get(skew, & &1), :second) end
+
+      node_id =
+        boot_agent(ctx, env: %{"ARB_K8S_MAX_WALL_S" => "600"}, controller: [now_fun: clock])
+
+      lease_held!()
+      run = left_to_node!(ctx, node_id, "line-1")
+      restart_primary!()
+      Agent.update(skew, fn _ -> 600 end)
+
+      test = self()
+
+      adopt = fn r, opts ->
+        send(test, :adopt_called)
+        worker_adopt(node_id).(r, opts)
+      end
+
+      assert {:ok, report} = recover!(ctx, adopt)
+      assert report == %{run.id => :collected}
+
+      # the Worker was started and asked; the node said no (`deadline`), so it gave the run
+      # back and the run was collected, its pod deleted with its grace period
+      assert_received :adopt_called
+      assert Worker.whereis(run.task_id) == nil
+      assert [delete] = deletes_of(ctx, run)
+      assert Jason.decode!(delete.body)["gracePeriodSeconds"] == 120
+      assert rows_for(run.task_id) == [run.id]
     end
   end
 

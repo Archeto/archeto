@@ -283,6 +283,25 @@ defmodule Archeto.NodeAgent.K8s.ControllerAdoptionTest do
       controller = start_controller(env)
       assert {:error, :not_found} = Controller.adopt(controller, "run-nope")
     end
+
+    test "hold expired: nobody took it over, so the primary's quiesce deletes it with its grace",
+         env do
+      FakeK8sApi.graceful_deletes(env.api)
+      controller = start_controller(env)
+      run = running!(env, controller, 1)
+      hold!(controller, [run])
+
+      # the primary's hold (`hold_ms`) ran out with no Worker asking for the run: `quiesce`
+      assert :ok = Controller.cancel(controller, run, "quiesced", collect: true)
+      assert [delete] = deletes(env)
+      assert delete_body(delete)["gracePeriodSeconds"] == 120
+      assert {:error, {:refused, "quiescing"}} = Controller.adopt(controller, run)
+
+      # the snapshotter's SIGTERM upload done, the pod goes: its exit is the primary's collect
+      FakeK8sApi.delete_pod(env.api, pod_name(1))
+      assert_receive {:run_push, ^run, "exit", _}, 5_000
+      refute_receive {:run_push, ^run, "run.ready", %{"adopted" => true}}, 100
+    end
   end
 
   # -- refusals ----------------------------------------------------------------------
