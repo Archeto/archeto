@@ -9,5 +9,10 @@
   "brew_cask": "archeto-desktop",
   "brew_formula": "archeto",
   "verify_docs_path": "docs/release-process.md#verifying-a-download",
-  "unsigned_docs_path": "docs/user/install.md"
+  "unsigned_docs_path": "docs/user/install.md",
+  "pricing": {
+    "pro": { "checkout_url": null, "price": null, "waitlist_url": null },
+    "team": { "checkout_url": null, "price": null }
+  },
+  "legal": { "privacy_url": null, "terms_url": null, "entity": null }
 }
