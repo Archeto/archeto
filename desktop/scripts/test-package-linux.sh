@@ -16,7 +16,8 @@ ok() { echo "ok: $*"; }
 
 make_bundle() {
   local dir="$1"
-  mkdir -p "$dir/deb" "$dir/appimage"
+  mkdir -p "$dir/deb" "$dir/appimage" "$dir/rpm"
+  printf 'fake-rpm' >"$dir/rpm/Archeto-1.2.3-1.x86_64.rpm"
   printf 'fake-deb' >"$dir/deb/Archeto_1.2.3_amd64.deb"
   printf 'fake-appimage' >"$dir/appimage/Archeto_1.2.3_amd64.AppImage"
   chmod 0644 "$dir/appimage/Archeto_1.2.3_amd64.AppImage"
@@ -35,6 +36,11 @@ make_bundle "$d/bundle"
   && ok "AppImage is executable" || fail "AppImage not executable"
 (cd "$d/out" && sha256sum -c "Archeto-1.2.3-linux-x86_64.deb.sha256" && sha256sum -c "Archeto-1.2.3-linux-x86_64.AppImage.sha256") >/dev/null \
   && ok "sha256 files verify with relative paths" || fail "sha256 verification failed"
+
+[ -f "$d/out/Archeto-1.2.3-linux-x86_64.rpm" ] \
+  && ok "rpm named Archeto-<version>-linux-x86_64.rpm" || fail "missing rpm"
+(cd "$d/out" && sha256sum -c "Archeto-1.2.3-linux-x86_64.rpm.sha256") >/dev/null \
+  && ok "rpm sha256 verifies" || fail "rpm sha256 verification failed"
 
 # --- 2. missing AppImage fails loudly -----------------------------------------
 d2="$root/no-appimage"
@@ -57,6 +63,17 @@ code=$?
 set -e
 [ "$code" -ne 0 ] && grep -q "\.deb" "$d3/stderr" \
   && ok "missing .deb fails loudly" || fail "missing .deb did not fail ($code)"
+
+# --- 4. missing .rpm fails loudly ---------------------------------------------
+d4="$root/no-rpm"
+make_bundle "$d4/bundle"
+rm -f "$d4/bundle/rpm/"*
+set +e
+"$script" "$d4/bundle" "$d4/out" "1.2.3" "x86_64" >"$d4/stdout" 2>"$d4/stderr"
+code=$?
+set -e
+[ "$code" -ne 0 ] && grep -q "\.rpm" "$d4/stderr" \
+  && ok "missing .rpm fails loudly" || fail "missing .rpm did not fail ($code)"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)" >&2

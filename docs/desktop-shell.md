@@ -314,11 +314,12 @@ matching its host.
 ## Linux app
 
 PKG 22 (bd-a8ygv2). The `desktop-linux` job in `.github/workflows/release.yml`
-turns a tagged release into `Archeto-<version>-linux-x86_64.deb` and
+turns a tagged release into `Archeto-<version>-linux-x86_64.deb`,
+`Archeto-<version>-linux-x86_64.rpm` and
 `Archeto-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
 the same GitHub Release as the tarballs. It `needs: build` and nothing needs
 it, so a failed desktop build turns the run red without blocking or removing the
-server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
+server tarball. All three packages embed the `redhat/ubi8` x86_64 release under
 `release/` (`tauri.release.conf.json`).
 
 * **Data home and writable `RELEASE_TMP`.** With no `WARDMAST_DATA_HOME` /
@@ -333,6 +334,11 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
     then `sudo apt install ./Archeto-<version>-linux-x86_64.deb` (pulls
     `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`, and
     `libsecret-tools` for `secret-tool` per `tauri.linux.conf.json`).
+  * **Fedora / RHEL (`.rpm`):** verify with `sha256sum -c Archeto-<version>-linux-x86_64.rpm.sha256`,
+    then `sudo dnf install ./Archeto-<version>-linux-x86_64.rpm` (pulls
+    `webkit2gtk4.1`, `gtk3`, `libayatana-appindicator-gtk3` and `libsecret` for
+    `secret-tool` per `tauri.linux.conf.json`). On RHEL,
+    `libayatana-appindicator-gtk3` comes from EPEL.
   * **AppImage (any supported x86_64 distro):** verify with
     `sha256sum -c Archeto-<version>-linux-x86_64.AppImage.sha256`, then
     `chmod +x Archeto-<version>-linux-x86_64.AppImage && ./Archeto-<version>-linux-x86_64.AppImage`.
@@ -343,6 +349,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
     `SECRET_KEY_BASE_REF` are set in the environment.
 * **Upgrade:**
   * **`.deb`:** `sudo apt install ./Archeto-<new-version>-linux-x86_64.deb`.
+  * **`.rpm`:** `sudo dnf install ./Archeto-<new-version>-linux-x86_64.rpm`.
   * **`.AppImage`:** replace the `.AppImage` file, `chmod +x`, and launch it.
   * On launch, if an older desktop-managed release is still running on the same
     data home, `release_lock` drains it with `SIGTERM` and starts the new
@@ -468,7 +475,7 @@ this is how the shell takes part.
 
 1. ~~Build and run the `src-tauri` layer; OS quit through `request_quit`;
    app-runtime-dir socket.~~ Done (bd-4xp7zx). Linux `.deb` and `AppImage`
-   packaging added (bd-a8ygv2); `.rpm` remains open.
+   packaging added (bd-a8ygv2); `.rpm` added (bd-5qafz1).
 2. ~~Run against a real release.~~ Done: SIGTERM reaches the BEAM. Still worth
    checking that shutdown fits the 15 s worker grace on a loaded box.
 3. **Credentials (PKG 9):** SECRET_KEY_BASE and the Cloak key are generated on

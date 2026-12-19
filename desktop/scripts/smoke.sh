@@ -61,6 +61,14 @@ fail() {
   echo "SMOKE FAIL: $*" >&2
   echo "--- app output ---" >&2
   tail -n 60 "$work/app.log" >&2 || true
+  # The release's own stdout/stderr is written under the data home, not app.log.
+  for dir in "${HOME:-/nonexistent}/.archeto" "${HOME:-/nonexistent}/.wardmast" "${HOME:-/nonexistent}/.local/share/archeto" "${HOME:-/nonexistent}/.local/share/wardmast"; do
+    [ -d "$dir" ] || continue
+    for f in $(find "$dir" -maxdepth 3 -type f \( -name '*.log' -o -name 'erl_crash.dump' \) 2>/dev/null | head -5); do
+      echo "--- ${f} ---" >&2
+      tail -n 60 "$f" >&2 || true
+    done
+  done
   exit 1
 }
 

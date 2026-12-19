@@ -32,7 +32,8 @@ defmodule Archeto.DownloadSiteTest do
           "Archeto-0.6.61-macos-arm64-unsigned.dmg",
           "Archeto-0.6.61-macos-x86_64-unsigned.dmg",
           "Archeto-0.6.61-linux-x86_64.AppImage",
-          "Archeto-0.6.61-linux-x86_64.deb"
+          "Archeto-0.6.61-linux-x86_64.deb",
+          "Archeto-0.6.61-linux-x86_64.rpm"
         ] do
       assert html =~ ~s(href="#{base}#{name}")
       refute html =~ "Wardmast-0.6.61"

@@ -29,9 +29,29 @@ pub const FILE: &str = "desktop-install.json";
 ///
 /// * macOS: `macos-app`
 /// * `$APPIMAGE` set: `appimage`
-/// * a Linux executable under `/usr` or `/opt` (where a `.deb` puts it): `deb`
+/// * a Linux executable under `/usr` or `/opt` (where a `.deb` or `.rpm` puts it):
+///   `rpm` on an rpm-based host (an rpm database and no dpkg one), else `deb`
 /// * anything else: `portable`, which the updater does not touch
 pub fn detect(macos: bool, appimage: Option<&OsStr>, exe: Option<&Path>) -> &'static str {
+    detect_with(macos, appimage, exe, rpm_host())
+}
+
+/// True on a host whose package manager is rpm (Fedora / RHEL): an rpm database
+/// is present and dpkg's is not.
+fn rpm_host() -> bool {
+    let rpmdb = ["/var/lib/rpm", "/usr/lib/sysimage/rpm"]
+        .iter()
+        .any(|p| Path::new(p).is_dir());
+    rpmdb && !Path::new("/var/lib/dpkg/info").is_dir()
+}
+
+/// `detect` with the package-manager probe explicit, so tests do not depend on the host.
+pub fn detect_with(
+    macos: bool,
+    appimage: Option<&OsStr>,
+    exe: Option<&Path>,
+    rpm_host: bool,
+) -> &'static str {
     if macos {
         return "macos-app";
     }
@@ -39,7 +59,13 @@ pub fn detect(macos: bool, appimage: Option<&OsStr>, exe: Option<&Path>) -> &'st
         return "appimage";
     }
     match exe {
-        Some(p) if p.starts_with("/usr") || p.starts_with("/opt") => "deb",
+        Some(p) if p.starts_with("/usr") || p.starts_with("/opt") => {
+            if rpm_host {
+                "rpm"
+            } else {
+                "deb"
+            }
+        }
         _ => "portable",
     }
 }
@@ -72,7 +98,12 @@ mod tests {
     #[test]
     fn macos_is_a_macos_app() {
         assert_eq!(
-            detect(true, None, Some(Path::new("/Applications/Archeto.app"))),
+            detect_with(
+                true,
+                None,
+                Some(Path::new("/Applications/Archeto.app")),
+                false,
+            ),
             "macos-app"
         );
     }
@@ -81,7 +112,12 @@ mod tests {
     fn appimage_env_wins_over_the_exe_path() {
         let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/archeto-desktop");
         assert_eq!(
-            detect(false, Some(OsStr::new("/home/me/A.AppImage")), Some(&exe)),
+            detect_with(
+                false,
+                Some(OsStr::new("/home/me/A.AppImage")),
+                Some(&exe),
+                false,
+            ),
             "appimage"
         );
     }
@@ -89,26 +125,45 @@ mod tests {
     #[test]
     fn an_empty_appimage_var_is_not_an_appimage() {
         let exe = Path::new("/usr/bin/archeto-desktop");
-        assert_eq!(detect(false, Some(OsStr::new("")), Some(exe)), "deb");
+        assert_eq!(
+            detect_with(false, Some(OsStr::new("")), Some(exe), false),
+            "deb"
+        );
     }
 
     #[test]
     fn a_package_path_is_a_deb() {
         assert_eq!(
-            detect(false, None, Some(Path::new("/usr/bin/archeto-desktop"))),
+            detect_with(
+                false,
+                None,
+                Some(Path::new("/usr/bin/archeto-desktop")),
+                false,
+            ),
             "deb"
         );
         assert_eq!(
-            detect(false, None, Some(Path::new("/opt/Archeto/archeto-desktop"))),
+            detect_with(
+                false,
+                None,
+                Some(Path::new("/opt/Archeto/archeto-desktop")),
+                false,
+            ),
             "deb"
         );
     }
 
     #[test]
+    fn a_package_path_on_an_rpm_host_is_an_rpm() {
+        let exe = Path::new("/usr/bin/archeto-desktop");
+        assert_eq!(detect_with(false, None, Some(exe), true), "rpm");
+    }
+
+    #[test]
     fn anything_else_is_portable_and_never_updated() {
         let exe = Path::new("/home/me/bin/archeto-desktop");
-        assert_eq!(detect(false, None, Some(exe)), "portable");
-        assert_eq!(detect(false, None, None), "portable");
+        assert_eq!(detect_with(false, None, Some(exe), true), "portable");
+        assert_eq!(detect_with(false, None, None, true), "portable");
     }
 
     #[test]
