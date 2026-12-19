@@ -133,6 +133,15 @@ runs/<run_id>/subagents/agent-*.gz              subagent transcripts
   written whole by their own module and are not uploaded yet; the pre-push step
   logs (`<run_id>.prepush/`) likewise.
 
+### Uploading what is already on disk (K8S-17)
+
+Runs that finished before the store was configured have their transcripts only on disk.
+`bin/archeto eval 'Archeto.Release.migrate_run_logs()'` (`Archeto.Worker.RunLogStore.migrate/1`)
+uploads every `<run_id>.log` under the output-log root, with its prompt and session archive,
+whose transcript is not yet stored; it is idempotent and touches no database. Attachments
+have the same one-shot, `Archeto.Release.migrate_attachments()`. Both are used by
+[runbooks/migrate-to-kubernetes.md](runbooks/migrate-to-kubernetes.md), step 6.5.
+
 ### Retention / lifecycle
 
 The default is to keep everything. Two ways to expire, use one:

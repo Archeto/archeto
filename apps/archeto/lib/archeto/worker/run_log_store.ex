@@ -373,6 +373,41 @@ defmodule Archeto.Worker.RunLogStore do
 
   def finalize(_), do: :ok
 
+  @doc """
+  One-shot upload of the finished runs already on disk (K8S-17, the server move to a
+  cluster): every `<run_id>.log` under `root` (the output-log root, which is also where
+  `finalize/1` reads the prompt and the session archive) whose transcript is not yet
+  in the store goes through `finalize/1`. Idempotent: a run whose transcript is stored
+  is skipped, so re-running converges. Returns `{:error, :disabled}` while the store
+  is off, since nothing would be uploaded. Touches no database.
+
+      bin/archeto eval 'Archeto.Release.migrate_run_logs()'
+  """
+  @spec migrate(String.t()) ::
+          {:ok,
+           %{copied: non_neg_integer(), skipped: non_neg_integer(), failed: non_neg_integer()}}
+          | {:error, :disabled}
+  def migrate(root \\ OutputLog.root()) do
+    if enabled?() do
+      totals =
+        root
+        |> Path.join("*.log")
+        |> Path.wildcard()
+        |> Enum.map(&Path.basename(&1, ".log"))
+        |> Enum.reduce(%{copied: 0, skipped: 0, failed: 0}, fn run_id, acc ->
+          cond do
+            stored?(transcript_key(run_id)) -> Map.update!(acc, :skipped, &(&1 + 1))
+            finalize(run_id) == :ok -> Map.update!(acc, :copied, &(&1 + 1))
+            true -> Map.update!(acc, :failed, &(&1 + 1))
+          end
+        end)
+
+      {:ok, totals}
+    else
+      {:error, :disabled}
+    end
+  end
+
   defp safely(fun) do
     fun.()
   rescue
