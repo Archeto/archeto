@@ -98,7 +98,10 @@ defmodule Archeto.PodMode.MemoryMirror do
       deleted =
         remote
         |> Map.keys()
-        |> Enum.reject(&Map.has_key?(local, String.replace_prefix(&1, @prefix, "")))
+        |> Enum.map(&{&1, String.replace_prefix(&1, @prefix, "")})
+        # A key pull skipped as unsafe is kept, never deleted silently.
+        |> Enum.filter(fn {_key, rel} -> safe_rel?(rel) and not Map.has_key?(local, rel) end)
+        |> Enum.map(&elem(&1, 0))
         |> Enum.count(&(store.delete(&1, store_opts(opts)) == :ok))
 
       {:ok, %{pushed: pushed, deleted: deleted}}

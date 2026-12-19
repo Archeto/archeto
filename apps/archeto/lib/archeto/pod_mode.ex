@@ -16,7 +16,7 @@ defmodule Archeto.PodMode do
   | memory root | mirrored from the ObjectStore at boot, written through on change (`Archeto.PodMode.MemoryMirror`) |
   | server log | stdout only: no file log (`log_to_file?/0`) |
   | node-checkout scratch | swept at boot (`Archeto.PodMode.Boot`) |
-  | `arb doctor` | `pod mode` rows: screenshot capture feasibility (bwrap, user namespaces) and coordinator PTY sessions unsupported |
+  | `arb doctor` | `pod mode` rows: screenshot capture feasibility (bwrap, user namespaces) and coordinator PTY sessions unsupported, and the install id (set and well formed) |
 
   ## Held kinds
 

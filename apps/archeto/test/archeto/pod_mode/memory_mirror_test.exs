@@ -23,6 +23,18 @@ defmodule Archeto.PodMode.MemoryMirrorTest.PartialStore do
   def delete(_key, _opts), do: raise("a push must never run before a successful pull")
 end
 
+defmodule Archeto.PodMode.MemoryMirrorTest.UnsafeKeyStore do
+  @moduledoc false
+  # The store lists a key pull skips (not a safe relative path); push must keep it.
+  def list(_prefix, _opts),
+    do:
+      {:ok,
+       [%{key: "memory/../escape.md", size: 1, last_modified: DateTime.utc_now(), etag: nil}]}
+
+  def put(_key, _body, _opts), do: :ok
+  def delete(key, _opts), do: raise("push must not delete #{key}")
+end
+
 defmodule Archeto.PodMode.MemoryMirrorTest do
   use ExUnit.Case, async: false
 
@@ -31,6 +43,7 @@ defmodule Archeto.PodMode.MemoryMirrorTest do
   alias Archeto.PodMode.MemoryMirror
   alias Archeto.PodMode.MemoryMirrorTest.PartialStore
   alias Archeto.PodMode.MemoryMirrorTest.UnreachableStore
+  alias Archeto.PodMode.MemoryMirrorTest.UnsafeKeyStore
 
   @moduletag :tmp_dir
 
@@ -94,6 +107,16 @@ defmodule Archeto.PodMode.MemoryMirrorTest do
     File.write!(Path.join(root, "a.md"), "done")
     assert {:ok, %{pushed: 1}} = MemoryMirror.push(root, config: config)
     assert Map.keys(remote(config)) == ["memory/a.md"]
+  end
+
+  test "push/2 keeps remote objects whose key pull rejected as unsafe", %{
+    root: root,
+    config: config
+  } do
+    File.write!(Path.join(root, "a.md"), "done")
+
+    assert {:ok, %{pushed: 1, deleted: 0}} =
+             MemoryMirror.push(root, config: config, object_store: UnsafeKeyStore)
   end
 
   test "pull/2 fails when any object cannot be fetched, so it never counts as pulled",
