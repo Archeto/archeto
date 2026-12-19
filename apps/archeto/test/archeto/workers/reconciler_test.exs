@@ -768,6 +768,39 @@ defmodule Archeto.Workers.ReconcilerTest do
     assert Message.inbox("admiral", workspace_id: ws.id) == []
   end
 
+  # bd-ljxebx: a ticket an operator stopped by hand has no PR to protect it, and the sweep
+  # used to resume it on the next boot anyway.
+  test "resume sweep leaves a bead the operator stopped by hand alone" do
+    ws = create_workspace()
+    stopped = create_issue(ws.id, %{state: :active})
+    other = create_issue(ws.id, %{state: :active})
+
+    Ash.create!(Run, %{
+      task_id: stopped.id,
+      repo: "arbiter",
+      workspace_id: ws.id,
+      state: :finished,
+      outcome: :stopped,
+      failure_reason: "operator_stop by alice",
+      started_at: DateTime.utc_now(),
+      output_lines: []
+    })
+
+    test_pid = self()
+
+    resume = fn %Issue{} = i ->
+      send(test_pid, {:resumed, i.id})
+      {:ok, %{task_id: i.id}}
+    end
+
+    assert {:ok, %{resumed: 1, escalated: 0}} =
+             Reconciler.reconcile_resumable_tasks(resume_fun: resume)
+
+    assert_received {:resumed, resumed_id}
+    assert resumed_id == other.id
+    refute_received {:resumed, _}
+  end
+
   test "escalates a mid-flight bead that cannot be safely resumed (no outpost)" do
     ws = create_workspace()
     issue = create_issue(ws.id, %{state: :active})

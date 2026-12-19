@@ -131,6 +131,8 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   require Logger
 
   @channel_annotation "channel"
+  # The reason `Archeto.NodeAgent.Backend.K8s.quiesce/1` cancels with (bd-ljxebx).
+  @quiesced "quiesced"
   @deadline_slack_s 1800
   @default_tick_ms 5_000
   @default_protect_s 60
@@ -328,6 +330,11 @@ defmodule Archeto.NodeAgent.K8s.Controller do
 
   def handle_call({:cancel, run, reason, opts}, _from, state) do
     case Map.fetch(state.runs, run) do
+      {:ok, %{phase: :exited} = entry} when reason == @quiesced ->
+        # The primary does not know this run: nobody will ack its exit (bd-ljxebx).
+        entry = %{entry | acked?: true}
+        {:reply, :ok, cleanup_exited(stop_follower(state, run), entry)}
+
       {:ok, entry} ->
         grace = if opts[:collect], do: grace_s(state), else: 0
         {:reply, :ok, put_entry(state, cancel_entry(state, entry, reason, grace))}
@@ -960,8 +967,21 @@ defmodule Archeto.NodeAgent.K8s.Controller do
     push(state, entry.run, "exit", payload)
     release(state, entry.run)
 
-    {%{entry | phase: :exited, state: :exited, exit: payload, exited_at: state.now_fun.()}, state}
+    {%{
+       entry
+       | phase: :exited,
+         state: :exited,
+         exit: payload,
+         exited_at: state.now_fun.(),
+         acked?: unwanted?(entry)
+     }, state}
   end
+
+  # bd-ljxebx: a run quiesced because the primary does not know it has no one to receive its
+  # exit, so no `exit_ack` will ever come. Waiting for one kept the entry (and the primary's
+  # count of it as live) for good: it counts as acked from the start, and goes with its pod.
+  defp unwanted?(%{cancelled: @quiesced}), do: true
+  defp unwanted?(_entry), do: false
 
   # The run never started: tell the primary, take the pod away.
   defp refuse(entry, reason, detail, state) do

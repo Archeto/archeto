@@ -170,6 +170,66 @@ defmodule Archeto.Board.AutopilotDeferredResumeTest do
     assert Autopilot.status(pid).deferred_resumes == []
   end
 
+  # bd-ljxebx: a capacity refusal at replay time (the node still counts a ghost run, the
+  # placement raced another dispatch) is a fact about the moment, not the ticket. Dropping
+  # it left the ticket In progress with nobody working it: "deferred resumes not retried".
+  test "a replay refused for capacity stays queued, in place, and is retried" do
+    {:ok, calls} = Agent.start_link(fn -> 0 end)
+
+    resume = fn task_id, _kind, _opts ->
+      case Agent.get_and_update(calls, &{&1, &1 + 1}) do
+        0 -> {:error, {:no_node_capacity, %{phrase: "node full"}}}
+        _ -> {:ok, %{task_id: task_id}}
+      end
+    end
+
+    {pid, free} = start(slots_free: 0, resume: resume)
+    :ok = Autopilot.defer_resume(pid, "bd-first", :resume, [])
+    :ok = Autopilot.defer_resume(pid, "bd-second", :resume, [])
+    free_slot(free)
+
+    assert {:deferred, "bd-first"} = Autopilot.tick(pid)
+    refute_received {:escalated, _, _, _}
+    assert Autopilot.deferred_resume_ids(pid) == ["bd-first", "bd-second"]
+
+    assert {:resumed, "bd-first"} = Autopilot.tick(pid)
+    assert {:resumed, "bd-second"} = Autopilot.tick(pid)
+    assert Autopilot.deferred_resume_ids(pid) == []
+  end
+
+  test "slot and account capacity refusals are retried too" do
+    for reason <- [{:slot_cap_full, %{}}, {:account_at_capacity, %{}}] do
+      {pid, free} = start(slots_free: 0, resume: fn _, _, _ -> {:error, reason} end)
+      :ok = Autopilot.defer_resume(pid, "bd-wait", :resume, [])
+      free_slot(free)
+
+      assert {:deferred, "bd-wait"} = Autopilot.tick(pid)
+      assert Autopilot.deferred_resume_ids(pid) == ["bd-wait"]
+    end
+  end
+
+  # bd-ljxebx: an operator who stopped a ticket by hand does not want it back because a
+  # restart queued an automatic resume for it.
+  test "a deferred resume of a ticket the operator stopped is dropped, not replayed" do
+    {pid, free} = start(slots_free: 0, operator_stopped: fn id -> id == "bd-stopped" end)
+
+    :ok = Autopilot.defer_resume(pid, "bd-stopped", :resume, resume_origin: :automatic)
+    :ok = Autopilot.defer_resume(pid, "bd-other", :resume, resume_origin: :automatic)
+    free_slot(free)
+
+    assert {:resumed, "bd-other"} = Autopilot.tick(pid)
+    refute_received {:resumed, "bd-stopped", _, _}
+    assert Autopilot.deferred_resume_ids(pid) == []
+  end
+
+  test "a human's deferred resume of a stopped ticket still replays" do
+    {pid, free} = start(slots_free: 0, operator_stopped: fn _ -> true end)
+    :ok = Autopilot.defer_resume(pid, "bd-stopped", :resume, resume_origin: :human)
+    free_slot(free)
+
+    assert {:resumed, "bd-stopped"} = Autopilot.tick(pid)
+  end
+
   test "a replay that finds the task already resumed or closed is dropped quietly" do
     {pid, free} =
       start(slots_free: 0, resume: fn _, _, _ -> {:error, {:worker_active, :running}} end)
