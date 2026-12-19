@@ -17,8 +17,9 @@ defmodule Archeto.Worker.Image.Composer do
        (`Composer.Layer`: fixed mtimes, ordering and ownership, each file re-hashed
        against its pin while it is written);
     3. the base's config with the set's labels and that layer's `diff_id`, and a manifest
-       of the base's layers plus that one (`Composer.Oci`: env, user, workdir and
-       entrypoint are the base's, as the generated Containerfile path leaves them);
+       of the base's layers plus that one (`Composer.Oci`: user, workdir and entrypoint
+       are the base's and the env is the base's plus `MIX_HOME`, exactly what the generated
+       Containerfile path gives the same base);
     4. **pushed to `nodes.registry`**, `<registry>/<repo-slug>/worker` (KH11), tag
        `<base12>-cli<set8>`: every base layer the private repository lacks is copied
        from the release registry (one at a time through a scratch file, checked against

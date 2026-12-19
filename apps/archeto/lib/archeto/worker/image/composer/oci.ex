@@ -3,20 +3,26 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   The image manifest and config of a pod-mode run image (bd-iy285l,
   `Archeto.Worker.Image.Composer`): the release worker base plus the one CLI layer.
 
-  ## The config is the base's, plus what the CLI layers change
+  ## The config is the base's, plus what the generated layers change
 
-  On a primary the CLI layers are `COPY` and `LABEL` instructions
-  (`Archeto.Worker.Image.Publisher.Pipeline.cli_layer_containerfile/3`), which change no
-  `Env`, `User`, `WorkingDir`, `Entrypoint` or `Cmd`. So the composed config is the base
+  On a primary the run image is the base, the generated toolchain layer
+  (`Archeto.Worker.Image.plan/3`: files copied in, and `ENV MIX_HOME`) and the CLI layers,
+  which are `COPY` and `LABEL` instructions
+  (`Archeto.Worker.Image.Publisher.Pipeline.cli_layer_containerfile/3`). None of them
+  touches `User`, `WorkingDir`, `Entrypoint` or `Cmd`. So the composed config is the base
   config read back field for field, with
 
+    * `MIX_HOME` (`Archeto.Worker.Image.mix_home/0`) set in `Env` as `ENV` sets it, the
+      one variable the toolchain layer adds (the k8s pod spec sets the same value, so a
+      pod's environment is the same either way);
     * the CLI set's labels (`Archeto.Worker.CliSet.labels/1`) over the base's, and
       `arbiter.base-image`, the digest-pinned base it was composed on;
     * the layer's `diff_id` appended to `rootfs.diff_ids`, and one `history` entry for it
       (only when the base has a history, whose entries must match its layers);
     * `created` at the epoch, as `podman build --timestamp 0` writes it.
 
-  `ComposerOciTest` holds this against the generated Containerfile path, field by field.
+  `Archeto.Worker.Image.Composer.OciTest` holds this against the generated Containerfile
+  path (`Image.plan/3`'s toolchain layer, then the CLI layers), field by field.
 
   ## The manifest
 
@@ -37,6 +43,7 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   """
 
   alias Archeto.Worker.CliSet
+  alias Archeto.Worker.Image
 
   @docker_manifest "application/vnd.docker.distribution.manifest.v2+json"
   @docker_list "application/vnd.docker.distribution.manifest.list.v2+json"
@@ -260,12 +267,23 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   defp composed_config(config, diff_ids, layer, labels, ref) do
     inner = Map.get(config, "config") || %{}
     labels = Map.merge(Map.get(inner, "Labels") || %{}, Map.new(labels ++ [{@base_label, ref}]))
+    env = put_env(Map.get(inner, "Env") || [], "MIX_HOME", Image.mix_home())
 
     config
-    |> Map.put("config", Map.put(inner, "Labels", labels))
+    |> Map.put("config", inner |> Map.put("Labels", labels) |> Map.put("Env", env))
     |> Map.put("created", @epoch)
     |> Map.put("rootfs", %{"type" => "layers", "diff_ids" => diff_ids ++ [layer.diff_id]})
     |> history()
+  end
+
+  # As `ENV` does: a variable already set is replaced where it is, a new one appended.
+  defp put_env(env, key, value) do
+    entry = key <> "=" <> value
+
+    case Enum.find_index(env, &String.starts_with?(&1, key <> "=")) do
+      nil -> env ++ [entry]
+      i -> List.replace_at(env, i, entry)
+    end
   end
 
   defp history(%{"history" => entries} = config) when is_list(entries) do

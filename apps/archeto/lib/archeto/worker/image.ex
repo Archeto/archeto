@@ -260,6 +260,14 @@ defmodule Archeto.Worker.Image do
   @spec contract_label() :: {String.t(), String.t()}
   def contract_label, do: {@contract_label, @contract_version}
 
+  @doc """
+  The `MIX_HOME` the generated toolchain layer sets and installs Hex and rebar into
+  (bd-40njjj); the k8s pod spec sets the same value. A pod-mode composed image carries it
+  too (`Archeto.Worker.Image.Composer.Oci`), so its env is the generated image's.
+  """
+  @spec mix_home() :: String.t()
+  def mix_home, do: @mix_home
+
   @doc "The local registry namespace of every Archeto dev image."
   @spec registry() :: String.t()
   def registry, do: @registry

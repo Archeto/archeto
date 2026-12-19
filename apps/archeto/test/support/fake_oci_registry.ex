@@ -100,9 +100,10 @@ defmodule Archeto.Test.FakeOciRegistry do
 
   @doc """
   Store a small worker-base-like image in `repo`: two gzip layers (`:seed` varies their
-  bytes), a config for `linux/<:arch>` (default `amd64`) whose `config` is the generated
-  base's (uid 10001, tini, `PATH` with `/opt/arbiter/cli`, the runtime contract label)
-  and a Docker schema 2 manifest tagged `:tags`. `%{digest, size, layers}`, `layers`
+  bytes), a config for `linux/<:arch>` (default `amd64`) whose `config` has every field
+  the composer must carry through unchanged (`Env` with `/opt/arbiter/cli` on `PATH`,
+  `User`, `WorkingDir`, `Entrypoint`, the runtime contract label) and a Docker schema 2
+  manifest tagged `:tags`. `%{digest, size, layers}`, `layers`
   being the manifest's descriptors.
   """
   def put_image(agent, host, repo, opts \\ []) do

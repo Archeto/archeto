@@ -84,15 +84,46 @@ defmodule Archeto.Worker.Image.Composer.OciTest do
     {image, Jason.decode!(image.config), Jason.decode!(image.manifest)}
   end
 
-  # The generated Containerfile path: one `COPY` layer per CLI in churn order, the last
-  # carrying the set's labels (`Pipeline.cli_layer_containerfile/3`), built on the base.
-  defp generated(base_config, set) do
+  # The generated Containerfile path on a primary: the toolchain layer `Image.plan/3`
+  # writes for a repo's `.tool-versions` (on the base), then one `COPY` layer per CLI in
+  # churn order, the last carrying the set's labels (`Pipeline.cli_layer_containerfile/3`).
+  defp generated(base_config, set, toolchain_containerfile) do
     last = List.last(set.clis)
+    config = ContainerfileConfig.apply(base_config, toolchain_containerfile)
 
-    Enum.reduce(set.clis, base_config, fn cli, config ->
+    Enum.reduce(set.clis, config, fn cli, config ->
       labels = if cli == last, do: CliSet.labels(set), else: []
       ContainerfileConfig.apply(config, Pipeline.cli_layer_containerfile(cli, "base", labels))
     end)
+  end
+
+  # What `Image.plan/3` plans for a repo with `.tool-versions` and no Containerfile.
+  defp toolchain_containerfile(tmp) do
+    repo = Path.join(tmp, "repo")
+    File.mkdir_p!(repo)
+
+    File.write!(
+      Path.join(repo, ".tool-versions"),
+      "erlang 29.1.1\nelixir 1.20.4-otp-29\nnodejs 22.11.0\n"
+    )
+
+    for args <- [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "init"]] do
+      {_, 0} =
+        System.cmd(
+          "git",
+          ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"] ++
+            args,
+          stderr_to_stdout: true
+        )
+    end
+
+    pin = {:ok, "sha256:" <> String.duplicate("a", 64)}
+
+    {:ok, plan} =
+      Image.plan(repo, "main", pod_mode: false, arb_otp: "29", resolver: fn _ -> pin end)
+
+    assert plan.source == :generated
+    plan.containerfile
   end
 
   describe "compose/3: the config" do
@@ -101,11 +132,14 @@ defmodule Archeto.Worker.Image.Composer.OciTest do
       set = set(tmp)
       base = base()
       {_image, composed, _manifest} = compose(base, set)
-      expected = generated(base.config, set)
+      expected = generated(base.config, set, toolchain_containerfile(tmp))
 
-      # Sanity: the base really is the release base (the CLI directory on PATH).
+      # Sanity: the base really is the release base (the CLI directory on PATH), and the
+      # toolchain layer's MIX_HOME (which the pod spec sets too) is in the reference.
       assert ["PATH=/opt/arbiter/cli:/usr/local/sbin:" <> _ | _] =
                Enum.filter(expected["config"]["Env"], &String.starts_with?(&1, "PATH="))
+
+      assert "MIX_HOME=/opt/toolchain/mix" in expected["config"]["Env"]
 
       for field <- ["Env", "User", "WorkingDir", "Entrypoint", "Cmd"] do
         assert Map.get(composed["config"], field) == Map.get(expected["config"], field),
