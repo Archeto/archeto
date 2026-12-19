@@ -115,8 +115,15 @@ defmodule ArchetoWeb.Api.ReleaseDeployControllerTest do
         assert %{"error" => %{"type" => "conflict", "message" => message}} =
                  json_response(conn, 409)
 
-        assert message == Archeto.PodMode.update_refusal()
+        assert message =~ "pod mode"
+        assert message =~ "helm upgrade"
+        assert message =~ "--reuse-values"
       end
+
+      # The version asked for is the one the helm command names.
+      conn = post(operator_conn(), "/api/release/deploy", %{version: "v1.2.3"})
+      assert %{"error" => %{"message" => named}} = json_response(conn, 409)
+      assert named =~ "--version 1.2.3 "
 
       refute_received {:cmd, "systemd-run", _}
     end

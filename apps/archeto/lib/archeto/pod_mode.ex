@@ -100,6 +100,21 @@ defmodule Archeto.PodMode do
   @spec update_refusal() :: String.t()
   def update_refusal, do: Archeto.Env.pod_mode_update_refusal()
 
+  @doc """
+  The `helm upgrade` command for `version` (K8S-7, bd-d7mksj), built from the release,
+  namespace, chart and image the chart put in this pod's env (`Archeto.HelmUpgrade`).
+  """
+  @spec helm_command(String.t() | nil) :: String.t()
+  def helm_command(version), do: Archeto.HelmUpgrade.command(version, Keyword.get(config(), :env))
+
+  @doc """
+  `update_refusal/0` plus the exact `helm upgrade` for `version`: what the REST route and
+  the dashboard answer with, so a refusal still says how to update.
+  """
+  @spec update_instructions(String.t() | nil) :: String.t()
+  def update_instructions(version),
+    do: Archeto.HelmUpgrade.instructions(version, Keyword.get(config(), :env))
+
   @doc "Whether the server writes a log file. In pod mode it logs to stdout only."
   @spec log_to_file?() :: boolean()
   def log_to_file?, do: not enabled?()

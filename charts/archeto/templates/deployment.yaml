@@ -122,6 +122,16 @@ spec:
             # K8S-14, Archeto.PodMode: the image is the release; one switch for the whole profile.
             - name: WARDMAST_POD_MODE
               value: "1"
+            # K8S-7: what the dashboard, `archeto server deploy` and doctor need to print the exact
+            # `helm upgrade` for a new version (Archeto.HelmUpgrade).
+            - name: ARCHETO_HELM_RELEASE
+              value: {{ .Release.Name | quote }}
+            - name: ARCHETO_HELM_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: ARCHETO_CHART_REF
+              value: {{ .Values.chartRef | quote }}
+            - name: ARCHETO_IMAGE
+              value: {{ include "archeto.image" . | quote }}
             {{- if .Values.installId.existingSecret }}
             {{- if .Values.installId.value }}
             {{- fail "installId: set only one of value and existingSecret" }}

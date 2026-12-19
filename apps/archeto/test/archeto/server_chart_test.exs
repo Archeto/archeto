@@ -145,6 +145,12 @@ defmodule Archeto.ServerChartTest do
       # K8S-14: no self-deploy / self-update: nothing in the chart turns them back on.
       refute Map.has_key?(env, "WARDMAST_LOCAL_MAX_WORKERS")
 
+      # K8S-7: the facts Archeto.HelmUpgrade prints the exact `helm upgrade` from.
+      assert env["ARCHETO_HELM_RELEASE"]["value"] == "archeto"
+      assert env["ARCHETO_HELM_NAMESPACE"]["value"] == "archeto"
+      assert env["ARCHETO_CHART_REF"]["value"] == "oci://ghcr.io/archeto/charts/archeto"
+      assert env["ARCHETO_IMAGE"]["value"] =~ "ghcr.io/archeto/archeto-server"
+
       assert server(deploy)["livenessProbe"]["httpGet"]["path"] == "/healthz"
       assert server(deploy)["readinessProbe"]["httpGet"]["path"] == "/readyz"
       assert server(deploy)["startupProbe"]["httpGet"]["path"] == "/healthz"

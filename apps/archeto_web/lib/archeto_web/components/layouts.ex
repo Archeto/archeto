@@ -281,6 +281,7 @@ defmodule ArchetoWeb.Layouts do
         deploy={@deploy}
         live_workers={@update_live_workers}
         install_instructions={install_instructions(@update)}
+        helm_command={helm_command(@update)}
         dismissed={dismissed_update(@update, @current_path)}
       />
       {render_slot(@inner_block)}
@@ -631,6 +632,9 @@ defmodule ArchetoWeb.Layouts do
   # How to update an install the in-app updater will not touch (a .deb); when
   # set, it replaces the Update button.
   attr :install_instructions, :string, default: nil
+  # In pod mode (Kubernetes) the image is the release: the exact `helm upgrade` for the
+  # new version replaces the Update button and the `arb server deploy` hint (K8S-7).
+  attr :helm_command, :string, default: nil
 
   def update_notice(assigns) do
     assigns =
@@ -664,10 +668,27 @@ defmodule ArchetoWeb.Layouts do
           >
             Release notes
           </a>
-          <span :if={is_nil(@install_instructions)}>
+          <span :if={is_nil(@install_instructions) and is_nil(@helm_command)}>
             · deploy with <code id="update-deploy-command">arb server deploy</code>
           </span>
         </p>
+        <div :if={@helm_command} id="update-helm" class="mt-1">
+          <p>This server runs on Kubernetes: the image is the release. Upgrade it with Helm:</p>
+          <div class="mt-1 flex items-start gap-1.5">
+            <code
+              id="update-helm-command"
+              class="min-w-0 flex-1 break-all rounded-[var(--radius-field)] bg-[var(--surface-chrome)] px-2 py-1 font-mono text-xs text-[var(--text-title)]"
+            >
+              {@helm_command}
+            </code>
+            <.copy_id
+              id={@helm_command}
+              dom_id="update-helm-copy"
+              label="Copy the helm upgrade command"
+              class="mt-1"
+            />
+          </div>
+        </div>
         <p :if={@install_instructions} id="update-managed-instructions" class="mt-1">
           {@install_instructions}
         </p>
@@ -692,7 +713,7 @@ defmodule ArchetoWeb.Layouts do
         </button>
       </.form>
       <.form
-        :if={@deploy_state != "running" and is_nil(@install_instructions)}
+        :if={@deploy_state != "running" and is_nil(@install_instructions) and is_nil(@helm_command)}
         for={%{}}
         as={:update}
         id="update-deploy-form"
@@ -907,10 +928,21 @@ defmodule ArchetoWeb.Layouts do
 
   # The how-to-update text for a desktop install managed another way (.deb), nil
   # otherwise — and only read when an update is on offer.
-  defp install_instructions(%{update_available?: true, latest: latest}),
-    do: Archeto.Release.InstallKind.update_instructions(latest)
+  # Pod mode shows the helm command (below) instead of the refusal text.
+  defp install_instructions(%{update_available?: true, latest: latest}) do
+    if Archeto.PodMode.enabled?(),
+      do: nil,
+      else: Archeto.Release.InstallKind.update_instructions(latest)
+  end
 
   defp install_instructions(_), do: nil
+
+  # The exact `helm upgrade` for the offered version, in pod mode only (K8S-7).
+  defp helm_command(%{update_available?: true, latest: latest}) do
+    if Archeto.PodMode.enabled?(), do: Archeto.PodMode.helm_command(latest)
+  end
+
+  defp helm_command(_), do: nil
 
   defp live_worker_count(true), do: Archeto.Release.SelfDeploy.live_worker_count()
   defp live_worker_count(_), do: 0
