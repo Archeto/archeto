@@ -1,0 +1,23 @@
+{{- /*
+The server must outrank everything that can be evicted around it: CI, the archeto-node worker pods
+and the archeto-node controller. Losing the server stops the whole board, so it is not preempted before
+any of them. The three floors are values (priorityClass.ci / nodeController / nodeWorker) so the chart can
+refuse a value that does not exceed them, and an operator whose CI class is higher says so.
+PriorityClass is cluster-scoped: a second install sets priorityClass.create=false and names this one.
+*/ -}}
+{{- if and .Values.priorityClass.create .Values.priorityClass.name }}
+{{- $floor := include "archeto.priorityFloor" . | int }}
+{{- if le (int .Values.priorityClass.value) $floor }}
+{{- fail (printf "priorityClass.value (%d) must exceed CI, the archeto-node controller and the archeto-node workers (highest %d): losing the server stops every run" (int .Values.priorityClass.value) $floor) }}
+{{- end }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ .Values.priorityClass.name }}
+  labels:
+    {{- include "archeto.labels" . | nindent 4 }}
+value: {{ int .Values.priorityClass.value }}
+preemptionPolicy: {{ .Values.priorityClass.preemptionPolicy }}
+globalDefault: false
+description: "Archeto server: it outranks CI and the archeto-node workers, so it is not preempted before them."
+{{- end }}

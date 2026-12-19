@@ -1,0 +1,22 @@
+{{- /*
+Only when /data must outlive the pod: SQLite (the database file) or objectStore.type=local. Never
+the source of truth on Postgres + an S3 object store, which is the default.
+*/ -}}
+{{- if and (include "archeto.dataPersistent" .) (not .Values.storage.data.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "archeto.dataClaimName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "archeto.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.storage.data.persistence.accessModes | nindent 4 }}
+  {{- with .Values.storage.data.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.data.persistence.size }}
+{{- end }}

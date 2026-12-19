@@ -1,0 +1,270 @@
+# archeto: the Archeto server (the primary) as one pod. docs/server-image.md,
+# docs/kubernetes-probes-and-drain.md, docs/object-store.md, Archeto.PodMode, Archeto.Leader.
+#
+# Unknown keys are an install error (values.schema.json), so a typo is not a silent default.
+# NOTHING HERE CARRIES A SECRET. The database password, the cloak key, SECRET_KEY_BASE, the
+# S3 keys, the tailscale auth key and (later) the license are referenced by Secret NAME and
+# key, or by a `*_REF` pointer (file:, aws-sm:, aws-ssm:, keychain:; Archeto.SecretRefs.External),
+# never given as a value. The chart renders no Secret that holds data.
+#
+# The server runs one writer: the pod is always one replica (not a value). On Postgres the
+# K8S-13 lease (Archeto.Leader) fences a second writer; on SQLite the volume is
+# ReadWriteOnce and the strategy is Recreate.
+
+# The server image. Tag defaults to the chart's appVersion, which is the release.
+image:
+  repository: ghcr.io/archeto/archeto-server
+  tag: ""
+  # A digest (sha256:...) wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+# Names of existing docker-registry Secrets for pulling the image (a mirror).
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Where `helm upgrade` finds this chart; printed by NOTES.txt.
+chartRef: oci://ghcr.io/archeto/charts/archeto
+
+server:
+  # PHX_HOST: the host the dashboard builds its own URLs with (the Ingress host or the
+  # tailnet name). Empty = the server's own default (localhost).
+  host: ""
+  # WARDMAST_PORT (the image default is 4848); the container port, probes and Service follow.
+  port: 4848
+
+# The pod-mode install id (K8S-14): the id the node containers are labelled with. A
+# replacement pod must keep it (a fresh one orphans them), so it comes from config, never
+# from the pod's own disk. Exactly one of `value` (not a secret; [a-z0-9]{16,64}, make one
+# with `openssl rand -hex 16`) or `existingSecret` (a Secret key holding it, mounted as a
+# file for WARDMAST_INSTALL_ID_FILE).
+installId:
+  value: ""
+  existingSecret: ""
+  key: install-id
+
+database:
+  # postgres  the server's native flavour and the one the published image is built for.
+  #           Several pods may start; the K8S-13 lease row keeps one writer.
+  # sqlite    DATABASE_PATH on a ReadWriteOnce volume, strategy Recreate. NEEDS a SQLite-flavour
+  #           server image (image.repository / image.tag): the published archeto-server image is
+  #           the Postgres flavour and refuses DATABASE_PATH. The database file is on one node's
+  #           disk, so this is not portable; it is for a lab or a single-node cluster.
+  type: postgres
+  # DB connection pool; empty = the server's default (10 on Postgres, 5 on SQLite).
+  poolSize: null
+  sqlite:
+    path: /data/archeto.db
+  postgres:
+    # Choose ONE source (Archeto.DbConfig refuses both):
+    #
+    # 1. A URI, held in a Secret (it carries the password) or pointed at by DATABASE_URL_REF.
+    uri:
+      existingSecret: ""
+      key: uri
+      ref: ""
+    # 2. Individual parts. Setting `host` selects this; the password is a Secret reference.
+    host: ""
+    port: 5432
+    user: archeto
+    name: archeto
+    # disable | require | verify-ca | verify-full
+    sslmode: require
+    passwordSecret:
+      existingSecret: ""
+      key: password
+      ref: ""
+    # A Secret key holding the CA certificate; mounted and passed as WARDMAST_DB_SSL_CA_FILE
+    # (parts only; put sslrootcert in the URI for source 1).
+    sslCa:
+      existingSecret: ""
+      key: ca.crt
+
+secrets:
+  # SECRET_KEY_BASE: `openssl rand -hex 32`. existingSecret + key, or ref (SECRET_KEY_BASE_REF).
+  secretKeyBase:
+    existingSecret: ""
+    key: secret-key-base
+    ref: ""
+  # WARDMAST_CLOAK_KEY, the 32-byte base64 key that encrypts stored secrets (docs/cloak-key-rotation.md):
+  # existingSecret + key, or ref (WARDMAST_CLOAK_KEY_REF). Losing it makes every stored secret unreadable.
+  cloakKey:
+    existingSecret: ""
+    key: cloak-key
+    ref: ""
+
+# Further plain environment variables, verbatim `name`/`value` pairs.
+extraEnv: []
+# Further secret-bearing variables, by reference. Each entry is `name` plus either
+# `existingSecret` + `key` (rendered as NAME from the Secret) or `ref` (rendered as NAME_REF).
+# This is where the license goes once the server reads one.
+#   - name: WARDMAST_SOME_SECRET
+#     existingSecret: archeto-extra
+#     key: some-secret
+extraSecretEnv: []
+
+# Object store (docs/object-store.md, K8S-8): attachments, run transcripts, the session
+# archive, home-clone bundles and the memory mirror live here so they outlive the pod and
+# the node. Do not point it at node-local storage (a single-replica MinIO on local-path).
+objectStore:
+  # s3     any S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2, MinIO on replicated storage
+  # local  files under <data home>/objects: needs storage.data.persistence.enabled, else it dies with the pod
+  type: s3
+  endpoint: ""
+  bucket: ""
+  region: ""
+  # A key prefix inside the bucket (one bucket for several installs).
+  prefix: ""
+  # null = the server's default (false for AWS, true once an endpoint is set).
+  pathStyle: null
+  credentials:
+    # A Secret holding the access key pair. Empty = the ambient AWS chain (an IAM role on the
+    # service account, see serviceAccount.annotations, or the node's instance role).
+    existingSecret: ""
+    accessKeyIdKey: access-key-id
+    secretAccessKeyKey: secret-access-key
+    # Optional key of a session token in the same Secret.
+    sessionTokenKey: ""
+    # Or pointers instead of a Secret (WARDMAST_OBJECT_STORE_*_REF).
+    accessKeyIdRef: ""
+    secretAccessKeyRef: ""
+
+storage:
+  # The data home, /data: HOME, git/ssh config, output logs, previews. Disposable (emptyDir) by
+  # default: the source of truth is Postgres plus the object store, never this volume.
+  data:
+    sizeLimit: 5Gi
+    persistence:
+      # Forced on by database.type=sqlite. Otherwise only for objectStore.type=local.
+      enabled: false
+      size: 20Gi
+      storageClass: ""
+      accessModes: [ReadWriteOnce]
+      # Use an existing PersistentVolumeClaim instead of creating one.
+      existingClaim: ""
+  # WARDMAST_CACHE_ROOT (/data/cache): the cloned repos and the worktrees. Lost with the pod and
+  # rebuilt at boot (K8S-11 clones, K8S-12 bundles). Never a source of truth.
+  cache:
+    # emptyDir    node disk, counted against ephemeral-storage
+    # ephemeral   a generic ephemeral volume (a CSI/network disk that lives and dies with the pod)
+    type: emptyDir
+    size: 20Gi
+    # emptyDir.medium, "" (disk) or Memory.
+    medium: ""
+    # ephemeral only; empty = the cluster's default class.
+    storageClass: ""
+
+# The server pod. Pod mode (WARDMAST_POD_MODE=1, Archeto.PodMode) is always on: self-deploy and
+# self-update refuse (the image is the release), the pod's own worker cap is 0 and worker.placement
+# is remote_only until the workspace sets it, so runs go to archeto-node controllers.
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+  limits: {memory: 2Gi}
+
+# Pod lifecycle: Archeto.Shutdown (apps/archeto/lib/archeto/shutdown.ex, `@default_drain_delay_ms`
+# 5000 and `@default_grace_ms` 25000, docs/kubernetes-probes-and-drain.md "SIGTERM drain"): readiness
+# flips to 503 at once, the node stops after the drain delay and the VM halts at the grace. Kubernetes
+# must allow a few seconds more than that grace, so 30 s. If the server's grace_ms is raised, raise
+# this with it (keep it a few seconds above).
+terminationGracePeriodSeconds: 30
+
+probes:
+  # /healthz never touches the database, so a database outage never restarts the pod.
+  startup: {periodSeconds: 5, failureThreshold: 30}
+  liveness: {periodSeconds: 10, timeoutSeconds: 2, failureThreshold: 3}
+  # /readyz is 503 while draining, when the database is down, and on a standby that does not hold
+  # the lease; failureThreshold 1 lets the drain's 503 take the pod out of the Service at once.
+  readiness: {periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 1}
+
+# auto = Recreate on SQLite, RollingUpdate (maxSurge 1, maxUnavailable 1) on Postgres: the new pod
+# starts as a standby and takes the lease when the old one releases it on its drain. Recreate is
+# also accepted on Postgres; RollingUpdate on SQLite is refused (a second writer on one file).
+strategy:
+  type: auto
+
+# The server outranks CI and the worker pods so it is never the one preempted (README
+# "Priority"). The object is cluster-scoped and shared: a second install in the cluster sets
+# create=false and names the first one's class. user-defined classes cap at 1000000000.
+priorityClass:
+  create: true
+  name: archeto-server
+  value: 10000
+  preemptionPolicy: PreemptLowerPriority
+  # What the value must exceed; the chart refuses less. Raise `ci` if your CI class is higher.
+  ci: 0
+  nodeController: 1000
+  nodeWorker: -100
+
+scheduling:
+  # A node name (kubernetes.io/hostname) to PREFER, not require: if a warm cache is on that node,
+  # the scheduler puts the pod back there, and if the node is gone it goes anywhere.
+  preferNode: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+podAnnotations: {}
+podLabels: {}
+
+# Extra volumes and mounts for the server container, e.g. a Secret mounted for a
+# `*_REF=file:/...` pointer.
+extraVolumes: []
+extraVolumeMounts: []
+
+serviceAccount:
+  create: true
+  # Empty = the chart's fullname.
+  name: ""
+  # e.g. eks.amazonaws.com/role-arn for the ambient AWS chain.
+  annotations: {}
+
+# The dashboard has its own login but no TLS: do not expose the Service publicly. Put it behind
+# the tailnet sidecar below, or an Ingress that terminates TLS.
+service:
+  enabled: true
+  type: ClusterIP
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  path: /
+  pathType: Prefix
+  tls:
+    # Empty = no tls block (TLS terminated elsewhere).
+    secretName: ""
+
+# An optional userspace Tailscale sidecar (no NET_ADMIN) that serves the dashboard on the tailnet
+# over HTTPS (`tailscale serve` to the server's loopback port). Its auth key and its node state
+# live in Secrets. The alternative is the Service/Ingress above.
+tailscale:
+  enabled: false
+  # The tailnet machine name. Empty = the chart's fullname.
+  hostname: ""
+  authKey:
+    # A Secret with the key below: reusable or ephemeral, pre-authorised. Required when enabled.
+    existingSecret: ""
+    key: authkey
+  state:
+    # The Secret the sidecar keeps its node identity in (TS_KUBE_SECRET). Empty = <fullname>-tailscale-state.
+    # create=true renders it empty (the sidecar fills it); create=false uses one you made.
+    secretName: ""
+    create: true
+  # --advertise-tags for the node; empty = none (the auth key's own tags apply).
+  tags: []
+  # WARDMAST_DASHBOARD_TAILSCALE_LOGINS: tailnet logins allowed into the dashboard through
+  # `tailscale serve` (docs/remote-access.md). Empty = none: nobody gets in by identity.
+  dashboardLogins: []
+  # Serve the server over HTTPS on the tailnet name (TS_SERVE_CONFIG). Off = join the tailnet only.
+  serve: true
+  image:
+    repository: ghcr.io/tailscale/tailscale
+    tag: v1.104.1
+    digest: sha256:87c55d6be56ad85b3d8bceca5f87f73de288c609131460dd1be1874c250cc41d
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}

@@ -1,0 +1,27 @@
+# Postgres by parts: host, port, user, database and sslmode are plain config; the password
+# comes from an existing Secret.
+installId:
+  value: a1b2c3d4e5f60718a1b2c3d4e5f60718
+database:
+  type: postgres
+  postgres:
+    host: pg.db.svc
+    port: 5432
+    user: archeto
+    name: archeto
+    sslmode: require
+    passwordSecret:
+      existingSecret: archeto-db
+      key: password
+secrets:
+  secretKeyBase:
+    existingSecret: archeto-secrets
+  cloakKey:
+    existingSecret: archeto-secrets
+objectStore:
+  type: s3
+  endpoint: https://s3.example.test
+  bucket: archeto-data
+  region: auto
+  credentials:
+    existingSecret: archeto-objects

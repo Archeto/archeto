@@ -1,0 +1,19 @@
+apiVersion: v2
+name: archeto
+description: >-
+  The Archeto server (the primary): Postgres or SQLite, an S3-compatible object store,
+  an optional Tailscale sidecar or Ingress, probes, drain and a PriorityClass. Runs
+  workers on a cluster through the archeto-node chart.
+type: application
+# The release workflow stamps `version` and `appVersion` with the release being cut
+# (`helm package --version X --app-version X`), so a chart is never older or newer than
+# the archeto-server image it installs. These are the development placeholders.
+version: 0.0.0
+appVersion: 0.0.0
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/Archeto/archeto
+sources:
+  - https://github.com/Archeto/archeto
+keywords:
+  - archeto
+  - server

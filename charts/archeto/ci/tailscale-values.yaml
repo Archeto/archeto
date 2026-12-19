@@ -1,0 +1,27 @@
+# The optional tailscale sidecar: the auth key and the node state live in Secrets.
+installId:
+  value: a1b2c3d4e5f60718a1b2c3d4e5f60718
+database:
+  type: postgres
+  postgres:
+    uri:
+      existingSecret: archeto-db
+secrets:
+  secretKeyBase:
+    existingSecret: archeto-secrets
+  cloakKey:
+    existingSecret: archeto-secrets
+objectStore:
+  type: s3
+  bucket: archeto-data
+  credentials:
+    existingSecret: archeto-objects
+service:
+  enabled: false
+tailscale:
+  enabled: true
+  hostname: archeto
+  authKey:
+    existingSecret: archeto-tailscale-auth
+  tags: [tag:archeto-server]
+  dashboardLogins: [ops@example.test]

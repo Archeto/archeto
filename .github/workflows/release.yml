@@ -2042,6 +2042,9 @@ jobs:
             echo "SERVER=ghcr.io/${OWNER}/archeto-server"
             echo "VERSION=${VERSION}"
           } >> "$GITHUB_ENV"
+          # CHARTS (oci://ghcr.io/${OWNER}/charts) and SERVER_CHART_REPO, the same names the
+          # archeto-node chart is published under (K8S-6, bd-2n3eur).
+          scripts/release-ghcr-names.sh "${OWNER}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -2102,6 +2105,26 @@ jobs:
             org.opencontainers.image.description=Archeto server (open-core release)
             arbiter.base-image=${{ env.BASE_IMAGE }}
 
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Package and push the server chart
+        # K8S-6 (bd-2n3eur): charts/archeto, published next to archeto-node as
+        # oci://ghcr.io/<owner>/charts/archeto:<version>. After the image push, so a chart
+        # never names an image that is not there; its `version` and `appVersion` are the
+        # release, and the image tag defaults to its appVersion.
+        id: chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm lint --strict charts/archeto -f charts/archeto/ci/postgres-uri-values.yaml
+          helm package charts/archeto --version "${VERSION}" --app-version "${VERSION}" --destination dist
+          echo "${GH_TOKEN}" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          helm push "dist/archeto-${VERSION}.tgz" "${CHARTS}" 2>&1 | tee "${RUNNER_TEMP}/helm-push-server.log"
+          DIGEST="$(sed -n 's/^Digest: //p' "${RUNNER_TEMP}/helm-push-server.log")"
+          test -n "${DIGEST}" || { echo "helm push printed no digest" >&2; exit 1; }
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
       - name: Install cosign
         if: env.SIGN == 'true'
         uses: sigstore/cosign-installer@v3
@@ -2111,12 +2134,14 @@ jobs:
         # Same identity and verification as the other images (see publish-oci).
         run: |
           cosign sign --yes "${SERVER}@${{ steps.push.outputs.digest }}"
+          cosign sign --yes "${SERVER_CHART_REPO}@${{ steps.chart.outputs.digest }}"
 
       - name: Summary
         run: |
           {
             echo "### Server image for ${TAG}"
             echo "- server: \`${SERVER}:${VERSION}@${{ steps.push.outputs.digest }}\`"
+            echo "- chart: \`${CHARTS}/archeto:${VERSION}@${{ steps.chart.outputs.digest }}\`"
             echo "- base: \`${BASE_IMAGE}\`"
             echo "- cosign: ${SIGN}"
             echo

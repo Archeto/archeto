@@ -745,7 +745,8 @@ jobs:
 
   # The wardmast-node Helm chart (bd-2u4lpp, docs/design/remote-workers.md §20.5):
   # `helm lint --strict`, `helm template` for every mode and reach variant piped through
-  # kubeconform, and the renders the schema must refuse. No Elixir toolchain needed.
+  # kubeconform, and the renders the schema must refuse. Since K8S-6 (bd-2n3eur) the same
+  # script also checks charts/archeto (the server chart) for each ci/ value set. No Elixir toolchain needed.
   # helm_chart_test.exs also renders the chart wherever `helm` is on PATH (the test shards use
   # the runner image's); where it is absent those tests skip and this job is the gate.
   helm-chart:
