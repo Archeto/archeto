@@ -1,4 +1,4 @@
-# Rotating `WARDMAST_CLOAK_KEY`
+# Rotating `ARCHETO_CLOAK_KEY`
 
 Runbook for rotating the AES-256-GCM key `Archeto.Vault` uses to encrypt
 `ash_cloak`-protected columns at rest (`workspaces.encrypted_secrets`,
@@ -17,16 +17,16 @@ This is Cloak's native two-cipher rotation: the new key becomes `:default`
 every row has been re-encrypted, then it's dropped.
 
 Ciphertext is tagged with a **generation number** (`AES.GCM.V<n>`), tracked
-by `WARDMAST_CLOAK_KEY_GENERATION` (defaults to `1` — an install that has
+by `ARCHETO_CLOAK_KEY_GENERATION` (defaults to `1` — an install that has
 never rotated needs no rotation env vars at all, and this ticket's code
 change alone is a no-op for it). This is what makes the procedure below
 repeatable for a *future* rotation too, not just this one: each rotation
 just bumps the generation by one.
 
 **The three rotation env vars must change together, in the same deploy** —
-`WARDMAST_CLOAK_KEY`, `WARDMAST_CLOAK_KEY_OLD`, and
-`WARDMAST_CLOAK_KEY_GENERATION`. Bumping the generation without also setting
-`WARDMAST_CLOAK_KEY_OLD` (or vice versa) leaves the previous generation's
+`ARCHETO_CLOAK_KEY`, `ARCHETO_CLOAK_KEY_OLD`, and
+`ARCHETO_CLOAK_KEY_GENERATION`. Bumping the generation without also setting
+`ARCHETO_CLOAK_KEY_OLD` (or vice versa) leaves the previous generation's
 data without a matching cipher — nothing decrypts it. See
 `Archeto.Vault`'s moduledoc for the full mechanics.
 
@@ -38,15 +38,15 @@ Rotating from generation N to N+1:
 
    ```sh
    NEW_KEY="$(openssl rand -base64 32)"
-   OLD_KEY="$WARDMAST_CLOAK_KEY"   # the currently-deployed (generation N) key
+   OLD_KEY="$ARCHETO_CLOAK_KEY"   # the currently-deployed (generation N) key
    ```
 
 2. **Deploy with all three rotation vars set together**:
 
    ```sh
-   WARDMAST_CLOAK_KEY="$NEW_KEY"
-   WARDMAST_CLOAK_KEY_OLD="$OLD_KEY"
-   WARDMAST_CLOAK_KEY_GENERATION="<N+1>"
+   ARCHETO_CLOAK_KEY="$NEW_KEY"
+   ARCHETO_CLOAK_KEY_OLD="$OLD_KEY"
+   ARCHETO_CLOAK_KEY_GENERATION="<N+1>"
    ```
 
    On boot, `Archeto.Vault.init/1` now registers **two** ciphers: `:default`
@@ -81,8 +81,8 @@ Rotating from generation N to N+1:
    mix archeto.rotate_cloak_key --verify
    ```
 
-6. **Drop the old key** — remove `WARDMAST_CLOAK_KEY_OLD` from the
-   environment, **leave `WARDMAST_CLOAK_KEY_GENERATION` at `<N+1>`
+6. **Drop the old key** — remove `ARCHETO_CLOAK_KEY_OLD` from the
+   environment, **leave `ARCHETO_CLOAK_KEY_GENERATION` at `<N+1>`
    permanently**, and redeploy. `Archeto.Vault.init/1` then registers only
    the `:default` cipher (still tag `AES.GCM.V<N+1>`, matching the now
    fully-migrated data); the retired key is no longer reachable from a
@@ -109,9 +109,9 @@ Rotating from generation N to N+1:
 
 ## Keeping the keys out of the env file
 
-`WARDMAST_CLOAK_KEY` and `WARDMAST_CLOAK_KEY_OLD` can be given as secret-manager
-pointers (`WARDMAST_CLOAK_KEY_REF`, `WARDMAST_CLOAK_KEY_OLD_REF`, e.g.
+`ARCHETO_CLOAK_KEY` and `ARCHETO_CLOAK_KEY_OLD` can be given as secret-manager
+pointers (`ARCHETO_CLOAK_KEY_REF`, `ARCHETO_CLOAK_KEY_OLD_REF`, e.g.
 `aws-sm:prod/arbiter#cloak_key`), so the env file holds no key material. The
 rotation steps are the same — update the secret behind each pointer instead of
-the env file — and `WARDMAST_CLOAK_KEY_GENERATION` stays an inline number. See
+the env file — and `ARCHETO_CLOAK_KEY_GENERATION` stays an inline number. See
 `docs/secrets-at-rest.md`.

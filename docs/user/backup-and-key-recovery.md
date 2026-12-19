@@ -5,10 +5,10 @@ Two things matter, and they are different:
 | What | Where | If you lose it |
 | --- | --- | --- |
 | **The database** — tickets, runs, settings, encrypted secrets | one SQLite file in the data home | Your history and configuration are gone |
-| **The encryption key** (`WARDMAST_CLOAK_KEY`, the "Cloak key") | the OS keychain (desktop app) or `archeto.env` / a secret manager (server) | Every stored secret — tracker tokens, provider credentials — is permanently unreadable. The database itself still opens. |
+| **The encryption key** (`ARCHETO_CLOAK_KEY`, the "Cloak key") | the OS keychain (desktop app) or `archeto.env` / a secret manager (server) | Every stored secret — tracker tokens, provider credentials — is permanently unreadable. The database itself still opens. |
 
-The data home is `~/.archeto` for a server install, `~/.wardmast` for the Linux desktop app <!-- rename:keep: the desktop shell's functional data home -->, or
-`~/Library/Application Support/Wardmast` for the macOS app. A database backup
+The data home is `~/.archeto` for a server install, the app's own data directory
+for the desktop app (on macOS, a folder under `~/Library/Application Support`). A database backup
 without the key cannot restore your secrets, and the key without a database
 restores nothing, so keep both.
 
@@ -29,9 +29,9 @@ again, delete `cloak-key-backup.json` from the data home.
 
 `archeto server doctor` shows a `key backup` warning until a backup is recorded.
 
-**On a server install** the key is the `WARDMAST_CLOAK_KEY` line in
+**On a server install** the key is the `ARCHETO_CLOAK_KEY` line in
 `<data home>/archeto.env`. Copy that value to your password manager. If you
-use a secret manager pointer (`WARDMAST_CLOAK_KEY_REF`), the key lives there
+use a secret manager pointer (`ARCHETO_CLOAK_KEY_REF`), the key lives there
 and you back it up with that service. See [secrets at rest](../secrets-at-rest.md).
 
 ## Back up the database
