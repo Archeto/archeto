@@ -9,9 +9,9 @@ defmodule ArchetoCli.Scripts.RenderHomebrewTest do
   @script Path.expand("../../../../scripts/render-homebrew.sh", __DIR__)
   @dmg_sha String.duplicate("a1", 32)
   @intel_sha String.duplicate("c3", 32)
-  @intel_dmg "Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
+  @intel_dmg "Archeto-1.2.3-macos-x86_64-unsigned.dmg"
   @cli_sha String.duplicate("b2", 32)
-  @dmg "Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+  @dmg "Archeto-1.2.3-macos-arm64-unsigned.dmg"
 
   defp render(args) do
     System.cmd("bash", [@script | args], stderr_to_stdout: true)

@@ -428,7 +428,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   clear is announced on the `inbox` topic. A no-op when nothing is active.
   Best-effort, returns `:ok`.
   """
-  @spec credential_restored(%{workspace_id: String.t()}, module(), atom()) :: :ok
+  @spec credential_restored(%{workspace_id: String.t() | nil}, module(), atom()) :: :ok
   def credential_restored(snapshot, adapter),
     do: credential_restored(snapshot, adapter, :worker_report)
 
@@ -462,8 +462,16 @@ defmodule Archeto.Messages.CoordinatorNotifier do
       :ok
   end
 
-  # A credential episode is finer than its kind — one per adapter and source.
-  defp credential_alert_key(adapter, source), do: "#{inspect(adapter)}:#{source}"
+  @doc """
+  The stable system-alert key of a credential episode: the adapter's short
+  lowercase name and the detection source (`"gemini:usage_poll"`). Never
+  `inspect(module)`, which a namespace rename silently orphans.
+  """
+  @spec credential_alert_key(module(), atom()) :: String.t()
+  def credential_alert_key(adapter, source) do
+    name = adapter |> Module.split() |> List.last() |> String.downcase()
+    "#{name}:#{source}"
+  end
 
   # System alerts (bd-7gt8rm) go through `Archeto.Alerts`, which folds a repeat
   # into the active row — so no circuit breaker: a repeat cannot add a row.

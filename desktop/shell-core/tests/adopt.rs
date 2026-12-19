@@ -222,7 +222,8 @@ fn assert_reused_pid_is_not_touched(name: &str, expected: &str, foreign_version:
     );
     assert!(
         release_lock::pid_alive(foreign.pid),
-        "foreign server was signalled"
+        "foreign server was signalled; its log: {:?}",
+        std::fs::read_to_string(&foreign_log)
     );
     let foreign_lines: Vec<String> = std::fs::read_to_string(&foreign_log)
         .unwrap()

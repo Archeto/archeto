@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Wardmast",
+  "productName": "Archeto",
   "version": "0.0.0",
   "identifier": "dev.arbiter.desktop",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Wardmast",
+        "title": "Archeto",
         "url": "index.html",
         "width": 1280,
         "height": 820

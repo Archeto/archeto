@@ -313,7 +313,7 @@ impl Release {
         if let Some(home) = &config.data_home {
             // The release must use the very directory the pidfile lives in.
             cmd.env("WARDMAST_DATA_HOME", home);
-            // Installed .deb (/usr/lib/Wardmast/release) and AppImage FUSE mounts
+            // Installed .deb (/usr/lib/Archeto/release) and AppImage FUSE mounts
             // are read-only, so give Mix a writable RELEASE_TMP under data_home
             // unless the operator already set one.
             let has_release_tmp = config.release.env.iter().any(|(k, _)| k == "RELEASE_TMP")
@@ -570,7 +570,7 @@ fn claim(config: &Config, shared: &Shared, rx: &Receiver<Cmd>) -> Claim {
                     None => {
                         return Claim::Refused(format!(
                             "pid {} holds the data home and answers on port {}, but not as an \
-                             Wardmast release; stop it, or delete {} if it is stale",
+                             Archeto release; stop it, or delete {} if it is stale",
                             rec.pid,
                             rec.port,
                             release_lock::pidfile_path(home).display()

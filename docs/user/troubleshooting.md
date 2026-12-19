@@ -24,8 +24,8 @@ log, with secrets redacted. Read it before you attach it anywhere.
 ## `archeto` cannot reach the server
 
 - Is the server running? Desktop app: is it open (tray icon)? Service:
-  `systemctl --user status wardmast.service`, or on macOS
-  `launchctl print gui/$(id -u)/com.wardmast.server`.
+  `systemctl --user status archeto.service`, or on macOS
+  `launchctl print gui/$(id -u)/com.archeto.server`.
 - Wrong data home or port. The desktop app on macOS keeps data in
   `~/Library/Application Support/Wardmast`; point the CLI there with
   `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
@@ -39,7 +39,7 @@ log, with secrets redacted. Read it before you attach it anywhere.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Boot fails mentioning `WARDMAST_CLOAK_KEY` | The encryption key is missing or its pointer cannot be resolved. Server install: add the key to `wardmast.env`. Restore it from your backup if you lost it ([key recovery](backup-and-key-recovery.md)). |
+| Boot fails mentioning `WARDMAST_CLOAK_KEY` | The encryption key is missing or its pointer cannot be resolved. Server install: add the key to `archeto.env`. Restore it from your backup if you lost it ([key recovery](backup-and-key-recovery.md)). |
 | Desktop app refuses to start, naming a keychain item | Keychain locked or unreachable, or the item is missing. Unlock it, or restore the item from your key backup. On Linux this needs a running Secret Service and `secret-tool`. |
 | Desktop app refuses, naming `wardmast.service` | A systemd service already runs on the same data home. Stop it (`systemctl --user stop wardmast.service`). |
 | Desktop window shows a failure page with output | The server did not become ready after three tries. Read the output, fix, and press **Try again**. Quit still works. |
@@ -47,7 +47,7 @@ log, with secrets redacted. Read it before you attach it anywhere.
 | macOS: "cannot be opened because the developer cannot be verified" | The app or tarball is unsigned or quarantined. Only after the checksum matched, clear it: `xattr -dr com.apple.quarantine <path>`. See [running on macOS](../running-on-macos.md). |
 
 Logs: the journal for a systemd service
-(`journalctl --user -u wardmast.service -f`); `<data home>/log/wardmast.log`
+(`journalctl --user -u archeto.service -f`); `<data home>/log/archeto.log`
 for a macOS launchd service; the desktop app shows the tail of the release
 output when boot fails.
 

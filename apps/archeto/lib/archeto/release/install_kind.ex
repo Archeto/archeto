@@ -128,8 +128,8 @@ defmodule Archeto.Release.InstallKind do
       "deb" ->
         file =
           if tag,
-            do: "Wardmast-#{tag}-linux-x86_64.deb",
-            else: "Wardmast-<version>-linux-x86_64.deb"
+            do: "Archeto-#{tag}-linux-x86_64.deb",
+            else: "Archeto-<version>-linux-x86_64.deb"
 
         "Installed from a .deb, so apt manages it: download #{file} from the release page " <>
           "and run `sudo apt install ./#{file}`."

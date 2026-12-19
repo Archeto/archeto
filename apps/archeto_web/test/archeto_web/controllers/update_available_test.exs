@@ -453,7 +453,7 @@ defmodule ArchetoWeb.UpdateAvailableTest do
       assert Enum.count(LazyHTML.query(doc, "#update-managed-instructions")) == 1
 
       text = doc |> LazyHTML.query("#update-managed-instructions") |> LazyHTML.text()
-      assert text =~ "sudo apt install ./Wardmast-v99.0.0-linux-x86_64.deb"
+      assert text =~ "sudo apt install ./Archeto-v99.0.0-linux-x86_64.deb"
     end
 
     test "an AppImage keeps the Update button", %{conn: conn, home: home} do
