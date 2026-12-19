@@ -24,6 +24,7 @@ defmodule Archeto.Nodes.ClusterInstall do
   alias Archeto.Nodes.Agent
   alias Archeto.Nodes.InstallId
   alias Archeto.Settings
+  alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.Publisher
   alias Archeto.Worker.Image.PublishLedger
 
@@ -32,6 +33,10 @@ defmodule Archeto.Nodes.ClusterInstall do
   @default_chart "oci://ghcr.io/archeto/charts/archeto-node"
   # Where release CI publishes the controller image (`.github/workflows/release.yml`).
   @default_controller_image "ghcr.io/archeto/archeto-controller"
+
+  @doc "Where release CI publishes the controller image (no tag), before boundary-mode rewriting."
+  @spec default_controller_image() :: String.t()
+  def default_controller_image, do: @default_controller_image
 
   @type helm_command :: %{values_url: String.t(), install_command: String.t()}
 
@@ -217,7 +222,10 @@ defmodule Archeto.Nodes.ClusterInstall do
     Enum.find_value([:worker, :controller], fn kind ->
       Enum.find_value(published, fn
         %{kind: ^kind, ref: ref} when is_binary(ref) ->
-          if String.starts_with?(ref, registry <> "/"), do: ref
+          # A pod-mode server names the release's own images, by digest, where release
+          # CI put them (`Image.PodImages`): under no `nodes.registry`, and still the
+          # canary's image.
+          if String.starts_with?(ref, registry <> "/") or PodImages.release_ref?(ref), do: ref
 
         _ ->
           nil
