@@ -338,6 +338,117 @@ defmodule Archeto.Worker.Image.Registry do
     end)
   end
 
+  @accept_manifests Enum.join(
+                      [
+                        "application/vnd.oci.image.index.v1+json",
+                        "application/vnd.oci.image.manifest.v1+json",
+                        "application/vnd.docker.distribution.manifest.list.v2+json",
+                        "application/vnd.docker.distribution.manifest.v2+json"
+                      ],
+                      ", "
+                    )
+
+  @doc """
+  The digest a registry gives `reference` (a tag or a digest) of `path` on `host`, read
+  with a `HEAD /v2/<path>/manifests/<reference>` over HTTP alone: no podman, no skopeo
+  (a server in a pod has neither, bd-yprynn). A 401 with a bearer realm is followed by
+  one token request for `repository:<path>:pull`, anonymous unless `opts[:auth]`
+  (`{user, password}`) is given, and one retry.
+
+  `{:ok, "sha256:…"}`, or `{:error, :not_found | {:denied, status} | :no_digest |
+  {:unreachable, reason} | {:http_status, status}}`. Options: `:insecure?` (also try
+  plain http), `:auth`, `:req_options` (merged into every request; a `:plug` in tests).
+  """
+  @spec manifest_digest(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, String.t()}
+          | {:error,
+             :not_found
+             | :no_digest
+             | {:denied, pos_integer()}
+             | {:unreachable, term()}
+             | {:http_status, pos_integer()}}
+  def manifest_digest(host, path, reference, opts \\ []) do
+    cfg = %__MODULE__{registry: host, host: host, insecure?: Keyword.get(opts, :insecure?, false)}
+
+    Enum.reduce_while(schemes(cfg), {:error, {:unreachable, :no_scheme}}, fn scheme, _ ->
+      case head_manifest("#{scheme}://#{host}", path, reference, cfg, opts) do
+        {:error, {:unreachable, _}} = error -> {:cont, error}
+        answer -> {:halt, answer}
+      end
+    end)
+  end
+
+  defp head_manifest(base, path, reference, cfg, opts) do
+    url = "#{base}/v2/#{path}/manifests/#{reference}"
+    extra = [method: :head, headers: [accept: @accept_manifests]]
+
+    case request(url, cfg, extra, opts) do
+      {:ok, %Req.Response{status: 401} = resp} ->
+        with {:ok, token} <- manifest_token(resp, path, cfg, opts) do
+          url |> request(cfg, extra ++ [auth: {:bearer, token}], opts) |> manifest_answer()
+        end
+
+      other ->
+        manifest_answer(other)
+    end
+  end
+
+  defp manifest_token(resp, path, cfg, opts) do
+    header = resp |> Req.Response.get_header("www-authenticate") |> Enum.join(", ")
+
+    with "Bearer " <> params <- String.trim(header),
+         %{"realm" => "http" <> _ = realm} = parsed <- parse_challenge(params) do
+      token_params =
+        [scope: "repository:#{path}:pull"] ++
+          for(service <- List.wrap(parsed["service"]), do: {:service, service})
+
+      auth =
+        case Keyword.get(opts, :auth) do
+          {user, password} -> [auth: {:basic, user <> ":" <> password}]
+          _ -> []
+        end
+
+      case request(realm, cfg, [params: token_params] ++ auth, opts) do
+        {:ok, %Req.Response{status: 200, body: %{} = body}} ->
+          case body["token"] || body["access_token"] do
+            token when is_binary(token) and token != "" -> {:ok, token}
+            _ -> {:error, {:denied, 200}}
+          end
+
+        {:ok, %Req.Response{status: status}} when status in [401, 403] ->
+          {:error, {:denied, status}}
+
+        {:ok, %Req.Response{status: status}} ->
+          {:error, {:http_status, status}}
+
+        {:error, reason} ->
+          {:error, {:unreachable, reason}}
+      end
+    else
+      _ -> {:error, {:denied, 401}}
+    end
+  end
+
+  defp manifest_answer({:ok, %Req.Response{status: 200} = resp}) do
+    case Req.Response.get_header(resp, "docker-content-digest") do
+      [digest | _] ->
+        if Regex.match?(~r/\Asha256:[0-9a-f]{64}\z/, digest),
+          do: {:ok, digest},
+          else: {:error, :no_digest}
+
+      [] ->
+        {:error, :no_digest}
+    end
+  end
+
+  defp manifest_answer({:ok, %Req.Response{status: 404}}), do: {:error, :not_found}
+
+  defp manifest_answer({:ok, %Req.Response{status: status}}) when status in [401, 403],
+    do: {:error, {:denied, status}}
+
+  defp manifest_answer({:ok, %Req.Response{status: status}}), do: {:error, {:http_status, status}}
+  defp manifest_answer({:error, reason}), do: {:error, {:unreachable, reason}}
+
   defp repository_path(%__MODULE__{registry: registry}, repository) do
     case String.split(registry, "/", parts: 2) do
       [_host, prefix] -> prefix <> "/" <> repository
@@ -412,14 +523,16 @@ defmodule Archeto.Worker.Image.Registry do
   defp request(url, cfg, extra, opts) do
     transport = if cfg.insecure?, do: [transport_opts: [verify: :verify_none]], else: []
 
-    Req.get(
-      url,
-      [
-        retry: false,
-        receive_timeout: @probe_timeout_ms,
-        connect_options: [timeout: @probe_timeout_ms] ++ transport,
-        redirect: false
-      ] ++ extra ++ Keyword.get(opts, :req_options, [])
-    )
+    [
+      url: url,
+      method: :get,
+      retry: false,
+      receive_timeout: @probe_timeout_ms,
+      connect_options: [timeout: @probe_timeout_ms] ++ transport,
+      redirect: false
+    ]
+    |> Keyword.merge(extra)
+    |> Keyword.merge(Keyword.get(opts, :req_options, []))
+    |> Req.request()
   end
 end

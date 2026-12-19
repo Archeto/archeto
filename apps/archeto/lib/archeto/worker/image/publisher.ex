@@ -64,8 +64,10 @@ defmodule Archeto.Worker.Image.Publisher do
   use GenServer
 
   alias Archeto.Nodes.Prefetch
+  alias Archeto.PodMode
   alias Archeto.Settings
   alias Archeto.Worker.CliSet
+  alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.Prebuilt
   alias Archeto.Worker.Image.Publisher.Pipeline
   alias Archeto.Worker.Image.PublishLedger
@@ -99,12 +101,21 @@ defmodule Archeto.Worker.Image.Publisher do
   @spec ensure_ready(map(), keyword()) ::
           {:ok, Pipeline.result()} | {:pending, term()} | :disabled | {:error, term()}
   def ensure_ready(%{plan: _} = ctx, opts \\ []) do
+    pod_mode = pod_mode?(opts)
+
     case Registry.resolve(Map.get(ctx, :workspace), Map.get(ctx, :repo), opts) do
       :unset ->
         :disabled
 
       {:error, _} = error ->
         error
+
+      # bd-yprynn: a pod has no builder; say so instead of failing on `podman exited 127`.
+      {:ok, _cfg} when pod_mode ->
+        PodImages.no_builder(
+          needs: :worker_image,
+          repo_custom?: get_in(ctx, [:plan, :source]) in [:repo, :prebuilt, :containerfile]
+        )
 
       {:ok, cfg} ->
         key = image_key(ctx, cfg, opts)
@@ -227,11 +238,37 @@ defmodule Archeto.Worker.Image.Publisher do
         flight(
           {:controller, cfg.registry},
           :controller,
-          fn -> Pipeline.publish_controller(cfg, opts) end,
+          publish_controller_fun(cfg, opts),
           opts
         )
     end
   end
+
+  @doc """
+  The release's worker base image by digest, in pod mode only (`PodImages.worker/1`; a
+  primary with a builder builds its own images, so elsewhere this is `:disabled`).
+  """
+  @spec publish_worker_base(keyword()) :: {:ok, Pipeline.result()} | :disabled | {:error, term()}
+  def publish_worker_base(opts \\ []) do
+    with true <- pod_mode?(opts),
+         {:ok, cfg} <- Registry.fetch(opts) do
+      flight({:worker_base, cfg.registry}, :worker_base, fn -> PodImages.worker(opts) end, opts)
+    else
+      false -> :disabled
+      :unset -> :disabled
+      {:error, _} = error -> error
+    end
+  end
+
+  # Pod mode (bd-yprynn): the server image has no podman or skopeo, so the controller image
+  # is the release's own, named by digest, never built.
+  defp publish_controller_fun(cfg, opts) do
+    if pod_mode?(opts),
+      do: fn -> PodImages.controller(opts) end,
+      else: fn -> Pipeline.publish_controller(cfg, opts) end
+  end
+
+  defp pod_mode?(opts), do: Keyword.get_lazy(opts, :pod_mode, &PodMode.enabled?/0)
 
   @doc """
   What to do when `ensure_ready/2` gave no image, by `worker.placement`:
@@ -368,6 +405,7 @@ defmodule Archeto.Worker.Image.Publisher do
        tasks: %{},
        failed: %{},
        published: %{},
+       boot_opts: Keyword.get(opts, :boot_opts, []),
        last_error: nil,
        seed_excluded: []
      }}
@@ -430,18 +468,9 @@ defmodule Archeto.Worker.Image.Publisher do
   @impl true
   def handle_info(:boot, state) do
     state =
-      case Registry.fetch() do
+      case Registry.fetch(Keyword.take(state.boot_opts, [:config])) do
         {:ok, cfg} ->
-          key = {:controller, cfg.registry}
-
-          join_or_start(
-            state,
-            key,
-            :controller,
-            fn -> Pipeline.publish_controller(cfg, []) end,
-            nil,
-            Settings.default_publish_timeout_ms()
-          )
+          boot_publish(state, cfg)
 
         :unset ->
           state
@@ -476,6 +505,36 @@ defmodule Archeto.Worker.Image.Publisher do
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
+
+  # The controller image after each start, so the upgrade target exists before a node is
+  # told to move; in pod mode also the worker base, the other image a node can be handed.
+  defp boot_publish(state, cfg) do
+    opts = state.boot_opts
+    timeout = Settings.default_publish_timeout_ms()
+
+    state =
+      join_or_start(
+        state,
+        {:controller, cfg.registry},
+        :controller,
+        publish_controller_fun(cfg, opts),
+        nil,
+        timeout
+      )
+
+    if pod_mode?(opts) do
+      join_or_start(
+        state,
+        {:worker_base, cfg.registry},
+        :worker_base,
+        fn -> PodImages.worker(opts) end,
+        nil,
+        timeout
+      )
+    else
+      state
+    end
+  end
 
   defp join_or_start(state, key, kind, fun, from, flight_timeout) do
     waiters = List.wrap(from)

@@ -92,9 +92,20 @@ defmodule Archeto.Worker.Image.Pins do
     %{state | pins: Map.put(state.pins, ref, entry)}
   end
 
-  @doc "Resolve `ref` to a `sha256:` digest against its registry."
-  @spec resolve_remote(String.t(), keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  @doc """
+  Resolve `ref` to a `sha256:` digest against its registry. In pod mode there is no skopeo
+  or podman to ask, and nothing could build on the answer: `{:error,
+  {:pod_mode_no_builder, %{needs: :base_pin}}}` rather than `podman exited 127`.
+  """
+  @spec resolve_remote(String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, String.t() | {:pod_mode_no_builder, map()}}
   def resolve_remote(ref, opts \\ []) do
+    if Keyword.get_lazy(opts, :pod_mode, &Archeto.PodMode.enabled?/0),
+      do: Archeto.Worker.Image.PodImages.no_builder(needs: :base_pin),
+      else: resolve_with_tools(ref, opts)
+  end
+
+  defp resolve_with_tools(ref, opts) do
     case Archeto.BoundaryMode.resolve_managed_image(ref, opts) do
       {:ok, target_ref} ->
         run_opts = Keyword.merge(opts, timeout: @resolve_timeout_ms)
