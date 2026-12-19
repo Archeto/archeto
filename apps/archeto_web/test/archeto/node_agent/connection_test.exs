@@ -441,6 +441,30 @@ defmodule Archeto.NodeAgent.ConnectionTest do
       wait_until(fn -> Archeto.NodeAgent.Run.info("g1")["state"] == "exited" end)
     end
 
+    # bd-7tjl2e (K8S-15 drill): every failed reconnect after the deadline re-armed the grace
+    # timer with a zero delay, so the fence ran again on each attempt ("fenced" logged twice
+    # per outage on k3d). One outage fences once; the next `hello_ok` re-arms it.
+    test "the restart-grace fence runs once per outage, not on every failed reconnect", ctx do
+      {config, _stub} =
+        hang_agent(ctx, %{"hb_interval" => 0.03, "fence_after" => 60, "restart_grace" => 0.3})
+
+      assert_receive {:fake_node, :hello, _}, ArchetoWeb.Test.Timing.scale(5_000)
+      wait_until(fn -> status(config)["state"] == "ready" end)
+      place_hanging!(config, "g3")
+
+      stop_supervised!(FakeNode.Endpoint)
+      wait_until(fn -> status(config)["fenced_at"] != nil end)
+      fenced_at = status(config)["fenced_at"]
+      attempt = status(config)["attempt"]
+
+      # The primary is back but refuses the node (a wrong credential: the socket opens and is
+      # then lost, the path that re-armed the timer). Two such failures; neither fences again.
+      Application.put_env(:archeto_web, :fake_node_token, "arbn_node123.wrong")
+      start_supervised!(FakeNode.endpoint_spec(port: ctx.port))
+      wait_until(fn -> status(config)["attempt"] >= attempt + 2 end)
+      assert status(config)["fenced_at"] == fenced_at
+    end
+
     test "a socket that comes back within restart_grace leaves the runs running", ctx do
       {config, stub} =
         hang_agent(ctx, %{"hb_interval" => 0.03, "fence_after" => 60, "restart_grace" => 0.8})
