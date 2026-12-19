@@ -5,9 +5,9 @@ Two things matter, and they are different:
 | What | Where | If you lose it |
 | --- | --- | --- |
 | **The database** — tickets, runs, settings, encrypted secrets | one SQLite file in the data home | Your history and configuration are gone |
-| **The encryption key** (`WARDMAST_CLOAK_KEY`, the "Cloak key") | the OS keychain (desktop app) or `wardmast.env` / a secret manager (server) | Every stored secret — tracker tokens, provider credentials — is permanently unreadable. The database itself still opens. |
+| **The encryption key** (`WARDMAST_CLOAK_KEY`, the "Cloak key") | the OS keychain (desktop app) or `archeto.env` / a secret manager (server) | Every stored secret — tracker tokens, provider credentials — is permanently unreadable. The database itself still opens. |
 
-The data home is `~/.wardmast` (Linux and the server), or
+The data home is `~/.archeto` for a server install, `~/.wardmast` for the Linux desktop app <!-- rename:keep: the desktop shell's functional data home -->, or
 `~/Library/Application Support/Wardmast` for the macOS app. A database backup
 without the key cannot restore your secrets, and the key without a database
 restores nothing, so keep both.
@@ -30,7 +30,7 @@ again, delete `cloak-key-backup.json` from the data home.
 `archeto server doctor` shows a `key backup` warning until a backup is recorded.
 
 **On a server install** the key is the `WARDMAST_CLOAK_KEY` line in
-`<data home>/wardmast.env`. Copy that value to your password manager. If you
+`<data home>/archeto.env`. Copy that value to your password manager. If you
 use a secret manager pointer (`WARDMAST_CLOAK_KEY_REF`), the key lives there
 and you back it up with that service. See [secrets at rest](../secrets-at-rest.md).
 
@@ -41,10 +41,10 @@ upgrade, into `<data home>/snapshots/` (it keeps the newest five). See
 [Upgrade](upgrade.md). For your own scheduled backups:
 
 1. Stop the server: quit the desktop app (or
-   `systemctl --user stop wardmast.service` on a server). Wait for
+   `systemctl --user stop archeto.service` on a server). Wait for
    `archeto scheduler status` to report `quiescent` first if workers are running.
 2. Copy the database file and any `-wal` and `-shm` files beside it. They are
-   in the data home (`ls "$HOME/.wardmast"/*.sqlite3*`).
+   in the data home (`ls "<data home>"/*.sqlite3*`).
 3. Start the server again.
 
 Copying the file while the server runs can produce a torn copy; do not.
