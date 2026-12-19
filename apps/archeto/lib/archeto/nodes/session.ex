@@ -443,8 +443,10 @@ defmodule Archeto.Nodes.Session do
   @doc """
   Whether `run` can be adopted now (bd-4p1vui, §10.4.3): `:ok`, or `{:error, reason}`
   with `reason` one of `:not_connected`, `:no_adopt_cap` (an agent without
-  `caps["run_adopt"]`), `:recovering`, `:not_held` and `:not_running` (the agent's
-  last report does not say `running`, or says it exited).
+  `caps["run_adopt"]`), `:recovering`, `:not_held`, `:not_running` (the agent's
+  last report does not say `running`, or says it exited) and `:fenced` (a cluster
+  controller fenced the run while the primary was away, bd-671hxe: it keeps the pod
+  only for the collect).
   """
   @spec adoptable(pid(), String.t()) :: :ok | {:error, atom()}
   def adoptable(pid, run), do: GenServer.call(pid, {:adoptable, run})
@@ -1172,14 +1174,16 @@ defmodule Archeto.Nodes.Session do
 
   # bd-zeyh6x: a cluster run being quiesced. Its pod is already gone (the report says it exited):
   # settled now. Otherwise the recovery waits for the pod's `exit`, which follows the
-  # snapshotter's final upload.
+  # snapshotter's final upload. bd-671hxe: a controller that holds runs (`caps.run_hold`) has not
+  # quiesced a held one at `hello`, so the collect asks for it here (once; the hold is over).
   defp settle_cluster_run(state, run, ctx, from) do
     if match?(%{"exited" => true}, state.runs[run]) do
       GenServer.reply(from, {:ok, %{agent: %{"settled" => "exited"}, checkout: nil}})
-      {:noreply, state}
+      {:noreply, quiesce_held(state, run)}
     else
       recovery = %{ctx: ctx, waiters: [from], phase: :settling, checkout: nil}
-      {:noreply, %{state | recoveries: Map.put(state.recoveries, run, recovery)}}
+      state = %{state | recoveries: Map.put(state.recoveries, run, recovery)}
+      {:noreply, quiesce_held(state, run)}
     end
   end
 
@@ -1264,6 +1268,7 @@ defmodule Archeto.Nodes.Session do
       Map.has_key?(state.recoveries, run) -> {:error, :recovering}
       not Map.has_key?(state.held, run) -> {:error, :not_held}
       not running_report?(state.runs[run]) -> {:error, :not_running}
+      fenced_report?(state.runs[run]) -> {:error, :fenced}
       true -> :ok
     end
   end
@@ -1271,6 +1276,12 @@ defmodule Archeto.Nodes.Session do
   # What the agent last said of the run (`hello` or `hb`): up, and not exited.
   defp running_report?(%{"state" => "running"} = report), do: report["exited"] != true
   defp running_report?(_report), do: false
+
+  # bd-671hxe: a cluster controller keeps a fenced run's pod (its `restart_grace` or
+  # `fence_after` ran out while the primary was away) only for the collect; it refuses to hand
+  # it to a Worker, so none is started for it.
+  defp fenced_report?(%{"fenced" => true}), do: true
+  defp fenced_report?(_report), do: false
 
   defp start_adoption(state, run, spec, owner, opts, from) do
     {timer, held} = Map.pop(state.held, run)
