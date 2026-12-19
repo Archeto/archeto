@@ -174,8 +174,14 @@ defmodule Archeto.Worker.Image.Composer do
   defp base_config(session, %{config: %{"digest" => digest, "size" => size}}) do
     with {:ok, bytes} <- RegistryClient.blob(session, digest, size) do
       case Jason.decode(bytes) do
-        {:ok, %{} = config} -> {:ok, config}
-        _ -> {:error, {:bad_config, digest}}
+        {:ok, %{} = config} ->
+          case Oci.check_config(config) do
+            :ok -> {:ok, config}
+            {:error, {:bad_config, field}} -> {:error, {:bad_config, digest, field}}
+          end
+
+        _ ->
+          {:error, {:bad_config, digest}}
       end
     end
   end

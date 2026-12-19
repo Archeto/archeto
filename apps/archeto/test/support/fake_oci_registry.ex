@@ -108,18 +108,20 @@ defmodule Archeto.Test.FakeOciRegistry do
   bytes), a config for `linux/<:arch>` (default `amd64`) whose `config` has every field
   the composer must carry through unchanged (`Env` with `/opt/arbiter/cli` on `PATH`,
   `User`, `WorkingDir`, `Entrypoint`, the runtime contract label) and a Docker schema 2
-  manifest tagged `:tags`. `%{digest, size, layers}`, `layers`
-  being the manifest's descriptors.
+  manifest tagged `:tags`. `:config` (a function of the config map) reshapes the config
+  before it is stored. `%{digest, size, layers}`, `layers` being the manifest's
+  descriptors.
   """
   def put_image(agent, host, repo, opts \\ []) do
     arch = Keyword.get(opts, :arch, "amd64")
     seed = Keyword.get(opts, :seed, "base")
+    reshape = Keyword.get(opts, :config, & &1)
     raw = for n <- 1..2, do: "#{seed}-layer-#{n}-" <> String.duplicate("z", 3_000 * n)
     gz = Enum.map(raw, &:zlib.gzip/1)
     Enum.each(gz, &put_blob(agent, host, repo, &1))
 
     config =
-      Jason.encode!(%{
+      %{
         "architecture" => arch,
         "os" => "linux",
         "config" => %{
@@ -134,7 +136,9 @@ defmodule Archeto.Test.FakeOciRegistry do
         },
         "rootfs" => %{"type" => "layers", "diff_ids" => Enum.map(raw, &digest/1)},
         "history" => [%{"created_by" => "FROM debian"}, %{"created_by" => "RUN apt-get"}]
-      })
+      }
+      |> reshape.()
+      |> Jason.encode!()
 
     layers =
       for blob <- gz,

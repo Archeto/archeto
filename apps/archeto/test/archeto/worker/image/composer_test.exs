@@ -236,6 +236,17 @@ defmodule Archeto.Worker.Image.ComposerTest do
              )
     end
 
+    test "a base config of a shape the composer cannot carry through is typed, " <>
+           "and nothing is pushed",
+         ctx do
+      put_base(ctx.agent, config: &put_in(&1, ["config", "Env"], %{"PATH" => "/bin"}))
+
+      assert {:error, {:base_unreadable, _ref, {:bad_config, "sha256:" <> _, "config.Env"}}} =
+               Composer.publish_image(ctx.ctx, ctx.cfg, ctx.opts)
+
+      assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
+    end
+
     test "an unpublished release base is the release error, typed", ctx do
       assert {:error, {:image_not_published, tag_ref}} =
                Composer.publish_image(ctx.ctx, ctx.cfg, ctx.opts)

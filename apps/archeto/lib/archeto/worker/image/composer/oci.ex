@@ -176,11 +176,12 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   @spec select_platform([map()], String.t()) :: {:ok, map()} | {:error, term()}
   def select_platform(entries, platform) do
     {os, arch} = os_arch(platform)
+    # An entry of another shape is skipped, never raised on: the index is the registry's.
+    entries = Enum.filter(entries, &is_map/1)
 
     match =
       Enum.find(entries, fn entry ->
-        get_in(entry, ["platform", "os"]) == os and
-          get_in(entry, ["platform", "architecture"]) == arch and
+        platform_of(entry) == {os, arch} and
           Map.get(entry, "mediaType", @oci_manifest) in @manifest_types and
           descriptor(Map.put_new(entry, "mediaType", @oci_manifest)) == :ok
       end)
@@ -188,7 +189,8 @@ defmodule Archeto.Worker.Image.Composer.Oci do
     case match do
       nil ->
         available =
-          for %{"platform" => %{"os" => o, "architecture" => a}} <- entries,
+          for entry <- entries,
+              {o, a} <- [platform_of(entry)],
               o != "unknown" and a != "unknown",
               do: "#{o}/#{a}"
 
@@ -199,15 +201,79 @@ defmodule Archeto.Worker.Image.Composer.Oci do
     end
   end
 
+  defp platform_of(%{"platform" => %{"os" => os, "architecture" => arch}})
+       when is_binary(os) and is_binary(arch),
+       do: {os, arch}
+
+  defp platform_of(_entry), do: nil
+
   @doc "`:ok` when the base `config` is for `platform`'s OS and architecture."
   @spec check_platform(map(), String.t()) :: :ok | {:error, term()}
-  def check_platform(config, platform) do
+  def check_platform(%{} = config, platform) do
     {os, arch} = os_arch(platform)
 
-    if config["os"] == os and config["architecture"] == arch,
-      do: :ok,
-      else: {:error, {:platform_mismatch, platform, "#{config["os"]}/#{config["architecture"]}"}}
+    case {config["os"], config["architecture"]} do
+      {^os, ^arch} -> :ok
+      {o, a} -> {:error, {:platform_mismatch, platform, plain(o) <> "/" <> plain(a)}}
+    end
   end
+
+  def check_platform(_config, _platform), do: {:error, {:bad_config, "config"}}
+
+  defp plain(text) when is_binary(text), do: text
+  defp plain(other), do: inspect(other)
+
+  @doc """
+  `:ok` when a base image config has the shape the composer reads and writes: string `os`
+  and `architecture`, `rootfs.diff_ids` a list of strings, and a `config` (if any) whose
+  `Env` is a list of strings and whose `Labels` map names to strings. Anything else is
+  `{:error, {:bad_config, field}}`, never a crash: the config comes from a registry.
+  """
+  @spec check_config(term()) :: :ok | {:error, {:bad_config, String.t()}}
+  def check_config(%{} = config) do
+    inner = Map.get(config, "config")
+
+    cond do
+      not (is_nil(inner) or is_map(inner)) ->
+        bad_config("config")
+
+      not optional?(field(inner, "Env"), &strings?/1) ->
+        bad_config("config.Env")
+
+      not optional?(field(inner, "Labels"), &string_values?/1) ->
+        bad_config("config.Labels")
+
+      not optional?(field(config["rootfs"], "diff_ids"), &strings?/1) ->
+        bad_config("rootfs.diff_ids")
+
+      not is_binary(config["os"]) ->
+        bad_config("os")
+
+      not is_binary(config["architecture"]) ->
+        bad_config("architecture")
+
+      true ->
+        :ok
+    end
+  end
+
+  def check_config(_config), do: bad_config("config")
+
+  defp bad_config(field), do: {:error, {:bad_config, field}}
+
+  # A field that may be absent; `:invalid` when what should hold it is not an object.
+  defp field(nil, _key), do: nil
+  defp field(%{} = object, key), do: Map.get(object, key)
+  defp field(_other, _key), do: :invalid
+
+  defp optional?(nil, _check), do: true
+  defp optional?(value, check), do: check.(value)
+
+  defp strings?(list) when is_list(list), do: Enum.all?(list, &is_binary/1)
+  defp strings?(_other), do: false
+
+  defp string_values?(%{} = map), do: Enum.all?(map, fn {_name, value} -> is_binary(value) end)
+  defp string_values?(_other), do: false
 
   # The CLI cache's platform names (`Archeto.Worker.CliFetcher.Cache.platform/1`).
   defp os_arch("linux-x64"), do: {"linux", "amd64"}
@@ -227,6 +293,10 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   """
   @spec compose(base(), map(), [{String.t(), String.t()}]) :: {:ok, image()} | {:error, term()}
   def compose(%{manifest: manifest, config: config, ref: ref}, layer, labels) do
+    with :ok <- check_config(config), do: compose_checked(manifest, config, ref, layer, labels)
+  end
+
+  defp compose_checked(manifest, config, ref, layer, labels) do
     diff_ids = get_in(config, ["rootfs", "diff_ids"]) || []
 
     if length(diff_ids) == length(manifest.layers) do

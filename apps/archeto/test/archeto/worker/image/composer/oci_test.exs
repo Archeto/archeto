@@ -347,6 +347,70 @@ defmodule Archeto.Worker.Image.Composer.OciTest do
     end
   end
 
+  # Review of bd-iy285l: JSON of an unexpected shape raised (Access on a string, a map
+  # interpolated, `length/1` of a non-list) instead of being a typed error.
+  describe "base JSON of an unexpected shape" do
+    test "select_platform/2 skips index entries it cannot read" do
+      entries = [
+        "not-an-object",
+        %{"platform" => "linux/amd64", "digest" => digest("a"), "size" => 1},
+        %{
+          "platform" => %{"os" => %{"x" => 1}, "architecture" => "amd64"},
+          "digest" => digest("b"),
+          "size" => 1
+        },
+        %{
+          "platform" => %{"os" => "linux", "architecture" => "arm64"},
+          "mediaType" => @oci_manifest,
+          "digest" => digest("c"),
+          "size" => 1
+        }
+      ]
+
+      assert {:error, {:platform_not_in_base, "linux-x64", ["linux/arm64"]}} =
+               Oci.select_platform(entries, "linux-x64")
+    end
+
+    test "check_platform/2 names an os or architecture that is not a string" do
+      assert {:error, {:platform_mismatch, "linux-x64", text}} =
+               Oci.check_platform(%{"os" => %{"a" => 1}, "architecture" => 7}, "linux-x64")
+
+      assert text =~ "7"
+    end
+
+    test "check_config/1 refuses each shape the composer cannot carry through" do
+      good = base().config
+      assert :ok = Oci.check_config(good)
+      assert :ok = Oci.check_config(Map.delete(good, "config"))
+
+      for {path, value, what} <- [
+            {["config"], "x", "config"},
+            {["config", "Env"], %{"A" => "1"}, "config.Env"},
+            {["config", "Env"], ["A=1", 2], "config.Env"},
+            {["config", "Labels"], ["k"], "config.Labels"},
+            {["config", "Labels"], %{"k" => 1}, "config.Labels"},
+            {["rootfs"], "x", "rootfs.diff_ids"},
+            {["rootfs", "diff_ids"], "x", "rootfs.diff_ids"},
+            {["rootfs", "diff_ids"], [1], "rootfs.diff_ids"},
+            {["os"], 1, "os"},
+            {["architecture"], nil, "architecture"}
+          ] do
+        assert Oci.check_config(put_in(good, path, value)) == {:error, {:bad_config, what}},
+               inspect({path, value})
+      end
+
+      assert Oci.check_config(["not", "an", "object"]) == {:error, {:bad_config, "config"}}
+    end
+
+    test "compose/3 refuses a config it cannot carry through instead of raising" do
+      base = put_in(base(), [:config, "rootfs", "diff_ids"], "x")
+      assert {:error, {:bad_config, "rootfs.diff_ids"}} = Oci.compose(base, @layer, [])
+
+      base = put_in(base(), [:config, "config", "Env"], %{"PATH" => "/bin"})
+      assert {:error, {:bad_config, "config.Env"}} = Oci.compose(base, @layer, [])
+    end
+  end
+
   defp index_body do
     Jason.encode!(%{
       "schemaVersion" => 2,
