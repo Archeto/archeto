@@ -482,7 +482,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
       {_out, err, code} = run_update(["--version", @vtag])
 
       assert code == 1
-      assert err =~ "sudo apt install ./Wardmast-#{@vtag}-linux-x86_64.deb"
+      assert err =~ "sudo apt install ./Archeto-#{@vtag}-linux-x86_64.deb"
       nothing_changed?(home)
     end
 

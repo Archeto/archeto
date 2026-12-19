@@ -15,9 +15,9 @@ tag="$1"; dmg="$2"; dmg_sha="$3"; idmg="$4"; idmg_sha="$5"; cli_sha="$6"; out="$
 here="$(cd "$(dirname "$0")/.." && pwd)/packaging/homebrew"
 
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]] || { echo "bad tag: $tag" >&2; exit 1; }
-[[ "$dmg" =~ ^Wardmast-[0-9A-Za-z.+-]+-macos-arm64[A-Za-z-]*\.dmg$ ]] || { echo "bad dmg name: $dmg" >&2; exit 1; }
+[[ "$dmg" =~ ^Archeto-[0-9A-Za-z.+-]+-macos-arm64[A-Za-z-]*\.dmg$ ]] || { echo "bad dmg name: $dmg" >&2; exit 1; }
 [[ "$dmg_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "bad dmg sha256" >&2; exit 1; }
-[[ "$idmg" =~ ^Wardmast-[0-9A-Za-z.+-]+-macos-x86_64[A-Za-z-]*\.dmg$ ]] || { echo "bad intel dmg name: $idmg" >&2; exit 1; }
+[[ "$idmg" =~ ^Archeto-[0-9A-Za-z.+-]+-macos-x86_64[A-Za-z-]*\.dmg$ ]] || { echo "bad intel dmg name: $idmg" >&2; exit 1; }
 [[ "$idmg_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "bad intel dmg sha256" >&2; exit 1; }
 [[ "$cli_sha" =~ ^[0-9a-f]{64}$ ]] || { echo "bad archeto sha256" >&2; exit 1; }
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "bad repo: $repo" >&2; exit 1; }
