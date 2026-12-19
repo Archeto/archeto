@@ -133,6 +133,26 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
 
   defp plain(fun), do: fn _scope -> fun.() end
 
+  # K8S-7 (bd-d7mksj): checks that only describe a host install, omitted in pod mode. The
+  # data home / unit pin and the systemd OOMPolicy row both end in `archeto install service`
+  # hints; the last-deploy row reads the swap deploy's status file, which a pod never writes;
+  # the primary checkout is a host clone the pod's private clones replace. `restart_safety`
+  # stays: it reads the scheduler's drain state, which a rollout needs as much as a restart.
+  @host_only_ids ~w(data_home worker_memory last_deploy)
+  @host_only_names ["primary checkout"]
+
+  defp pod_mode?(pod), do: Archeto.Env.pod_mode?() or pod_enabled?(pod)
+
+  defp drop_host_only_checks(registry, true),
+    do: Enum.reject(registry, fn {id, _, _, _, _} -> id in @host_only_ids end)
+
+  defp drop_host_only_checks(registry, false), do: registry
+
+  defp drop_host_only_results(results, true),
+    do: Enum.reject(results, &(&1.name in @host_only_names))
+
+  defp drop_host_only_results(results, false), do: results
+
   @doc "The check ids, in display order (the node list is the single id `nodes`)."
   @spec ids() :: [String.t()]
   def ids, do: Enum.map(registry(), &elem(&1, 0))
@@ -154,6 +174,11 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   def run(opts \\ []) do
     scope = Scope.fetch()
     platform = if Keyword.has_key?(opts, :os), do: %{}, else: fetch_platform()
+    # K8S-7: read once. The pod/host decision is the pod-mode profile's: this CLI's own env
+    # (`Archeto.Env.pod_mode?/0`, a doctor run inside the pod) or the server's report of it
+    # (`Archeto.PodMode.enabled?/0` behind `GET /api/server/pod_mode`, a doctor run from afar).
+    pod = fetch_pod_mode()
+    pod? = pod_mode?(pod)
 
     # The platform is the *server's* (WARDMAST_HOST may be remote); `opts[:os]`
     # is only the test override.
@@ -164,6 +189,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       end
 
     registry(opts)
+    |> drop_host_only_checks(pod?)
     |> Enum.flat_map(fn {id, group, parent, applies_when, check} ->
       applicability =
         if darwin? and id in Darwin.linux_only_ids(),
@@ -181,7 +207,8 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     |> Kernel.++(if darwin?, do: Darwin.checks(darwin_opts(opts, platform)), else: [])
     |> Kernel.++(ProviderClis.checks(platform["clis"], platform["path_source"]))
     |> Kernel.++(CaptureRunner.checks(platform["capture_runner"]))
-    |> Kernel.++(pod_mode_checks())
+    |> Kernel.++(pod_mode_checks(pod))
+    |> drop_host_only_results(pod?)
     |> Enum.sort_by(&group_rank(&1.group))
     |> collapse_skipped()
   end
@@ -534,12 +561,22 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   # simply wrong there. Reuses the same `dev_install?/0` signal the version
   # check already keys its own mode-aware hint off of.
   defp reachable_hint do
-    if dev_install?() do
-      "Phoenix app isn't running. Start it with `mix phx.server` from the umbrella root."
-    else
-      restart_hint(:os.type())
+    cond do
+      # K8S-7: in a pod there is no unit to start; the pod is the thing to look at.
+      Archeto.Env.pod_mode?() ->
+        "The server is not answering in this pod. Read its log (`kubectl logs <pod>`) and " <>
+          "`kubectl describe pod <pod>`; the kubelet restarts it when the liveness probe fails."
+
+      dev_install?() ->
+        dev_reachable_hint()
+
+      true ->
+        restart_hint(:os.type())
     end
   end
+
+  defp dev_reachable_hint,
+    do: "Phoenix app isn't running. Start it with `mix phx.server` from the umbrella root."
 
   # The installed generation's names (`Archeto.Footprint`, R5): what the
   # operator can actually start, on either side of scripts/migrate-to-archeto.sh.
@@ -1714,16 +1751,22 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
 
   # Emitted outside `registry/1`: outside pod mode (or against a server that predates the
   # endpoint) there are no rows at all, so it has no fixed id to count.
-  defp pod_mode_checks do
-    check_pod_mode()
+  defp pod_mode_checks(pod) do
+    pod
+    |> pod_mode_results()
     |> Enum.map(fn r -> tag_one(r, "pod_mode." <> slug(r.name), :core, nil) end)
   end
 
   # K8S-14 (bd-7n30mb): in pod mode the server reports its pod-specific rows (screenshot
   # capture feasibility, PTY sessions unsupported, install id source). Outside pod mode, and
   # against a server that predates the endpoint, there is nothing to say: no rows.
-  defp check_pod_mode do
-    case Client.get("/api/server/pod_mode") do
+  defp fetch_pod_mode, do: Client.get("/api/server/pod_mode")
+
+  defp pod_enabled?({:ok, %{"enabled" => true}}), do: true
+  defp pod_enabled?(_), do: false
+
+  defp pod_mode_results(pod) do
+    case pod do
       {:ok, %{"enabled" => true, "checks" => checks}} when is_list(checks) ->
         Enum.map(checks, &pod_mode_result/1)
 
@@ -1744,7 +1787,11 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   @pod_mode_names %{
     "screenshots" => "pod mode: screenshots",
     "pty_sessions" => "pod mode: PTY sessions",
-    "install_id" => "pod mode: install id"
+    "install_id" => "pod mode: install id",
+    "readyz" => "pod mode: /readyz",
+    "volumes" => "pod mode: data and cache volumes",
+    "object_store" => "pod mode: object storage",
+    "leader_lease" => "pod mode: leader lease"
   }
 
   defp pod_mode_result(%{"id" => id} = row) do

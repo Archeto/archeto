@@ -237,10 +237,20 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
     ArgParser.unless_help(argv, @moduledoc, fn -> do_deploy(argv) end)
   end
 
-  # K8S-14 (bd-7n30mb): in pod mode the image is the release. Refused before the argv is
-  # parsed or any status file is written: nothing here may touch the pod.
-  defp refuse_in_pod_mode! do
-    if Archeto.Env.pod_mode?(), do: Output.die(Archeto.Env.pod_mode_update_refusal())
+  # K8S-14 (bd-7n30mb), K8S-7 (bd-d7mksj): in pod mode the image is the release. Refused
+  # before the argv is parsed strictly or any status file is written: nothing here may touch
+  # releases/, `current` or the service manager. The ready-to-run `helm upgrade` for the
+  # `--version` asked about goes to stdout; the reason and the exit code 1 go to stderr.
+  defp refuse_in_pod_mode!(argv) do
+    if Archeto.Env.pod_mode?() do
+      {opts, _rest, _invalid} = OptionParser.parse(argv, switches: [version: :string])
+      IO.puts(Archeto.HelmUpgrade.command(opts[:version]))
+
+      Output.die(
+        "this server runs in pod mode (Kubernetes): the image is the release, so it does " <>
+          "not deploy itself. Run the helm upgrade printed above."
+      )
+    end
   end
 
   # Pre-existing complexity 11 — baselined when bd-4x2yhq first
@@ -248,7 +258,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   # code is held to it; see the note in .credo.exs.
   # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   defp do_deploy(argv) do
-    refuse_in_pod_mode!()
+    refuse_in_pod_mode!(argv)
 
     {opts, _rest, mode} =
       ArgParser.parse_strict!(argv, "archeto server deploy", strict: @switches)

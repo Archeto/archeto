@@ -77,7 +77,7 @@ defmodule Archeto.Release.SelfDeploy do
   def start(tag, opts \\ [])
 
   def start(tag, opts) when is_binary(tag) do
-    with :ok <- ensure_not_pod_mode(),
+    with :ok <- ensure_not_pod_mode(tag),
          :ok <- validate_tag(tag),
          :ok <- ensure_in_app_updatable(tag),
          :ok <- ensure_cli(),
@@ -87,7 +87,7 @@ defmodule Archeto.Release.SelfDeploy do
   end
 
   def start(_, _opts) do
-    with :ok <- ensure_not_pod_mode(), do: {:error, :invalid_tag}
+    with :ok <- ensure_not_pod_mode(nil), do: {:error, :invalid_tag}
   end
 
   @doc """
@@ -121,7 +121,8 @@ defmodule Archeto.Release.SelfDeploy do
           | {:error, :invalid_tag | :no_update | {:managed_elsewhere, String.t()}}
   def resolve_tag(requested, update) do
     # Pod mode refuses every deploy request first, whatever the update check says.
-    with :ok <- ensure_not_pod_mode(), do: do_resolve_tag(requested, update)
+    with :ok <- ensure_not_pod_mode(pod_mode_version(requested, update)),
+         do: do_resolve_tag(requested, update)
   end
 
   defp do_resolve_tag(requested, update) when requested in [nil, ""] do
@@ -151,12 +152,20 @@ defmodule Archeto.Release.SelfDeploy do
     if Regex.match?(@tag_re, tag), do: :ok, else: {:error, :invalid_tag}
   end
 
-  # Pod mode (K8S-14): the image is the release; the server never swaps itself.
-  defp ensure_not_pod_mode do
+  # Pod mode (K8S-14): the image is the release; the server never swaps itself. The refusal
+  # carries the exact `helm upgrade` for the version asked about (K8S-7).
+  defp ensure_not_pod_mode(version) do
     if Archeto.PodMode.enabled?(),
-      do: {:error, {:managed_elsewhere, Archeto.PodMode.update_refusal()}},
+      do: {:error, {:managed_elsewhere, Archeto.PodMode.update_instructions(version)}},
       else: :ok
   end
+
+  # The version a pod-mode refusal names: the one asked for, else the one on offer.
+  defp pod_mode_version(requested, _update) when is_binary(requested) and requested != "",
+    do: requested
+
+  defp pod_mode_version(_requested, %{update_available?: true, latest: tag}), do: tag
+  defp pod_mode_version(_requested, _update), do: nil
 
   # A desktop install nothing else manages is updated by the in-app updater; one
   # a package manager owns (a .deb) is never touched, and the caller is told how

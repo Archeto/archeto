@@ -8,7 +8,7 @@ defmodule Archeto.PodMode do
 
   | Subsystem | In pod mode |
   | --- | --- |
-  | `arb server deploy`, `arb self-update`, the dashboard's Update button, `POST /api/release/deploy` | refused with `update_refusal/0`: the image is the release |
+  | `arb server deploy`, `arb self-update`, the dashboard's Update button, `POST /api/release/deploy` | refused, with the exact `helm upgrade` for the version (`update_instructions/1`, `helm_command/1`; K8S-7): the image is the release |
   | `Archeto.Nodes.InstallId` | `WARDMAST_INSTALL_ID` or the file `WARDMAST_INSTALL_ID_FILE` (a mounted Secret) wins over `<data home>/install-id`, so a new pod keeps the id its node containers are labelled with and reaps instead of orphaning them |
   | `nodes.local_max_workers` | defaults to `0` (an explicit operator override still wins, except `--over-cap`, which never goes over a pod-mode 0) |
   | `worker.placement` | a workspace that does not set it is `remote_only` |
@@ -16,7 +16,7 @@ defmodule Archeto.PodMode do
   | memory root | mirrored from the ObjectStore at boot, written through on change (`Archeto.PodMode.MemoryMirror`) |
   | server log | stdout only: no file log (`log_to_file?/0`) |
   | node-checkout scratch | swept at boot (`Archeto.PodMode.Boot`) |
-  | `arb doctor` | `pod mode` rows: screenshot capture feasibility (bwrap, user namespaces) and coordinator PTY sessions unsupported, and the install id (set and well formed) |
+  | `arb doctor` | `pod mode` rows: screenshot capture feasibility (bwrap, user namespaces), coordinator PTY sessions unsupported, the install id, `/readyz`, the data and cache volumes, object storage and the leader lease (K8S-7); the host-only checks (data home / unit pin, worker-memory unit, last deploy, primary checkout) are omitted |
 
   ## Held kinds
 
@@ -99,6 +99,21 @@ defmodule Archeto.PodMode do
   """
   @spec update_refusal() :: String.t()
   def update_refusal, do: Archeto.Env.pod_mode_update_refusal()
+
+  @doc """
+  The `helm upgrade` command for `version` (K8S-7, bd-d7mksj), built from the release,
+  namespace, chart and image the chart put in this pod's env (`Archeto.HelmUpgrade`).
+  """
+  @spec helm_command(String.t() | nil) :: String.t()
+  def helm_command(version), do: Archeto.HelmUpgrade.command(version, Keyword.get(config(), :env))
+
+  @doc """
+  `update_refusal/0` plus the exact `helm upgrade` for `version`: what the REST route and
+  the dashboard answer with, so a refusal still says how to update.
+  """
+  @spec update_instructions(String.t() | nil) :: String.t()
+  def update_instructions(version),
+    do: Archeto.HelmUpgrade.instructions(version, Keyword.get(config(), :env))
 
   @doc "Whether the server writes a log file. In pod mode it logs to stdout only."
   @spec log_to_file?() :: boolean()

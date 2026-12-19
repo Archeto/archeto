@@ -82,4 +82,122 @@ defmodule Archeto.Doctor.PodModeTest do
       assert %{status: "fail"} = check(Doctor.report(capture_status: fn -> :ok end), "install_id")
     end
   end
+
+  describe "pod checks (K8S-7)" do
+    setup do
+      Application.put_env(:archeto, PodMode, enabled: true, env: %{})
+      dir = Path.join(System.tmp_dir!(), "arb-pod-doctor-#{System.unique_integer([:positive])}")
+      data = Path.join(dir, "data")
+      cache = Path.join(dir, "cache")
+      File.mkdir_p!(data)
+      File.mkdir_p!(cache)
+      on_exit(fn -> File.rm_rf(dir) end)
+
+      # Everything healthy; a test overrides the one it is about.
+      opts = [
+        capture_status: fn -> :ok end,
+        readyz: fn -> :ok end,
+        paths: [{"data", data}, {"cache", cache}],
+        object_store: fn -> :ok end,
+        leader: fn -> {:held, 7} end
+      ]
+
+      {:ok, opts: opts, data: data, cache: cache, dir: dir}
+    end
+
+    test "all four pod checks are ok on a healthy pod", %{opts: opts} do
+      report = Doctor.report(opts)
+
+      for id <- ~w(readyz volumes object_store leader_lease) do
+        assert %{status: "ok"} = check(report, id), "#{id} should be ok"
+      end
+    end
+
+    test "readyz: ok when the probe answers", %{opts: opts} do
+      assert %{status: "ok", detail: detail} = check(Doctor.report(opts), "readyz")
+      assert detail =~ "/readyz"
+    end
+
+    test "readyz: fails with the reason when it does not answer", %{opts: opts} do
+      opts = Keyword.put(opts, :readyz, fn -> {:error, "HTTP 503 not_leader"} end)
+      assert %{status: "fail", detail: detail, hint: hint} = check(Doctor.report(opts), "readyz")
+      assert detail =~ "HTTP 503 not_leader"
+      assert hint =~ "probe"
+    end
+
+    test "readyz: a probe that raises is a fail, not a crash", %{opts: opts} do
+      opts = Keyword.put(opts, :readyz, fn -> raise "boom" end)
+      assert %{status: "fail", detail: detail} = check(Doctor.report(opts), "readyz")
+      assert detail =~ "boom"
+    end
+
+    test "volumes: ok when the data and cache paths are writable, leaving no probe file behind",
+         %{opts: opts, data: data, cache: cache} do
+      assert %{status: "ok", detail: detail} = check(Doctor.report(opts), "volumes")
+      assert detail =~ data
+      assert detail =~ cache
+      assert File.ls!(data) == []
+      assert File.ls!(cache) == []
+    end
+
+    test "volumes: fails naming the path that cannot be written", %{opts: opts, dir: dir} do
+      missing = Path.join(dir, "not-mounted")
+
+      opts =
+        Keyword.put(opts, :paths, [
+          {"data", Keyword.fetch!(opts, :paths) |> hd() |> elem(1)},
+          {"cache", missing}
+        ])
+
+      assert %{status: "fail", detail: detail, hint: hint} = check(Doctor.report(opts), "volumes")
+      assert detail =~ "cache"
+      assert detail =~ missing
+      assert hint =~ "volume"
+    end
+
+    test "object_store: ok when the bucket answers", %{opts: opts} do
+      assert %{status: "ok"} = check(Doctor.report(opts), "object_store")
+    end
+
+    test "object_store: fails with the reason when the bucket is unreachable", %{opts: opts} do
+      opts = Keyword.put(opts, :object_store, fn -> {:error, "cannot reach the endpoint"} end)
+
+      assert %{status: "fail", detail: detail, hint: hint} =
+               check(Doctor.report(opts), "object_store")
+
+      assert detail =~ "cannot reach the endpoint"
+      assert hint =~ "objectStore"
+    end
+
+    test "leader_lease: ok when this pod holds it", %{opts: opts} do
+      assert %{status: "ok", detail: detail} = check(Doctor.report(opts), "leader_lease")
+      assert detail =~ "fencing token 7"
+    end
+
+    test "leader_lease: ok, saying so, when no lease is in use (SQLite: the volume is the fence)",
+         %{opts: opts} do
+      opts = Keyword.put(opts, :leader, fn -> :no_lease end)
+      assert %{status: "ok", detail: detail} = check(Doctor.report(opts), "leader_lease")
+      assert detail =~ "no lease"
+    end
+
+    test "the default probes: the local object store answers a HEAD, and no lease runs on SQLite",
+         %{opts: opts} do
+      opts = Keyword.drop(opts, [:object_store, :leader])
+      report = Doctor.report(opts)
+      assert %{status: "ok"} = check(report, "object_store")
+      assert %{status: "ok", detail: detail} = check(report, "leader_lease")
+      assert detail =~ "no lease"
+    end
+
+    test "leader_lease: fails when another pod holds it", %{opts: opts} do
+      opts = Keyword.put(opts, :leader, fn -> {:error, :not_leader} end)
+
+      assert %{status: "fail", detail: detail, hint: hint} =
+               check(Doctor.report(opts), "leader_lease")
+
+      assert detail =~ "does not hold"
+      assert hint =~ "one replica"
+    end
+  end
 end
