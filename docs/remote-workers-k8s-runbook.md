@@ -476,6 +476,9 @@ run of any of it against a real cluster: everything above is tested against a fa
 server. Codex credential delivery and carry-back in pods (`SI10`, §8) and `agy` ADC
 (`bd-b2t0kw`) are in the tree as well, with their unit and pod-runtime tests.
 
+What a server pod restart does to live cluster runs, and the fence and restart-time budgets, are in
+[server-pod-kill-drill.md](server-pod-kill-drill.md) (`scripts/e2e/server-pod-kill-drill.sh`).
+
 Two probes depend on what the controller can learn: `foreign` uses the cluster DNS
 Service from `/etc/resolv.conf` (a Service in another namespace, backed by pods there)
 because the controller's Role cannot list pods outside its namespace; `node` uses the
