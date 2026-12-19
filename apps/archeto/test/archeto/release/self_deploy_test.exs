@@ -445,7 +445,7 @@ defmodule Archeto.Release.SelfDeployTest do
       stub_desktop_cmds()
 
       assert {:error, {:managed_elsewhere, message}} = SelfDeploy.start("v1.2.3")
-      assert message =~ "sudo apt install ./Wardmast-v1.2.3-linux-x86_64.deb"
+      assert message =~ "sudo apt install ./Archeto-v1.2.3-linux-x86_64.deb"
       refute_received {:cmd, "systemd-run", _, _}
     end
 

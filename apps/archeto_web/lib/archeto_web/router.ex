@@ -264,8 +264,10 @@ defmodule ArchetoWeb.Router do
     post("/issues/batch", IssueController, :batch_create)
     get("/issues/:id", IssueController, :show)
 
-    # bd-5hlegn: ticket attachments (images); the MCP twins are ticket_attach / ticket_attachment_list.
+    # bd-5hlegn, bd-0vq96f: ticket attachments (any file); MCP twins:
+    # ticket_attach, ticket_attachment_list, ticket_attachment_get.
     get("/issues/:task_id/attachments", AttachmentController, :index)
+    get("/issues/:task_id/attachments/:id", AttachmentController, :show)
     post("/issues/:task_id/attachments", AttachmentController, :create)
 
     # bd-adrym0: the arb-done screenshots-plan check, asked early (MCP twin: screenshots_plan_check).
@@ -471,6 +473,7 @@ defmodule ArchetoWeb.Router do
     get("/server/worker_trust", ServerController, :worker_trust)
     get("/server/forge_reach", ServerController, :forge_reach)
     get("/server/object_store", ServerController, :object_store)
+    get("/server/pod_mode", ServerController, :pod_mode)
     get("/server/dashboard_auth", ServerController, :dashboard_auth)
 
     # Dashboard login (bd-3gycsz): backs `arb dashboard login`.

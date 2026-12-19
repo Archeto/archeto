@@ -151,6 +151,33 @@ defmodule Archeto.Release do
   end
 
   @doc """
+  One-shot copy of the attachment blobs on local disk into the object store
+  (K8S-9, `Archeto.Attachments.BlobStore.migrate/1`). Idempotent: objects already
+  stored are skipped. Needs `WARDMAST_OBJECT_STORE=s3`; with the Local backend it
+  prints that there is nothing to copy. Touches no database, so it is safe beside
+  a live server.
+
+      bin/archeto eval 'Archeto.Release.migrate_attachments()'
+  """
+  @spec migrate_attachments() :: {:ok, map()} | {:error, :local_backend}
+  def migrate_attachments do
+    {:ok, _} = Application.ensure_all_started(:req)
+
+    case Archeto.Attachments.BlobStore.migrate(Archeto.Attachments.root()) do
+      {:ok, t} = ok ->
+        IO.puts(
+          "attachments: copied #{t.copied}, already stored #{t.skipped}, failed #{t.failed}"
+        )
+
+        ok
+
+      {:error, :local_backend} = error ->
+        IO.puts("attachments: the object store is the Local backend; nothing to copy")
+        error
+    end
+  end
+
+  @doc """
   Print the draw calibration (bd-3is1nz, R3): the window share per weighted token
   for each (account, pool, window, model), fitted from `quota_snapshots` against
   `usage_events` (`Archeto.Loop.Scarcity.Draw`). Read-only and **shadow output

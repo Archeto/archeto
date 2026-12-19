@@ -9,7 +9,10 @@ defmodule ArchetoWeb.NodeCheckoutController do
       `Content-Length` (cap `Archeto.Nodes.Checkout.max_bytes/0`, 256 MiB). The body
       is streamed to a private scratch file and ingested through the quarantine
       (`Archeto.Nodes.Checkout.ingest/2`); nothing a node sends reaches the home
-      clone before that has passed.
+      clone before that has passed. When the run's checkout context names its
+      ticket and repo (K8S-12), the ingest, and a seed that checkpoints uncommitted
+      work, mirror the home clone to the object store (`Archeto.Nodes.HomeBundles`)
+      before answering.
     * `PUT /nodes/runs/:run/transcripts` — a tar of the run's session JSONL, extracted
       into the run's config dir by the sanitising extractor
       (`Archeto.Nodes.Transcripts`, §7.6).
@@ -59,6 +62,8 @@ defmodule ArchetoWeb.NodeCheckoutController do
         base: ctx.base,
         have: have,
         seeded_paths: Map.get(ctx, :seeded_paths) || [],
+        ticket: Map.get(ctx, :ticket),
+        repo: Map.get(ctx, :repo),
         dest: dest
       )
 
@@ -204,7 +209,7 @@ defmodule ArchetoWeb.NodeCheckoutController do
   defp ingest_file(conn, pid, run, ctx, upload, :checkout) do
     ctx =
       ctx
-      |> Map.take([:home, :branch, :base, :seeded_paths])
+      |> Map.take([:home, :branch, :base, :seeded_paths, :ticket, :repo])
       |> Map.merge(%{run: run, scratch: scratch()})
 
     case Checkout.ingest(upload, ctx) do
@@ -280,7 +285,7 @@ defmodule ArchetoWeb.NodeCheckoutController do
     :exit, _ -> :error
   end
 
-  defp scratch, do: Path.join(Agent.data_home(), "node-checkout")
+  defp scratch, do: Checkout.scratch_dir(Agent.data_home())
 
   defp reject(conn, {:veto, kind, detail}) do
     conn

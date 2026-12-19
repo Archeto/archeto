@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   | Install | Result |
   | --- | --- |
   | `wardmast.service` (systemd user unit) or launchd job manages the server | refused, `arb server deploy` |
-  | `.deb` (or another package) | refused, `sudo apt install ./Wardmast-<tag>-linux-x86_64.deb` |
+  | `.deb` (or another package) | refused, `sudo apt install ./Archeto-<tag>-linux-x86_64.deb` |
   | no desktop record | refused, `arb server deploy` |
   | `appimage`, `macos-app` | allowed |
   """
@@ -45,11 +45,20 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
 
   defp check_kind("deb", tag) do
     file =
-      if tag, do: "Wardmast-#{tag}-linux-x86_64.deb", else: "Wardmast-<version>-linux-x86_64.deb"
+      if tag, do: "Archeto-#{tag}-linux-x86_64.deb", else: "Archeto-<version>-linux-x86_64.deb"
 
     {:refused, :deb,
      "Archeto was installed from a .deb package, which the app does not modify. " <>
        "Download #{file} from the release page and run `sudo apt install ./#{file}` to update."}
+  end
+
+  defp check_kind("rpm", tag) do
+    file =
+      if tag, do: "Archeto-#{tag}-linux-x86_64.rpm", else: "Archeto-<version>-linux-x86_64.rpm"
+
+    {:refused, :rpm,
+     "Archeto was installed from an .rpm package, which the app does not modify. " <>
+       "Download #{file} from the release page and run `sudo dnf install ./#{file}` to update."}
   end
 
   defp check_kind(nil, _tag) do

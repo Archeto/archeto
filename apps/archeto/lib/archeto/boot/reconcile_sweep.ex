@@ -3,6 +3,14 @@ defmodule Archeto.Boot.ReconcileSweep do
   The boot reconcile sweep (`Archeto.Application`'s `:reconcile_boot_task`), in its
   one order, under `Archeto.Boot.ResumeGate`:
 
+    0. **`Archeto.Nodes.HomeBundles.rehydrate_all/1`** (K8S-12, design bd-1ox9yn §5.3):
+       a home clone the restart lost with the cache root (a pod's) is rebuilt from
+       the object store, once `Archeto.Repos.Provisioner` has cloned the main repos
+       again. First, because both steps below work in home clones: recovery collects
+       a node's retained work into one (`Nodes.Recovery.context/1`, which without
+       one answers `:no_home_clone`) and the Reconciler resumes from one. Bounded, a
+       no-op when mirroring is off, and like recovery it never stops the sweep: a
+       clone not rebuilt here is rebuilt lazily, by recovery or its ticket's resume.
     1. **`Archeto.Nodes.Recovery.await/1`** (RW12, `docs/design/remote-workers.md`
        §10.5): hand each run a node kept across the restart to a new Worker when it
        can (adoption, bd-4p1vui, §10.4.3), else pull what the node retained into the
@@ -23,7 +31,7 @@ defmodule Archeto.Boot.ReconcileSweep do
   work, so it is neither interrupted nor is its ticket resumed; the next boot's
   recovery takes it.
 
-  `reconciler` and `recovery` are options so the ordering can be tested.
+  `rehydrate`, `reconciler` and `recovery` are options so the ordering can be tested.
   """
 
   alias Archeto.Boot.ResumeGate
@@ -31,7 +39,10 @@ defmodule Archeto.Boot.ReconcileSweep do
 
   require Logger
 
-  @doc "Run the sweep under the gate. Options: `:primary?`, `:reconciler`, `:recovery`."
+  @doc """
+  Run the sweep under the gate. Options: `:primary?`, `:rehydrate`, `:reconciler`,
+  `:recovery`.
+  """
   @spec run(keyword()) :: term()
   def run(opts \\ []) do
     primary? = Keyword.get_lazy(opts, :primary?, &Archeto.SingleInstance.primary?/0)
@@ -44,6 +55,11 @@ defmodule Archeto.Boot.ReconcileSweep do
     primary? = Keyword.fetch!(opts, :primary?)
     reconciler = Keyword.get(opts, :reconciler, Reconciler)
     recovery = Keyword.get(opts, :recovery, &Archeto.Nodes.Recovery.await/1)
+    rehydrate = Keyword.get(opts, :rehydrate, &Archeto.Nodes.HomeBundles.rehydrate_all/1)
+
+    # K8S-12: the home clones a lost cache root took come back before anything works
+    # in them (recovery collects into them, the resume sweep resumes from them).
+    rehydrate_home_clones(rehydrate, primary?)
 
     # A run on a node that Recovery has not settled stays Recovery's: its row is not
     # interrupted and its ticket is not resumed from a home clone that lacks the work.
@@ -81,6 +97,20 @@ defmodule Archeto.Boot.ReconcileSweep do
 
   defp cut_off_passes({:ok, %{passes: passes}}) when is_list(passes), do: passes
   defp cut_off_passes(_), do: []
+
+  # The rebuild logs its own outcome per ticket; whatever it does, the sweep goes on.
+  defp rehydrate_home_clones(rehydrate, primary?) do
+    case rehydrate.(primary?: primary?) do
+      {:ok, report} when is_map(report) or report == :skipped -> :ok
+      other -> Logger.warning("Boot: home-clone rebuild answered #{inspect(other, limit: 5)}")
+    end
+  rescue
+    e ->
+      Logger.warning("Boot: home-clone rebuild failed (sweep continues): #{Exception.message(e)}")
+  catch
+    kind, reason ->
+      Logger.warning("Boot: home-clone rebuild #{kind} (sweep continues): #{inspect(reason)}")
+  end
 
   # What recovery reported: its `run_id => outcome` map, `:skipped`, or `nil` when it
   # failed to say (it raised, exited or returned something else).

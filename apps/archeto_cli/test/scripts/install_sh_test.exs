@@ -54,7 +54,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         ])
 
       assert out =~ "platform=linux-x86_64"
-      assert out =~ ~r/asset=Wardmast-1\.2\.3-linux-x86_64\.(deb|AppImage)/
+      assert out =~ ~r/asset=Archeto-1\.2\.3-linux-x86_64\.(deb|rpm|AppImage)/
     end
 
     test "linux x86_64 server component picks the linux tarball" do
@@ -97,8 +97,8 @@ defmodule ArchetoCli.Scripts.InstallShTest do
         ])
 
       assert out =~ "platform=macos-arm64"
-      assert out =~ "asset=Wardmast-1.2.3-macos-arm64.dmg\n"
-      assert out =~ "asset=Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+      assert out =~ "asset=Archeto-1.2.3-macos-arm64.dmg\n"
+      assert out =~ "asset=Archeto-1.2.3-macos-arm64-unsigned.dmg"
     end
 
     test "macos x86_64 defaults to the x86_64 desktop dmg" do
@@ -110,9 +110,9 @@ defmodule ArchetoCli.Scripts.InstallShTest do
 
       assert out =~ "platform=macos-x86_64"
       assert out =~ "component=desktop"
-      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64.dmg\n"
-      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64-unnotarised.dmg"
-      assert out =~ "asset=Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
+      assert out =~ "asset=Archeto-1.2.3-macos-x86_64.dmg\n"
+      assert out =~ "asset=Archeto-1.2.3-macos-x86_64-unnotarised.dmg"
+      assert out =~ "asset=Archeto-1.2.3-macos-x86_64-unsigned.dmg"
     end
 
     test "macos x86_64 server component picks the darwin x86_64 tarball" do
@@ -198,7 +198,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "macos arm64 falls back to the -unsigned dmg and says how to open it" do
-      name = "Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+      name = "Archeto-1.2.3-macos-arm64-unsigned.dmg"
       root = release!([{name, "dmgbytes", nil}])
       e = env(root, "Darwin", "arm64")
 
@@ -209,7 +209,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "macos x86_64 installs the unsigned x86_64 dmg" do
-      name = "Wardmast-1.2.3-macos-x86_64-unsigned.dmg"
+      name = "Archeto-1.2.3-macos-x86_64-unsigned.dmg"
       root = release!([{name, "dmgbytes", nil}])
 
       {out, 0} = run(["--version", @tag_name], env(root, "Darwin", "x86_64"))
@@ -227,7 +227,7 @@ defmodule ArchetoCli.Scripts.InstallShTest do
     end
 
     test "linux desktop with dpkg saves the .deb and prints sudo apt install without running it" do
-      name = "Wardmast-1.2.3-linux-x86_64.deb"
+      name = "Archeto-1.2.3-linux-x86_64.deb"
       root = release!([{name, "debbytes", nil}])
 
       {out, 0} = run(["--version", @tag_name], with_dpkg(root))
@@ -236,16 +236,89 @@ defmodule ArchetoCli.Scripts.InstallShTest do
       assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
     end
 
+    defp with_rpm(root) do
+      # PATH holds a stub `rpm` plus symlinks to the tools install.sh needs, so a
+      # Debian host's dpkg is invisible and the rpm branch is taken.
+      bin = Path.join(root, "rpmbin")
+      File.mkdir_p!(bin)
+      File.write!(Path.join(bin, "rpm"), "#!/bin/sh\nexit 0\n")
+      File.chmod!(Path.join(bin, "rpm"), 0o755)
+
+      tools = ~w(sh bash curl sha256sum shasum uname mkdir cp chmod cat tr awk sed grep mktemp
+                 rm dirname basename head cut date env tar od printf id mv ln wc sort tail)
+
+      for tool <- tools,
+          src = System.find_executable(tool),
+          do: File.ln_s(src, Path.join(bin, tool))
+
+      List.keyreplace(env(root, "Linux", "x86_64"), "PATH", 0, {"PATH", bin})
+    end
+
+    test "linux desktop with rpm but no dpkg saves the .rpm and prints sudo dnf install without running it" do
+      name = "Archeto-1.2.3-linux-x86_64.rpm"
+      root = release!([{name, "rpmbytes", nil}])
+
+      {out, 0} = run(["--version", @tag_name], with_rpm(root))
+      assert out =~ "sha256 OK"
+      assert out =~ "sudo dnf install #{root}/home/.archeto/downloads/#{name}"
+      assert File.exists?(Path.join(root, "home/.archeto/downloads/#{name}"))
+    end
+
     test "linux desktop with ARCHETO_INSTALL_FORMAT=appimage installs the AppImage" do
-      name = "Wardmast-1.2.3-linux-x86_64.AppImage"
+      name = "Archeto-1.2.3-linux-x86_64.AppImage"
       root = release!([{name, "appimagebytes", nil}])
       e = [{"ARCHETO_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
 
       {out, 0} = run(["--version", @tag_name], e)
       assert out =~ "sha256 OK"
-      target = Path.join(root, "home/.local/bin/Wardmast.AppImage")
+      target = Path.join(root, "home/.local/bin/Archeto.AppImage")
       assert File.read!(target) == "appimagebytes"
       assert File.stat!(target).mode |> Bitwise.band(0o100) != 0
+    end
+
+    test "a release cut before the rename (legacy names only) still installs" do
+      name = "Wardmast-1.2.3-linux-x86_64.AppImage"
+      root = release!([{name, "oldbytes", nil}])
+      e = [{"ARCHETO_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
+
+      {out, 0} = run(["--version", @tag_name], e)
+      assert out =~ "sha256 OK"
+      assert File.read!(Path.join(root, "home/.local/bin/Archeto.AppImage")) == "oldbytes"
+    end
+
+    test "the legacy names are tried after the Archeto- ones" do
+      {out, 0} =
+        run(["--version", @tag_name, "--print-asset"], [
+          {"ARCHETO_INSTALL_OS", "Darwin"},
+          {"ARCHETO_INSTALL_ARCH", "arm64"}
+        ])
+
+      assets = Regex.scan(~r/^asset=(.*)$/m, out, capture: :all_but_first) |> List.flatten()
+
+      assert assets == [
+               "Archeto-1.2.3-macos-arm64.dmg",
+               "Archeto-1.2.3-macos-arm64-unnotarised.dmg",
+               "Archeto-1.2.3-macos-arm64-unsigned.dmg",
+               "Wardmast-1.2.3-macos-arm64.dmg",
+               "Wardmast-1.2.3-macos-arm64-unnotarised.dmg",
+               "Wardmast-1.2.3-macos-arm64-unsigned.dmg"
+             ]
+    end
+
+    test "installing the AppImage keeps the Wardmast.AppImage an earlier install left as a link to the new build" do
+      name = "Archeto-1.2.3-linux-x86_64.AppImage"
+      root = release!([{name, "newbytes", nil}])
+      old = Path.join(root, "home/.local/bin/Wardmast.AppImage")
+      File.mkdir_p!(Path.dirname(old))
+      File.write!(old, "oldbytes")
+      e = [{"ARCHETO_INSTALL_FORMAT", "appimage"} | with_dpkg(root)]
+
+      {out, 0} = run(["--version", @tag_name], e)
+      assert out =~ "Archeto.AppImage"
+      # An autostart entry written by the old app still names this path.
+      assert {:ok, _} = File.read_link(old)
+      assert File.read!(old) == "newbytes"
+      assert File.read!(Path.join(root, "home/.local/bin/Archeto.AppImage")) == "newbytes"
     end
 
     defp stub_cosign!(root, exit_code) do

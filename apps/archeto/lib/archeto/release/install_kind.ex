@@ -114,12 +114,13 @@ defmodule Archeto.Release.InstallKind do
   @doc """
   How to update an install the in-app updater will not touch, or nil when it may
   (or when this is not a desktop install, whose way is `arb server deploy`).
+  In pod mode (K8S-14) it is `Archeto.PodMode.update_refusal/0`: the image is the release.
   """
   @spec update_instructions(String.t() | nil) :: String.t() | nil
   def update_instructions(tag) do
     case kind() do
       nil ->
-        nil
+        if Archeto.PodMode.enabled?(), do: Archeto.PodMode.update_refusal()
 
       k when k in @updatable ->
         nil
@@ -127,11 +128,20 @@ defmodule Archeto.Release.InstallKind do
       "deb" ->
         file =
           if tag,
-            do: "Wardmast-#{tag}-linux-x86_64.deb",
-            else: "Wardmast-<version>-linux-x86_64.deb"
+            do: "Archeto-#{tag}-linux-x86_64.deb",
+            else: "Archeto-<version>-linux-x86_64.deb"
 
         "Installed from a .deb, so apt manages it: download #{file} from the release page " <>
           "and run `sudo apt install ./#{file}`."
+
+      "rpm" ->
+        file =
+          if tag,
+            do: "Archeto-#{tag}-linux-x86_64.rpm",
+            else: "Archeto-<version>-linux-x86_64.rpm"
+
+        "Installed from an .rpm, so dnf manages it: download #{file} from the release page " <>
+          "and run `sudo dnf install ./#{file}`."
 
       other ->
         "Installed as #{inspect(other)}, which the app cannot update itself: download the new " <>

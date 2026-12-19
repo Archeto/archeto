@@ -21,6 +21,7 @@ defmodule Archeto.Worker.ReviewGateRemoteFixRoundTest do
 
   alias Archeto.CircuitBreaker
   alias Archeto.Tasks.{Issue, ReviewPark, Workspace}
+  alias Archeto.Test.HomeBundleFixture
   alias Archeto.Worker
   alias Archeto.Worker.{PrivateClone, ReviewGate}
 
@@ -539,6 +540,24 @@ defmodule Archeto.Worker.ReviewGateRemoteFixRoundTest do
       refute approved == reviewed_before
       assert sha(rig.wt, "HEAD") == approved
       assert sha(ctx.repo, "refs/heads/" <> rig.branch) == approved
+      stop_gate(gate)
+    end
+
+    # K8S-12: the head the gate carries back is mirrored to the object store as well,
+    # under the ticket, so a lost cache root can rebuild the clone the review saw.
+    test "the head carried back is mirrored under the ticket", ctx do
+      HomeBundleFixture.enable!(HomeBundleFixture.store(Path.join(ctx.tmp, "objects")))
+      HomeBundleFixture.attach_mirror_events!()
+      ctx = %{ctx | ws: workspace!("local_only")}
+      rig = rig(ctx, "feature/rf-mirror")
+      task_id = rig.task.id
+
+      gate = start_gate(rig, ctx, revise_command: [@revise_commit], rounds: 2)
+
+      assert_receive {:home_bundles_mirror, _,
+                      %{ticket: ^task_id, repo: "trib/repo", event: :review_sync_back}},
+                     Archeto.Test.Timing.scale(30_000)
+
       stop_gate(gate)
     end
   end

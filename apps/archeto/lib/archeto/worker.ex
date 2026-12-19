@@ -6530,7 +6530,9 @@ defmodule Archeto.Worker do
   # reviewer's checkout, the conflict resolver, the Direct merger) sees what a
   # linked worktree would have shown. Fail-open here: `do_open_mr/5` syncs again
   # and refuses to merge or open a PR on a failure. A no-op for a linked worktree.
-  defp sync_back_after_run(%State{meta: meta, task_id: task_id}) do
+  # K8S-12: the clone may be the only copy of the run's work, so it is mirrored to
+  # the object store too (`mirror_home_clone/2`).
+  defp sync_back_after_run(%State{meta: meta, task_id: task_id} = state) do
     worktree = meta && Map.get(meta, :worktree_path)
 
     with path when is_binary(path) <- worktree,
@@ -6541,6 +6543,14 @@ defmodule Archeto.Worker do
       )
     end
 
+    mirror_home_clone(state, worktree)
+  end
+
+  # K8S-12: after a sync-back, mirror the private clone's branch and the run's
+  # checkpoint to the object store (`Archeto.Nodes.HomeBundles`), in the background.
+  # Nothing for a linked worktree, or when mirroring is off.
+  defp mirror_home_clone(%State{task_id: task_id, repo: repo, run_id: run_id}, worktree) do
+    _ = Archeto.Nodes.HomeBundles.mirror_after_sync(worktree, task_id, repo, run_id)
     :ok
   end
 
@@ -11666,7 +11676,10 @@ defmodule Archeto.Worker do
   defp publish_branch(%State{meta: meta, task_id: task_id} = state, workspace, opts) do
     case push_for_hosted_pr(state, workspace, opts) do
       :ok ->
-        sync_back_branch(meta && Map.get(meta, :worktree_path), task_id)
+        worktree = meta && Map.get(meta, :worktree_path)
+        result = sync_back_branch(worktree, task_id)
+        :ok = mirror_home_clone(state, worktree)
+        result
 
       {:error, push_reason} ->
         Logger.warning(

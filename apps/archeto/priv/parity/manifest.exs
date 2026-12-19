@@ -306,26 +306,28 @@
       divergences: ["D-T-20"]
     },
     %{
-      id: "tickets/attach_image",
-      title: "Attach an image (screenshot, mock, evidence) to a ticket",
+      id: "tickets/attach_files",
+      title: "Attach any file (or a folder, with relative paths) to a ticket",
       mcp: ["ticket_attach"],
-      cli: nil,
+      cli: ["arb ticket attach"],
       rest: ["POST /api/issues/:task_id/attachments"],
-      status: :full,
-      absent: %{
-        cli: {:intentional, "Attaching is an agent/API operation (base64 body over REST or MCP) and the capture pipeline's path; a `arb ticket attach <file>` wrapper is a deferred follow-up (bd-5hlegn), not part of this surface."}
-      }
+      status: :full
     },
     %{
       id: "tickets/list_attachments",
       title: "List a ticket's attachments (metadata and dashboard URL)",
       mcp: ["ticket_attachment_list"],
-      cli: nil,
+      cli: ["arb ticket attachments"],
       rest: ["GET /api/issues/:task_id/attachments"],
-      status: :full,
-      absent: %{
-        cli: {:intentional, "The ticket page renders them; a `arb ticket attachments` verb is a deferred follow-up (bd-5hlegn)."}
-      }
+      status: :full
+    },
+    %{
+      id: "tickets/get_attachment_bytes",
+      title: "Fetch one attachment's bytes (base64 with sha256)",
+      mcp: ["ticket_attachment_get"],
+      cli: ["arb ticket attachment-get"],
+      rest: ["GET /api/issues/:task_id/attachments/:id"],
+      status: :full
     },
     %{
       id: "tickets/list_dependency_edges_workspace",
@@ -1165,6 +1167,17 @@
       status: :excluded,
       absent: %{
         mcp: {:intentional, "Host/storage posture diagnostic read by `arb doctor`; an operator-host fact a coordinator cannot act on."}
+      }
+    },
+    %{
+      id: "misc/diag_pod_mode",
+      title: "Diag: pod-mode checks (screenshot capture feasibility, PTY sessions, install id)",
+      mcp: nil,
+      cli: ["arb doctor"],
+      rest: ["GET /api/server/pod_mode"],
+      status: :excluded,
+      absent: %{
+        mcp: {:intentional, "Host/pod posture diagnostic read by `arb doctor`; an operator-host fact a coordinator cannot act on."}
       }
     },
     # ---- workspace ----

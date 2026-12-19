@@ -55,7 +55,7 @@ pre-upgrade snapshot from `<data home>/snapshots/` first
 The full mechanics, including the table of what a failed deploy does to the
 database, are in [self-update](../self-update.md).
 
-## Installs made before the rename
+## Upgrading older installs
 
 An install that still has `~/.arbiter` and `arbiter.service` migrates once,
 with a script; see [migrate-from-arbiter](../migrate-from-arbiter.md).

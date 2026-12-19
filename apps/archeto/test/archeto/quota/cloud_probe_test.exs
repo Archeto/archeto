@@ -1279,6 +1279,31 @@ defmodule Archeto.Quota.CloudProbeTest do
         auth_expired: false
       }
 
+    test "a healthy poll clears an orphaned active credential_expired alert the watchdog has no mark for" do
+      {:ok, _} =
+        Archeto.Alerts.raise_alert(%{
+          kind: :credential_expired,
+          key: "gemini:usage_poll",
+          workspace_id: "ws-restart",
+          subject: "Gemini credentials expired — usage-poll signal"
+        })
+
+      watchdog = start_watchdog()
+
+      pid =
+        start_probe(
+          enabled: true,
+          interval_ms: 3_600_000,
+          refresh_fun: fn _ws_id -> :ok end,
+          credential_watchdog: watchdog
+        )
+
+      refute CredentialWatchdog.escalated?(Archeto.Agents.Gemini, watchdog)
+      send(pid, {:antigravity_refresh_result, antigravity_healthy_result()})
+      _ = CloudProbe.state(pid)
+      assert [] = Archeto.Alerts.active(kind: :credential_expired)
+    end
+
     test "two consecutive auth failures raise the watchdog's escalation for Gemini (not the dispatch gate)" do
       watchdog = start_watchdog()
 

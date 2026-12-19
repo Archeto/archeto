@@ -71,7 +71,10 @@ defmodule ArchetoCli.Verbs do
     ["sync"],
     ["sync-upstream-close", "bd-1"],
     ["ready"],
-    ["dispatch", "bd-1"]
+    ["dispatch", "bd-1"],
+    ["attach", "bd-1", "f"],
+    ["attachments", "bd-1"],
+    ["attachment-get", "bd-1", "a1"]
   ]
 
   @resources [
