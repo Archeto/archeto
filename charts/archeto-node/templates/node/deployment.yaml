@@ -27,6 +27,7 @@ spec:
         app.kubernetes.io/name: wardmast-controller
         app.kubernetes.io/component: controller
     spec:
+      enableServiceLinks: false
       serviceAccountName: wardmast-controller
       {{- with .Values.controller.priorityClassName }}
       priorityClassName: {{ . }}
