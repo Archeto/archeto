@@ -165,5 +165,27 @@ defmodule Archeto.Worker.Image.PublisherPodModeTest do
       assert :controller in kinds and :worker_base in kinds
       refute_received {:ran, _, _}
     end
+
+    test "a sibling image that publishes does not clear another image's failure", %{opts: opts} do
+      opts =
+        Keyword.put(opts, :req_options, plug: registry([:controller]))
+
+      server =
+        start_supervised!(
+          {Publisher,
+           name: nil, boot: true, boot_delay_ms: 0, boot_opts: Keyword.delete(opts, :server)},
+          id: :boot_partial
+        )
+
+      opts = Keyword.put(opts, :server, server)
+      assert {:error, {:image_not_published, _}} = Publisher.publish_controller(opts)
+      assert {:ok, _} = Publisher.publish_worker_base(opts)
+
+      kinds = server |> then(&Publisher.published(server: &1)) |> Enum.map(& &1.kind)
+      assert kinds == [:worker_base]
+      assert %{controller: error} = Publisher.errors(server: server)
+      assert error =~ "image_not_published"
+      assert Publisher.last_error(server: server) =~ "controller"
+    end
   end
 end

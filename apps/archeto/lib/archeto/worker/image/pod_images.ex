@@ -125,7 +125,7 @@ defmodule Archeto.Worker.Image.PodImages do
 
   @doc """
   The answer for work that needs a builder, in pod mode: `{:error, {:pod_mode_no_builder,
-  detail}}`. `detail` is `%{needs: :worker_image | :controller_image, repo_custom?: boolean,
+  detail}}`. `detail` is `%{needs: :worker_image | :controller_image | :base_pin, repo_custom?: boolean,
   worker_base: ref | nil}`.
   """
   @spec no_builder(keyword()) :: {:error, {:pod_mode_no_builder, map()}}

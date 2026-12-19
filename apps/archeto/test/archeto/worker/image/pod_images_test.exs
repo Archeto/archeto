@@ -126,10 +126,24 @@ defmodule Archeto.Worker.Image.PodImagesTest do
             {:registry_denied, "r/x:1", 403},
             {:no_digest, "r/x:1"},
             :no_release_version,
-            {:pod_mode_no_builder, :worker_image}
+            {:pod_mode_no_builder,
+             %{needs: :worker_image, repo_custom?: false, worker_base: nil}},
+            {:pod_mode_no_builder, %{needs: :base_pin, repo_custom?: false, worker_base: nil}},
+            {:pod_mode_no_builder, %{needs: :worker_image, repo_custom?: true, worker_base: nil}}
           ] do
         assert is_binary(PodImages.describe_error(reason))
       end
+    end
+
+    test "a no-builder answer names what is missing; a repo image names its own cause" do
+      assert PodImages.describe_error(
+               {:pod_mode_no_builder, %{needs: :base_pin, repo_custom?: false, worker_base: nil}}
+             ) =~ "the base_pin cannot be built here"
+
+      assert PodImages.describe_error(
+               {:pod_mode_no_builder,
+                %{needs: :worker_image, repo_custom?: true, worker_base: nil}}
+             ) =~ "a repo's own image"
     end
   end
 

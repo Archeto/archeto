@@ -67,13 +67,23 @@ a toolchain layer and a deps seed. Those are `podman build`s. In pod mode:
 * `Publisher.ensure_ready/2` answers `{:error, {:pod_mode_no_builder, detail}}` immediately, never a
   podman exit code, and the card is **held** with the reason `this server runs in a pod and has no
   image builder`. `worker.placement: remote_only` (the pod-mode default) keeps it off the pod.
-* A repo's own image (`image.source: containerfile`, a `.arbiter/Containerfile`, or `prebuilt`, whose
-  CLI overlay is also a build) is refused the same way with `repo_custom?: true`: the message says
-  the repo's own image cannot be built or overlaid in a pod.
-* Resolving a base-image pin (`Pins.resolve_remote/2`) is refused the same way, so no path reaches
-  `skopeo`/`podman` and fails with `exited 127`.
+* A repo's own image (`image.source: containerfile`, a committed `.arbiter/Containerfile` that `auto`
+  would take, or `prebuilt`, whose CLI overlay is also a build) is refused with `repo_custom?: true`
+  **at planning** (`Image.plan/3`), before `skopeo inspect` or a base-pin lookup could run, so the
+  error is never `podman exited 127`: the message says the repo's own image cannot be built or
+  overlaid in a pod. Use `image.source: generated` on a primary with a builder, or
+  `worker.placement: local_only`.
+* Resolving a base-image pin (`Pins.resolve_remote/2`) is refused the same way (`needs: :base_pin`).
+
+`arb doctor` shows the error of each image separately: a failure on the controller is not hidden
+when the worker base resolves later.
 
 So after this change a pod-mode server **proves a node's network policy and readiness** (the canary
 and controller images exist), but a run image that carries the provider CLIs still needs a builder.
-Closing that gap needs either a release-published worker image that already carries the pinned CLIs,
-or CLI mounts for cluster pods; both are follow-ups, not part of this change.
+**Known limit.** A runnable cluster worker image is the worker base plus a per-repo toolchain, a deps
+seed and the provider CLIs, including the proprietary `claude` binary. Release CI cannot publish
+that: its GHCR packages are public, and the publisher itself refuses any public registry for an
+image carrying `claude` (`Registry` moduledoc, `public_ok`). So a pod-mode server still cannot
+*produce* a run image; that needs a builder somewhere (a primary with podman publishing to
+`nodes.registry`, which the pod's node then pulls) or a daemonless layer composer, tracked as a
+follow-up outside this change.

@@ -121,6 +121,19 @@ defmodule Archeto.Doctor.PodModeTest do
       assert hint =~ "released"
     end
 
+    test "fail: a per-image error is shown against the image it belongs to" do
+      facts = %{
+        registry: "registry.example.test/arbiter",
+        published: [%{kind: :worker_base, ref: @worker}],
+        last_error: "worker_base: stale",
+        errors: %{controller: "controller: {:registry_unreachable, \"ghcr.io\", :nxdomain}"}
+      }
+
+      assert %{status: "fail", detail: detail} = check(images(facts), "images")
+      assert detail =~ "controller (and canary): missing (controller: {:registry_unreachable"
+      assert detail =~ "worker base: " <> @worker
+    end
+
     test "fail: nothing resolved yet says the boot task has not finished or failed" do
       facts = %{registry: "registry.example.test/arbiter", published: [], last_error: nil}
 

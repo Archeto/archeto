@@ -297,10 +297,11 @@ defmodule Archeto.Doctor.PodMode do
   defp images(opts) do
     facts = Keyword.get(opts, :images, &image_facts/0).()
     published = Map.new(facts.published, &{&1.kind, &1.ref})
+    errors = Map.get(facts, :errors, %{})
 
     parts = [
-      "controller (and canary): " <> image_line(published[:controller]),
-      "worker base: " <> image_line(published[:worker_base])
+      "controller (and canary): " <> image_line(published[:controller], errors[:controller]),
+      "worker base: " <> image_line(published[:worker_base], errors[:worker_base])
     ]
 
     cond do
@@ -324,7 +325,10 @@ defmodule Archeto.Doctor.PodMode do
         )
 
       true ->
-        reason = if facts.last_error, do: " (last error: #{facts.last_error})", else: ""
+        reason =
+          if errors == %{} and facts.last_error,
+            do: " (last error: #{facts.last_error})",
+            else: ""
 
         row(
           "images",
@@ -339,14 +343,16 @@ defmodule Archeto.Doctor.PodMode do
     end
   end
 
-  defp image_line(nil), do: "missing"
-  defp image_line(ref), do: ref
+  defp image_line(nil, nil), do: "missing"
+  defp image_line(nil, error), do: "missing (#{error})"
+  defp image_line(ref, _error), do: ref
 
   defp image_facts do
     %{
       registry: Settings.nodes_registry(),
       published: Publisher.published(),
-      last_error: Publisher.last_error()
+      last_error: Publisher.last_error(),
+      errors: Publisher.errors()
     }
   end
 

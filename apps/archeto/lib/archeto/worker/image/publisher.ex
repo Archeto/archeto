@@ -380,10 +380,14 @@ defmodule Archeto.Worker.Image.Publisher do
   @spec last_error(keyword()) :: String.t() | nil
   def last_error(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).last_error
 
+  @doc "The publish failures still standing since boot, by image kind (`kind => \"<kind>: <reason>\"`)."
+  @spec errors(keyword()) :: %{atom() => String.t()}
+  def errors(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).errors
+
   defp snapshot(server) do
     GenServer.call(server, :snapshot, 5_000)
   catch
-    :exit, _ -> %{published: [], last_error: nil, seed_excluded: []}
+    :exit, _ -> %{published: [], last_error: nil, errors: %{}, seed_excluded: []}
   end
 
   defp anonymous_probe, do: config(:anonymous_probe, &Registry.anonymous_read/2)
@@ -410,7 +414,7 @@ defmodule Archeto.Worker.Image.Publisher do
        failed: %{},
        published: %{},
        boot_opts: Keyword.get(opts, :boot_opts, []),
-       last_error: nil,
+       errors: %{},
        seed_excluded: []
      }}
   end
@@ -464,7 +468,8 @@ defmodule Archeto.Worker.Image.Publisher do
     {:reply,
      %{
        published: state.published |> Map.values() |> Enum.sort_by(& &1.at, {:desc, DateTime}),
-       last_error: state.last_error,
+       last_error: latest_error(state.errors),
+       errors: Map.new(state.errors, fn {kind, {_at, message}} -> {kind, message} end),
        seed_excluded: state.seed_excluded
      }, state}
   end
@@ -586,7 +591,7 @@ defmodule Archeto.Worker.Image.Publisher do
 
         {:error, reason} ->
           Logger.warning("Image.Publisher: #{kind} publish failed: #{inspect(reason)}")
-          %{state | last_error: "#{kind}: #{inspect(reason)}"}
+          record_error(state, kind, reason)
       end
 
     state = remember_failure(state, key, waiters, result)
@@ -649,9 +654,23 @@ defmodule Archeto.Worker.Image.Publisher do
       state
       | cache: state.cache |> drop_superseded(key) |> Map.put(key, published),
         published: Map.put(state.published, kind, entry),
-        last_error: nil,
+        errors: Map.delete(state.errors, kind),
         seed_excluded: if(kind == :worker, do: excluded, else: state.seed_excluded)
     }
+  end
+
+  # bd-yprynn: a failure is held per image kind, so a sibling image that publishes later (the
+  # controller and the worker base are resolved concurrently at boot) does not clear it.
+  defp record_error(state, kind, reason) do
+    entry = {System.monotonic_time(), "#{kind}: #{inspect(reason)}"}
+    %{state | errors: Map.put(state.errors, kind, entry)}
+  end
+
+  defp latest_error(errors) when map_size(errors) == 0, do: nil
+
+  defp latest_error(errors) do
+    {_at, message} = errors |> Map.values() |> Enum.max_by(&elem(&1, 0))
+    message
   end
 
   defp announce_published(key) do
