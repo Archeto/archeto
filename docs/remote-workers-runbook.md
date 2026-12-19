@@ -588,7 +588,7 @@ After a release carrying the remote-workers work is deployed, on a real second n
 4. Dispatch one small ticket. Confirm it was placed on the node (`worker_runs.node_id`),
    that `egress_events` exist for the run, that its commits land on the primary, and that
    the PR/review flow completes.
-5. During a remote run, `systemctl --user restart wardmast` on the primary. The run should
+5. During a remote run, `systemctl --user restart archeto` on the primary. The run should
    be **adopted** (bd-4p1vui): the same run id and container go on, with `adopted` in the
    boot log. Otherwise it is collected and resumed, or ends `interrupted` (*node lost*) and
    resumes. Record which, with the reason the log gives.

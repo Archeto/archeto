@@ -1,7 +1,7 @@
 # Secrets at rest: keeping secret values off the host's disk
 
 By default every secret Archeto needs ends up as plaintext in the systemd
-`EnvironmentFile` (`~/.wardmast/wardmast.env`), and a host secret scanner flags that
+`EnvironmentFile` (`~/.archeto/archeto.env`), and a host secret scanner flags that
 file and every copy of it. Archeto can instead hold **pointers** to a secret
 manager and fetch the value into memory when it needs it.
 
@@ -24,7 +24,7 @@ override the endpoint (VPC endpoints, LocalStack). The instance role needs
 referenced secrets only.
 
 Values are resolved lazily, cached **in memory only** for
-`WARDMAST_SECRET_CACHE_TTL` seconds (default 300; `0` disables the cache), never
+`ARCHETO_SECRET_CACHE_TTL` seconds (default 300; `0` disables the cache), never
 written to disk or logged, and added to the redaction set
 (`Archeto.Redaction`). If a refresh fails, the last value keeps being served and a
 warning naming the pointer (never a value) is logged.
@@ -39,13 +39,13 @@ never the value.
 
 ## 2. Boot-time secrets
 
-`WARDMAST_CLOAK_KEY` (and `WARDMAST_CLOAK_KEY_OLD`), `SECRET_KEY_BASE` cannot live in
+`ARCHETO_CLOAK_KEY` (and `ARCHETO_CLOAK_KEY_OLD`), `SECRET_KEY_BASE` cannot live in
 the workspace store (the first decrypts it; the second is needed to boot). Give
 each as a pointer instead of a value:
 
 ```
-# ~/.wardmast/wardmast.env — no secret values
-WARDMAST_CLOAK_KEY_REF=aws-sm:prod/arbiter#cloak_key
+# ~/.archeto/archeto.env — no secret values
+ARCHETO_CLOAK_KEY_REF=aws-sm:prod/arbiter#cloak_key
 SECRET_KEY_BASE_REF=aws-sm:prod/arbiter#secret_key_base
 AWS_REGION=eu-west-1
 ```
@@ -54,9 +54,9 @@ AWS_REGION=eu-west-1
   the pointer works (`arb doctor` warns while both exist).
 * A pointer that cannot be resolved **fails the boot** (`runtime.exs` / the Vault
   raise, naming the variable and the pointer), the same as a missing key.
-* `WARDMAST_CLOAK_KEY_GENERATION` is a number, not a secret, and stays inline.
+* `ARCHETO_CLOAK_KEY_GENERATION` is a number, not a secret, and stays inline.
   Key rotation (`docs/cloak-key-rotation.md`) works unchanged:
-  `WARDMAST_CLOAK_KEY_OLD_REF` points at the retired key.
+  `ARCHETO_CLOAK_KEY_OLD_REF` points at the retired key.
 * `bin/archeto eval` (migrations, the deploy backup) runs `runtime.exs` too, so
   it needs the same ambient AWS access as the service.
 
@@ -68,7 +68,7 @@ The desktop shell (`docs/desktop-shell.md`) generates the Cloak key and
 the release with only
 
 ```
-WARDMAST_CLOAK_KEY_REF=keychain:dev.arbiter.wardmast#cloak-key
+ARCHETO_CLOAK_KEY_REF=keychain:dev.arbiter.wardmast#cloak-key
 SECRET_KEY_BASE_REF=keychain:dev.arbiter.wardmast#secret-key-base
 ```
 
@@ -106,7 +106,7 @@ file. They do not resolve `*_REF`.
 
 ## 4. Deploy snapshots
 
-`arb server deploy` never copies `wardmast.env`. Each database snapshot gets a
+`arb server deploy` never copies `archeto.env`. Each database snapshot gets a
 sidecar `<snapshot>.env-fingerprint.json` listing every env key with the first 8
 hex characters of the SHA-256 of its value (for a `*_REF` key, of the pointer),
 enough to verify a redeploy did not change a value, not to recover it.
@@ -118,7 +118,7 @@ enough to verify a redeploy did not change a value, not to recover it.
   pointers from the installing shell and never writes the inline value of a
   secret whose `*_REF` is set.
 * `arb doctor` has a `secrets at rest` check (security posture): `warn` while
-  `WARDMAST_CLOAK_KEY` / `SECRET_KEY_BASE` is inline, while an inline value is
+  `ARCHETO_CLOAK_KEY` / `SECRET_KEY_BASE` is inline, while an inline value is
   shadowed by its pointer, or when a pointer has an unrecognised scheme.
 * Old copies of the env file (backups, snapshots, logs from older versions)
   are outside what Archeto manages; rotate the secrets they hold.
