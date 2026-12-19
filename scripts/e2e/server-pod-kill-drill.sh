@@ -317,12 +317,12 @@ server_pods() {
 server_ready_uid() { server_pods | awk '$2 == "live" && $3 == "True" { print $1; exit }'; }
 
 # The run's marker: the last line of the counter file in the work tree (an integer, or empty).
-# The resume point of a run's counter file: the tick it restarted from. A drop in the sequence
-# marks a restart (the value after the last drop); with no drop, $1=first prints the first line
-# (a restored file starts at its checkpoint tick) and anything else prints nothing.
+# The resume point of a run's counter file: the last checkpoint tick before the first drop in the
+# sequence (a restarted loop counts from 1 again). With no drop nothing is printed and lost_for
+# falls back to pre-kill - current tick.
 read_resume_point() {
   m=$(kc -n "$NODE_NS" exec "$1" -c snapshotter -- sh -c "cat \"\$ARB_WORKTREE/$MARKER_FILE\"" 2>/dev/null | tr -d ' \r' |
-    awk -v first="${2:-}" '/^[0-9]+$/ { if (n++ == 0) f = $1; else if ($1 + 0 <= p + 0) r = $1; p = $1 } END { if (r != "") print r; else if (first == "first" && f != "") print f }')
+    awk '/^[0-9]+$/ { if (n++ > 0 && r == "" && $1 + 0 <= p + 0) r = p; p = $1 } END { if (r != "") print r }')
   if is_uint "$m"; then printf '%s' "$m"; fi
 }
 
@@ -461,7 +461,7 @@ classify_runs() {
     done
     case "$(fld "$i" class)" in
       adopted) setf "$i" marker_after "$(read_marker "$(fld "$i" pod)")"; setf "$i" resume_point "$(read_resume_point "$(fld "$i" pod)")" ;;
-      collected_resumed) setf "$i" marker_after "$(read_marker "$(fld "$i" new_pod)")"; setf "$i" resume_point "$(read_resume_point "$(fld "$i" new_pod)" first)" ;;
+      collected_resumed) setf "$i" marker_after "$(read_marker "$(fld "$i" new_pod)")"; setf "$i" resume_point "$(read_resume_point "$(fld "$i" new_pod)")" ;;
     esac
   done
 }

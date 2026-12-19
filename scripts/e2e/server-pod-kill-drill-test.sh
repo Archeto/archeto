@@ -49,7 +49,7 @@ case "$args" in
       echo "podD uidD Running - bd-3 run4 node2"
     fi ;;
   *"delete pod"*) touch "$FAKE_STATE/killed" ;;
-  *"exec"*"podC"*"cat "*) seq 9 16 ;;
+  *"exec"*"podC"*"cat "*) seq 1 9; seq 1 16 ;;
   *"exec"*"podA"*"cat "*) seq 1 20 ;;
   *"exec"*"podA"*) if killed; then echo 20; else echo 12; fi ;;
   *"exec"*"podB"*) echo 12 ;;
