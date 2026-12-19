@@ -1115,13 +1115,6 @@ defmodule Archeto.Nodes.Session do
     end
   end
 
-  # An exit nobody here can use: no stream, no hold, no recovery. A held run's exit is
-  # Recovery's to take; an exit for a stream still to come is not an orphan either.
-  defp orphan_exit?(state, run) do
-    RunStreams.fetch(state.streams, run) == :error and not Map.has_key?(state.held, run) and
-      not Map.has_key?(state.retained, run) and not Map.has_key?(state.recoveries, run)
-  end
-
   # RW12: the agent quiesced a run the primary does not know and kept its work.
   defp node_event_apply(state, "retained", %{"run" => run} = report) do
     record(state, :retained, %{"run" => run, "report" => report})
@@ -1171,6 +1164,13 @@ defmodule Archeto.Nodes.Session do
 
     Enum.each(execs, fn {_key, from} -> GenServer.reply(from, reply) end)
     %{state | collectors: collectors}
+  end
+
+  # An exit nobody here can use: no stream, no hold, no recovery. A held run's exit is
+  # Recovery's to take; an exit for a stream still to come is not an orphan either.
+  defp orphan_exit?(state, run) do
+    RunStreams.fetch(state.streams, run) == :error and not Map.has_key?(state.held, run) and
+      not Map.has_key?(state.retained, run) and not Map.has_key?(state.recoveries, run)
   end
 
   # ---- recovery ----------------------------------------------------------------------

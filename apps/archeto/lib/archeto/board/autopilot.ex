@@ -79,7 +79,13 @@ defmodule Archeto.Board.Autopilot do
   order, one per pass like a promotion; a second deferral of the same task
   replaces the options but keeps its place. A replay that finds the task
   already resumed, closed or gone is dropped quietly; any other failure is
-  escalated once and dropped — the queue never retries it on its own.
+  escalated once and dropped — the queue never retries it on its own. The exception
+  is a refusal for capacity (`:no_node_capacity`, `:slot_cap_full`,
+  `:account_at_capacity`): it is a fact about that moment, so the entry keeps its
+  place at the head of the queue and the next pass tries again (bd-ljxebx). An
+  *automatic* resume of a ticket the operator stopped by hand
+  (`Archeto.Worker.ResumeSlot.operator_stopped?/1`) is dropped at replay, not run;
+  a human's own resume is never dropped for that.
 
   A resume can also be deferred for the *primary's own* worker cap
   (`held_for: :local_capacity`, `Archeto.Nodes.LocalCapacity`, bd-b2iigy): a
