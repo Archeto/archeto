@@ -1,8 +1,32 @@
 # Archeto
 
-**Archeto** is an AI-driven ticket tracker and autonomous coding agent harness. It coordinates work across your projects through a CLI (`archeto`), MCP tools for a coordinator agent, and a LiveView dashboard. Tasks are tracked as **tickets**, dispatched to **worker** agents for autonomous execution in isolated git worktrees, and merged through a **ReviewGate** and **merge queue** for code quality and safety.
+**Archeto** turns tickets into reviewed, merged code. You file a ticket, an AI coding agent (a **worker**) does the work in its own git worktree on your machine, a **review gate** checks the result, and a **merge queue** lands it. You watch from a dashboard in your browser or the desktop app, or from the `archeto` command line.
 
-## Prerequisites
+**Works with Elixir repos today; Go, TypeScript and Python next.**
+
+## Install
+
+```sh
+brew tap archeto/tap
+brew install --cask archeto-desktop    # desktop app
+brew install archeto                   # the archeto CLI
+```
+
+No Homebrew, or on Linux? Download the release's `install.sh`, read it, then run it. Every option, including the Linux server, is in [Install](docs/user/install.md).
+
+## Where next
+
+- [Quick start](docs/user/quick-start.md): from install to your first merged ticket, about 15 minutes.
+- [Free and Pro](docs/user/free-and-pro.md): what the free core includes, and what the paid tiers will add.
+- [User guide](docs/user/index.md): every page for people using Archeto.
+
+**Licence:** source-available under the [Functional Source License (FSL-1.1-ALv2)](LICENSE). Free to use, modify and self-host; each release becomes Apache-2.0 after two years. See [Licensing Model](docs/licensing-model.md).
+
+## Developing
+
+Everything from here down is for working on Archeto itself. To use it, the guides above are all you need.
+
+### Prerequisites
 
 - **Elixir 1.20+ / Erlang 29+** — [mise](https://mise.jdx.dev/) is the
   recommended way to install. With mise installed:
@@ -24,7 +48,7 @@
 
 Archeto's datastore is **SQLite** — no database server or Docker is required.
 
-## Install (development)
+### Build from source
 
 ```sh
 # 1. Clone
@@ -703,7 +727,7 @@ Architecture and design decision records live in [`docs/`](docs/):
 - [Quota and Auth Posture](docs/quota-and-auth.md) — Provider quota management and credential lifecycle.
 - [Worker Security Policy](docs/worker-security.md) — Execution sandbox and security isolation for agent workers.
 - [Remote Access](docs/remote-access.md) — Connecting to dashboard and sessions over SSH tunnels.
-- [Remote Workers Runbook](docs/remote-workers-runbook.md) — Joining, operating and debugging remote worker nodes.
+- [Remote Workers Runbook](docs/remote-workers-runbook.md) — Remote execution is a Pro feature, included in current releases as a preview. Joining, operating and debugging remote worker nodes.
 - [Operating Archeto on Postgres](docs/postgres-operations.md) — Config, TLS, pooling, backups, sizing, and the two-flavour developer note.
 
 ## Contributing

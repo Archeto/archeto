@@ -140,11 +140,14 @@ defmodule SiteBuild do
       "site_url" => "https://#{String.trim(config["cname"])}/",
       "repo_url" => esc(repo_url),
       "docs_url" => esc("#{repo_url}/blob/main/docs/user/index.md"),
+      "quick_start_url" => esc("#{repo_url}/blob/main/docs/user/quick-start.md"),
+      "free_and_pro_url" => esc("#{repo_url}/blob/main/docs/user/free-and-pro.md"),
       "release_notes_url" => esc("#{repo_url}/releases"),
       "verify_url" => esc("#{repo_url}/blob/main/#{config["verify_docs_path"]}"),
       "license_url" => esc("#{repo_url}/blob/main/LICENSE"),
       "pricing_cards" => pricing_cards(config),
       "legal_links" => legal_links(legal),
+      "contact_link" => contact_link(legal),
       "copyright" => "© 2026 " <> esc(present(legal["entity"]) || config["product_name"])
     }
 
@@ -155,6 +158,13 @@ defmodule SiteBuild do
 
   defp present(v) when is_binary(v), do: if(String.trim(v) == "", do: nil, else: String.trim(v))
   defp present(_), do: nil
+
+  defp contact_link(legal) do
+    case present(legal["contact_email"]) do
+      nil -> ""
+      email -> ~s(            <li><a id="contact-link" href="mailto:#{esc(email)}">Contact</a></li>)
+    end
+  end
 
   defp legal_links(legal) do
     [{"privacy_url", "legal-privacy", "Privacy"}, {"terms_url", "legal-terms", "Terms"}]

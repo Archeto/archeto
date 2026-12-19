@@ -18,7 +18,7 @@ defmodule ArchetoCli.UserDocsTest do
     names = Enum.map(@pages, &Path.basename/1)
 
     for required <-
-          ~w(index install first-run repos-and-trackers providers-and-accounts
+          ~w(index quick-start free-and-pro install first-run repos-and-trackers providers-and-accounts
              running-and-reviewing backup-and-key-recovery upgrade troubleshooting) do
       assert "#{required}.md" in names, "missing docs/user/#{required}.md"
     end
