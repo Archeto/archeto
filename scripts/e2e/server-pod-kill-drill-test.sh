@@ -80,7 +80,7 @@ chmod +x "$t/bin/"*
 
 export FAKE_STATE="$t/state"
 base_path="$t/bin:/usr/bin:/bin"
-common=(--context k3d-drill --node drill --tickets bd-1,bd-2,bd-3 --adopt-observe-s 0 --warmup-s 0)
+common=(--context k3d-drill --node drill --tickets "bd-1,bd-2,bd-3" --adopt-observe-s 0 --warmup-s 0)
 
 # -- 1. argument handling -----------------------------------------------------------------------
 rc=0

@@ -239,10 +239,18 @@ plan() {
 
 # ---- preflight (shared by --check and the real run) ----------------------------------------------
 #
-# The node's JSON (`arb node show --json`) is compact; one key is read without jq. An array value
-# is returned whole (`[]`, `["netpol_unenforced"]`), a scalar without its quotes.
+# The node's JSON (`arb node show --json`) is compact. With jq the top-level key is read exactly.
+# Without jq a sed fallback reads it; its leading `.*` is greedy, so it takes the LAST `"<key>":`
+# in the document -- a nested object (`readiness`, `registry_reach`) that reused a top-level key
+# name (`health`, `degraded`) would shadow it. None does today; install jq to rule it out. An
+# array value is returned whole (`[]`, `["netpol_unenforced"]`), a scalar without its quotes.
 node_key() {
-  printf '%s' "$1" | sed -n -E 's/.*"'"$2"'":(\[[^]]*\]|\{[^}]*\}|"[^"]*"|[^,}]*).*/\1/p' | head -n 1 | tr -d '"'
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -r --arg k "$2" \
+      'if type == "object" and .[$k] != null then (.[$k] | if type == "string" then . else tojson end) else empty end' 2>/dev/null
+  else
+    printf '%s' "$1" | sed -n -E 's/.*"'"$2"'":(\[[^]]*\]|\{[^}]*\}|"[^"]*"|[^,}]*).*/\1/p' | head -n 1 | tr -d '"'
+  fi
 }
 
 # A node that is merely connected can still take no work (a worker image the server could not
