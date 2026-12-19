@@ -171,7 +171,7 @@ has "$r" '"server_adopt_lines": 1'
 has "$r" '"server_crash_lines": 1'
 # summary.txt clamps negative lost ticks like results.json: bd-1 went 12 -> 20, which is 0 lost.
 hasnt "$t/run/summary.txt" ' -8'
-grep -E '^bd-1 ' "$t/run/summary.txt" | grep -q ' 0$' || fail "bd-1's lost ticks in summary.txt should be 0"
+grep -E '^bd-1 ' "$t/run/summary.txt" > "$t/bd1.txt"; grep -q ' 0$' "$t/bd1.txt" || fail "bd-1's lost ticks in summary.txt should be 0"
 has "$r" '"killed": true'
 
 # -- 5. the preflight requires a node that can take work ---------------------------------------

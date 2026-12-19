@@ -280,7 +280,7 @@ preflight() {
   [ -n "$NODE_NAME" ] || die_usage "--node NAME (or --node-release) is required: the preflight checks the node can take work"
   # Read into a variable first: `grep -q` closing the pipe early would fail kubectl under pipefail.
   contexts=$(kc config get-contexts -o name 2>/dev/null)
-  printf '%s\n' "$contexts" | grep -qx -- "$CONTEXT" ||
+  grep -qx -- "$CONTEXT" <<<"$contexts" ||
     die_usage "context '$CONTEXT' is not in the kubeconfig"
   kc -n "$SERVER_NS" get deployment "$SERVER_DEPLOY" -o name >/dev/null 2>&1 ||
     die_usage "no deployment $SERVER_DEPLOY in namespace $SERVER_NS (is the charts/archeto release installed? see --server-ns/--server-release)"
