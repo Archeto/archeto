@@ -44,9 +44,12 @@ jobs:
           . "$RUNNER_TEMP/verdict"
           if [ "$retry" = "true" ]; then
             echo "::warning::macOS run $RUN_ID: $never_acquired job(s) never acquired a runner; re-running them once"
-            # Per job id: does not depend on `--failed` covering cancelled jobs, and
-            # re-runs each job's dependents (the aggregate) too.
-            for id in $never_acquired_ids; do gh run rerun "$RUN_ID" --repo "$REPO" --job "$id"; done
+            # One run-level call: a job re-run is refused while the run is queued or
+            # in progress, so per-job calls would fail from the second id onward.
+            # `--failed` re-runs failed and cancelled jobs plus their dependents; the
+            # classifier guard above already ruled out any real failure.
+            gh run rerun "$RUN_ID" --repo "$REPO" --failed \
+              || echo "::warning::macOS run $RUN_ID: re-run request failed; not retried"
           else
             echo "no retry (verdict=$verdict, real_failures=$real_failures, never_acquired=$never_acquired)"
           fi

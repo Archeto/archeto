@@ -36,8 +36,8 @@ was `failure`; no real failure had an empty runner.
 
 Never acquired = completed, not success, no runner (`runner_id == 0` or empty
 runner_name) and no steps, whatever the conclusion. Neutral and retried once
-(per job id, so it does not rely on `gh run rerun --failed` covering cancelled
-jobs). A `cancelled` job that had a runner (user or concurrency cancel) is
+(one run-level `gh run rerun --failed`, which re-runs cancelled jobs too and is
+refused per-job while a run is in progress). A `cancelled` job that had a runner (user or concurrency cancel) is
 neutral but not retried. Any other failure is real: red, never retried.
 
 Because the matrix jobs are `cancelled`, the run can conclude `success` (the

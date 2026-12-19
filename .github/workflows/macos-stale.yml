@@ -41,8 +41,8 @@ jobs:
             [ -n "$id" ] || continue
             gh api --paginate --slurp "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
               | jq '{jobs: [.[].jobs[]]}' > "$RUNNER_TEMP/jobs.json"
-            v=$(elixir scripts/macos_ci_classify.exs "$RUNNER_TEMP/jobs.json" --exclude "macOS smoke" | sed -n 's/^never_acquired=//p')
-            [ "$v" = "0" ] && real=$((real + 1))
+            v=$(elixir scripts/macos_ci_classify.exs "$RUNNER_TEMP/jobs.json" --exclude "macOS smoke" | sed -n 's/^verdict=//p')
+            if [ "$v" = "ok" ] || [ "$v" = "fail" ]; then real=$((real + 1)); fi
           done < "$RUNNER_TEMP/ids"
           echo "runs in window: $total; real completed: $real"
           if [ "$total" -gt 0 ] && [ "$real" -eq 0 ]; then
