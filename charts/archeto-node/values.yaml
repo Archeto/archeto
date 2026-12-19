@@ -162,6 +162,12 @@ networkPolicy:
     # egress after DNAT sees the backend's targetPort, so an in-cluster TLS front dialled
     # on 443 but listening on 8443 needs 8443 here.
     primaryPorts: []
+    # The registry (nodes.registry) the controller probes (registry reachability):
+    # the addresses of its host (a NetworkPolicy cannot name a hostname), on registryPorts only.
+    # `node add` fills both from nodes.registry as the primary resolves it. Empty = no
+    # rule (a registry inside the cluster needs none; one outside needs this or `extra`).
+    registryCIDRs: []
+    registryPorts: []
     # Extra egress rules for the controller, verbatim NetworkPolicy egress entries.
     extra: []
   # v1 renders plain Kubernetes policies; an FQDN-capable flavor comes later.

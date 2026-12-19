@@ -939,6 +939,21 @@ defmodule Archeto.Nodes.PlacementTest do
                place(%{mode: :remote_only, registry: reg}, [down])
     end
 
+    test "bd-dd15zd: a remote_only hold caused by an unreachable registry names the registry, not capacity" do
+      reg = "registry.gitlab.com/vstim"
+      down = row("down", registry_reach: %{"registry.gitlab.com" => "unreachable"})
+
+      assert {:error, {:no_node_capacity, info}} =
+               place(%{mode: :remote_only, registry: reg}, [down])
+
+      assert info.reason == :registry_unreachable
+      assert info.registry == reg
+      assert info.unreachable_nodes == ["down"]
+      assert info.message =~ "registry_unreachable"
+      assert info.message =~ reg
+      refute Placement.refusal_message(info) =~ "no node has capacity"
+    end
+
     test "SI4a: another registry's unreachability, or no registry on the request, filters nothing" do
       down = row("down", registry_reach: %{"ghcr.io" => "unreachable"})
 

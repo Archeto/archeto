@@ -120,6 +120,29 @@ defmodule Archeto.Worker.CliFetcher.SchedulerTest do
     assert Settings.worker_cli_versions()["claude"] == "2.1.308"
   end
 
+  test "bd-dd15zd: a fresh install (nothing pinned) runs the full run right after the boot fill",
+       ctx do
+    assert Settings.worker_cli_versions() in [nil, %{}]
+    pid = start(ctx)
+
+    await_task = fn ->
+      %Task{pid: task} = :sys.get_state(pid).task
+      ref = Process.monitor(task)
+      assert_receive {:DOWN, ^ref, :process, ^task, _}, 10_000
+      _ = :sys.get_state(pid)
+    end
+
+    send(pid, :fill)
+    await_task.()
+
+    # The fill found claude and codex unpinned, so the full run was started behind it.
+    assert %Task{} = :sys.get_state(pid).task
+    await_task.()
+
+    assert %DateTime{} = Scheduler.status(pid).checked_at
+    assert Settings.worker_cli_versions()["claude"] == "2.1.310"
+  end
+
   test "while held it still reports what is available but changes nothing", ctx do
     {:ok, _} = Settings.set_worker_cli_versions(%{"claude" => "2.1.308", "codex" => "0.164.0"})
     {:ok, _} = Settings.set_worker_cli_set_hold("a1b2c3d4")

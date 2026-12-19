@@ -142,6 +142,19 @@ spec:
         - protocol: UDP
           port: 3478
     {{- end }}
+    {{- /* the registry the controller probes: its own port only. */}}
+    {{- with .Values.networkPolicy.controllerEgress.registryCIDRs }}
+    - to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- range (required "networkPolicy.controllerEgress.registryPorts is required with registryCIDRs" $.Values.networkPolicy.controllerEgress.registryPorts) }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
     {{- with .Values.networkPolicy.controllerEgress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

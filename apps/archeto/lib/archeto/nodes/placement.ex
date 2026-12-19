@@ -620,6 +620,7 @@ defmodule Archeto.Nodes.Placement do
 
   defp none(%{mode: :remote_only} = request, rows) do
     with nil <- registry_mismatch(request, rows),
+         nil <- registry_unreachable(request, rows),
          nil <- provider_unavailable(request, rows),
          nil <- services_unavailable(request, rows) do
       none_allowlisted(request, rows)
@@ -797,6 +798,42 @@ defmodule Archeto.Nodes.Placement do
             "registry no node can pull from. Add its prefix to a node's registries, or point " <>
             "the repo's image.registry at one they cover."
       }
+    end
+  end
+
+  # bd-dd15zd: every online node that could take the run reports the request's registry host
+  # unreachable (`registry_reach`, from its `hb`): the hold names the registry and the nodes
+  # that cannot reach it, not capacity (a node with free slots is not a full fleet).
+  defp registry_unreachable(request, rows) do
+    registry = Map.get(request, :registry)
+
+    if is_binary(registry) and registry != "" do
+      host = registry_host(registry)
+      online = Enum.filter(rows, &(&1.state == :online))
+
+      down =
+        Enum.filter(online, fn row ->
+          (Map.get(row, :registry_reach) || %{}) |> Map.get(host) == "unreachable"
+        end)
+
+      if down != [] and not Enum.any?(online, &registry_usable?(&1, registry)) do
+        names = Enum.map_join(down, ", ", & &1.name)
+
+        %{
+          task_id: request.task_id,
+          node: nil,
+          mode: :remote_only,
+          reason: :registry_unreachable,
+          registry: registry,
+          unreachable_nodes: Enum.map(down, & &1.name),
+          nodes_known: length(rows),
+          message:
+            "held — registry_unreachable{registry=#{registry}, nodes=[#{names}]}: " <>
+              "#{request.task_id}'s images live in #{registry}, and #{names} reported it " <>
+              "unreachable. Allow the controller's egress to #{host} (the node's " <>
+              "networkPolicy.controllerEgress.registryCIDRs / extra), or check nodes.registry."
+        }
+      end
     end
   end
 
