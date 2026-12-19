@@ -93,6 +93,7 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   @type image :: %{
           config: binary(),
           config_digest: String.t(),
+          config_media_type: String.t(),
           manifest: binary(),
           manifest_digest: String.t(),
           media_type: String.t()

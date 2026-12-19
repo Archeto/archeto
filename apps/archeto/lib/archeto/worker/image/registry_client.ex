@@ -277,7 +277,7 @@ defmodule Archeto.Worker.Image.RegistryClient do
           :file.close(fd)
         end
       else
-        # Only the mkdir and the open land here, and both fail with an atom (a posix code).
+        # Only the mkdir and the open land here, and both fail with an atom (:enoent, …).
         {:error, reason} -> {:error, {:unwritable, reason}}
       end
 
