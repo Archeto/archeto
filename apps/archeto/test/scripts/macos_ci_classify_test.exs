@@ -36,8 +36,9 @@ defmodule Archeto.Scripts.MacosCiClassifyTest do
     assert %{verdict: "ok", retry: false} = summary("success")
   end
 
-  test "mixed never-acquired failure and never-acquired cancellation retry" do
-    assert %{verdict: "neutral", retry: true, never_acquired: 2} = summary("mixed_never_acquired")
+  test "two never-acquired jobs retry, with their ids" do
+    assert %{verdict: "neutral", retry: true, never_acquired: 2, never_acquired_ids: "2 3"} =
+             summary("mixed_never_acquired")
   end
 
   test "CLI prints key=value lines" do

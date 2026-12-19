@@ -7,19 +7,42 @@ keeps that from reddening main is in the header of `macos.yml`; the pieces are
 `macos-stale.yml` (3-day alarm). Tests: `apps/archeto/test/scripts/macos_ci_classify_test.exs`
 with job JSON under `apps/archeto/test/fixtures/macos_ci/`.
 
-Classification: a completed job with conclusion `failure` or `cancelled`, no
-`runner_name` and no `steps` is *never acquired* (neutral, retried once). A job
-that had a runner or steps and failed is a *real failure* (red, never retried).
+## Recorded job data (coordinator, 2026-12-19)
 
-## Recorded job data from past runs: NOT YET RECORDED
+Source: `gh api repos/Archeto/archeto/actions/runs/<id>/jobs` over the last 38
+failed `macos.yml` runs, non-success jobs only.
 
-The task asked for the conclusion/steps/runner_name of at least two past
-never-acquired runs. The worker that wrote this had no `gh` and no GitHub API
-access, so it could not fetch them, and the fixtures are written to the shape
-the task describes, not copied from a real run. Fill this in by running, for
-each red run:
+**Never acquired: 48 jobs, all the same shape**
 
-    gh api repos/OWNER/REPO/actions/runs/RUN_ID/jobs --jq '.jobs[] | {name, conclusion, runner_name, runner_id, steps}'
+| field | value |
+| --- | --- |
+| conclusion | `cancelled` (never `failure`) |
+| status | `completed` |
+| runner_name | `""` (empty string, not null) |
+| runner_id | `0` |
+| runner_group_name | `""` |
+| steps | `[]` |
+| started_at -> completed_at | ~15-30 min apart (the queue timeout) |
+| labels | `["macos-15"]` |
 
-and, if a never-acquired job turns out to be `cancelled` or to carry a
-`runner_name`, adjust `MacosCiClassify.class/1`.
+Example: run 50376560988, job "macOS test (archeto_web 2/2)": cancelled,
+runner_name "", runner_id 0, 0 steps, 20:04:27Z -> 20:28:57Z.
+
+**Real failures: 33 jobs**: conclusion `failure`, runner_name
+`GitHub Actions <id>`, non-zero runner_id, 3 or 12 steps. No never-acquired job
+was `failure`; no real failure had an empty runner.
+
+## Classification
+
+Never acquired = completed, not success, no runner (`runner_id == 0` or empty
+runner_name) and no steps, whatever the conclusion. Neutral and retried once
+(per job id, so it does not rely on `gh run rerun --failed` covering cancelled
+jobs). A `cancelled` job that had a runner (user or concurrency cancel) is
+neutral but not retried. Any other failure is real: red, never retried.
+
+Because the matrix jobs are `cancelled`, the run can conclude `success` (the
+`always()` aggregate is neutral), so `macos-retry.yml` does not gate on the run
+conclusion; the classifier decides.
+
+Note: the individual cancelled check runs still show on the commit until the
+retry replaces them. Not verifiable without a live run.

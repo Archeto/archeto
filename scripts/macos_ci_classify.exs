@@ -9,10 +9,13 @@
 #   retry=true|false          true only when something was never acquired AND nothing really failed
 #   never_acquired=N  real_failures=N  cancelled=N
 #
-# A job is "runner not acquired" when it finished `failure`/`cancelled` with no
-# runner assigned (runner_name null/empty) and no steps recorded: GitHub never
-# handed it a machine, so no code of ours ran. It is neutral, like `cancelled`.
-# A job that ran at least one step (or had a runner) and failed is a real failure.
+# A job is "runner not acquired" when it completed unsuccessfully with no runner
+# (runner_id 0 / runner_name "" or null) and no steps, whatever the conclusion.
+# Observed on real runs (48 jobs): conclusion `cancelled`, runner_name "",
+# runner_id 0, steps [], after the ~15-30 min queue timeout. Real failures have
+# conclusion `failure` and a named runner. A cancelled job WITH a runner (user or
+# concurrency cancel) is `cancelled`, a separate neutral class that is not retried.
+# Also prints `never_acquired_ids=<job ids>` (space separated) for per-job re-runs.
 defmodule MacosCiClassify do
   @moduledoc false
 
@@ -23,7 +26,7 @@ defmodule MacosCiClassify do
       conclusion in [nil, "success", "skipped", "neutral"] ->
         :ok
 
-      conclusion in ["failure", "cancelled"] and no_runner?(job) and no_steps?(job) ->
+      no_runner?(job) and no_steps?(job) ->
         :never_acquired
 
       conclusion == "cancelled" ->
@@ -34,7 +37,7 @@ defmodule MacosCiClassify do
     end
   end
 
-  defp no_runner?(job), do: job["runner_name"] in [nil, ""]
+  defp no_runner?(job), do: job["runner_name"] in [nil, ""] or job["runner_id"] == 0
   defp no_steps?(job), do: job["steps"] in [nil, []]
 
   def summarize(jobs, exclude \\ []) do
@@ -56,7 +59,9 @@ defmodule MacosCiClassify do
       retry: never > 0 and real == 0,
       never_acquired: never,
       real_failures: real,
-      cancelled: cancelled
+      cancelled: cancelled,
+      never_acquired_ids:
+        jobs |> Enum.filter(&(class(&1) == :never_acquired)) |> Enum.map_join(" ", & &1["id"])
     }
   end
 
@@ -72,7 +77,8 @@ defmodule MacosCiClassify do
     exclude = Keyword.get_values(opts, :exclude)
     s = summarize(decode_jobs(File.read!(file)), exclude)
 
-    for {k, v} <- s, do: IO.puts("#{k}=#{v}")
+    for {k, v} <- s, k != :never_acquired_ids, do: IO.puts("#{k}=#{v}")
+    IO.puts("never_acquired_ids=\"#{s.never_acquired_ids}\"")
   end
 end
 

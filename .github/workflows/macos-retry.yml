@@ -1,10 +1,10 @@
 # One automatic retry for a macOS smoke run whose only failures were jobs GitHub
 # never gave a runner ("job was not acquired by Runner": no runner_name, no
-# steps; bd-2mccm6, #1921). See the header of macos.yml for the whole mechanism.
+# steps, conclusion `cancelled`; bd-2mccm6, #1921). See the header of macos.yml for the whole mechanism.
 #
 # GUARDS: runs only for attempt 1 (so a run is retried at most once); fetches the
 # run's jobs and classifies them with scripts/macos_ci_classify.exs; re-runs the
-# failed jobs only when `retry=true` (>= 1 never-acquired job AND zero real
+# never-acquired jobs only when `retry=true` (>= 1 never-acquired job AND zero real
 # failures). A run with any really-failed job is never retried.
 name: macOS smoke retry
 
@@ -22,7 +22,7 @@ jobs:
     name: Retry never-acquired macOS jobs once
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: ${{ github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'skipped' }}
+    if: ${{ github.event.workflow_run.run_attempt == 1 }}
     steps:
       # The default-branch checkout; the classifier is not run-specific.
       - uses: actions/checkout@v4
@@ -43,8 +43,10 @@ jobs:
           elixir scripts/macos_ci_classify.exs "$RUNNER_TEMP/jobs.json" --exclude "macOS smoke" | tee "$RUNNER_TEMP/verdict"
           . "$RUNNER_TEMP/verdict"
           if [ "$retry" = "true" ]; then
-            echo "::warning::macOS run $RUN_ID: $never_acquired job(s) never acquired a runner; re-running failed jobs once"
-            gh run rerun "$RUN_ID" --repo "$REPO" --failed
+            echo "::warning::macOS run $RUN_ID: $never_acquired job(s) never acquired a runner; re-running them once"
+            # Per job id: does not depend on `--failed` covering cancelled jobs, and
+            # re-runs each job's dependents (the aggregate) too.
+            for id in $never_acquired_ids; do gh run rerun "$RUN_ID" --repo "$REPO" --job "$id"; done
           else
             echo "no retry (verdict=$verdict, real_failures=$real_failures, never_acquired=$never_acquired)"
           fi
