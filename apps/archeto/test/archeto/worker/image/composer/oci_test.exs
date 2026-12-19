@@ -1,0 +1,346 @@
+defmodule Archeto.Worker.Image.Composer.OciTest do
+  @moduledoc """
+  bd-iy285l: the image config and manifest a pod-mode server writes for its composed run
+  image (the release worker base plus one CLI layer). The config must be what the
+  primary's generated Containerfile path gives the same base, so a node runs the composed
+  image exactly as it would run a podman-built one.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Archeto.Test.ContainerfileConfig
+  alias Archeto.Worker.CliSet
+  alias Archeto.Worker.CliSetFixture
+  alias Archeto.Worker.Image
+  alias Archeto.Worker.Image.Composer.Oci
+  alias Archeto.Worker.Image.Publisher.Pipeline
+
+  @moduletag :tmp_dir
+
+  @docker_manifest "application/vnd.docker.distribution.manifest.v2+json"
+  @docker_config "application/vnd.docker.container.image.v1+json"
+  @docker_layer "application/vnd.docker.image.rootfs.diff.tar.gzip"
+  @oci_manifest "application/vnd.oci.image.manifest.v1+json"
+  @oci_config "application/vnd.oci.image.config.v1+json"
+  @oci_layer "application/vnd.oci.image.layer.v1.tar+gzip"
+  @oci_index "application/vnd.oci.image.index.v1+json"
+
+  # debian:trixie-slim, as its own config has it.
+  @debian %{
+    "architecture" => "amd64",
+    "os" => "linux",
+    "config" => %{
+      "Env" => ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"],
+      "Cmd" => ["bash"]
+    },
+    "created" => "2026-11-17T00:00:00Z",
+    "rootfs" => %{"type" => "layers", "diff_ids" => ["sha256:" <> String.duplicate("1", 64)]},
+    "history" => [%{"created" => "2026-11-17T00:00:00Z", "created_by" => "# debian.sh"}]
+  }
+
+  # The release worker base: what release CI builds from `Image.base_containerfile/1` on it.
+  defp release_base_config do
+    @debian
+    |> ContainerfileConfig.apply(Image.base_containerfile("29"))
+    |> put_in(
+      ["rootfs", "diff_ids"],
+      for(n <- 1..4, do: "sha256:" <> String.duplicate("#{n}", 64))
+    )
+    |> Map.put("history", for(n <- 1..4, do: %{"created_by" => "step #{n}"}))
+  end
+
+  defp base(flavor \\ :docker) do
+    {manifest_type, config_type, layer_type} =
+      case flavor do
+        :docker -> {@docker_manifest, @docker_config, @docker_layer}
+        :oci -> {@oci_manifest, @oci_config, @oci_layer}
+      end
+
+    %{
+      manifest: %{
+        flavor: flavor,
+        media_type: manifest_type,
+        config: %{"mediaType" => config_type, "digest" => digest("cfg"), "size" => 3},
+        layers:
+          for n <- 1..4 do
+            %{"mediaType" => layer_type, "digest" => digest("layer#{n}"), "size" => 100 + n}
+          end
+      },
+      config: release_base_config(),
+      ref: "ghcr.io/archeto/archeto-worker-base@" <> digest("base")
+    }
+  end
+
+  @layer %{
+    digest: "sha256:" <> String.duplicate("e", 64),
+    diff_id: "sha256:" <> String.duplicate("f", 64),
+    size: 4242
+  }
+
+  defp set(tmp), do: CliSetFixture.set!(tmp, agy: "1.5.9")
+
+  defp compose(base, set) do
+    {:ok, image} = Oci.compose(base, @layer, CliSet.labels(set))
+    {image, Jason.decode!(image.config), Jason.decode!(image.manifest)}
+  end
+
+  # The generated Containerfile path: one `COPY` layer per CLI in churn order, the last
+  # carrying the set's labels (`Pipeline.cli_layer_containerfile/3`), built on the base.
+  defp generated(base_config, set) do
+    last = List.last(set.clis)
+
+    Enum.reduce(set.clis, base_config, fn cli, config ->
+      labels = if cli == last, do: CliSet.labels(set), else: []
+      ContainerfileConfig.apply(config, Pipeline.cli_layer_containerfile(cli, "base", labels))
+    end)
+  end
+
+  describe "compose/3: the config" do
+    test "matches the generated Containerfile path field by field (history and rootfs aside)",
+         %{tmp_dir: tmp} do
+      set = set(tmp)
+      base = base()
+      {_image, composed, _manifest} = compose(base, set)
+      expected = generated(base.config, set)
+
+      # Sanity: the base really is the release base (the CLI directory on PATH).
+      assert ["PATH=/opt/arbiter/cli:/usr/local/sbin:" <> _ | _] =
+               Enum.filter(expected["config"]["Env"], &String.starts_with?(&1, "PATH="))
+
+      for field <- ["Env", "User", "WorkingDir", "Entrypoint", "Cmd"] do
+        assert Map.get(composed["config"], field) == Map.get(expected["config"], field),
+               "config.#{field} differs from the generated path's"
+      end
+
+      # Every other runtime field, too (ports, volumes, stop signal, ...); labels below.
+      assert Map.delete(composed["config"], "Labels") == Map.delete(expected["config"], "Labels")
+
+      top = Enum.uniq(Map.keys(expected) ++ Map.keys(composed))
+
+      for field <- top -- ["history", "rootfs", "created", "config"] do
+        assert Map.get(composed, field) == Map.get(expected, field), "#{field} differs"
+      end
+
+      for {key, value} <- expected["config"]["Labels"] do
+        assert composed["config"]["Labels"][key] == value, "label #{key} differs"
+      end
+    end
+
+    test "carries the set's labels and names the base it was composed on", %{tmp_dir: tmp} do
+      set = set(tmp)
+      base = base()
+      {_image, config, _manifest} = compose(base, set)
+      labels = config["config"]["Labels"]
+
+      assert labels["arbiter.cli-set"] == set.set8
+      assert labels["arbiter.cli-providers"] == "claude,codex,gemini"
+      assert labels["arbiter.cli.claude.version"] == "2.1.310"
+      assert labels["arbiter.cli.claude.integrity"] == "sha512-fixture"
+      assert labels["arbiter.runtime-contract"] == "1"
+      assert labels["arbiter.base-image"] == base.ref
+    end
+
+    test "appends the layer's diff_id and one history entry, created at the epoch",
+         %{tmp_dir: tmp} do
+      base = base()
+      {_image, config, _manifest} = compose(base, set(tmp))
+
+      assert config["rootfs"] == %{
+               "type" => "layers",
+               "diff_ids" => base.config["rootfs"]["diff_ids"] ++ [@layer.diff_id]
+             }
+
+      assert length(config["history"]) == length(base.config["history"]) + 1
+
+      assert %{"created" => "1970-01-01T00:00:00Z", "created_by" => by} =
+               List.last(config["history"])
+
+      assert by =~ "/opt/arbiter/cli"
+      assert config["created"] == "1970-01-01T00:00:00Z"
+    end
+
+    test "a base with no history gets none (the entries must match the layers)", %{tmp_dir: tmp} do
+      base = update_in(base().config, &Map.delete(&1, "history"))
+      {_image, config, _manifest} = compose(base, set(tmp))
+      refute Map.has_key?(config, "history")
+    end
+  end
+
+  describe "compose/3: the manifest" do
+    test "a Docker schema 2 base gives a Docker manifest: base layers verbatim, then the CLI layer",
+         %{tmp_dir: tmp} do
+      base = base(:docker)
+      {image, _config, manifest} = compose(base, set(tmp))
+
+      assert image.media_type == @docker_manifest
+      assert manifest["schemaVersion"] == 2
+      assert manifest["mediaType"] == @docker_manifest
+
+      assert manifest["config"] == %{
+               "mediaType" => @docker_config,
+               "digest" => "sha256:" <> sha256(image.config),
+               "size" => byte_size(image.config)
+             }
+
+      assert manifest["layers"] ==
+               base.manifest.layers ++
+                 [
+                   %{
+                     "mediaType" => @docker_layer,
+                     "digest" => @layer.digest,
+                     "size" => @layer.size
+                   }
+                 ]
+
+      assert image.config_digest == "sha256:" <> sha256(image.config)
+      assert image.manifest_digest == "sha256:" <> sha256(image.manifest)
+    end
+
+    test "an OCI base gives an OCI manifest with OCI media types", %{tmp_dir: tmp} do
+      {image, _config, manifest} = compose(base(:oci), set(tmp))
+
+      assert image.media_type == @oci_manifest
+      assert manifest["mediaType"] == @oci_manifest
+      assert manifest["config"]["mediaType"] == @oci_config
+      assert List.last(manifest["layers"])["mediaType"] == @oci_layer
+    end
+
+    test "the same inputs give byte-identical config and manifest, whatever the base JSON's key order",
+         %{tmp_dir: tmp} do
+      set = set(tmp)
+      {a, _, _} = compose(base(), set)
+      # The same base config read back from differently ordered JSON.
+      reordered = update_in(base().config, &(&1 |> Enum.reverse() |> Map.new()))
+      {b, _, _} = compose(reordered, set)
+
+      assert a.config == b.config
+      assert a.manifest == b.manifest
+      assert a.manifest_digest == b.manifest_digest
+    end
+  end
+
+  describe "parse_manifest/2" do
+    test "reads a Docker or OCI image manifest, from its mediaType or the Content-Type" do
+      body =
+        Jason.encode!(%{
+          "schemaVersion" => 2,
+          "config" => %{"mediaType" => @oci_config, "digest" => digest("c"), "size" => 1},
+          "layers" => [%{"mediaType" => @oci_layer, "digest" => digest("l"), "size" => 2}]
+        })
+
+      assert {:ok, {:manifest, %{flavor: :oci, media_type: @oci_manifest, layers: [_]}}} =
+               Oci.parse_manifest(body, @oci_manifest)
+
+      docker =
+        Jason.encode!(%{
+          "schemaVersion" => 2,
+          "mediaType" => @docker_manifest,
+          "config" => %{"mediaType" => @docker_config, "digest" => digest("c"), "size" => 1},
+          "layers" => []
+        })
+
+      assert {:ok, {:manifest, %{flavor: :docker}}} = Oci.parse_manifest(docker, nil)
+    end
+
+    test "an index lists its platform manifests" do
+      body = index_body()
+      assert {:ok, {:index, entries}} = Oci.parse_manifest(body, @oci_index)
+      assert length(entries) == 3
+    end
+
+    test "a schema 1 manifest, or a layer type the composer cannot carry, is refused" do
+      v1 = Jason.encode!(%{"schemaVersion" => 1, "name" => "x"})
+
+      assert {:error, {:unsupported_manifest, _}} =
+               Oci.parse_manifest(v1, "application/vnd.docker.distribution.manifest.v1+prettyjws")
+
+      foreign =
+        Jason.encode!(%{
+          "schemaVersion" => 2,
+          "mediaType" => @docker_manifest,
+          "config" => %{"mediaType" => @docker_config, "digest" => digest("c"), "size" => 1},
+          "layers" => [
+            %{
+              "mediaType" => "application/vnd.docker.image.rootfs.foreign.diff.tar.gzip",
+              "digest" => digest("l"),
+              "size" => 2,
+              "urls" => ["https://example.test/l"]
+            }
+          ]
+        })
+
+      assert {:error,
+              {:unsupported_layer, "application/vnd.docker.image.rootfs.foreign.diff.tar.gzip"}} =
+               Oci.parse_manifest(foreign, nil)
+    end
+
+    test "a descriptor whose digest is not a sha256 is refused" do
+      body =
+        Jason.encode!(%{
+          "schemaVersion" => 2,
+          "mediaType" => @oci_manifest,
+          "config" => %{"mediaType" => @oci_config, "digest" => "sha256:../../etc", "size" => 1},
+          "layers" => []
+        })
+
+      assert {:error, {:bad_descriptor, _}} = Oci.parse_manifest(body, nil)
+    end
+  end
+
+  describe "select_platform/2 and check_platform/2" do
+    test "an index picks the manifest of the CLI set's platform and skips attestations" do
+      {:ok, {:index, entries}} = Oci.parse_manifest(index_body(), @oci_index)
+
+      assert {:ok, %{"digest" => d}} = Oci.select_platform(entries, "linux-x64")
+      assert d == digest("amd64")
+      assert {:ok, %{"digest" => a}} = Oci.select_platform(entries, "linux-arm64")
+      assert a == digest("arm64")
+    end
+
+    test "no manifest for the platform is a typed error" do
+      {:ok, {:index, entries}} = Oci.parse_manifest(index_body(), @oci_index)
+      entries = Enum.reject(entries, &(&1["platform"]["architecture"] == "arm64"))
+
+      assert {:error, {:platform_not_in_base, "linux-arm64", ["linux/amd64"]}} =
+               Oci.select_platform(entries, "linux-arm64")
+    end
+
+    test "a base config for another architecture than the CLIs' is refused" do
+      assert :ok = Oci.check_platform(%{"os" => "linux", "architecture" => "amd64"}, "linux-x64")
+
+      assert {:error, {:platform_mismatch, "linux-arm64", "linux/amd64"}} =
+               Oci.check_platform(%{"os" => "linux", "architecture" => "amd64"}, "linux-arm64")
+    end
+  end
+
+  defp index_body do
+    Jason.encode!(%{
+      "schemaVersion" => 2,
+      "mediaType" => @oci_index,
+      "manifests" => [
+        %{
+          "mediaType" => @oci_manifest,
+          "digest" => digest("amd64"),
+          "size" => 10,
+          "platform" => %{"architecture" => "amd64", "os" => "linux"}
+        },
+        %{
+          "mediaType" => @oci_manifest,
+          "digest" => digest("arm64"),
+          "size" => 10,
+          "platform" => %{"architecture" => "arm64", "os" => "linux", "variant" => "v8"}
+        },
+        %{
+          "mediaType" => @oci_manifest,
+          "digest" => digest("att"),
+          "size" => 10,
+          "platform" => %{"architecture" => "unknown", "os" => "unknown"},
+          "annotations" => %{"vnd.docker.reference.type" => "attestation-manifest"}
+        }
+      ]
+    })
+  end
+
+  defp digest(seed), do: "sha256:" <> sha256(seed)
+  defp sha256(data), do: :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+end

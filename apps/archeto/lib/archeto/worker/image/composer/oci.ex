@@ -1,0 +1,301 @@
+defmodule Archeto.Worker.Image.Composer.Oci do
+  @moduledoc """
+  The image manifest and config of a pod-mode run image (bd-iy285l,
+  `Archeto.Worker.Image.Composer`): the release worker base plus the one CLI layer.
+
+  ## The config is the base's, plus what the CLI layers change
+
+  On a primary the CLI layers are `COPY` and `LABEL` instructions
+  (`Archeto.Worker.Image.Publisher.Pipeline.cli_layer_containerfile/3`), which change no
+  `Env`, `User`, `WorkingDir`, `Entrypoint` or `Cmd`. So the composed config is the base
+  config read back field for field, with
+
+    * the CLI set's labels (`Archeto.Worker.CliSet.labels/1`) over the base's, and
+      `arbiter.base-image`, the digest-pinned base it was composed on;
+    * the layer's `diff_id` appended to `rootfs.diff_ids`, and one `history` entry for it
+      (only when the base has a history, whose entries must match its layers);
+    * `created` at the epoch, as `podman build --timestamp 0` writes it.
+
+  `ComposerOciTest` holds this against the generated Containerfile path, field by field.
+
+  ## The manifest
+
+  The base's flavour is kept: a Docker schema 2 base gives a Docker manifest (config
+  `application/vnd.docker.container.image.v1+json`, layer `...rootfs.diff.tar.gzip`), an
+  OCI base an OCI one. The base's layer descriptors are copied verbatim and the CLI layer
+  appended. A manifest list or OCI index is resolved to the entry of the CLI set's
+  platform first (`select_platform/2`).
+
+  Both documents are encoded with sorted keys and no whitespace (`canonical_json/1`), so
+  the same base and layer always give the same bytes and so the same digests.
+
+  Refused, as typed errors: anything but schema 2 (`{:unsupported_manifest, type}`), a
+  layer type that cannot be pushed to another registry (foreign or non-distributable
+  layers, `{:unsupported_layer, type}`), a descriptor without a sha256 digest and a
+  size (`{:bad_descriptor, d}`), and a config whose `diff_ids` do not match the
+  manifest's layers (`{:base_inconsistent, layers, diff_ids}`).
+  """
+
+  alias Archeto.Worker.CliSet
+
+  @docker_manifest "application/vnd.docker.distribution.manifest.v2+json"
+  @docker_list "application/vnd.docker.distribution.manifest.list.v2+json"
+  @docker_config "application/vnd.docker.container.image.v1+json"
+  @docker_layer "application/vnd.docker.image.rootfs.diff.tar.gzip"
+  @oci_manifest "application/vnd.oci.image.manifest.v1+json"
+  @oci_index "application/vnd.oci.image.index.v1+json"
+  @oci_config "application/vnd.oci.image.config.v1+json"
+  @oci_layer "application/vnd.oci.image.layer.v1.tar+gzip"
+
+  # Distributable layer types: what can be copied into another registry as it is.
+  @layer_types [
+    @docker_layer,
+    @oci_layer,
+    "application/vnd.oci.image.layer.v1.tar",
+    "application/vnd.oci.image.layer.v1.tar+zstd"
+  ]
+  @manifest_types [@docker_manifest, @oci_manifest]
+  @index_types [@docker_list, @oci_index]
+
+  @epoch "1970-01-01T00:00:00Z"
+  @digest_re ~r/\Asha256:[0-9a-f]{64}\z/
+  @base_label "arbiter.base-image"
+
+  @type flavor :: :docker | :oci
+  @type manifest :: %{
+          flavor: flavor(),
+          media_type: String.t(),
+          config: map(),
+          layers: [map()]
+        }
+  @type base :: %{manifest: manifest(), config: map(), ref: String.t()}
+  @type image :: %{
+          config: binary(),
+          config_digest: String.t(),
+          manifest: binary(),
+          manifest_digest: String.t(),
+          media_type: String.t()
+        }
+
+  @doc "The `Accept` header for a manifest read: every manifest and index type the composer reads."
+  @spec accept() :: String.t()
+  def accept, do: Enum.join(@index_types ++ @manifest_types, ", ")
+
+  @doc """
+  Parse a manifest body: `{:ok, {:manifest, manifest}}`, `{:ok, {:index, entries}}` (the
+  index's descriptors, as maps), or `{:error, reason}`. The type is the body's
+  `mediaType`, else `content_type` (the response's `Content-Type`), else inferred.
+  """
+  @spec parse_manifest(binary(), String.t() | nil) ::
+          {:ok, {:manifest, manifest()} | {:index, [map()]}} | {:error, term()}
+  def parse_manifest(body, content_type) do
+    case Jason.decode(body) do
+      {:ok, %{"schemaVersion" => 2} = json} ->
+        typed(json, json["mediaType"] || bare_type(content_type) || infer(json))
+
+      {:ok, %{} = json} ->
+        {:error, {:unsupported_manifest, json["mediaType"] || bare_type(content_type)}}
+
+      _ ->
+        {:error, {:unsupported_manifest, :not_json}}
+    end
+  end
+
+  defp typed(json, media_type) when media_type in @index_types, do: index(json)
+  defp typed(json, media_type) when media_type in @manifest_types, do: manifest(json, media_type)
+  defp typed(_json, media_type), do: {:error, {:unsupported_manifest, media_type}}
+
+  defp bare_type(nil), do: nil
+  defp bare_type(type), do: type |> String.split(";") |> hd() |> String.trim() |> nil_if_blank()
+
+  defp nil_if_blank(""), do: nil
+  defp nil_if_blank(value), do: value
+
+  defp infer(%{"manifests" => list}) when is_list(list), do: @oci_index
+
+  defp infer(%{"config" => %{"mediaType" => @docker_config}}), do: @docker_manifest
+  defp infer(%{"config" => %{}}), do: @oci_manifest
+  defp infer(_json), do: nil
+
+  defp index(%{"manifests" => entries}) when is_list(entries), do: {:ok, {:index, entries}}
+  defp index(_json), do: {:error, {:unsupported_manifest, :no_manifests}}
+
+  defp manifest(%{"config" => config, "layers" => layers}, media_type) when is_list(layers) do
+    with :ok <- descriptor(config),
+         :ok <- each(layers, &layer/1) do
+      {:ok,
+       {:manifest,
+        %{
+          flavor: if(media_type == @docker_manifest, do: :docker, else: :oci),
+          media_type: media_type,
+          config: config,
+          layers: layers
+        }}}
+    end
+  end
+
+  defp manifest(_json, media_type), do: {:error, {:unsupported_manifest, media_type}}
+
+  defp layer(%{"mediaType" => type} = d) do
+    if type in @layer_types and not Map.has_key?(d, "urls"),
+      do: descriptor(d),
+      else: {:error, {:unsupported_layer, type}}
+  end
+
+  defp layer(d), do: {:error, {:bad_descriptor, d}}
+
+  defp descriptor(%{"digest" => digest, "size" => size, "mediaType" => type} = d)
+       when is_binary(digest) and is_integer(size) and size >= 0 and is_binary(type) do
+    if Regex.match?(@digest_re, digest), do: :ok, else: {:error, {:bad_descriptor, d}}
+  end
+
+  defp descriptor(d), do: {:error, {:bad_descriptor, d}}
+
+  defp each([], _fun), do: :ok
+
+  defp each([item | rest], fun) do
+    case fun.(item) do
+      :ok -> each(rest, fun)
+      error -> error
+    end
+  end
+
+  @doc """
+  The index entry for `platform` (a CLI cache platform, `linux-x64` / `linux-arm64`):
+  an image manifest for that OS and architecture with a sha256 digest. Attestation and
+  other `unknown` entries never match. `{:error, {:platform_not_in_base, platform,
+  available}}` when none does.
+  """
+  @spec select_platform([map()], String.t()) :: {:ok, map()} | {:error, term()}
+  def select_platform(entries, platform) do
+    {os, arch} = os_arch(platform)
+
+    match =
+      Enum.find(entries, fn entry ->
+        get_in(entry, ["platform", "os"]) == os and
+          get_in(entry, ["platform", "architecture"]) == arch and
+          Map.get(entry, "mediaType", @oci_manifest) in @manifest_types and
+          descriptor(Map.put_new(entry, "mediaType", @oci_manifest)) == :ok
+      end)
+
+    case match do
+      nil ->
+        available =
+          for %{"platform" => %{"os" => o, "architecture" => a}} <- entries,
+              o != "unknown" and a != "unknown",
+              do: "#{o}/#{a}"
+
+        {:error, {:platform_not_in_base, platform, available}}
+
+      entry ->
+        {:ok, entry}
+    end
+  end
+
+  @doc "`:ok` when the base `config` is for `platform`'s OS and architecture."
+  @spec check_platform(map(), String.t()) :: :ok | {:error, term()}
+  def check_platform(config, platform) do
+    {os, arch} = os_arch(platform)
+
+    if config["os"] == os and config["architecture"] == arch,
+      do: :ok,
+      else: {:error, {:platform_mismatch, platform, "#{config["os"]}/#{config["architecture"]}"}}
+  end
+
+  # The CLI cache's platform names (`Archeto.Worker.CliFetcher.Cache.platform/1`).
+  defp os_arch("linux-x64"), do: {"linux", "amd64"}
+  defp os_arch("linux-arm64"), do: {"linux", "arm64"}
+
+  defp os_arch(other) do
+    case String.split(other, "-", parts: 2) do
+      [os, arch] -> {os, arch}
+      _ -> {other, other}
+    end
+  end
+
+  @doc """
+  The composed image for `base` (its parsed manifest, decoded config and digest-pinned
+  `ref`) plus `layer` (`Composer.Layer.write/2`'s `digest`, `diff_id`, `size`), labelled
+  with `labels`: the config and manifest bytes and their digests.
+  """
+  @spec compose(base(), map(), [{String.t(), String.t()}]) :: {:ok, image()} | {:error, term()}
+  def compose(%{manifest: manifest, config: config, ref: ref}, layer, labels) do
+    diff_ids = get_in(config, ["rootfs", "diff_ids"]) || []
+
+    if length(diff_ids) == length(manifest.layers) do
+      {config_type, layer_type} = types(manifest)
+      config_bytes = config |> composed_config(diff_ids, layer, labels, ref) |> canonical_json()
+
+      manifest_bytes =
+        canonical_json(%{
+          "schemaVersion" => 2,
+          "mediaType" => manifest.media_type,
+          "config" => %{
+            "mediaType" => config_type,
+            "digest" => digest(config_bytes),
+            "size" => byte_size(config_bytes)
+          },
+          "layers" =>
+            manifest.layers ++
+              [%{"mediaType" => layer_type, "digest" => layer.digest, "size" => layer.size}]
+        })
+
+      {:ok,
+       %{
+         config: config_bytes,
+         config_digest: digest(config_bytes),
+         config_media_type: config_type,
+         manifest: manifest_bytes,
+         manifest_digest: digest(manifest_bytes),
+         media_type: manifest.media_type
+       }}
+    else
+      {:error, {:base_inconsistent, length(manifest.layers), length(diff_ids)}}
+    end
+  end
+
+  defp types(%{flavor: :docker}), do: {@docker_config, @docker_layer}
+  defp types(%{flavor: :oci}), do: {@oci_config, @oci_layer}
+
+  defp composed_config(config, diff_ids, layer, labels, ref) do
+    inner = Map.get(config, "config") || %{}
+    labels = Map.merge(Map.get(inner, "Labels") || %{}, Map.new(labels ++ [{@base_label, ref}]))
+
+    config
+    |> Map.put("config", Map.put(inner, "Labels", labels))
+    |> Map.put("created", @epoch)
+    |> Map.put("rootfs", %{"type" => "layers", "diff_ids" => diff_ids ++ [layer.diff_id]})
+    |> history()
+  end
+
+  defp history(%{"history" => entries} = config) when is_list(entries) do
+    entry = %{
+      "created" => @epoch,
+      "created_by" => "COPY <cli set> #{CliSet.cli_dir()}/",
+      "comment" => "composed by the Archeto server in pod mode (no image builder)"
+    }
+
+    Map.put(config, "history", entries ++ [entry])
+  end
+
+  defp history(config), do: Map.delete(config, "history")
+
+  @doc "`term` as JSON with every object's keys sorted and no whitespace: one encoding per value."
+  @spec canonical_json(term()) :: binary()
+  def canonical_json(term), do: term |> ordered() |> Jason.encode!()
+
+  defp ordered(%{} = map) when not is_struct(map) do
+    map
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(fn {key, value} -> {key, ordered(value)} end)
+    |> Jason.OrderedObject.new()
+  end
+
+  defp ordered(list) when is_list(list), do: Enum.map(list, &ordered/1)
+  defp ordered(other), do: other
+
+  @doc "`sha256:<hex>` of `bytes`."
+  @spec digest(iodata()) :: String.t()
+  def digest(bytes),
+    do: "sha256:" <> (:crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower))
+end
