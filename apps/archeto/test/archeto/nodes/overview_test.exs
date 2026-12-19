@@ -150,6 +150,47 @@ defmodule Archeto.Nodes.OverviewTest do
                Archeto.Nodes.Capacity.placement(:remote_only, remote_available?: true)
     end
 
+    # The drill's `live 3 max 3` with no worker pods: every seat taken, then every pod gone
+    # while the controller still lists the runs (exited, never acked). The same session must
+    # show the seats free again on the next heartbeat, with no reconnect or restart.
+    test "a cluster row at live == max recovers once every pod is gone, without a reconnect" do
+      node = enroll!("kube")
+      connect!(node, cluster_hello(%{"capacity" => %{"ceiling" => 3}}))
+      pid = Registry.lookup(node.id)
+
+      {:ok, _} =
+        Archeto.Nodes.Session.heartbeat(pid, %{
+          "seq" => 1,
+          "runs" => [
+            %{"id" => "r1", "state" => "running"},
+            %{"id" => "r2", "state" => "running"},
+            %{"id" => "r3", "state" => "pending"}
+          ],
+          "capacity" => %{"ceiling" => 3, "running" => 2, "pending" => 1}
+        })
+
+      assert %{live: 3, max: 3} = row(Overview.build(), "kube")
+
+      assert %{free: 0} =
+               Archeto.Nodes.Capacity.placement(:remote_only, remote_available?: true)
+
+      {:ok, _} =
+        Archeto.Nodes.Session.heartbeat(pid, %{
+          "seq" => 2,
+          "runs" => [
+            %{"id" => "r1", "state" => "exited"},
+            %{"id" => "r2", "state" => "exited"},
+            %{"id" => "r3", "state" => "refused"}
+          ],
+          "capacity" => %{"ceiling" => 3, "running" => 0, "pending" => 0}
+        })
+
+      assert %{live: 0, max: 3} = row(Overview.build(), "kube")
+
+      assert %{free: 3} =
+               Archeto.Nodes.Capacity.placement(:remote_only, remote_available?: true)
+    end
+
     test "a machine row still counts every run it lists" do
       node = enroll!("box")
       connect!(node)

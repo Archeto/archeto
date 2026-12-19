@@ -496,6 +496,39 @@ defmodule Archeto.NodeAgent.K8s.ControllerRunLifecycleTest do
       assert Controller.report(controller).runs == []
     end
 
+    # The drill's wedge: every seat taken, then every pod gone (killed, deleted, quiesced) while
+    # nobody was acking exits. The node must stop reporting the seats as taken and admit new
+    # work on its own, with no controller restart.
+    test "seats full, then no pods: capacity recovers and a new run is admitted", env do
+      controller = start_controller(env)
+      FakeK8sApi.graceful_deletes(env.api)
+      first = running!(env, controller, 1)
+      second = running!(env, controller, 2)
+
+      assert %{"ceiling" => 2, "running" => 2, "pending" => 0} =
+               Controller.report(controller).capacity
+
+      assert {:error, {:refuse, :no_capacity, _}} = Controller.assign(controller, wire(3))
+
+      # One run is quiesced (the primary does not know it), the other is killed out from under
+      # the node. Neither exit is ever acked.
+      assert :ok = Controller.cancel(controller, first, "quiesced", collect: true)
+      set_status(env, 1, exited_status(:complete, 143))
+      observed(first, :exit)
+      FakeK8sApi.delete_pod(env.api, pod_name(1))
+      observed(first, :deleted)
+      FakeK8sApi.delete_pod(env.api, pod_name(2))
+      observed(second, :deleted)
+
+      assert %{"ceiling" => 2, "running" => 0, "pending" => 0} =
+               Controller.report(controller).capacity
+
+      assert {:ok, third} = Controller.assign(controller, wire(3))
+      assert third == run_id(3)
+
+      assert %{"running" => 0, "pending" => 1} = Controller.report(controller).capacity
+    end
+
     test "an ordinary cancelled run still waits for its exit ack", env do
       controller = start_controller(env)
       FakeK8sApi.graceful_deletes(env.api)
