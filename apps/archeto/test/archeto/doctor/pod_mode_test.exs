@@ -166,7 +166,7 @@ defmodule Archeto.Doctor.PodModeTest do
                check(Doctor.report(opts), "object_store")
 
       assert detail =~ "cannot reach the endpoint"
-      assert hint =~ "WARDMAST_OBJECT_STORE"
+      assert hint =~ "objectStore"
     end
 
     test "leader_lease: ok when this pod holds it", %{opts: opts} do

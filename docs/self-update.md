@@ -9,6 +9,52 @@ points, one implementation:
 
 Both end up running `arb server deploy --version <tag> --json`.
 
+## On Kubernetes (pod mode)
+
+Everything below is for a host install (a release tree swapped under systemd or
+launchd). A server running from the Helm chart (`charts/archeto`) is in **pod mode**:
+the image is the release, so it never swaps a tarball, restarts a service or
+replaces its own CLI. Every entry point that would update a host install shows the
+`helm upgrade` for the new version instead of acting:
+
+    helm upgrade <release> oci://ghcr.io/archeto/charts/archeto --version 1.4.0 \
+      -n <namespace> --reuse-values --set image.tag=v1.4.0
+
+The release name, namespace and chart reference are the ones the chart put in the
+pod's environment (`ARCHETO_HELM_RELEASE`, `ARCHETO_HELM_NAMESPACE`,
+`ARCHETO_CHART_REF`; a mirror's `chartRef` carries through), so the command is
+ready to paste. A value the pod does not know is left as a `<placeholder>`. An
+install pinned by an image digest also gets `--set image.digest=""`, which would
+otherwise win over the tag.
+
+| Entry point | In pod mode |
+| --- | --- |
+| `archeto server deploy --version vX` | prints the command on stdout, the reason on stderr, exits 1. It touches no `releases/`, `current` or unit. Without `--version` the command carries `<version>`. |
+| dashboard "Update to vX" | the banner shows the same command with a copy button; there is no Update form |
+| `POST /api/release/deploy` | `409` whose message holds the command for the version asked about (else the one on offer) |
+| `archeto self-update` | refused: the CLI in a pod is part of the image |
+| update check | unchanged: it still reads the release feed and reports that a newer version exists. It only fetches release metadata, never an artifact |
+| `archeto doctor` | see below |
+
+The pod/host decision is read in one place, the pod-mode profile
+(`Archeto.PodMode.enabled?/0` on the server, `Archeto.Env.pod_mode?/0` in the CLI);
+no entry point probes the cluster environment itself.
+
+`archeto doctor` against a pod drops the checks that only describe a host install
+(the data-home / unit-pin check, the systemd worker-memory unit row, the last-deploy
+record, the primary checkout), and adds four pod rows, each computed inside the pod:
+
+- **`/readyz`** answers 200 on the pod's own port;
+- **data and cache volumes** accept a write (a probe file, removed again);
+- **object storage** answers a HEAD on the configured bucket (a missing key counts
+  as reachable; a 403, a transport error or a missing bucket does not);
+- **leader lease**: this pod holds the lease. With SQLite no lease is in use (the
+  volume is the single-writer fence) and the row says so.
+
+`safe to restart` stays: it reads the scheduler's drain state, which a rollout needs
+as much as a restart does. See `charts/archeto/README.md` for the chart side and
+`docs/kubernetes-probes-and-drain.md` for the drain.
+
 ## What a deploy does
 
 1. **Resolve the release source.** `WARDMAST_RELEASE_REPO` if exported; otherwise the

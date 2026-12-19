@@ -509,6 +509,102 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       assert hd(rows).hint =~ "user namespaces"
     end
 
+    @pod_rows [
+      %{"id" => "screenshots", "status" => "ok", "detail" => "works", "hint" => nil},
+      %{"id" => "pty_sessions", "status" => "warn", "detail" => "unsupported", "hint" => nil},
+      %{"id" => "install_id", "status" => "ok", "detail" => "from config", "hint" => nil},
+      %{"id" => "readyz", "status" => "ok", "detail" => "GET /readyz answers", "hint" => nil},
+      %{"id" => "volumes", "status" => "ok", "detail" => "writable", "hint" => nil},
+      %{"id" => "object_store", "status" => "ok", "detail" => "HEAD ok", "hint" => nil},
+      %{"id" => "leader_lease", "status" => "ok", "detail" => "held", "hint" => nil}
+    ]
+
+    @host_only ~w(data_home worker_memory last_deploy)
+
+    defp pod_routes(rows) do
+      [
+        {{"get", "/api/server/pod_mode"}, {%{"enabled" => true, "checks" => rows}, 200}},
+        {{"get", "/api/repos"},
+         {%{
+            "data" => [
+              %{
+                "name" => "tonic",
+                "path" => "/srv/tonic",
+                "primary_target" => "main",
+                "primary_behind" => 122
+              }
+            ]
+          }, 200}}
+      ]
+    end
+
+    test "pod mode adds the four pod checks, named for the operator" do
+      stub_healthy(pod_routes(@pod_rows))
+
+      names =
+        Checks.run()
+        |> Enum.filter(&String.starts_with?(&1.name, "pod mode"))
+        |> Enum.map(&{&1.name, &1.status})
+
+      for row <- [
+            {"pod mode: /readyz", :ok},
+            {"pod mode: data and cache volumes", :ok},
+            {"pod mode: object storage", :ok},
+            {"pod mode: leader lease", :ok}
+          ] do
+        assert row in names
+      end
+    end
+
+    test "pod mode: each pod check carries the server's failure and hint through" do
+      rows =
+        for id <- ~w(readyz volumes object_store leader_lease) do
+          %{"id" => id, "status" => "fail", "detail" => "#{id} broke", "hint" => "fix #{id}"}
+        end
+
+      stub_healthy(pod_routes(rows))
+
+      failing =
+        Checks.run()
+        |> Enum.filter(&String.starts_with?(&1.name, "pod mode"))
+        |> Map.new(&{&1.name, &1})
+
+      for {name, id} <- [
+            {"pod mode: /readyz", "readyz"},
+            {"pod mode: data and cache volumes", "volumes"},
+            {"pod mode: object storage", "object_store"},
+            {"pod mode: leader lease", "leader_lease"}
+          ] do
+        assert %{status: :fail, detail: detail, hint: hint} = failing[name]
+        assert detail == "#{id} broke"
+        assert hint == "fix #{id}"
+      end
+    end
+
+    test "pod mode omits the host-only checks: data home / unit pin, worker memory unit, " <>
+           "last deploy and the primary checkout" do
+      stub_healthy(pod_routes(@pod_rows))
+      results = Checks.run()
+
+      for id <- @host_only, do: refute(by_id(results, id), "#{id} should be omitted in pod mode")
+      refute Enum.any?(results, &(&1.name == "primary checkout"))
+      refute Enum.any?(results, &(&1.name == "data home"))
+
+      # Everything that is not host-only still runs.
+      assert by_id(results, "phoenix_reachable")
+      assert by_id(results, "restart_safety")
+      assert by_id(results, "object_store")
+    end
+
+    test "host mode is unchanged: the host-only checks run and no pod rows appear" do
+      stub_healthy(pod_routes([]) |> then(fn [_pod | rest] -> rest end))
+      results = Checks.run()
+
+      for id <- @host_only, do: assert(by_id(results, id), "#{id} should run on a host install")
+      assert Enum.any?(results, &(&1.name == "primary checkout"))
+      refute Enum.any?(results, &String.starts_with?(&1.name, "pod mode"))
+    end
+
     test "a transport error is a warn too" do
       stub_healthy([
         {{"get", "/api/server/worker_tmp"},

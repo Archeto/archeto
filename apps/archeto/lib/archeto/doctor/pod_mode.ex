@@ -206,7 +206,7 @@ defmodule Archeto.Doctor.PodMode do
           "object_store",
           "fail",
           "object storage is not reachable: #{reason}",
-          "Check the WARDMAST_OBJECT_STORE_* settings (endpoint, bucket, region, credentials) " <>
+          "Check the chart's objectStore.* values (endpoint, bucket, region, credentials) " <>
             "and that the pod can reach the endpoint (NetworkPolicy, DNS, proxy)."
         )
     end

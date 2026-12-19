@@ -227,7 +227,21 @@ The `archeto-node` chart's worker and controller classes (-100, 1000) are the fl
 ## Upgrading and removing
 
 `helm upgrade <release> oci://ghcr.io/archeto/charts/archeto --version <release> --reset-then-reuse-values`.
-The pod's image is the release; there is no self-update. `helm uninstall` leaves your Secrets, the
+The pod's image is the release; there is no self-update. The dashboard's update banner and
+`archeto server deploy --version vX` (run in the pod, e.g. through `kubectl exec`) print the exact
+command for the new version instead of acting:
+
+```sh
+helm upgrade <release> oci://ghcr.io/archeto/charts/archeto --version X -n <namespace> \
+  --reuse-values --set image.tag=vX
+```
+
+The chart gives the pod what that command needs: `ARCHETO_HELM_RELEASE`, `ARCHETO_HELM_NAMESPACE`,
+`ARCHETO_CHART_REF` (`chartRef`, so a mirrored chart is named correctly) and `ARCHETO_IMAGE` (an
+install pinned by `image.digest` also gets `--set image.digest=""`, which would otherwise win over
+the tag). `archeto doctor` against the pod checks `/readyz`, that `/data` and `/data/cache` are
+writable, that the bucket answers, and that the pod holds the leader lease; it skips the checks
+that only describe a host install. See `docs/self-update.md`, "On Kubernetes". `helm uninstall` leaves your Secrets, the
 bucket and the database; a shared PriorityClass goes with the release that created it
 (`priorityClass.create=false` on every install after the first).
 
