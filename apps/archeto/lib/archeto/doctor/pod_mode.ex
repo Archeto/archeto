@@ -25,8 +25,8 @@ defmodule Archeto.Doctor.PodMode do
   A row is `%{id, status: "ok" | "warn" | "fail", detail, hint}`.
   """
 
-  alias Archeto.{Leader, ObjectStore, PodMode}
   alias Archeto.Config.Paths
+  alias Archeto.{Leader, ObjectStore, PodMode}
   alias Archeto.Screenshots.Capture.Sandbox.Bwrap
 
   @type row :: %{

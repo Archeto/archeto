@@ -141,6 +141,18 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   @host_only_ids ~w(data_home worker_memory last_deploy)
   @host_only_names ["primary checkout"]
 
+  defp pod_mode?(pod), do: Archeto.Env.pod_mode?() or pod_enabled?(pod)
+
+  defp drop_host_only_checks(registry, true),
+    do: Enum.reject(registry, fn {id, _, _, _, _} -> id in @host_only_ids end)
+
+  defp drop_host_only_checks(registry, false), do: registry
+
+  defp drop_host_only_results(results, true),
+    do: Enum.reject(results, &(&1.name in @host_only_names))
+
+  defp drop_host_only_results(results, false), do: results
+
   @doc "The check ids, in display order (the node list is the single id `nodes`)."
   @spec ids() :: [String.t()]
   def ids, do: Enum.map(registry(), &elem(&1, 0))
@@ -166,7 +178,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     # (`Archeto.Env.pod_mode?/0`, a doctor run inside the pod) or the server's report of it
     # (`Archeto.PodMode.enabled?/0` behind `GET /api/server/pod_mode`, a doctor run from afar).
     pod = fetch_pod_mode()
-    pod? = Archeto.Env.pod_mode?() or pod_enabled?(pod)
+    pod? = pod_mode?(pod)
 
     # The platform is the *server's* (WARDMAST_HOST may be remote); `opts[:os]`
     # is only the test override.
@@ -177,7 +189,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       end
 
     registry(opts)
-    |> Enum.reject(fn {id, _, _, _, _} -> pod? and id in @host_only_ids end)
+    |> drop_host_only_checks(pod?)
     |> Enum.flat_map(fn {id, group, parent, applies_when, check} ->
       applicability =
         if darwin? and id in Darwin.linux_only_ids(),
@@ -196,7 +208,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     |> Kernel.++(ProviderClis.checks(platform["clis"], platform["path_source"]))
     |> Kernel.++(CaptureRunner.checks(platform["capture_runner"]))
     |> Kernel.++(pod_mode_checks(pod))
-    |> Enum.reject(&(pod? and &1.name in @host_only_names))
+    |> drop_host_only_results(pod?)
     |> Enum.sort_by(&group_rank(&1.group))
     |> collapse_skipped()
   end
