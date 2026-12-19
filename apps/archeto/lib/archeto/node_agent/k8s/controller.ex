@@ -85,6 +85,23 @@ defmodule Archeto.NodeAgent.K8s.Controller do
       went away cannot be served it by the new one (the seed files were only in memory) and
       fails its `seed` step.
 
+  ## A primary restart: held runs and the new Worker (bd-671hxe)
+
+  The node advertises `caps.run_hold`/`run_adopt`, so a restarted primary answers a run
+  it has a live row for `hold` (`docs/design/remote-workers.md` §10.4). Held, the run keeps
+  its pod and is left out of `attach_all/2`: no follower, no output pushed, nothing deleted.
+  `adopt/2` hands it to the new Worker: `run.ready` with `adopted: true`, and a follower
+  from the cursor the old primary last acknowledged (`ack/3`, kept across the socket's
+  loss), so the new owner gets what the old one had not taken, and at most the frames in
+  flight when the socket closed again. A run that cannot be continued is refused, with why,
+  and left as it is for the `quiesce` that collects it: `fenced` (`fence/2` ran: the
+  primary was away past `restart_grace` or `fence_after`), `deadline` (`max_wall_s` since
+  the run began is spent: its pod's `activeDeadlineSeconds` is near), `no_cursor` (this
+  controller restarted too, and no primary has said where its output stands: reading
+  from the start would replay it), or the run's state when it is not running (`pending`,
+  `starting`, `terminating`, `exited`, `cancelling`, `quiescing`). A fenced run reports
+  `fenced: true` in `report/1`, so the primary collects it without starting a Worker.
+
   ## Still not here
 
   The numbering filter of K§3.4 item 3 (`stream_gap`): a gap in the kubelet's rotated log

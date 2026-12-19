@@ -7,7 +7,7 @@ The drill is `scripts/e2e/server-pod-kill-drill.sh`; its harness self-test (fake
 cluster) is `scripts/e2e/server-pod-kill-drill-test.sh`. Neither runs in `mix test` or CI. The restart
 times below were measured by the coordinator on k3d; the adoption numbers wait on bd-yprynn.
 
-## What the code does today (read this before interpreting numbers; the fence rows are before bd-zeyh6x, see the next section)
+## What the code does today (read this before interpreting numbers; the fence rows are before bd-zeyh6x and the adoption bullet before bd-671hxe, see the next sections)
 
 Two independent clocks run on the **node agent** (the `archeto-node` controller) whenever the
 primary is away. The server's own clock (`Liveness.lost_after_s`, default `fence_after_s + 30`) is
@@ -19,14 +19,15 @@ not involved: it restarts with the server.
 | Socket closed (graceful pod delete: the BEAM closes it on SIGTERM) | **restart grace** at `last_ack + restart_grace` | 180 s, fixed | `Connection.arm_restart_grace/1`, `:restart_grace_fence`; `Nodes.Liveness.restart_grace_s/0` |
 | Agent reconnects (backoff 1 s doubling to 30 s, jitter) and sends `hello` | the primary answers each run `known`, `hold` or `unknown` | | `Nodes.Session.hello_verdicts/2` |
 | `unknown` | the agent **quiesces** the run: the pod is deleted with its grace period | `grace_s` 120 s | `Connection.attach_runs/2` -> `Backend.K8s.quiesce/1` -> `Controller.cancel(collect: true)` |
-| `hold` (only for agents that advertise `caps.run_hold`) | the run stays up until the primary adopts it | | `Connection` `adopt`, `Nodes.Adoption` |
+| `hold` (only for agents that advertise `caps.run_hold`: the cluster controller does since bd-671hxe) | the run stays up until the primary adopts it | | `Connection` `adopt`, `Nodes.Adoption` |
 
 Consequences, by code reading (the drill measures each; tickets below):
 
-* **Adoption does not exist for cluster runs.** `Backend.K8s` advertises neither `run_hold` nor
-  `run_adopt` and `adopt/1` is `{:error, :unsupported}`, so after *any* server restart every live
-  cluster run is answered `unknown` and quiesced, then collected/resumed by `Nodes.Recovery` and
-  `Workers.Reconciler`. Expected drill result today: `adopted = 0`. Ticket **bd-671hxe**.
+* **Adoption did not exist for cluster runs** (before bd-671hxe; see "What bd-671hxe changed").
+  `Backend.K8s` advertised neither `run_hold` nor `run_adopt` and `adopt/1` was
+  `{:error, :unsupported}`, so after *any* server restart every live cluster run was answered
+  `unknown` and quiesced, then collected/resumed by `Nodes.Recovery` and `Workers.Reconciler`.
+  Expected drill result then: `adopted = 0`.
 * **The work tree is an `emptyDir`.** Its only off-pod copy is the snapshotter's checkpoint bundle,
   relayed by the controller to the primary (`PodChannel.Upstream`, `retry: false`). The snapshotter
   uploads every `snapshot_interval_s` (300 s) and, on SIGTERM, once more, retrying for
@@ -48,7 +49,8 @@ What the code now does, by reading and by test:
    default 1800 s, `archeto-node` chart `worker.timeouts.fence_hold_s`; 0 restores the old delete
    at once) and only then deletes it with `grace_s`. The worker keeps running meanwhile; the pod's
    `activeDeadlineSeconds` (`max_wall_s` + 1800) still bounds it. A primary that returns inside
-   the hold answers `hello` with `unknown` (no adoption yet), the agent quiesces the run
+   the hold answered `hello` with `unknown` (before bd-671hxe; now it answers `hold`, and the
+   fenced run is refused adoption and collected the same way), the agent quiesces the run
    (`cancel collect: true` deletes with grace, at once even if fenced) and the snapshotter's
    SIGTERM upload now lands against a live primary, so the work lost is **zero**, not up to
    `snapshot_interval_s`. A `known` verdict (the session survived: a network blip) clears the fence
@@ -75,6 +77,45 @@ What the code now does, by reading and by test:
    untouched. `restart_grace` stays fixed at 180 s: with the hold it no longer bounds data loss for
    cluster nodes, only how long the agent waits before it starts the `fence_hold_s` clock, so
    making it configurable (candidate c) is not needed.
+
+## What bd-671hxe changed (adoption)
+
+The cluster controller now advertises `run_hold`/`run_adopt` (`Backend.K8s.adopt/1` ->
+`K8s.Controller.adopt/2`). That changes what the drill should report: a live Claude run whose
+outage stays under `restart_grace` (and, with the socket left open, under `fence_after`) is
+**adopted**, in the same pod (same uid) and run row, by a new Worker. The drill numbers for it
+are **not yet recorded** (see "Results"). What the code does, by reading and by test:
+
+* **Hold.** The restarted primary answers `hold` for a run with a live row on the node. The agent
+  leaves it out of `attach_all`, so its pod keeps running, unattached: no output is pushed and
+  nothing is deleted. The primary's hold lasts `hold_ms` (150 s), and a hold nobody claims is
+  quiesced as an `unknown` run was.
+* **Adopt.** `Nodes.Recovery` (`Nodes.Adoption.attempt/3`) starts a Worker that asks the node for
+  the run. The controller answers `run.ready` with `adopted: true` and re-attaches the log
+  follower at the cursor the old primary acknowledged. Replay is at-least-once: frames sent but
+  not yet acknowledged when the socket closed are sent again (a machine node's graceful stop is
+  exact, through `stdout_offset`).
+* **Refused, then collected as before** (quiesced with `grace_s`, the snapshotter's SIGTERM
+  upload accepted by `Nodes.Salvage`):
+  * `fenced`: the outage passed `restart_grace`, or `fence_after` with the socket open, and
+    bd-zeyh6x's fence holds the pod. `hello` says `fenced: true`, so the primary starts no
+    Worker for it.
+  * `deadline`: the run's `max_wall_s` is spent.
+  * `no_cursor`: the controller restarted during the outage too, so nothing tells it how much
+    output the primary already has. Reading from the start would duplicate it.
+  * A run that is not running (pending, starting, terminating, exited).
+  * Codex runs: only Claude runs are adoptable (`Nodes.Adoption.eligible/1`).
+* **Tests:** `controller_adoption_test.exs` (hold, adopt, the refusals, hold expired, a controller
+  restart under a held run), `backend/k8s_test.exs`, `session_cluster_test.exs` ("held cluster
+  runs"), `recovery_test.exs`, and end to end `remote_cluster_test.exs` ("adoption across a
+  primary restart").
+
+Expected drill results with it, by matrix row:
+
+* **Rows 1 and 3:** `adopted` = the runs live at the kill, and no lost ticks.
+* **Row 2, with the default `fence_after` of 60 s:** `collected_resumed`. A force kill's measured
+  `R_force + B_max + H` is 72 s, so the agent fences first. With 90 s (row 6) it is adopted.
+* **Rows 4 and 5:** `collected_resumed` (fenced).
 
 ## Setup
 
@@ -176,8 +217,8 @@ silence is up to `H` (since the last ack) + `R` + `B`.
 | No fence on a **half-open socket** (force kill, node loss) | `R_force + B_max + H < F` | `34 + 28 + 10 = 72 s`: **does not fit F = 60**, fits F = 90 (18 s spare) |
 | No fence on a **closed socket** (graceful delete, the normal case) | `R_graceful + B_max + H < G` | `13.6 + 28 + 10 = 52 s < 180 s`: fits with 128 s to spare, so `R_graceful` may grow to about 140 s |
 | An outage that does fence | `R + B_max + H >= G` | outages >= ~140 s of server downtime: confirmed at 200 s (fence at 180 s) |
-| No lost run state, once adoption exists (bd-671hxe) | the first two rows | |
-| No lost *work* with today's code (runs are quiesced) | the salvage upload must land: `R + B_max <= G + g - 15` and the upload accepted | `R + 28 <= 285 s`, else up to `S` = 300 s of work is lost (previous periodic checkpoint) |
+| No lost run state: the run is adopted (bd-671hxe) | the first two rows | |
+| No lost *work* for a run that is quiesced (before bd-671hxe every run; now the ones not adopted) | the salvage upload must land: `R + B_max <= G + g - 15` and the upload accepted | `R + 28 <= 285 s`, else up to `S` = 300 s of work is lost (previous periodic checkpoint) |
 | Pod grace vs final upload | snapshotter window `g - 15` must cover `R + B_max` after the fence | 105 s |
 
 Recommendation:
@@ -185,9 +226,10 @@ Recommendation:
 * **`fence_after`**: it governs only the half-open-socket case (a graceful delete closes the socket
   and `restart_grace` governs). With the measured `R_force` the formula `ceil(R_force_p95 + B_max + H
   + 10)` gives **82 s**, so a force-killed or node-lost server fits only in the **90 s** cap
-  (`nodes.fence_after_s`; `lost_after` then defaults to 120 s). Keep the default **60 s** until
-  adoption exists (bd-671hxe: today every restart quiesces every cluster run anyway, so a longer
-  fence buys nothing), and set 90 s with it for installs where the server pod can be force-killed.
+  (`nodes.fence_after_s`; `lost_after` then defaults to 120 s). Before adoption existed every
+  restart quiesced every cluster run anyway, so a longer fence bought nothing. With adoption
+  (bd-671hxe) a fenced run is collected instead of adopted, so set **90 s** for installs where
+  the server pod can be force-killed. The default stays **60 s**.
   Do not raise it to cover restarts that close the socket cleanly, that is `restart_grace`'s job.
 * **Server restart-time budget (SLO)**: `R_graceful_p95 <= G - B_max - H - margin` = **about
   120 s** (measured 12-14 s, so there is large headroom) and `R_force_p95 + B_max + H <= F`
@@ -206,7 +248,8 @@ Recommendation:
   `Archeto.NodeAgent.Backend.K8s.fence_all/0`.
 * **Adoption on boot**: `Archeto.Nodes.Recovery.await/1` -> `Archeto.Nodes.Adoption.attempt/3`
   (`Worker.Dispatch.adopt/2`), `Nodes.Session.hello_verdicts/2` / `adoptable/2`,
-  `Boot.ReconcileSweep`, `Workers.Reconciler`; the cluster backend's missing `adopt/1`.
+  `Boot.ReconcileSweep`, `Workers.Reconciler`; for a cluster node `Backend.K8s.adopt/1` ->
+  `K8s.Controller.adopt/2` (bd-671hxe).
 * **The emptyDir snapshot upload**: `apps/archeto/priv/k8s_pod/snapshotter` (periodic, SIGTERM final,
   retry window), `PodChannel.Upstream` -> `PUT /nodes/runs/:run/checkout`
   (`ArchetoWeb.NodeCheckoutController`), `Session.checkout_context/2`, `K8s.Controller` (`exit`

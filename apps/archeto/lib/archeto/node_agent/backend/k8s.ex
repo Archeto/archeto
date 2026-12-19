@@ -10,7 +10,8 @@ defmodule Archeto.NodeAgent.Backend.K8s do
 
     * `hello` is `kind: "cluster"` with `caps{backend: k8s, image: registry, limits: pod,
       bridge_streams: mux, upgrade: image, self_upgrade, namespace, registries,
-      credential_sync}` (SI10: `["codex"]`, the logins a pod carries back), the controller's
+      credential_sync, run_hold: quiesce, run_adopt: attach}` (SI10: `["codex"]`, the logins
+      a pod carries back), the controller's
       `capacity` (`ceiling` = the ConfigMap's `max_concurrent`) and `degraded` (the
       readiness canary's `netpol_unenforced`, the config loader's `bad_config`), its pods
       as `inventory.runs`, nothing retained, the readiness checks and `k8s_version`. No
@@ -35,11 +36,22 @@ defmodule Archeto.NodeAgent.Backend.K8s do
     * `stdout` is the controller's `pods/log` follower (K§3.4, K15): `ack` carries the
       primary's opaque cursor to it, `resume` the cursor `hello_ok` says the primary holds
       (before the `attach_all` that resends what it lacks).
+    * Across a primary restart (bd-671hxe, `docs/design/remote-workers.md` §10.4): a run the
+      new primary's `hello_ok` answers `hold` keeps its pod, running and unattached (no
+      output pushed, nothing deleted). `adopt` hands it to the new Worker
+      (`Controller.adopt/2`: `run.ready` with `adopted: true`, then its output from the
+      cursor the old primary acknowledged, so at most the frames in flight when the socket
+      closed are sent again). A run that cannot be continued is refused with why
+      (`adopt.refused`): `fenced` (the primary was away longer than `restart_grace`, or the
+      open-socket `fence_after`), `deadline` (its `max_wall_s` is spent), `no_cursor` (the
+      controller restarted too, and no primary has said how much of its output it has), or
+      its state (`pending`, `starting`, `terminating`, `exited`, `cancelling`, `quiescing`).
+      A refused run, and one whose hold runs out, is collected through `quiesce` as before.
+      The agent's `restart_grace` clock (`Archeto.Nodes.Liveness.restart_grace_s/0`) bounds
+      the hold on the node's side, the primary's `hold_ms` on its own.
 
-  Not here yet (named so nobody assumes it): run adoption across a primary restart
-  (`caps.run_hold`/`run_adopt` are not advertised: the primary answers such runs `unknown`
-  and they are quiesced). `exec` (the pre-push recipe in a run's shape) is not offered, by design
-  (no `pods/exec`; `docs/design/remote-workers.md` §3.7): the commit gate fails open and says so.
+  `exec` (the pre-push recipe in a run's shape) is not offered, by design (no `pods/exec`;
+  `docs/design/remote-workers.md` §3.7): the commit gate fails open and says so.
   """
   @behaviour Archeto.NodeAgent.Backend
 
