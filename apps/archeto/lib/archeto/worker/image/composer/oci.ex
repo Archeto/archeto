@@ -17,6 +17,11 @@ defmodule Archeto.Worker.Image.Composer.Oci do
       pod's environment is the same either way);
     * the CLI set's labels (`Archeto.Worker.CliSet.labels/1`) over the base's, and
       `arbiter.base-image`, the digest-pinned base it was composed on;
+    * **without** the base's `org.opencontainers.image.source`: the release names its
+      public repository there, and GHCR links a package with that label to the
+      repository and lets it take the repository's visibility, so a run image pushed
+      under the same owner could turn public on its first push (which no anonymous
+      probe beforehand can see);
     * the layer's `diff_id` appended to `rootfs.diff_ids`, and one `history` entry for it
       (only when the base has a history, whose entries must match its layers);
     * `created` at the epoch, as `podman build --timestamp 0` writes it.
@@ -67,6 +72,7 @@ defmodule Archeto.Worker.Image.Composer.Oci do
   @epoch "1970-01-01T00:00:00Z"
   @digest_re ~r/\Asha256:[0-9a-f]{64}\z/
   @base_label "arbiter.base-image"
+  @source_label "org.opencontainers.image.source"
 
   @type flavor :: :docker | :oci
   @type manifest :: %{
@@ -336,7 +342,8 @@ defmodule Archeto.Worker.Image.Composer.Oci do
 
   defp composed_config(config, diff_ids, layer, labels, ref) do
     inner = Map.get(config, "config") || %{}
-    labels = Map.merge(Map.get(inner, "Labels") || %{}, Map.new(labels ++ [{@base_label, ref}]))
+    base_labels = Map.delete(Map.get(inner, "Labels") || %{}, @source_label)
+    labels = Map.merge(base_labels, Map.new(labels ++ [{@base_label, ref}]))
     env = put_env(Map.get(inner, "Env") || [], "MIX_HOME", Image.mix_home())
 
     config

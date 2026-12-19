@@ -174,6 +174,28 @@ defmodule Archeto.Worker.Image.Composer.OciTest do
       assert labels["arbiter.base-image"] == base.ref
     end
 
+    # The release base says `org.opencontainers.image.source=https://github.com/Archeto/archeto`
+    # (release.yml, checked on ghcr.io 12-19). GHCR links a package with that label to the
+    # repository it names and lets it inherit the repository's (public) visibility, so a
+    # run image pushed under that owner could turn public on its first push, which no
+    # anonymous probe beforehand can see. The run image does not carry it.
+    test "drops the base's source label, so GHCR never links the run image to the public " <>
+           "release repository",
+         %{tmp_dir: tmp} do
+      source = %{
+        "org.opencontainers.image.source" => "https://github.com/Archeto/archeto",
+        "org.opencontainers.image.licenses" => "FSL-1.1-ALv2"
+      }
+
+      base = update_in(base().config["config"]["Labels"], &Map.merge(&1, source))
+      {_image, config, _manifest} = compose(base, set(tmp))
+      labels = config["config"]["Labels"]
+
+      refute Map.has_key?(labels, "org.opencontainers.image.source")
+      assert labels["org.opencontainers.image.licenses"] == "FSL-1.1-ALv2"
+      assert labels["arbiter.runtime-contract"] == "1"
+    end
+
     test "appends the layer's diff_id and one history entry, created at the epoch",
          %{tmp_dir: tmp} do
       base = base()
