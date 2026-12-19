@@ -1083,10 +1083,23 @@ defmodule Archeto.Nodes.Session do
   # An exit ends the grant's live time even for a stream already dropped (the owner died
   # first): the agent's last upload precedes this report.
   defp node_event_apply(state, "exit", %{"run" => run} = payload) do
+<<<<<<< HEAD
     state
     |> end_grant(run)
     |> apply_streams(RunStreams.exit(state.streams, run, payload))
     |> settle_exited(run)
+=======
+    state = end_grant(state, run)
+
+    if orphan_exit?(state, run) do
+      # bd-ljxebx: no Worker here holds the run (the primary did not know it, so the node
+      # quiesced it) and nothing is waiting on it: say the exit was heard, or the node keeps
+      # the run's entry, and the primary keeps counting it, forever.
+      run_effects(state, [{:push, "exit_ack", %{"run" => run}}])
+    else
+      apply_streams(state, RunStreams.exit(state.streams, run, payload))
+    end
+>>>>>>> 35bbebccb ([bd-ljxebx] Cluster node: stop counting finished/quiesced runs as live; ack exits nobody holds; quiesced runs leave the controller table)
   end
 
   defp node_event_apply(state, "stdout", {:binary, frame}) do
@@ -1100,6 +1113,13 @@ defmodule Archeto.Nodes.Session do
       {:error, :bad_frame} ->
         state
     end
+  end
+
+  # An exit nobody here can use: no stream, no hold, no recovery. A held run's exit is
+  # Recovery's to take; an exit for a stream still to come is not an orphan either.
+  defp orphan_exit?(state, run) do
+    RunStreams.fetch(state.streams, run) == :error and not Map.has_key?(state.held, run) and
+      not Map.has_key?(state.retained, run) and not Map.has_key?(state.recoveries, run)
   end
 
   # RW12: the agent quiesced a run the primary does not know and kept its work.

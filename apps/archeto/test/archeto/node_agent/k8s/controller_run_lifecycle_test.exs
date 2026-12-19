@@ -460,6 +460,57 @@ defmodule Archeto.NodeAgent.K8s.ControllerRunLifecycleTest do
     end
   end
 
+  # -- a run the primary does not know (bd-ljxebx) ---------------------------------------
+
+  describe "a quiesced run" do
+    # The primary says "unknown" at hello and the node quiesces the run. Its exit has no one
+    # to receive it, so no `exit_ack` ever comes: the entry used to stay in the table (and in
+    # every heartbeat) for good, and the primary counted it live against the node's cap.
+    test "leaves the table once its pod is gone, without waiting for an ack", env do
+      controller = start_controller(env)
+      FakeK8sApi.graceful_deletes(env.api)
+      run = running!(env, controller, 1)
+      assert :ok = Controller.cancel(controller, run, "quiesced", collect: true)
+
+      set_status(env, 1, exited_status(:complete, 143))
+      observed(run, :exit)
+      assert_receive {:run_push, ^run, "exit", %{"cancelled" => true}}, 5_000
+
+      FakeK8sApi.delete_pod(env.api, pod_name(1))
+      observed(run, :deleted)
+      assert Controller.report(controller).runs == []
+      assert Controller.run_ids(controller) == []
+    end
+
+    test "that already exited unacked is forgotten when the primary says it does not know it",
+         env do
+      controller = start_controller(env)
+      run = running!(env, controller, 1)
+      set_status(env, 1, exited_status(:complete))
+      observed(run, :exit)
+      assert_receive {:run_push, ^run, "exit", _}, 5_000
+      assert [%{"id" => ^run, "state" => "exited"}] = Controller.report(controller).runs
+
+      assert :ok = Controller.cancel(controller, run, "quiesced", collect: true)
+      observed(run, :deleted)
+      assert Controller.report(controller).runs == []
+    end
+
+    test "an ordinary cancelled run still waits for its exit ack", env do
+      controller = start_controller(env)
+      FakeK8sApi.graceful_deletes(env.api)
+      run = running!(env, controller, 1)
+      assert :ok = Controller.cancel(controller, run, "stop", collect: true)
+      set_status(env, 1, exited_status(:complete, 143))
+      observed(run, :exit)
+      assert_receive {:run_push, ^run, "exit", %{"cancelled" => true}}, 5_000
+
+      FakeK8sApi.delete_pod(env.api, pod_name(1))
+      observed(run, :deleted)
+      assert [%{"id" => ^run, "state" => "exited"}] = Controller.report(controller).runs
+    end
+  end
+
   # -- the pod channel after a restart ------------------------------------------------------
 
   describe "the pod channel after a controller restart" do

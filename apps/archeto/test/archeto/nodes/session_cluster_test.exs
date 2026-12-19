@@ -534,6 +534,35 @@ defmodule Archeto.Nodes.SessionClusterTest do
       refute Session.run_live?(pid, "r1")
     end
 
+    # bd-ljxebx: a run the primary does not know is quiesced by the controller; its exit has
+    # no Worker to receive it, so nobody would ever ack it, and the controller kept the entry
+    # (and the primary kept counting it) forever.
+    test "an exit for a run no Worker holds is acked, so the controller forgets it", %{
+      node: node
+    } do
+      {pid, _advance} = attach_timed(node, cluster_hello())
+
+      Session.node_event(pid, "exit", %{"run" => "ghost", "status" => 143, "cancelled" => true})
+
+      assert_receive {:node_session, {:push, "exit_ack", %{"run" => "ghost"}}}
+    end
+
+    test "an exit for a run held for recovery is not acked until its owner takes it", %{
+      node: node
+    } do
+      {pid, _advance} = attach_timed(node, cluster_hello())
+      {:ok, _} = Session.heartbeat(pid, %{"seq" => 1, "runs" => [%{"id" => "held-1"}]})
+
+      :sys.replace_state(pid, fn state ->
+        %{state | held: Map.put(state.held, "held-1", make_ref())}
+      end)
+
+      Session.node_event(pid, "exit", %{"run" => "held-1", "status" => 0})
+      _ = Session.snapshot(pid)
+
+      refute_receive {:node_session, {:push, "exit_ack", _}}, 100
+    end
+
     test "a machine node is not subject to the cluster watchdogs", %{node: node} do
       {pid, advance} = attach_timed(node, hello())
       task = assign(pid, "r1")

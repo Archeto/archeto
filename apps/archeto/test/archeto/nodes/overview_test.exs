@@ -121,6 +121,49 @@ defmodule Archeto.Nodes.OverviewTest do
              } = row(Overview.build(), "kube")
     end
 
+    # bd-ljxebx: a controller keeps a finished run's entry (`exited`) until the primary acks
+    # its exit, and a run the primary does not know never gets one. Its pod is gone, so it
+    # holds no seat: `live == max` with no pods wedged every dispatch until a restart.
+    test "a cluster row counts only runs that still hold a pod" do
+      node = enroll!("kube")
+      connect!(node, cluster_hello(%{"capacity" => %{"ceiling" => 3}}))
+      pid = Registry.lookup(node.id)
+
+      {:ok, _} =
+        Archeto.Nodes.Session.heartbeat(pid, %{
+          "seq" => 1,
+          "runs" => [
+            %{"id" => "r-live", "state" => "running"},
+            %{"id" => "r-wait", "state" => "pending"},
+            %{"id" => "r-quiesced", "state" => "exited"},
+            %{"id" => "r-killed", "state" => "exited"},
+            %{"id" => "r-refused", "state" => "refused"}
+          ],
+          "capacity" => %{"ceiling" => 3, "running" => 1, "pending" => 1}
+        })
+
+      assert %{live: 2, max: 3} = kube = row(Overview.build(), "kube")
+      assert kube.run_ids |> Enum.sort() == ~w(r-killed r-live r-quiesced r-refused r-wait)
+
+      # Three seats were wedged before; now one is free.
+      assert %{free: 1} =
+               Archeto.Nodes.Capacity.placement(:remote_only, remote_available?: true)
+    end
+
+    test "a machine row still counts every run it lists" do
+      node = enroll!("box")
+      connect!(node)
+      pid = Registry.lookup(node.id)
+
+      {:ok, _} =
+        Archeto.Nodes.Session.heartbeat(pid, %{
+          "seq" => 1,
+          "runs" => [%{"id" => "m1", "state" => "running"}, %{"id" => "m2", "state" => "exited"}]
+        })
+
+      assert %{live: 2} = row(Overview.build(), "box")
+    end
+
     # bd-bmecet: a node whose placement was just failed over is ranked last for a while.
     test "a cluster row is constrained while a failed-over placement cools down" do
       node = enroll!("kube")
