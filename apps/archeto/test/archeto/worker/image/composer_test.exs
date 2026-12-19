@@ -146,6 +146,7 @@ defmodule Archeto.Worker.Image.ComposerTest do
       for cli <- set.clis, f <- cli.files do
         path = Path.join([set.dir, cli.name, f.name])
         File.touch!(path, {{2031, 7, 1}, {12, 0, 0}})
+        File.chmod!(path, 0o700)
       end
 
       assert {:ok, second} = Composer.publish_image(ctx.ctx, ctx.cfg, opts)
@@ -218,8 +219,27 @@ defmodule Archeto.Worker.Image.ComposerTest do
       assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
     end
 
-    test "a base layer that does not match its digest fails the compose and tags nothing",
+    test "a base layer of the right size but other bytes is refused by its digest, " <>
+           "and nothing is tagged",
          ctx do
+      base = put_base(ctx.agent)
+      [first | _] = base.layers
+      other = String.duplicate("e", first["size"])
+      FakeOciRegistry.tamper(ctx.agent, "ghcr.test", {@base_repo, first["digest"]}, other)
+
+      assert {:error, {:base_unreadable, _ref, {:digest_mismatch, digest, actual}}} =
+               Composer.publish_image(ctx.ctx, ctx.cfg, ctx.opts)
+
+      assert digest == first["digest"]
+      assert actual == FakeOciRegistry.digest(other)
+
+      refute Enum.any?(
+               FakeOciRegistry.writes(ctx.agent, "registry.test"),
+               &(&1.path =~ "/manifests/")
+             )
+    end
+
+    test "a base layer of another size fails the compose and tags nothing", ctx do
       base = put_base(ctx.agent)
       [first | _] = base.layers
       FakeOciRegistry.tamper(ctx.agent, "ghcr.test", {@base_repo, first["digest"]}, "evil")
@@ -369,6 +389,43 @@ defmodule Archeto.Worker.Image.ComposerTest do
              )
 
       assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
+    end
+
+    test "a scratch directory that cannot be made is a typed error, and nothing is pushed",
+         ctx do
+      put_base(ctx.agent)
+      blocker = Path.join(ctx.tmp, "a-file")
+      File.write!(blocker, "x")
+      opts = Keyword.put(ctx.opts, :scratch, Path.join(blocker, "scratch"))
+
+      assert {:error, {:scratch_unwritable, :enotdir}} =
+               Composer.publish_image(ctx.ctx, ctx.cfg, opts)
+
+      assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
+    end
+
+    # Review of bd-iy285l: a flight the publisher stops at its timeout is killed, so its
+    # `after` blocks never run and its auth file (base64 user:password) and compose
+    # directory stay. The next compose removes those a day old; nothing else.
+    test "a compose removes the auth files and compose directories a killed one left", ctx do
+      put_base(ctx.agent)
+      scratch = Keyword.fetch!(ctx.opts, :scratch)
+      old = Enum.map(["registry-auth-old", "compose-old"], &Path.join(scratch, &1))
+      fresh = Enum.map(["registry-auth-fresh", "compose-fresh"], &Path.join(scratch, &1))
+      unrelated = Path.join(scratch, "unrelated-old")
+
+      for dir <- old ++ fresh ++ [unrelated] do
+        File.mkdir_p!(dir)
+        File.write!(Path.join(dir, "auth.json"), "{}")
+      end
+
+      two_days_ago = System.os_time(:second) - 2 * 86_400
+      for dir <- [unrelated | old], do: File.touch!(dir, two_days_ago)
+
+      assert {:ok, _} = Composer.publish_image(ctx.ctx, ctx.cfg, ctx.opts)
+
+      for dir <- old, do: refute(File.exists?(dir), dir)
+      for dir <- [unrelated | fresh], do: assert(File.exists?(dir), dir)
     end
 
     test "an unreachable nodes.registry is typed", ctx do

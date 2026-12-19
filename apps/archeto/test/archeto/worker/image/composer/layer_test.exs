@@ -98,7 +98,9 @@ defmodule Archeto.Worker.Image.Composer.LayerTest do
       assert layer.diff_id == "sha256:" <> sha256(:zlib.gunzip(gz))
     end
 
-    test "the same set gives byte-identical layers, whatever the files' mtimes, owners or modes",
+    # Owners cannot be changed without root here; the header test above shows every member
+    # is written 0/0 whatever the file's owner.
+    test "the same set gives byte-identical layers, whatever the files' mtimes or modes",
          %{tmp_dir: tmp} do
       set = materialized(tmp)
       {{:ok, first}, _} = write(set, tmp, "first.tar.gz")
@@ -138,6 +140,16 @@ defmodule Archeto.Worker.Image.Composer.LayerTest do
       assert result == {:error, {:cli_integrity_mismatch, "claude", "claude"}}
       refute File.exists?(out)
       assert File.ls!(tmp) |> Enum.filter(&String.contains?(&1, "tampered")) == []
+    end
+
+    test "a layer that cannot be written where asked is a typed error, not a crash",
+         %{tmp_dir: tmp} do
+      set = materialized(tmp)
+      blocker = Path.join(tmp, "a-file")
+      File.write!(blocker, "x")
+
+      assert {:error, {:layer_unwritable, _dir, :enotdir}} =
+               Layer.write(Layer.cli_entries(set), Path.join([blocker, "sub", "layer.tar.gz"]))
     end
 
     test "a file whose size changed is refused the same way", %{tmp_dir: tmp} do

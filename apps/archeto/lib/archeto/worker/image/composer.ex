@@ -89,7 +89,9 @@ defmodule Archeto.Worker.Image.Composer do
   def publish_image(%{plan: plan} = ctx, %Registry{} = cfg, opts) do
     with {:ok, base} <- PodImages.worker(opts),
          {:ok, set} <- Pipeline.cli_set(opts) do
-      Registry.with_authfile(cfg, scratch(opts), fn authfile ->
+      sweep(scratch(opts))
+
+      with_authfile(cfg, opts, fn authfile ->
         workdir(opts, fn work ->
           compose(
             %{
@@ -320,6 +322,45 @@ defmodule Archeto.Worker.Image.Composer do
 
   defp scratch(opts),
     do: Keyword.get_lazy(opts, :scratch, fn -> Path.join(Paths.scratch_root(), "images") end)
+
+  # `Registry.with_authfile/3` raises when its directory or file cannot be written (a full
+  # disk, a scratch path that is not a directory): typed here, like the work directory.
+  defp with_authfile(cfg, opts, fun) do
+    Registry.with_authfile(cfg, scratch(opts), fun)
+  rescue
+    error in File.Error -> {:error, {:scratch_unwritable, error.reason}}
+  end
+
+  # A flight the publisher stops at its timeout is killed, so its `after` blocks never run:
+  # its auth file (`with_authfile/3`, base64 user:password) and its compose directory stay.
+  # What of those is a day old is from such a flight (none lasts that long) and goes.
+  @stale_after_s 86_400
+
+  defp sweep(root) do
+    cutoff = System.os_time(:second) - @stale_after_s
+
+    for name <- ls(root),
+        String.starts_with?(name, ["compose-", "registry-auth-"]),
+        path = Path.join(root, name),
+        stale?(path, cutoff),
+        do: File.rm_rf(path)
+
+    :ok
+  end
+
+  defp ls(dir) do
+    case File.ls(dir) do
+      {:ok, names} -> names
+      {:error, _} -> []
+    end
+  end
+
+  defp stale?(path, cutoff) do
+    case File.lstat(path, time: :posix) do
+      {:ok, %File.Stat{type: :directory, mtime: mtime}} -> mtime < cutoff
+      _ -> false
+    end
+  end
 
   defp workdir(opts, fun) do
     root = scratch(opts)

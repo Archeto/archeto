@@ -94,19 +94,21 @@ defmodule Archeto.Worker.Image.Composer.Layer do
   """
   @spec write([entry()], Path.t()) :: {:ok, t()} | {:error, term()}
   def write(entries, out) do
-    File.mkdir_p!(Path.dirname(out))
     tmp = out <> ".tmp-#{System.unique_integer([:positive])}"
 
-    case write_to(entries, tmp) do
-      {:ok, layer} ->
-        File.rename!(tmp, out)
-        {:ok, Map.put(layer, :path, out)}
-
+    with :ok <- unwritable(File.mkdir_p(Path.dirname(out)), Path.dirname(out)),
+         {:ok, layer} <- write_to(entries, tmp),
+         :ok <- unwritable(File.rename(tmp, out), out) do
+      {:ok, Map.put(layer, :path, out)}
+    else
       {:error, _} = error ->
         File.rm(tmp)
         error
     end
   end
+
+  defp unwritable(:ok, _path), do: :ok
+  defp unwritable({:error, reason}, path), do: {:error, {:layer_unwritable, path, reason}}
 
   defp write_to(entries, tmp) do
     case :file.open(tmp, [:write, :binary, :raw]) do
