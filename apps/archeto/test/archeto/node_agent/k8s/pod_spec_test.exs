@@ -534,6 +534,40 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
                )
     end
 
+    test "free text that merely contains linux / spc_t substrings is not SELinux content" do
+      base = run_spec()
+
+      for word <- ["release-linux", "base-linux", "use-linux", "aspc_tool", "aspc_t"] do
+        path = "/home/ryan/dev/arbiter-worktrees/bugfix-1933-#{word}-desktop-job"
+
+        assert {:ok, _} =
+                 PodSpec.build(
+                   %{
+                     base
+                     | mounts: [%{kind: "worktree", path: path}],
+                       env: %{"BRANCH" => "bugfix/#{word}"}
+                   },
+                   config()
+                 ),
+               word
+
+        assert {:ok, _} = PodSpec.build(%{base | env: %{"WT" => path}}, config())
+      end
+    end
+
+    test "SELinux values are still refused: spc_t, label=disable, a full context" do
+      base = run_spec()
+
+      for value <- ["spc_t", "label=disable", "label:type:spc_t", "system_u:system_r:spc_t:s0"] do
+        assert {:error, {:bad_spec, {:selinux_not_allowed, _}}} =
+                 PodSpec.build(%{base | labels: %{"opt" => value}}, config()),
+               value
+      end
+
+      assert {:error, {:bad_spec, {:selinux_not_allowed, _}}} =
+               PodSpec.build(%{base | labels: %{"opt" => "seLinuxOptions"}}, config())
+    end
+
     test "a service asking for a security context of its own is bad_spec" do
       base = run_spec()
 
