@@ -489,6 +489,7 @@ spec:
               readOnly: true
             - mountPath: /tmp
               name: tmp
+      enableServiceLinks: false
       priorityClassName: wardmast-controller
       securityContext:
         runAsGroup: 10001
