@@ -2100,7 +2100,7 @@ jobs:
             arbiter.base-image=${{ env.BASE_IMAGE }}
 
       - name: Install Helm
-        uses: azure/setup-helm
+        uses: azure/setup-helm@v4
 
       - name: Package and push the server chart
         # K8S-6 (bd-2n3eur): charts/archeto, published next to archeto-node as

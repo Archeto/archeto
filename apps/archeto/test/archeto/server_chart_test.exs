@@ -95,6 +95,9 @@ defmodule Archeto.ServerChartTest do
       assert server_job =~ ~s(helm push "dist/archeto-${VERSION}.tgz" "${CHARTS}")
       assert server_job =~ "release-ghcr-names.sh"
 
+      # A `uses:` without @ref is invalid workflow syntax and fails the whole tag-push run.
+      assert server_job =~ "uses: azure/setup-helm@"
+
       # The same scripts/release-ghcr-names.sh names archeto-node; CHARTS is oci://ghcr.io/<owner>/charts.
       {out, 0} =
         System.cmd("bash", [

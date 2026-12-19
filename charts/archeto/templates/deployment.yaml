@@ -206,6 +206,9 @@ spec:
               value: {{ $store.pathStyle | quote }}
             {{- end }}
             {{- $c := $store.credentials }}
+            {{- if and $c.existingSecret (or $c.accessKeyIdRef $c.secretAccessKeyRef) }}
+            {{- fail "objectStore.credentials: set only one of existingSecret and accessKeyIdRef/secretAccessKeyRef" }}
+            {{- end }}
             {{- if $c.existingSecret }}
             - name: WARDMAST_OBJECT_STORE_ACCESS_KEY_ID
               valueFrom:
