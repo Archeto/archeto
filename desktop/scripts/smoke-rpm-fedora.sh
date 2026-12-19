@@ -58,8 +58,12 @@ if [ "${1:-}" = "--inside" ]; then
 
   echo "== bundled release runs, as an unprivileged user =="
   useradd -m smoke
+  smoke_secret_key_base="$(head -c 64 /dev/urandom | base64 -w0)"  # throwaway, never a real secret
   run_release() {
+    # runtime.exs (prod, primary role) raises without SECRET_KEY_BASE and `eval` loads it;
+    # it is the only prod-required env there.
     runuser -u smoke -- env HOME=/home/smoke RELEASE_DISTRIBUTION=none \
+      SECRET_KEY_BASE="$smoke_secret_key_base" \
       /usr/lib/Archeto/release/bin/wardmast "$@"
   }
   release_fail() {
@@ -85,6 +89,8 @@ if [ "${1:-}" = "--inside" ]; then
     ldd -r "$crypto_so" 2>&1 | grep -iE "undefined|not found" >&2 || true
     rpm -q openssl-libs >&2 || true
   fi
+  # SMOKE_STRICT=1 forces the release-equivalent strict boot check (CI sets it).
+  if [ "${SMOKE_STRICT:-}" = 1 ]; then strict=1; fi
   soft_fail() {
     if [ "$strict" = 1 ]; then release_fail "$1" "$2"; fi
     echo "ADVISORY: release $1 failed (exit $2) on a dynamically-linked-OpenSSL build; not failing the smoke" >&2
@@ -109,5 +115,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 exec docker run --rm \
   -v "$rpm_dir:/pkg:ro" -v "$here:/desktop/scripts:ro" -w /pkg \
+  -e SMOKE_STRICT="${SMOKE_STRICT:-}" \
   fedora:latest \
   bash /desktop/scripts/smoke-rpm-fedora.sh --inside "/pkg/$(basename "$rpm_file")"

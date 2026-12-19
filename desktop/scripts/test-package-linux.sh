@@ -75,6 +75,16 @@ set -e
 [ "$code" -ne 0 ] && grep -q "\.rpm" "$d4/stderr" \
   && ok "missing .rpm fails loudly" || fail "missing .rpm did not fail ($code)"
 
+# --- 5. rpm smoke: strict boot supplies runtime.exs' required env --------------
+rpm_smoke="$here/smoke-rpm-fedora.sh"
+wf="$here/../../.github/workflows/desktop.yml"
+sed -n '/run_release() {/,/^  }/p' "$rpm_smoke" | grep -q 'SECRET_KEY_BASE=' \
+  && ok "rpm smoke run_release sets SECRET_KEY_BASE" || fail "run_release lacks SECRET_KEY_BASE (eval fails strict)"
+grep -q 'SMOKE_STRICT:-}" = 1' "$rpm_smoke" \
+  && ok "rpm smoke honors SMOKE_STRICT=1" || fail "no SMOKE_STRICT override"
+grep -q 'SMOKE_STRICT: "1"' "$wf" \
+  && ok "desktop.yml runs the rpm smoke strict" || fail "desktop.yml does not set SMOKE_STRICT"
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)" >&2
   exit 1

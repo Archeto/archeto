@@ -249,6 +249,9 @@ jobs:
             desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Archeto-0.0.0-linux-x86_64.AppImage"
 
       - name: Smoke test .rpm in a fedora:latest container (dnf install, metadata, linkage)
+        env:
+          # Same strict boot check release.yml gets (smoke-rpm-fedora.sh).
+          SMOKE_STRICT: "1"
         run: |
           desktop/scripts/smoke-rpm-fedora.sh \
             "${RUNNER_TEMP}/linux-desktop/Archeto-0.0.0-linux-x86_64.rpm"
