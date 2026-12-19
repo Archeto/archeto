@@ -318,7 +318,7 @@ The good news is that **per-workspace *selection* already exists for four of the
 2. **Registration:** `config :archeto, :extensions, [ArchetoPro.Extension]`, read once at boot. This is the one legitimate install-global `get_env`.
 3. **`Archeto.Extensions`** (new) loads the list in `Archeto.Application.start/2` before any consumer starts. It:
    * checks that each contributed module exports every non-optional callback of the seam's behaviour (`behaviour_info(:callbacks)`);
-   * **fails boot** on a key that collides with a core key, so Pro can add but never shadow core, per the "never in core first" and grandfather rules in `licensing-model.md`;
+   * **fails boot** on a key that collides with a core key, so Pro can add but never shadow core, per `licensing-model.md` §5 ("The paid tier");
    * stores the merged maps in `:persistent_term`. A lookup is one term read, so the per-dispatch cost is negligible.
 4. **Each dispatcher's registry becomes `core ∪ extensions`:** `Agents.adapters/0`, `Trackers.adapters/0`, `Mergers.adapters/0`, `Routing.policies/0`, `Sessions.Provider.adapter/1`, `MCP.AgentConfig`, and the quota-gate and snapshot lookups. The `valid_*` lists derive from the merged maps, so `ValidateConfig` accepts `tracker.type: "azure_devops"` exactly when a package that provides it is installed.
 5. **Selection stays in `workspace.config`**, under keys that already exist: `agent.type`, `tracker.type`, `merge.strategy`, `routing.policy`. There is one new key, `quota.gate`: a registry key, with the existing `quota.on_exhaustion` kept as core shorthand. `ValidateConfig` already allows unknown top-level keys (`validate_config.ex:47`), so a Pro-specific config block needs no migration.

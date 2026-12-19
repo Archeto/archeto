@@ -20,7 +20,7 @@ Origin (DCO) only certifies that you wrote the contribution and have the right
 to submit it — it does not grant the maintainer any right to relicense it. The
 CLA does grant that right, which is why it's required rather than the more
 common DCO sign-off. See [Licensing Model and
-CLA](docs/licensing-model.md#contributor-license-agreement-cla)
+CLA](docs/licensing-model.md#6-contributor-license-agreement-cla)
 for the full rationale.
 
 > **Setup status:** the CLA check is currently skipped (neutral, not passing)

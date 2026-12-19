@@ -3,6 +3,7 @@ name: archeto-node
 description: >-
   An Archeto cluster node: the controller Deployment and its RBAC (mode node), the
   namespace guardrails around it (mode bootstrap), or both (mode all, the default).
+# Licence: FSL-1.1-ALv2 (see LICENSE). Chart.yaml has no licence field, so the SPDX id lives in this comment.
 type: application
 # The release workflow stamps `version` and `appVersion` with the release being cut
 # (`helm package --version X --app-version X`), so a chart is never older or newer than

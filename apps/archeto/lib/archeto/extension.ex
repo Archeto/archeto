@@ -16,7 +16,7 @@ defmodule Archeto.Extension do
   Archeto's own in-tree adapters register through this same behaviour
   (`Archeto.Extensions.Core`); nothing in the registry treats them specially.
   An extension can add keys but can never shadow one that is already
-  registered (`docs/licensing-model.md`, "Tier boundary policy").
+  registered (`docs/licensing-model.md`, §5, "The paid tier").
 
   ## Seams
 

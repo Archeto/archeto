@@ -9,6 +9,8 @@
 
 The Archeto core, this repository, is licensed under the **Functional Source License, Version 1.1, ALv2 Future License**, SPDX id **`FSL-1.1-ALv2`**. The full text is in [`LICENSE`](../LICENSE); the copyright notice is in [`NOTICE`](../NOTICE). Archeto has a single copyright holder, and contributors grant relicensing rights through the CLA (§6).
 
+GitHub shows the licence as "Other" (`NOASSERTION`) because its detector (Licensee) only matches the choosealicense.com list, which has no FSL-1.1-ALv2 entry; the SPDX id in the manifests below carries the name.
+
 Every package manifest in the repository that carries a licence field uses the same id. Where a format has no licence field (the Homebrew cask, the Helm chart), a comment says so and points here.
 
 ## 2. What source-available means for users
@@ -81,7 +83,7 @@ The free tier includes the GitHub and GitLab integrations, plus **one** enterpri
 * audit export;
 * review engagements.
 
-This list names the features. It deliberately states no prices and no numeric limits; those are published with the tiers, not here.
+This list names the features. It states no prices, and no limits other than the single enterprise tracker workspace above; the rest are published with the tiers, not here.
 
 ### Moving a capability from core to a paid tier
 
@@ -94,4 +96,4 @@ Moves are the exception. Whatever is already published stays forkable (§4).
 
 ### The "never in core first" rule
 
-A feature intended for the paid tier is **never shipped in the core repository first**. Once code is published here under any licence, a copy of it is public and cannot be withdrawn. Paid-tier features are built in the private repository from the start. This is why a paid-tier feature is never "moved out" of core: if it was in core, it follows the rule above instead.
+A feature intended for the paid tier is **never shipped in the core repository first**. Once code is published here under any licence, a copy of it is public and cannot be withdrawn. Paid-tier features are built in the private repository from the start. A capability that already shipped in core is not covered by this rule; moving it to a paid tier follows "Moving a capability from core to a paid tier" above.
