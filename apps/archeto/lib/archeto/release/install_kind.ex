@@ -114,12 +114,13 @@ defmodule Archeto.Release.InstallKind do
   @doc """
   How to update an install the in-app updater will not touch, or nil when it may
   (or when this is not a desktop install, whose way is `arb server deploy`).
+  In pod mode (K8S-14) it is `Archeto.PodMode.update_refusal/0`: the image is the release.
   """
   @spec update_instructions(String.t() | nil) :: String.t() | nil
   def update_instructions(tag) do
     case kind() do
       nil ->
-        nil
+        if Archeto.PodMode.enabled?(), do: Archeto.PodMode.update_refusal()
 
       k when k in @updatable ->
         nil

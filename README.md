@@ -1,7 +1,5 @@
 # Archeto
 
-*Formerly Arbiter, then Wardmast.* The product is now Archeto; the CLI is `archeto` (short alias `ato`; `ward` and `wm` remain as deprecated shims that print a notice and forward). <!-- rename:keep -->
-
 **Archeto** is an AI-driven ticket tracker and autonomous coding agent harness. It coordinates work across your projects through a CLI (`archeto`), MCP tools for a coordinator agent, and a LiveView dashboard. Tasks are tracked as **tickets**, dispatched to **worker** agents for autonomous execution in isolated git worktrees, and merged through a **ReviewGate** and **merge queue** for code quality and safety.
 
 ## Prerequisites
@@ -30,8 +28,8 @@ Archeto's datastore is **SQLite** — no database server or Docker is required.
 
 ```sh
 # 1. Clone
-git clone <repo-url> arbiter
-cd arbiter
+git clone <repo-url> archeto
+cd archeto
 
 # 2. Install dependencies, run migrations, seed the default workspace
 mix setup
@@ -41,7 +39,7 @@ archeto install cli
 ```
 
 `archeto install cli` builds the CLI escript from `apps/archeto_cli` and installs
-it to `~/.local/bin/archeto` (plus the `ato` alias and the `ward` / `wm` shims). If `~/.local/bin` isn't in your PATH yet, add this <!-- rename:keep -->
+it to `~/.local/bin/archeto` (plus the `ato` alias and the `ward` / `wm` shims). If `~/.local/bin` isn't in your PATH yet, add this <!-- rename:keep: the ward and wm shims are functional deprecated commands -->
 to your shell profile (`.bashrc`, `.zshrc`, etc.) and restart your terminal:
 
 ```sh
@@ -64,7 +62,7 @@ Re-run `archeto install cli` any time you pull changes to `apps/archeto_cli`.
 
 **Repos** — registered git repositories. Workers check out code on repos to work on tickets.
 
-**Tickets** — tasks to be worked (formerly *issues*; `archeto issue` and the `task_*` MCP tools remain as deprecated aliases for one release). Can be tracked in an external system (Jira, GitHub, Linear) or managed locally. A ticket moves through one lifecycle state: backlog → queued (Ready) → active (In progress) → merging → verifying → closed.
+**Tickets** — tasks to be worked (`archeto issue` and the `task_*` MCP tools remain as deprecated aliases for one release). Can be tracked in an external system (Jira, GitHub, Linear) or managed locally. A ticket moves through one lifecycle state: backlog → queued (Ready) → active (In progress) → merging → verifying → closed.
 
 **Workers** — autonomous agents spawned via Claude Code (or future adapters) to work a ticket. Each worker receives a ticket, works it in an isolated git worktree, and reports completion with a PR or notes. Their full transcript is retained for audit and learning.
 
@@ -170,7 +168,7 @@ Once complete, the merge queue picks it up (if configured) or you can merge manu
 
 ### Running as a systemd service
 
-> **Upgrading an install made before the rename** (`~/.arbiter`, `arbiter.service`)? Run `scripts/migrate-from-arbiter.sh` once — see [docs/migrate-from-arbiter.md](docs/migrate-from-arbiter.md).
+> **Upgrading older installs?** See [docs/migrate-from-arbiter.md](docs/migrate-from-arbiter.md).
 
 To run Archeto as a self-contained OTP release under a systemd user unit, install and enable it with:
 
@@ -178,7 +176,7 @@ To run Archeto as a self-contained OTP release under a systemd user unit, instal
 archeto install service
 ```
 
-This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. A host installed before R5 keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
+This writes `~/.config/systemd/user/archeto.service` (`ExecStart=~/.archeto/current/bin/archeto start`), enables it via `loginctl enable-linger` for machine-boot startup, and starts the release. Manage it with `systemctl --user status archeto.service` and view logs with `journalctl --user -u archeto.service -f`. Pass `--system` to install a system-wide unit instead (needs root). Secrets and PATH configuration live in `~/.archeto/archeto.env`. An older install keeps `~/.wardmast`, `wardmast.service` and `wardmast.env` <!-- rename:keep: older installs keep these footprint names until migrated --> (and `archeto install service` keeps writing those names there) until `scripts/migrate-to-archeto.sh` moves it: see [docs/migrate-to-archeto.md](docs/migrate-to-archeto.md). Uninstall with `archeto install service --uninstall`. The unit sets `OOMPolicy=continue` and each worker runs in its own memory-capped scope (`WARDMAST_WORKER_MEMORY_MAX`, default 40% of RAM), so one runaway worker process cannot stop the server — see [docs/worker-memory-cap.md](docs/worker-memory-cap.md), including the drop-in for a unit installed before this.
 
 `archeto install service` only writes the release-shaped unit above. There is no
 CLI command yet for a dev-mode unit (one whose `ExecStart` runs
@@ -223,7 +221,7 @@ archeto server doctor     # confirm CLI and server report the same version
 `archeto server deploy --git-pull` does the pull → rebuild → restart → migrate
 sequence for you: `git pull --ff-only` on `main`, rebuild and install the CLI
 escript if `apps/archeto_cli` changed, then restart Phoenix — via
-`systemctl --user restart wardmast` when the systemd unit is present, a plain
+`systemctl --user restart archeto` when the systemd unit is present (older installs keep their original unit name), a plain
 process bounce otherwise. The restart's boot sequence (`Boot.Migrator`)
 applies any pending migrations before the endpoint opens, so migrations are
 never run against the live server. **Do not `git pull` by hand first** — the
@@ -323,7 +321,7 @@ echo "WARDMAST_WORKER_JAIL_UNMASK=~/.config/glab-cli" >> ~/.archeto/archeto.env
 ```
 
 Malformed (non-absolute) entries are skipped with a warning and never block
-boot. Don't use `ERL_FLAGS=-wardmast worker_jail_unmask ...`: systemd strips the
+boot. Don't use `ERL_FLAGS=-archeto worker_jail_unmask ...`: systemd strips the
 quotes and every release then refuses to boot. `archeto server doctor` lists the
 unmasked paths ("worker jail unmask").
 
@@ -414,8 +412,8 @@ By default, `archeto` talks to a local server on `http://127.0.0.1:4848` (loopba
 1. **Set `ARB_HOST`** to your server's URL over VPN:
 
    ```sh
-   export ARB_HOST="http://arbiter.internal.example.com"
-   # or export ARB_HOST="https://arbiter.example.com" for HTTPS
+   export ARB_HOST="http://archeto.internal.example.com"
+   # or export ARB_HOST="https://archeto.example.com" for HTTPS
    ```
 
 2. **Mint a token** on the server, in a shell on the server host (for
@@ -482,17 +480,17 @@ workspace. The supported path is
 P13 flip it is the only one. A spawn with a workspace takes its account's
 credential; a workspace-less spawn such as the Watchdog probe takes the
 install's single enabled Claude account credential. A token in a workspace's
-`worker_env` or in the server's own environment (`.wardmast.env`) is **not**
+`worker_env` or in the server's own environment (the server's env file (`archeto.env`)) is **not**
 read. `spawn_env/1` exports the token under its own literal name (never
 remapped to `ANTHROPIC_API_KEY` — the two are not interchangeable to the CLI),
 and emits an explicit unset when there is none, so a server-env value can
 never leak into a worker.
 
 **Migrating an install that still keeps its token in `worker_env` or
-`.wardmast.env`:** `mix archeto.accounts.census` only ever sees credentials
+the server's env file (`archeto.env`):** `mix archeto.accounts.census` only ever sees credentials
 already stored in a workspace's `worker_env` (`docs/provider-account-design.md`
 §7.1) — it has no visibility into the Archeto server's own process
-environment, so a token that has only ever lived in `.wardmast.env` will not
+environment, so a token that has only ever lived in the server's env file (`archeto.env`) will not
 appear in the census output at all. Migrate **before** upgrading to the P13
 release, which requires provider accounts:
 
@@ -504,7 +502,7 @@ release, which requires provider accounts:
    plan to merge/name the candidate account, then apply it with
    `mix archeto.accounts.migrate --plan accounts.json`, and restart.
 3. Remove `CLAUDE_CODE_OAUTH_TOKEN` (and any `WARDMAST_PROVIDER_ACCOUNTS` line)
-   from `.wardmast.env` / the service unit — nothing reads them, and a stale
+   from the server's env file (`archeto.env`) / the service unit — nothing reads them, and a stale
    credential lying around in a secrets file is its own risk.
 
 On a **release install** (no Mix), the same census, migrate and rollback steps
@@ -682,16 +680,15 @@ skipped where `/proc` is unavailable). Above `ARB_FANOUT_WARN` (default 16) it w
 stderr; above `ARB_FANOUT_MAX` (default 64) it refuses unless you pass `--force` (or `--allow-fanout`)
 or set `ARB_ALLOW_FANOUT=1`.
 
-## Renamed: Arbiter -> Archeto (environment variables)
+## Environment variables
 
-The OTP apps, modules, Mix tasks and release are now `Archeto.*` (release
-binary `bin/archeto`, tasks `mix wardmast.*`, config `config :archeto`).
-Operator environment variables are read as `WARDMAST_*` first; for **one release**
-the old `ARB_*` / `ARBITER_*` spelling still works and logs a one-time deprecation
-warning (`WARDMAST_CLOAK_KEY` for `ARBITER_CLOAK_KEY`, `WARDMAST_DATA_HOME` for
-`ARB_DATA_HOME`, ...). The variables the server exports to workers and the `archeto` CLI
-(`ARB_TOKEN`, `ARB_HOST`, `ARB_WORKSPACE`, `ARB_WORKER_BEAD_ID`, ...) and the CLI
-binary name are unchanged. Database tables and migrations are unchanged.
+The OTP apps, modules and release are `Archeto.*` (release binary
+`bin/archeto`, config `config :archeto`). Operator environment variables are
+read as `ARCHETO_*` first, then `WARDMAST_*`; the legacy `ARB_*` / `ARBITER_*` spelling still works
+and logs a one-time deprecation warning (`WARDMAST_CLOAK_KEY` for
+`ARBITER_CLOAK_KEY`, `WARDMAST_DATA_HOME` for `ARB_DATA_HOME`, ...). The
+variables the server exports to workers and the `archeto` CLI (`ARB_TOKEN`,
+`ARB_HOST`, `ARB_WORKSPACE`, `ARB_WORKER_BEAD_ID`, ...) are stable. <!-- rename:keep: functional env var names the code reads -->
 
 ## Documentation
 

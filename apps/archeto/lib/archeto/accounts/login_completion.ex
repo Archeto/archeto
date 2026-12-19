@@ -152,7 +152,11 @@ defmodule Archeto.Accounts.LoginCompletion do
     case Map.fetch(Agents.adapters(), provider) do
       {:ok, adapter} ->
         for source <- @alert_sources do
-          _ = Alerts.clear(:credential_expired, "#{inspect(adapter)}:#{source}")
+          _ =
+            Alerts.clear(
+              :credential_expired,
+              CoordinatorNotifier.credential_alert_key(adapter, source)
+            )
         end
 
         CredentialWatchdog.clear(adapter)

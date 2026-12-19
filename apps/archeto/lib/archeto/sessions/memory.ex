@@ -199,6 +199,13 @@ defmodule Archeto.Sessions.Memory do
          {:error, _} = error <- File.rename(tmp, path) do
       _ = File.rm(tmp)
       error
+    else
+      :ok ->
+        Archeto.PodMode.MemoryMirror.changed()
+        :ok
+
+      error ->
+        error
     end
   end
 end

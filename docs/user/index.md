@@ -44,8 +44,8 @@ directory you give it. Those are not part of this guide.
   the entries in the left-hand menu.
 - The dashboard is at `http://127.0.0.1:4848` unless the desktop app chose
   another port (it opens the right one for you).
-- Installs made before the product was renamed use older file and service names;
-  the one-time migration is in [Upgrade](upgrade.md#installs-made-before-the-rename).
+- Older installs use different file and service names;
+  the one-time migration is in [Upgrade](upgrade.md#upgrading-older-installs).
 
 ## Going deeper
 

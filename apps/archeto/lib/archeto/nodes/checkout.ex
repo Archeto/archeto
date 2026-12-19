@@ -89,6 +89,13 @@ defmodule Archeto.Nodes.Checkout do
           optional(:repo) => String.t()
         }
 
+  @doc """
+  The scratch directory the node-checkout endpoints stream bundles into:
+  `<data home>/node-checkout`. Swept at boot in pod mode (`Archeto.PodMode.Boot`).
+  """
+  @spec scratch_dir(Path.t()) :: Path.t()
+  def scratch_dir(home \\ Archeto.Env.data_home()), do: Path.join(home, "node-checkout")
+
   @doc "The default upload cap, in bytes (`:node_checkout_max_bytes` overrides it)."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: Application.get_env(:archeto, :node_checkout_max_bytes, @default_max_bytes)

@@ -7,9 +7,15 @@ defmodule Archeto.Nodes.InstallId do
   the run's containers and test-services pod, and is sent with every `reap`. A node
   enrolled to two installs therefore reaps only what carries the id of the install
   asking: the other install's containers are not its to sweep.
+
+  In pod mode (`Archeto.PodMode`, K8S-14) the id comes from `WARDMAST_INSTALL_ID` or
+  `WARDMAST_INSTALL_ID_FILE` (a mounted Secret) instead, so a replacement pod on a
+  fresh volume keeps the id its node containers carry and reaps them rather than
+  orphaning them. A configured id that is malformed raises: it is never replaced.
   """
 
   alias Archeto.Nodes.Agent
+  alias Archeto.PodMode
 
   @file_name "install-id"
   @id_re ~r/\A[a-z0-9]{16,64}\z/
@@ -17,6 +23,14 @@ defmodule Archeto.Nodes.InstallId do
   @doc "The install id of `home` (default: the deploy data home), minted on first use."
   @spec get(Path.t()) :: String.t()
   def get(home \\ Agent.data_home()) do
+    case PodMode.install_id() do
+      {:ok, id} -> id
+      :none -> from_file(home)
+      {:error, message} -> raise ArgumentError, message
+    end
+  end
+
+  defp from_file(home) do
     path = Path.join(home, @file_name)
 
     case File.read(path) do

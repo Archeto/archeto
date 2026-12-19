@@ -114,6 +114,31 @@ defmodule Archeto.Env do
   def read(@archeto_prefix <> _ = name), do: get(name)
   def read(name), do: System.get_env(name)
 
+  @pod_mode_truthy ~w(1 true TRUE True yes on)
+
+  @doc """
+  Whether `WARDMAST_POD_MODE` is switched on (K8S-14, bd-7n30mb): the process runs as the
+  Archeto server pod on Kubernetes, where the image is the release. Read by the server
+  (`Archeto.PodMode`) and by the `arb` CLI, which refuses to deploy or self-update there.
+  `env` is an explicit map for tests; the default is the OS environment.
+  """
+  @spec pod_mode?(%{optional(String.t()) => String.t()} | nil) :: boolean()
+  def pod_mode?(env \\ nil) do
+    value = if is_map(env), do: get_from(env, "WARDMAST_POD_MODE"), else: get("WARDMAST_POD_MODE")
+    value in @pod_mode_truthy
+  end
+
+  @doc """
+  Why a deploy or self-update is refused in pod mode; one sentence shared by the server
+  (`Archeto.PodMode.update_refusal/0`) and the CLI. The chart-specific upgrade wording
+  belongs to the K8S deploy and doctor work (bd-d7mksj), not here.
+  """
+  @spec pod_mode_update_refusal() :: String.t()
+  def pod_mode_update_refusal do
+    "this server runs in pod mode (Kubernetes): the image is the release, so it does not " <>
+      "deploy or update itself. Roll out a new image tag through your chart or deployment tooling."
+  end
+
   @default_port 4848
 
   @doc """

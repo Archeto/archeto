@@ -214,6 +214,7 @@ defmodule ArchetoCli.Cmd.DoctorTest do
     "/api/server/tmux",
     "/api/server/forge_reach",
     "/api/server/object_store",
+    "/api/server/pod_mode",
     "/api/server/worker_jail_unmask",
     "/api/server/worker_memory",
     "/api/server/worker_trust",

@@ -298,6 +298,7 @@ defmodule ArchetoWeb.ApiPolicy do
     {:get, "/api/server/worker_trust"} => :coordinator,
     {:get, "/api/server/forge_reach"} => :coordinator,
     {:get, "/api/server/object_store"} => :coordinator,
+    {:get, "/api/server/pod_mode"} => :coordinator,
     {:get, "/api/server/provider_accounts"} => :coordinator,
     {:get, "/api/server/merge_routing"} => :coordinator,
     {:get, "/api/server/cli_versions"} => :coordinator,

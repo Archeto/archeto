@@ -237,11 +237,19 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
     ArgParser.unless_help(argv, @moduledoc, fn -> do_deploy(argv) end)
   end
 
+  # K8S-14 (bd-7n30mb): in pod mode the image is the release. Refused before the argv is
+  # parsed or any status file is written: nothing here may touch the pod.
+  defp refuse_in_pod_mode! do
+    if Archeto.Env.pod_mode?(), do: Output.die(Archeto.Env.pod_mode_update_refusal())
+  end
+
   # Pre-existing complexity 11 — baselined when bd-4x2yhq first
   # wired Credo up. Thresholds stay at the tool's own default so new
   # code is held to it; see the note in .credo.exs.
   # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   defp do_deploy(argv) do
+    refuse_in_pod_mode!()
+
     {opts, _rest, mode} =
       ArgParser.parse_strict!(argv, "archeto server deploy", strict: @switches)
 

@@ -108,6 +108,42 @@ defmodule Archeto.Alerts do
     |> clear_rows()
   end
 
+  @doc """
+  Dismiss alert `id` on an operator's say-so: clear it and record who did it as
+  a durable `dismissed` event on the workspace's `inbox` topic (the audit
+  trail). Returns `{:ok, cleared}` or `{:error, :not_found}` when the alert is
+  unknown or already cleared.
+  """
+  @spec dismiss(String.t(), Archeto.Actor.t() | nil) ::
+          {:ok, SystemAlert.t()} | {:error, term()}
+  def dismiss(id, actor \\ nil) when is_binary(id) do
+    row =
+      SystemAlert
+      |> Ash.Query.filter(id == ^id and is_nil(cleared_at))
+      |> Ash.read_one!()
+
+    with %SystemAlert{} <- row,
+         {:ok, [cleared]} <- clear_rows([row]) do
+      audit_dismissal(cleared, actor)
+      {:ok, cleared}
+    else
+      nil -> {:error, :not_found}
+      {:error, _} = error -> error
+    end
+  end
+
+  defp audit_dismissal(%SystemAlert{} = alert, actor) do
+    Archeto.Events.broadcast(alert.workspace_id, "inbox", %{
+      kind: "alert",
+      event: "dismissed",
+      alert_id: alert.id,
+      alert_kind: Atom.to_string(alert.kind),
+      key: alert.key,
+      subject: alert.subject,
+      actor: if(actor, do: Archeto.Actor.label(actor))
+    })
+  end
+
   defp clear_all(query), do: query |> Ash.read!() |> clear_rows()
 
   defp clear_rows(rows) do

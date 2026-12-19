@@ -299,13 +299,22 @@ defmodule Archeto.Nodes.Overview do
       temp_c: capacity.temp_c,
       psi: local_psi(),
       contributes: capacity.offered,
-      cap_source: if(override, do: :override, else: :suggestion),
+      cap_source: local_cap_source(override),
       suggested: suggested,
       override: override,
       ceiling: nil,
       workspace_ids: [],
       draining?: false
     }
+  end
+
+  # Pod mode (K8S-14): an unset override is the pod-mode default of 0, not the suggestion.
+  defp local_cap_source(override) do
+    cond do
+      override -> :override
+      Archeto.PodMode.enabled?() -> :pod_mode
+      true -> :suggestion
+    end
   end
 
   defp local_psi do
