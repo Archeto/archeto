@@ -27,6 +27,11 @@ defmodule Archeto.Attachments do
   bytes attached twice within a workspace share one blob. The root is
   `config :archeto, :attachments, root: …`, default `<data home>/attachments`.
 
+  With an S3 object store (`WARDMAST_OBJECT_STORE=s3`) those files are a
+  read-through cache and the durable copy is the object
+  `attachments/<workspace_id>/<sha256>.<ext>`; see `Archeto.Attachments.BlobStore`.
+  With the Local backend nothing changes.
+
   ## Limits (`limits/0`, overridable under `config :archeto, :attachments`)
 
   | Limit | Default |
@@ -65,6 +70,7 @@ defmodule Archeto.Attachments do
   import Ecto.Query
 
   alias Archeto.Attachments.Attachment
+  alias Archeto.Attachments.BlobStore
   alias Archeto.Attachments.FileType
   alias Archeto.Attachments.Image
   alias Archeto.Repo
@@ -494,7 +500,7 @@ defmodule Archeto.Attachments do
   defp write_and_insert(row, ext, data) do
     path = blob_path(row.workspace_id, row.sha256, ext)
 
-    with :ok <- write_blob(path, data) do
+    with :ok <- write_blob(path, blob_key(row, ext), data) do
       case Repo.insert(struct(Attachment, row)) do
         {:ok, att} ->
           {:ok, att}
@@ -513,7 +519,11 @@ defmodule Archeto.Attachments do
   defp persist_all(prepared) do
     written =
       Enum.reduce_while(prepared, :ok, fn p, :ok ->
-        case write_blob(blob_path(p.row.workspace_id, p.row.sha256, p.ext), p.data) do
+        case write_blob(
+               blob_path(p.row.workspace_id, p.row.sha256, p.ext),
+               blob_key(p.row, p.ext),
+               p.data
+             ) do
           :ok -> {:cont, :ok}
           error -> {:halt, error}
         end
@@ -548,24 +558,7 @@ defmodule Archeto.Attachments do
     end)
   end
 
-  defp write_blob(path, data) do
-    if File.exists?(path) do
-      :ok
-    else
-      tmp = path <> ".#{System.unique_integer([:positive])}.tmp"
-
-      with :ok <- File.mkdir_p(Path.dirname(path)),
-           :ok <- File.write(tmp, data),
-           :ok <- File.rename(tmp, path) do
-        :ok
-      else
-        {:error, reason} ->
-          _ = File.rm(tmp)
-          Logger.error("attachment blob write failed: #{inspect(reason)}")
-          {:error, {:invalid, "could not store the attachment"}}
-      end
-    end
-  end
+  defp write_blob(path, key, data), do: BlobStore.write(path, key, data)
 
   # --- read -----------------------------------------------------------------
 
@@ -592,10 +585,7 @@ defmodule Archeto.Attachments do
   def read_blob(%Attachment{pruned_at: %DateTime{}}), do: {:error, :pruned}
 
   def read_blob(%Attachment{} = att) do
-    case File.read(path_for(att)) do
-      {:ok, data} -> {:ok, data}
-      {:error, _} -> {:error, :missing}
-    end
+    BlobStore.read(path_for(att), key_for(att))
   end
 
   @doc """
@@ -833,7 +823,10 @@ defmodule Archeto.Attachments do
           where: a.workspace_id == ^workspace_id and a.sha256 == ^sha and is_nil(a.pruned_at)
       )
 
-    unless live?, do: _ = File.rm(blob_path(workspace_id, sha, ext))
+    unless live?,
+      do:
+        BlobStore.delete(blob_path(workspace_id, sha, ext), BlobStore.key(workspace_id, sha, ext))
+
     :ok
   end
 
@@ -862,6 +855,9 @@ defmodule Archeto.Attachments do
   end
 
   # --- paths ----------------------------------------------------------------
+
+  defp key_for(%Attachment{} = a), do: BlobStore.key(a.workspace_id, a.sha256, ext_of(a))
+  defp blob_key(row, ext), do: BlobStore.key(row.workspace_id, row.sha256, ext)
 
   defp path_for(%Attachment{} = a), do: blob_path(a.workspace_id, a.sha256, ext_of(a))
 
