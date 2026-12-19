@@ -382,6 +382,40 @@ defmodule Archeto.Worker.Image.RegistryClientTest do
 
       assert length(tokens) == 2
     end
+
+    test "a registry that answers the ping openly and challenges on the repository is " <>
+           "logged in on that first challenge",
+         ctx do
+      FakeOciRegistry.add(ctx.agent, "registry.test",
+        auth: :bearer,
+        users: %{"bot" => @password},
+        ping: :open
+      )
+
+      with_target(ctx, fn session ->
+        assert :ok = RegistryClient.upload(session, digest("b"), {:binary, "b"})
+      end)
+
+      assert [%{authorization: auth, query: query}] =
+               ctx.agent
+               |> FakeOciRegistry.requests("registry.test")
+               |> Enum.filter(&(&1.path == "/token"))
+
+      assert auth == basic()
+      assert query =~ "pull%2Cpush"
+      assert Map.has_key?(FakeOciRegistry.blobs(ctx.agent, "registry.test", @repo), digest("b"))
+    end
+
+    test "a download whose directory cannot be made is a typed error, not a crash", ctx do
+      digest = FakeOciRegistry.put_blob(ctx.agent, "ghcr.test", @base_repo, "abc")
+      {:ok, session} = open_base(ctx)
+      blocker = Path.join(ctx.scratch, "a-file")
+      File.mkdir_p!(ctx.scratch)
+      File.write!(blocker, "x")
+
+      assert {:error, {:unwritable, _}} =
+               RegistryClient.download(session, digest, 3, Path.join([blocker, "sub", "blob"]))
+    end
   end
 
   defp digest(bytes), do: FakeOciRegistry.digest(bytes)

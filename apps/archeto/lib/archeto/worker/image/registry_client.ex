@@ -260,22 +260,20 @@ defmodule Archeto.Worker.Image.RegistryClient do
   @doc "Stream the blob `digest` of `size` bytes to `path`, checked; on error `path` is removed."
   @spec download(t(), String.t(), non_neg_integer(), Path.t()) :: :ok | {:error, error()}
   def download(session, digest, size, path) do
-    File.mkdir_p!(Path.dirname(path))
-
     result =
-      case :file.open(path, [:write, :binary, :raw]) do
-        {:ok, fd} ->
-          try do
-            with {:ok, collected, _resp} <-
-                   fetch(session, api(session, "blobs/" <> digest), size, {:file, fd}) do
-              verify(digest, size, collected)
-            end
-          after
-            :file.close(fd)
+      with :ok <- File.mkdir_p(Path.dirname(path)),
+           {:ok, fd} <- :file.open(path, [:write, :binary, :raw]) do
+        try do
+          with {:ok, collected, _resp} <-
+                 fetch(session, api(session, "blobs/" <> digest), size, {:file, fd}) do
+            verify(digest, size, collected)
           end
-
-        {:error, reason} ->
-          {:error, {:unwritable, reason}}
+        after
+          :file.close(fd)
+        end
+      else
+        {:error, reason} when is_atom(reason) -> {:error, {:unwritable, reason}}
+        {:error, _} = error -> error
       end
 
     if result != :ok, do: File.rm(path)
@@ -467,16 +465,21 @@ defmodule Archeto.Worker.Image.RegistryClient do
     end
   end
 
-  # One API call with the session's credential; a 401 on a token session renews the
-  # token once and retries. The (possibly renewed) session comes back with the answer.
+  # One API call with the session's credential. A 401 from the registry itself is answered
+  # once from its challenge: a token session gets a new token (it expired, or the
+  # registry wants another scope), and a session the ping let in without one (a registry
+  # that challenges only on a repository) logs in. The session in use comes back with
+  # the answer.
   defp call(session, method, url, opts, retried? \\ false) do
     headers = auth_headers(session, url) ++ Keyword.get(opts, :headers, [])
 
-    renewable? = session.auth == :bearer and not retried? and same_origin?(session, url)
+    renewable? =
+      session.auth in [:none, :bearer] and not retried? and same_origin?(session, url)
 
     case raw(session, method, url, Keyword.put(opts, :headers, headers)) do
-      {:ok, %Req.Response{status: 401}} when renewable? ->
-        with {:ok, session} <- fetch_token(session), do: call(session, method, url, opts, true)
+      {:ok, %Req.Response{status: 401} = resp} when renewable? ->
+        with {:ok, session} <- authenticate(session, resp),
+             do: call(session, method, url, opts, true)
 
       {:ok, resp} ->
         {:ok, resp, session}

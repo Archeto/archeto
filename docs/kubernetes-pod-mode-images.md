@@ -179,6 +179,13 @@ the cluster.
 3. The server pod can reach the release registry (egress on 443 to `ghcr.io`, and to the CDN host its
    blob reads redirect to, `pkg-containers.githubusercontent.com`, where egress is allow-listed by
    name; or to your mirror) and `nodes.registry`.
+4. The server's CLI cache holds the pinned CLIs the layer is made of. The CLI fetcher
+   (`Archeto.Worker.CliFetcher.Scheduler`) fills it shortly after boot and checks for new versions
+   daily, so the pod needs egress to where the pins are fetched from (the npm registry for `claude`
+   and `codex`, the release downloads for `agy` and `arb`). Where the scheduler is off,
+   `mix archeto.fetch_clis` (a release: `Archeto.Release.fetch_clis/0`) fills it by hand. Until it
+   is filled a compose fails with `{:cli_unavailable, {:cli_not_cached, "claude"}}`, and the run is
+   held and tried again at its next placement.
 
 `arb doctor` shows a `pod mode: node images` row: the controller (and canary) and the worker base by
 digest when resolved, otherwise which one is missing and why (a development build has no release

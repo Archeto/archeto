@@ -12,7 +12,9 @@ defmodule Archeto.Test.FakeOciRegistry do
   #   * `users:` `%{user => password}`, who may log in (and push);
   #   * `anonymous_pull:` whether an anonymous token may pull (a public registry);
   #   * `cdn:` blob GETs answer 307 to `cdn.<host>`, as GHCR's do;
-  #   * `realm:` the token realm (default `https://<host>/token`).
+  #   * `realm:` the token realm (default `https://<host>/token`);
+  #   * `ping: :open` answers `GET /v2/` with 200 to anyone, and challenges only on a
+  #     repository (some registries do).
   #
   # It enforces what a real registry does: a push needs a token with `push` for the
   # repository, an uploaded blob must hash to its `?digest=`, and a manifest is refused
@@ -32,6 +34,7 @@ defmodule Archeto.Test.FakeOciRegistry do
       anonymous_pull: Keyword.get(opts, :anonymous_pull, false),
       cdn: Keyword.get(opts, :cdn, false),
       realm: Keyword.get(opts, :realm, "https://#{host}/token"),
+      ping: Keyword.get(opts, :ping, :auth),
       blobs: %{},
       manifests: %{},
       uploads: %{},
@@ -186,7 +189,9 @@ defmodule Archeto.Test.FakeOciRegistry do
   defp route(agent, host, conn, ["/", "token"]), do: token(agent, host, conn)
 
   defp route(agent, host, conn, ["/", "v2"]) do
-    with :ok <- authorize(agent, host, conn, nil, nil), do: send(conn, 200, "{}")
+    if state(agent, host).ping == :open,
+      do: send(conn, 200, "{}"),
+      else: with(:ok <- authorize(agent, host, conn, nil, nil), do: send(conn, 200, "{}"))
   end
 
   defp route(agent, host, conn, ["/", "v2" | rest]) do
