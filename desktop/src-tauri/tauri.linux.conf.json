@@ -19,7 +19,11 @@
           "webkit2gtk4.1",
           "gtk3",
           "libayatana-appindicator-gtk3",
-          "libsecret"
+          "libsecret",
+          "libcrypto.so.3()(64bit)",
+          "libtinfo.so.6()(64bit)",
+          "libz.so.1()(64bit)",
+          "libstdc++.so.6()(64bit)"
         ]
       }
     }

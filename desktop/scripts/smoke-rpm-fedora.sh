@@ -45,6 +45,11 @@ if [ "${1:-}" = "--inside" ]; then
     if [ -n "$out" ]; then
       echo "UNRESOLVED in ${elf}:" >&2
       echo "$out" >&2
+      # Name the package that ships each missing soname, so the Requires to add
+      # is in the log instead of a bare "not found".
+      for lib in $(echo "$out" | awk '{print $1}' | sort -u); do
+        echo "  ${lib} is provided by: $(dnf repoquery --whatprovides "*/${lib}" 2>/dev/null | head -3 | tr '\n' ' ')" >&2
+      done
       missing=1
     fi
   done < <(find /usr/lib/Archeto/release -type f \( -name '*.so' -o -name '*.so.*' -o -perm -u+x \) \
