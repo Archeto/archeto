@@ -336,6 +336,30 @@ defmodule Archeto.Worker.Image.ComposerTest do
       assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
     end
 
+    # Review of bd-iy285l: `:insecure?` is the release base's (a plain-http mirror). It made
+    # the push session insecure too, which sends the login to a plain-http token realm.
+    test "an insecure release mirror does not make nodes.registry insecure", ctx do
+      put_base(ctx.agent)
+
+      FakeOciRegistry.add(ctx.agent, "registry.test",
+        auth: :bearer,
+        users: %{"bot" => @password},
+        realm: "http://registry.test/token"
+      )
+
+      opts = Keyword.put(ctx.opts, :insecure?, true)
+
+      assert {:error, {:registry_denied, @target, _}} =
+               Composer.publish_image(ctx.ctx, ctx.cfg, opts)
+
+      refute Enum.any?(
+               FakeOciRegistry.requests(ctx.agent, "registry.test"),
+               &(&1.path == "/token" and match?("Basic " <> _, &1.authorization || ""))
+             )
+
+      assert FakeOciRegistry.writes(ctx.agent, "registry.test") == []
+    end
+
     test "an unreachable nodes.registry is typed", ctx do
       put_base(ctx.agent)
       fake = FakeOciRegistry.plug(ctx.agent)

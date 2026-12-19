@@ -271,9 +271,11 @@ defmodule Archeto.Worker.Image.Composer do
     )
   end
 
-  # The base registry is plain http only when `PodImages` was told so; nodes.registry's
-  # own setting covers it (and the base, when the base is mirrored there).
-  defp insecure?(host, %Registry{host: host, insecure?: true}, _opts), do: true
+  # nodes.registry's host (and the base, when it is mirrored there) is insecure by
+  # nodes.registry's own setting alone. `:insecure?` is what `PodImages` was told about the
+  # release registry (a plain-http mirror): it never makes the push session insecure, which
+  # would send the login to a plain-http token realm.
+  defp insecure?(host, %Registry{host: host} = cfg, _opts), do: cfg.insecure? == true
   defp insecure?(_host, _cfg, opts), do: Keyword.get(opts, :insecure?, false) == true
 
   defp result(job, image, pushed) do
