@@ -125,3 +125,9 @@ the server logs to stdout only (no log rotation); `<data home>/node-checkout` is
 boot. `arb doctor` adds `pod mode: screenshots` (does bubblewrap work in a user namespace
 here; capture is refused, never run unsandboxed, if not), `pod mode: PTY sessions`
 (coordinator PTY sessions are unsupported) and `pod mode: install id`.
+
+The image has **no podman, skopeo or buildah** (the build and `scripts/server-image-smoke.sh`
+assert it), so a pod-mode server builds no images: it names its release's controller, canary and
+worker base images by digest and holds runs that would need a build. How, and what the operator
+sets up: [kubernetes-pod-mode-images.md](kubernetes-pod-mode-images.md) (`pod mode: node images`
+in `arb doctor`).

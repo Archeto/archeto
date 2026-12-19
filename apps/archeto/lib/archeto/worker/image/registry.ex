@@ -402,32 +402,33 @@ defmodule Archeto.Worker.Image.Registry do
         [scope: "repository:#{path}:pull"] ++
           for(service <- List.wrap(parsed["service"]), do: {:service, service})
 
-      auth =
-        case Keyword.get(opts, :auth) do
-          {user, password} -> [auth: {:basic, user <> ":" <> password}]
-          _ -> []
-        end
-
-      case request(realm, cfg, [params: token_params] ++ auth, opts) do
-        {:ok, %Req.Response{status: 200, body: %{} = body}} ->
-          case body["token"] || body["access_token"] do
-            token when is_binary(token) and token != "" -> {:ok, token}
-            _ -> {:error, {:denied, 200}}
-          end
-
-        {:ok, %Req.Response{status: status}} when status in [401, 403] ->
-          {:error, {:denied, status}}
-
-        {:ok, %Req.Response{status: status}} ->
-          {:error, {:http_status, status}}
-
-        {:error, reason} ->
-          {:error, {:unreachable, reason}}
-      end
+      realm
+      |> then(&request(&1, cfg, [params: token_params] ++ basic_auth(opts), opts))
+      |> token_answer()
     else
       _ -> {:error, {:denied, 401}}
     end
   end
+
+  defp basic_auth(opts) do
+    case Keyword.get(opts, :auth) do
+      {user, password} -> [auth: {:basic, user <> ":" <> password}]
+      _ -> []
+    end
+  end
+
+  defp token_answer({:ok, %Req.Response{status: 200, body: %{} = body}}) do
+    case body["token"] || body["access_token"] do
+      token when is_binary(token) and token != "" -> {:ok, token}
+      _ -> {:error, {:denied, 200}}
+    end
+  end
+
+  defp token_answer({:ok, %Req.Response{status: status}}) when status in [401, 403],
+    do: {:error, {:denied, status}}
+
+  defp token_answer({:ok, %Req.Response{status: status}}), do: {:error, {:http_status, status}}
+  defp token_answer({:error, reason}), do: {:error, {:unreachable, reason}}
 
   defp manifest_answer({:ok, %Req.Response{status: 200} = resp}) do
     case Req.Response.get_header(resp, "docker-content-digest") do

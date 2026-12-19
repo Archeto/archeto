@@ -39,7 +39,9 @@ defmodule Archeto.Worker.Image.PodImagesTest do
   defp manifest(conn, _present, digest) do
     case Plug.Conn.get_req_header(conn, "authorization") do
       ["Bearer anon"] ->
-        conn |> Plug.Conn.put_resp_header("docker-content-digest", digest) |> Plug.Conn.send_resp(200, "")
+        conn
+        |> Plug.Conn.put_resp_header("docker-content-digest", digest)
+        |> Plug.Conn.send_resp(200, "")
 
       _ ->
         conn
@@ -133,8 +135,17 @@ defmodule Archeto.Worker.Image.PodImagesTest do
 
   test "release_ref?/2 accepts only digest refs under the release repositories" do
     o = opts(@all)
-    assert PodImages.release_ref?("registry.test/archeto/archeto-controller@" <> @controller_digest, o)
-    assert PodImages.release_ref?("registry.test/archeto/archeto-worker-base@" <> @worker_digest, o)
+
+    assert PodImages.release_ref?(
+             "registry.test/archeto/archeto-controller@" <> @controller_digest,
+             o
+           )
+
+    assert PodImages.release_ref?(
+             "registry.test/archeto/archeto-worker-base@" <> @worker_digest,
+             o
+           )
+
     refute PodImages.release_ref?("registry.test/archeto/archeto-controller:0.6.72", o)
     refute PodImages.release_ref?("registry.test/other/img@" <> @controller_digest, o)
     refute PodImages.release_ref?(nil, o)

@@ -26,8 +26,9 @@ defmodule Archeto.Doctor.PodMode do
   """
 
   alias Archeto.Config.Paths
-  alias Archeto.{Leader, ObjectStore, PodMode}
+  alias Archeto.{Leader, ObjectStore, PodMode, Settings}
   alias Archeto.Screenshots.Capture.Sandbox.Bwrap
+  alias Archeto.Worker.Image.Publisher
 
   @type row :: %{
           required(:id) => String.t(),
@@ -55,7 +56,8 @@ defmodule Archeto.Doctor.PodMode do
           readyz(opts),
           volumes(opts),
           object_store(opts),
-          leader_lease(opts)
+          leader_lease(opts),
+          images(opts)
         ]
       }
     else
@@ -283,6 +285,69 @@ defmodule Archeto.Doctor.PodMode do
     end
   rescue
     e -> {:error, "the probe raised: " <> Exception.message(e)}
+  end
+
+  # ---- bd-yprynn: where a node's images come from ---------------------------------------
+
+  # Pod mode cannot build (no podman, skopeo or buildah in the server image), so a node is
+  # handed the release's own controller (also the canary) and worker base images by
+  # digest (`Archeto.Worker.Image.PodImages`). This reports what the boot task resolved
+  # and, when something is missing, why: the publisher's snapshot, never a registry call
+  # from the doctor.
+  defp images(opts) do
+    facts = Keyword.get(opts, :images, &image_facts/0).()
+    published = Map.new(facts.published, &{&1.kind, &1.ref})
+
+    parts = [
+      "controller (and canary): " <> image_line(published[:controller]),
+      "worker base: " <> image_line(published[:worker_base])
+    ]
+
+    cond do
+      facts.registry in [nil, ""] ->
+        row(
+          "images",
+          "fail",
+          "nodes.registry is not set: " <> Enum.join(parts, "; "),
+          "Set nodes.registry (`arb settings set nodes.registry <host/path>`): a node pulls " <>
+            "under that prefix, and the release images need their own prefix in the node's " <>
+            "`registries` (docs/kubernetes-pod-mode-images.md)."
+        )
+
+      Map.has_key?(published, :controller) and Map.has_key?(published, :worker_base) ->
+        row(
+          "images",
+          "ok",
+          Enum.join(parts, "; ") <>
+            ". Run images (with the provider CLI layers) and a repo's own Containerfile or " <>
+            "prebuilt image are not built in pod mode."
+        )
+
+      true ->
+        reason = if facts.last_error, do: " (last error: #{facts.last_error})", else: ""
+
+        row(
+          "images",
+          "fail",
+          Enum.join(parts, "; ") <> reason,
+          "A pod-mode server names the images its own release published to GHCR " <>
+            "(archeto-controller, archeto-worker-base, tagged with the server version). A " <>
+            "missing image means the version is not a released one, or GHCR is unreachable " <>
+            "from the pod (NetworkPolicy, proxy, DNS): run a released server version, or " <>
+            "mirror both images and set the repositories (docs/kubernetes-pod-mode-images.md)."
+        )
+    end
+  end
+
+  defp image_line(nil), do: "missing"
+  defp image_line(ref), do: ref
+
+  defp image_facts do
+    %{
+      registry: Settings.nodes_registry(),
+      published: Publisher.published(),
+      last_error: Publisher.last_error()
+    }
   end
 
   defp row(id, status, detail, hint \\ nil),

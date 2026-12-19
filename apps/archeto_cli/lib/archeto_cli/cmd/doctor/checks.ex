@@ -1791,7 +1791,8 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     "readyz" => "pod mode: /readyz",
     "volumes" => "pod mode: data and cache volumes",
     "object_store" => "pod mode: object storage",
-    "leader_lease" => "pod mode: leader lease"
+    "leader_lease" => "pod mode: leader lease",
+    "images" => "pod mode: node images"
   }
 
   defp pod_mode_result(%{"id" => id} = row) do

@@ -25,6 +25,7 @@ defmodule Archeto.Worker.Image.Pins do
 
   alias Archeto.Config.Paths
   alias Archeto.Worker.Image
+  alias Archeto.Worker.Image.PodImages
 
   @week_ms 7 * 24 * 60 * 60 * 1000
   @digest_re ~r/\Asha256:[0-9a-f]{64}\z/
@@ -101,7 +102,7 @@ defmodule Archeto.Worker.Image.Pins do
           {:ok, String.t()} | {:error, String.t() | {:pod_mode_no_builder, map()}}
   def resolve_remote(ref, opts \\ []) do
     if Keyword.get_lazy(opts, :pod_mode, &Archeto.PodMode.enabled?/0),
-      do: Archeto.Worker.Image.PodImages.no_builder(needs: :base_pin),
+      do: PodImages.no_builder(needs: :base_pin),
       else: resolve_with_tools(ref, opts)
   end
 

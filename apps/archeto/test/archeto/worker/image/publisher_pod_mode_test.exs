@@ -43,7 +43,9 @@ defmodule Archeto.Worker.Image.PublisherPodModeTest do
   defp answer(conn, true, _digest), do: Plug.Conn.send_resp(conn, 404, "")
 
   defp answer(conn, false, digest) do
-    conn |> Plug.Conn.put_resp_header("docker-content-digest", digest) |> Plug.Conn.send_resp(200, "")
+    conn
+    |> Plug.Conn.put_resp_header("docker-content-digest", digest)
+    |> Plug.Conn.send_resp(200, "")
   end
 
   setup %{tmp_dir: tmp} do

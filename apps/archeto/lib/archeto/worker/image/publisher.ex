@@ -376,6 +376,10 @@ defmodule Archeto.Worker.Image.Publisher do
   @spec published(keyword()) :: [map()]
   def published(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).published
 
+  @doc "The last publish failure since boot (`\"<kind>: <reason>\"`), or `nil`."
+  @spec last_error(keyword()) :: String.t() | nil
+  def last_error(opts \\ []), do: snapshot(Keyword.get(opts, :server, __MODULE__)).last_error
+
   defp snapshot(server) do
     GenServer.call(server, :snapshot, 5_000)
   catch

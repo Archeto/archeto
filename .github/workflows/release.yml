@@ -1919,6 +1919,16 @@ jobs:
           test -n "${digest}" || { echo "docker push printed no digest" >&2; exit 1; }
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
+      - name: Tag the worker base with the release version
+        # bd-yprynn: a pod-mode server (charts/archeto) has no podman or skopeo, so it
+        # cannot compute the base's content hash (that needs the pinned Containerfile).
+        # It looks the base up by its own version instead: the same digest, a second tag.
+        # Also runs when the hash tag already existed (the base did not change).
+        run: |
+          docker buildx imagetools create \
+            --tag "${WORKER_BASE}:${VERSION}" \
+            "${WORKER_BASE}@${{ steps.base.outputs.digest }}"
+
       - name: Install Helm
         uses: azure/setup-helm@v4
 

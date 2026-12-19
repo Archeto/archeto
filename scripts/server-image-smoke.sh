@@ -26,7 +26,7 @@ fail() { echo "server-image-smoke: $*" >&2; exit 1; }
   git --version
   ssh -V
   tmux -V
-  for cli in codex agy; do
+  for cli in codex agy podman skopeo buildah; do
     if command -v "$cli" >/dev/null 2>&1; then echo "$cli is in the image" >&2; exit 1; fi
   done
   [ "$WARDMAST_ROLE" = "primary" ] || { echo "WARDMAST_ROLE=$WARDMAST_ROLE" >&2; exit 1; }
