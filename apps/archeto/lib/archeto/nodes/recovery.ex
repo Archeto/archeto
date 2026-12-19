@@ -72,6 +72,11 @@ defmodule Archeto.Nodes.Recovery do
   @default_node_timeout_ms 60_000
   @default_total_timeout_ms 90_000
   @default_adopt_timeout_ms 30_000
+  # bd-zeyh6x: a cluster node's quiesced pod keeps uploading its salvage checkpoint for the pod's
+  # grace period (`grace_s` 120 s, minus the snapshotter's margin). Its run is settled when the
+  # pod's `exit` arrives, not at the machine-node budget, or the row would be stamped `node_lost`
+  # (and the upload refused) while the work is still on its way.
+  @default_cluster_settle_ms 150_000
 
   @type outcome :: :adopted | :collected | {:unreachable, term()}
 
@@ -98,13 +103,25 @@ defmodule Archeto.Nodes.Recovery do
         %{}
 
       runs ->
-        deadline = now() + Keyword.get(opts, :total_timeout_ms, @default_total_timeout_ms)
+        started = now()
+        total_ms = Keyword.get(opts, :total_timeout_ms, @default_total_timeout_ms)
         node_ms = Keyword.get(opts, :node_timeout_ms, @default_node_timeout_ms)
+        cluster_ms = Keyword.get(opts, :cluster_settle_ms, @default_cluster_settle_ms)
+        by_node = Enum.group_by(runs, & &1.node_id)
 
-        runs
-        |> Enum.group_by(& &1.node_id)
+        # A cluster node's budget is its own (the pod's grace period); machine nodes keep
+        # theirs, and the backstop is the latest of them.
+        node_deadlines =
+          Map.new(by_node, fn {node_id, _} ->
+            budget = if cluster_node?(node_id), do: cluster_ms, else: min(total_ms, node_ms)
+            {node_id, started + budget}
+          end)
+
+        deadline = Enum.max([started + total_ms | Map.values(node_deadlines)])
+
+        by_node
         |> Enum.map(fn {node_id, node_runs} ->
-          node_deadline = min(deadline, now() + node_ms)
+          node_deadline = Map.fetch!(node_deadlines, node_id)
 
           task =
             Task.Supervisor.async_nolink(Archeto.TaskSupervisor, fn ->
@@ -116,6 +133,12 @@ defmodule Archeto.Nodes.Recovery do
         |> collect(deadline)
         |> Enum.reduce(%{}, &Map.merge/2)
     end
+  end
+
+  defp cluster_node?(node_id) do
+    match?(%Node{kind: "cluster"}, Nodes.get_node(node_id))
+  rescue
+    _ -> false
   end
 
   defp remote_runs do

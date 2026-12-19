@@ -63,8 +63,13 @@ What the code now does, by reading and by test:
    now lets `PUT /nodes/runs/:run/checkout` and `/transcripts` (not the seed or session reads)
    accept a cluster node's upload when the run's **live** row names the calling node and a home
    clone exists. Tests: `salvage_test.exs`, `node_checkout_salvage_test.exs`.
-   Still open: `Nodes.Recovery` itself does not complete for a cluster run (it times out as
-   `{:unreachable, :timeout}`); the work is nevertheless in the home clone by then.
+   A `:review` run's salvage context is `read_only?: true` (its checkout upload is a 403, as on the
+   regular path). `Nodes.Recovery` no longer times a cluster run out at the machine-node budget
+   (60 s), which stamped the row `node_lost` (refusing the in-flight final upload) and let the
+   Reconciler resume from the stale home clone: for a cluster node `Session.recover/4` settles
+   on the pod's `exit` (which follows the snapshotter's final upload) and the node's budget is
+   `cluster_settle_ms` (150 s: `grace_s` + margin). Tests: `session_test.exs`,
+   `recovery_test.exs` ("a cluster run is settled by its pod's exit ...").
 3. **Fence on a short blip.** A fence no longer destroys anything: pods keep running through a
    half-open socket's `fence_after`, and a reconnect whose `hello_ok` says `known` resumes them
    untouched. `restart_grace` stays fixed at 180 s: with the hold it no longer bounds data loss for

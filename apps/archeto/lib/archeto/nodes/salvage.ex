@@ -21,6 +21,9 @@ defmodule Archeto.Nodes.Salvage do
       into a finished one;
     * the home clone exists (or can be rebuilt from its mirror).
 
+  A `:review` run's context carries `read_only?: true`, as its session context does, so its
+  checkout upload is refused (403) rather than ingested into the implementer's home clone.
+
   A machine node (podman) is not affected: it reports `retained` and is recovered by the
   recovery path, whose context only the session hands out.
 
@@ -40,7 +43,9 @@ defmodule Archeto.Nodes.Salvage do
          true <- cluster?(caps),
          {:ok, %Run{} = run} <- live_row_on(run_id, node_id),
          {:ok, ctx} <- context_fun(opts).(run) do
-      {:ok, ctx}
+      # A ReviewGate pod's clone is read-only (bd-cgdhlu), but `Recovery.context/1` names the
+      # implementer's home clone for it: the upload endpoint refuses its checkout (403).
+      {:ok, if(run.kind == :review, do: Map.put(ctx, :read_only?, true), else: ctx)}
     else
       _ -> :error
     end

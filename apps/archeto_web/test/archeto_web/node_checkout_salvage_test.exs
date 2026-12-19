@@ -207,6 +207,26 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
     assert upload("/nodes/runs/#{run.id}/checkout", c.machine_auth, body).status == 404
   end
 
+  test "a review run's checkout is refused (read-only), not ingested into the home clone", c do
+    review =
+      Ash.create!(Run, %{
+        task_id: "bd-salvage-6#review",
+        base_task_id: "bd-salvage",
+        repo: "trib/repo",
+        kind: :review,
+        provider: "claude",
+        state: :working,
+        node_id: c.cluster.id,
+        started_at: DateTime.utc_now()
+      })
+
+    body = bundle!(c, review.id)
+
+    conn = upload("/nodes/runs/#{review.id}/checkout", c.cluster_auth, body)
+    assert conn.status == 403
+    refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+  end
+
   test "the seed endpoint is not opened by it", c do
     run = run_row!(c.cluster, :working, "5")
     assert request(:get, "/nodes/runs/#{run.id}/seed.bundle", c.cluster_auth).status == 404

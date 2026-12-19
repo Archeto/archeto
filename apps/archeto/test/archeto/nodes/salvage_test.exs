@@ -78,6 +78,27 @@ defmodule Archeto.Nodes.SalvageTest do
     assert {:ok, %{home: "/h", branch: "b"}} = Salvage.context(pid, run.id, opts())
   end
 
+  test "a review run's context is read-only; an implement run's is not" do
+    node = enroll!("k1r")
+    pid = attach!(node, "k8s")
+
+    review =
+      Ash.create!(Run, %{
+        task_id: "bd-salv-rv#review",
+        base_task_id: "bd-salv-rv",
+        repo: "trib/repo",
+        kind: :review,
+        provider: "claude",
+        state: :working,
+        node_id: node.id,
+        started_at: DateTime.utc_now()
+      })
+
+    assert {:ok, %{read_only?: true}} = Salvage.context(pid, review.id, opts())
+    {:ok, impl_ctx} = Salvage.context(pid, run!(node, :working).id, opts())
+    refute Map.get(impl_ctx, :read_only?)
+  end
+
   test "a quiesced-and-waiting state (:waiting) is live too" do
     node = enroll!("k2")
     pid = attach!(node, "k8s")
