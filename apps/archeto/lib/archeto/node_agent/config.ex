@@ -23,6 +23,8 @@ defmodule Archeto.NodeAgent.Config do
     * `ARB_NODE_MAX_WORKERS` — optional, a positive integer: the node owner's
       hard ceiling on concurrent workers, reported in `hello` as
       `capacity.ceiling` (§13). Anything else is ignored.
+    * `ARB_PRIMARY_CA_FILE` — optional path to a PEM CA bundle trusted for the
+      primary's TLS chain (a primary behind a private CA).
     * `ARB_NODE_PROXY`, else `HTTPS_PROXY` / `ALL_PROXY` — an HTTP proxy the
       WebSocket connects through (`http://127.0.0.1:1055`, tailscale's
       userspace proxy, §2.3). Mint does not read the environment; the agent does.
@@ -49,6 +51,7 @@ defmodule Archeto.NodeAgent.Config do
     :readiness_fun,
     :max_workers,
     :proxy,
+    :ca_file,
     # bd-6w7usy: the machine monitor (`Archeto.Machine.Monitor`) the heartbeat reads, and
     # the thresholds it derates by (`ARB_NODE_DERATE*`, `ARB_NODE_THERMAL_*`, `ARB_NODE_MEM_*`)
     monitor: Archeto.NodeAgent.Monitor,
@@ -115,6 +118,7 @@ defmodule Archeto.NodeAgent.Config do
            max_workers: max_workers(opts, env),
            derate: derate(opts, env),
            proxy: proxy(opts, env),
+           ca_file: ca_file(env),
            status_path: Path.join(node_home, "status.json"),
            version: Keyword.get_lazy(opts, :version, &Archeto.Version.app_version/0)
          )
@@ -136,12 +140,13 @@ defmodule Archeto.NodeAgent.Config do
   has one (`Archeto.NodeAgent.K8s.Boot`).
   """
   @spec primary_endpoint(keyword()) ::
-          {:ok, %{url: String.t(), proxy: String.t() | nil}} | {:error, term()}
+          {:ok, %{url: String.t(), proxy: String.t() | nil, ca_file: String.t() | nil}}
+          | {:error, term()}
   def primary_endpoint(opts \\ []) do
     env = env(opts)
 
     with {:ok, url} <- primary_url(opts, env) do
-      {:ok, %{url: url, proxy: proxy(opts, env)}}
+      {:ok, %{url: url, proxy: proxy(opts, env), ca_file: ca_file(env)}}
     end
   end
 
@@ -220,6 +225,10 @@ defmodule Archeto.NodeAgent.Config do
     non_empty(Keyword.get(opts, :proxy)) ||
       Enum.find_value(names, &non_empty(env[&1])) || non_empty(app_config(opts)[:proxy])
   end
+
+  # A PEM bundle trusted for the primary's TLS chain, for a primary behind a private CA
+  # (the chart's `primary.caBundle` mounts it). Unset = the default trust store.
+  defp ca_file(env), do: non_empty(env["ARB_PRIMARY_CA_FILE"])
 
   defp non_empty(value) when value in [nil, ""], do: nil
   defp non_empty(value), do: value

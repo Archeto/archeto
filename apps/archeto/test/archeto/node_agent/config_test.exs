@@ -131,6 +131,20 @@ defmodule Archeto.NodeAgent.ConfigTest do
     end
   end
 
+  describe "primary CA bundle (ARB_PRIMARY_CA_FILE)" do
+    test "is read into the config and the primary endpoint; unset means nil", %{
+      home: home,
+      cred: cred
+    } do
+      assert {:ok, %{ca_file: nil}} = Config.load(env: env(home, cred))
+
+      e = env(home, cred, %{"ARB_PRIMARY_CA_FILE" => "/etc/arb/ca/ca.crt"})
+      assert {:ok, %{ca_file: "/etc/arb/ca/ca.crt"}} = Config.load(env: e)
+
+      assert {:ok, %{ca_file: "/etc/arb/ca/ca.crt"}} = Config.primary_endpoint(env: e)
+    end
+  end
+
   describe "URL policy (§4.3)" do
     for url <- ["http://127.0.0.1:4848", "http://localhost:4848", "http://[::1]:4848"] do
       test "plain http is allowed for loopback: #{url}", %{home: home, cred: cred} do
