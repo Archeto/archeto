@@ -309,10 +309,17 @@ defmodule Archeto.Test.FakeOciRegistry do
     end
   end
 
+  # As distribution does: a repository nothing was pushed to yet is NAME_UNKNOWN (404) to
+  # whoever may read it, an anonymous client included.
   defp tags(agent, host, conn, repo) do
     with :ok <- authorize(agent, host, conn, repo, "pull") do
-      tags = agent |> state(host) |> get_in([:manifests, repo]) |> Kernel.||(%{}) |> Map.keys()
-      send(conn, 200, Jason.encode!(%{"name" => repo, "tags" => tags}))
+      case agent |> state(host) |> get_in([:manifests, repo]) do
+        manifests when map_size(manifests) > 0 ->
+          send(conn, 200, Jason.encode!(%{"name" => repo, "tags" => Map.keys(manifests)}))
+
+        _ ->
+          send(conn, 404, error("NAME_UNKNOWN", "repository name not known to registry"))
+      end
     end
   end
 

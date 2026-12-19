@@ -177,6 +177,19 @@ defmodule Archeto.Worker.Image.PublisherPodModeTest do
       assert FakeOciRegistry.writes(agent, "registry.test") == []
     end
 
+    # An open registry (registry:2 with no auth, k3d's default registry) answers an
+    # anonymous client 404 for a repository nothing was pushed to yet; the first push
+    # would make the CLIs readable by anyone, so it is refused like the second.
+    test "an open nodes.registry is refused on the first push too, before anything is pushed",
+         %{opts: opts, ctx: ctx, agent: agent} do
+      FakeOciRegistry.add(agent, "registry.test", auth: :none)
+
+      assert {:error, {:public_registry, "registry.test/arbiter/vstim/worker"}} =
+               Publisher.ensure_ready(ctx, opts)
+
+      assert FakeOciRegistry.writes(agent, "registry.test") == []
+    end
+
     test "... unless it sets public_ok", %{opts: opts, ctx: ctx, agent: agent} do
       FakeOciRegistry.add(agent, "registry.test",
         auth: :bearer,
