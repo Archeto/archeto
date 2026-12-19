@@ -194,9 +194,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   defp scan_selinux(tuple) when is_tuple(tuple), do: scan_selinux(Tuple.to_list(tuple))
 
   defp scan_selinux(value) when is_binary(value) or is_atom(value) do
-    text = value |> to_string() |> String.downcase()
-
-    if selinux_name?(text) or String.contains?(text, "spc_t"),
+    if selinux_value?(value |> to_string() |> String.downcase() |> String.trim()),
       do: bad_spec({:selinux_not_allowed, value}),
       else: :ok
   end
@@ -205,6 +203,17 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
 
   defp continue(:ok), do: {:cont, :ok}
   defp continue(error), do: {:halt, error}
+
+  # Values are refused only when they *are* SELinux content, never for merely containing a
+  # substring (a path or branch like `release-linux` / `aspc_tool` is ordinary text): the
+  # type `spc_t` itself, a `label=`/`label:` security-opt, a context with an `spc_t` field
+  # (`system_u:system_r:spc_t:s0`), or a bare SELinux field name (`seLinuxOptions`).
+  defp selinux_value?(text) do
+    text == "spc_t" or String.starts_with?(text, ["label=", "label:"]) or
+      String.contains?(text, ":spc_t") or
+      (Regex.match?(~r/\A[a-z0-9_-]+\z/, text) and
+         String.starts_with?(String.replace(text, ["_", "-"], ""), "selinux"))
+  end
 
   defp selinux_name?(name) do
     name |> String.downcase() |> String.replace(["_", "-"], "") |> String.contains?("selinux")
