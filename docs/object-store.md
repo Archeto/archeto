@@ -89,9 +89,9 @@ files are the only record, and a Kubernetes node's disk is disposable.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `WARDMAST_RUN_LOG_STORE` | `auto` | `auto`: on exactly when the object store is `s3`. `on`: also mirror into `Local` (dev aid, doubles the bytes). `off`: never |
-| `WARDMAST_RUN_LOG_FLUSH_INTERVAL_SECONDS` | `60` | cadence of the live segment flush |
-| `WARDMAST_RUN_LOG_RETENTION_DAYS` | unset (keep forever) | delete `runs/` objects older than this, from the `OutputOffload` sweep |
+| `ARCHETO_RUN_LOG_STORE` | `auto` | `auto`: on exactly when the object store is `s3`. `on`: also mirror into `Local` (dev aid, doubles the bytes). `off`: never |
+| `ARCHETO_RUN_LOG_FLUSH_INTERVAL_SECONDS` | `60` | cadence of the live segment flush |
+| `ARCHETO_RUN_LOG_RETENTION_DAYS` | unset (keep forever) | delete `runs/` objects older than this, from the `OutputOffload` sweep |
 
 With the default `Local` backend nothing is written and every reader behaves as
 before.
@@ -137,7 +137,7 @@ runs/<run_id>/subagents/agent-*.gz              subagent transcripts
 
 The default is to keep everything. Two ways to expire, use one:
 
-1. **Server-side:** set `WARDMAST_RUN_LOG_RETENTION_DAYS=365`. The daily
+1. **Server-side:** set `ARCHETO_RUN_LOG_RETENTION_DAYS=365`. The daily
    `OutputOffload` sweep deletes `runs/` objects last modified longer ago than
    that (`RunLogStore.expire/2`). It lists the prefix, so prefer (2) on very large buckets.
 2. **Bucket lifecycle rule** (cheaper, no listing). AWS S3 / R2 / MinIO accept an

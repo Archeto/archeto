@@ -31,7 +31,7 @@ SQLite database, plus the agent processes it launches (*workers*).
 |---|---|---|
 | Coordinator (`wardmast` release, default port 4848) | Dashboard (LiveView), `/api` and `/mcp` (bearer-token), operator socket, schedulers, quota pollers | The host you deploy to |
 | Database | One SQLite file (`DATABASE_PATH`, under the data home) holding tickets, the audit trail, configuration, run and transcript *references* | Host disk |
-| Output logs / session archive | Plain files (`WARDMAST_OUTPUT_LOG_ROOT`, `docs/session-archive.md`) | Host disk |
+| Output logs / session archive | Plain files (`ARCHETO_OUTPUT_LOG_ROOT`, `docs/session-archive.md`) | Host disk |
 | Workers | Agent CLIs (Claude, Codex, ...) in a git worktree, optionally in a bwrap/podman sandbox with an egress proxy and allowlist (`docs/worker-security.md`) | Coordinator host, or registered remote nodes / Kubernetes (`docs/remote-workers-runbook.md`) |
 | `archeto` / `arb` CLI | Operator and coordinator command line | Operator workstation or the host |
 
@@ -103,11 +103,11 @@ What leaves the host, and where it goes:
 | Forge API and git | GitHub / GitLab host you configure; internal CA via `WARDMAST_FORGE_CA_BUNDLE` | Workspace forge config, section 4.9 | Not gated; doctor probes each configured self-hosted forge with the configured CA |
 | Issue tracker | Tracker you configure | Workspace tracker config | Not gated |
 | Secret store lookups | `aws-sm:` / `aws-ssm:` endpoints, or local `file:` / `env:` / `keychain:` | `docs/secrets-at-rest.md` | Not gated |
-| Update check | GitHub API or `WARDMAST_UPDATE_FEED` | `WARDMAST_UPDATE_CHECK`, `WARDMAST_GITHUB_API`, `WARDMAST_UPDATE_FEED` | Off unless an internal (non-public) mirror is set |
+| Update check | GitHub API or `WARDMAST_UPDATE_FEED` | `ARCHETO_UPDATE_CHECK`, `ARCHETO_GITHUB_API`, `WARDMAST_UPDATE_FEED` | Off unless an internal (non-public) mirror is set |
 | Crash reporting (AppSignal) | Opt-in vendor service | `docs/crash-reporting-schema.md` | Forced off |
 | Dashboard fonts | None: fonts are served locally from `/fonts/*` | n/a | n/a |
-| Container image pulls (controller, sidecar, chart, base layers) | Public registries by default | `boundary.registry_prefix` / `WARDMAST_INTERNAL_REGISTRY` | Public registries refused; only the internal prefix allowed |
-| Agent CLI downloads (npm, GitHub releases, Google Cloud Storage) | Public by default | `WARDMAST_NPM_REGISTRY`, `WARDMAST_GITHUB_API` | Refused unless a mirror is set; pre-cached CLIs keep working |
+| Container image pulls (controller, sidecar, chart, base layers) | Public registries by default | `boundary.registry_prefix` / `ARCHETO_INTERNAL_REGISTRY` | Public registries refused; only the internal prefix allowed |
+| Agent CLI downloads (npm, GitHub releases, Google Cloud Storage) | Public by default | `ARCHETO_NPM_REGISTRY`, `ARCHETO_GITHUB_API` | Refused unless a mirror is set; pre-cached CLIs keep working |
 | Provider usage / quota polling | Provider usage endpoints | The account's endpoint | Public endpoints skipped unless the account has a non-public one |
 | Tailscale `curl \| bash` node join | Public installer | Routes `GET /nodes/join`, `GET /join`, `POST /nodes/pair` | Refused |
 
@@ -117,20 +117,20 @@ check, and `GET /api/server/boundary_mode` returns the live state.
 
 ## 3. Configuration checklist
 
-Set variables in the service environment file (`~/.wardmast/wardmast.env`) and
+Set variables in the service environment file (`~/.archeto/archeto.env`) and
 prefer `*_REF` pointers over inline secrets (`docs/secrets-at-rest.md`). After
 configuring, run `arb server doctor` and keep its output as evidence.
 
 ### 3.1 Boundary mode (egress)
 
-- [ ] `WARDMAST_BOUNDARY_MODE=true` (or the `boundary_mode` installation
+- [ ] `ARCHETO_BOUNDARY_MODE=true` (or the `boundary_mode` installation
   setting). Accepts `true`/`1`/`false`/`0`; anything else fails the boot.
-- [ ] `WARDMAST_INTERNAL_REGISTRY=<host[:port][/path]>` (or setting
+- [ ] `ARCHETO_INTERNAL_REGISTRY=<host[:port][/path]>` (or setting
   `boundary.registry_prefix`) pointing at your mirror of the controller,
   sidecar, chart and base images.
-- [ ] If you want update checks: `WARDMAST_UPDATE_FEED` or `WARDMAST_GITHUB_API`
+- [ ] If you want update checks: `WARDMAST_UPDATE_FEED` or `ARCHETO_GITHUB_API`
   set to an internal mirror. Otherwise leave unset (the check stays off).
-- [ ] `WARDMAST_NPM_REGISTRY` set to an internal npm mirror, or pre-bake the
+- [ ] `ARCHETO_NPM_REGISTRY` set to an internal npm mirror, or pre-bake the
   agent CLIs into the worker image.
 - [ ] Confirm with `GET /api/server/boundary_mode` / `arb doctor` (the
   `boundary mode` check) that it reports enabled with no problems listed.
@@ -141,22 +141,22 @@ Source: `apps/archeto_web/lib/archeto_web/auth_policy.ex`. All are seconds
 unless stated; all default to today's behavior (no idle timeout, 7-day session,
 no lockout, no banner).
 
-- [ ] `WARDMAST_SESSION_IDLE_TIMEOUT`: reject a dashboard session after this
+- [ ] `ARCHETO_SESSION_IDLE_TIMEOUT`: reject a dashboard session after this
   long without a request.
-- [ ] `WARDMAST_SESSION_MAX_AGE`: absolute dashboard session lifetime
+- [ ] `ARCHETO_SESSION_MAX_AGE`: absolute dashboard session lifetime
   (default 604800).
-- [ ] `WARDMAST_AUTH_LOCKOUT_MAX_ATTEMPTS`, `WARDMAST_AUTH_LOCKOUT_WINDOW`
-  (default 300), `WARDMAST_AUTH_LOCKOUT_DURATION` (default 900): failed-login
+- [ ] `ARCHETO_AUTH_LOCKOUT_MAX_ATTEMPTS`, `ARCHETO_AUTH_LOCKOUT_WINDOW`
+  (default 300), `ARCHETO_AUTH_LOCKOUT_DURATION` (default 900): failed-login
   lockout for the dashboard and API tokens, keyed by source address. A lockout
   emits a `Logger.warning` and an `[:archeto_web, :auth, :lockout]` telemetry
   event (`ArchetoWeb.AuthLockout`).
-- [ ] `WARDMAST_LOGIN_BANNER`: system-use notice shown before sign-in
+- [ ] `ARCHETO_LOGIN_BANNER`: system-use notice shown before sign-in
   (AC-8).
-- [ ] `WARDMAST_TOKEN_DEFAULT_TTL`: default API/MCP token lifetime (seconds);
+- [ ] `ARCHETO_TOKEN_DEFAULT_TTL`: default API/MCP token lifetime (seconds);
   worker tokens are short-lived (`worker_max_age`, `Archeto.MCP`).
 - [ ] Dashboard access mode: keep the default one-time token login. Leave
-  `WARDMAST_DASHBOARD_TRUST_LOOPBACK` unset (off). Use
-  `WARDMAST_DASHBOARD_TAILSCALE_LOGINS` only if Tailscale is within your
+  `ARCHETO_DASHBOARD_TRUST_LOOPBACK` unset (off). Use
+  `ARCHETO_DASHBOARD_TAILSCALE_LOGINS` only if Tailscale is within your
   boundary. `arb server doctor` reports the active mode.
 
 **OIDC / SSO.** Archeto does not ship an OIDC or SAML login for the
@@ -179,16 +179,16 @@ Source: `docs/fips-release.md`, `apps/archeto_release_env/lib/archeto/fips.ex`.
 - [ ] Confirm the validated module certificate, binary hash and host OS
   coverage yourself; the doc names the expected module but certificate
   confirmation is the deployer's job.
-- [ ] Optional `WARDMAST_BRIDGE_TLS12_ONLY=true` restricts the pod-channel
+- [ ] Optional `ARCHETO_BRIDGE_TLS12_ONLY=true` restricts the pod-channel
   listeners to TLS 1.2.
 
 ### 3.4 Encryption at rest
 
 Source: `docs/database-encryption.md`, `docs/secrets-at-rest.md`.
 
-- [ ] Secret fields: `WARDMAST_CLOAK_KEY_REF` (preferred) or
-  `WARDMAST_CLOAK_KEY`; rotation per `docs/cloak-key-rotation.md`
-  (`WARDMAST_CLOAK_KEY_OLD_REF`, `WARDMAST_CLOAK_KEY_GENERATION`).
+- [ ] Secret fields: `ARCHETO_CLOAK_KEY_REF` (preferred) or
+  `ARCHETO_CLOAK_KEY`; rotation per `docs/cloak-key-rotation.md`
+  (`ARCHETO_CLOAK_KEY_OLD_REF`, `ARCHETO_CLOAK_KEY_GENERATION`).
 - [ ] Whole database: `WARDMAST_DB_KEY_REF` (preferred) or `WARDMAST_DB_KEY`
   with a **SQLCipher build** of the NIF. The official release artifacts are
   **not** built that way yet; you build it with `scripts/build-sqlcipher.sh`.
@@ -196,7 +196,7 @@ Source: `docs/database-encryption.md`, `docs/secrets-at-rest.md`.
 - [ ] Or, as an inherited control, put the data home on a dm-crypt / cloud
   encrypted volume; set `WARDMAST_DB_VOLUME_ENCRYPTED=1` only if the volume
   encryption is one doctor cannot see and you vouch for it.
-- [ ] Transcript logs (`WARDMAST_OUTPUT_LOG_ROOT`) and the session archive are
+- [ ] Transcript logs (`ARCHETO_OUTPUT_LOG_ROOT`) and the session archive are
   **not** covered by SQLCipher. Put them on an encrypted volume.
 - [ ] SQLCipher under the FIPS provider has **not** been exercised
   (`docs/database-encryption.md`, "FIPS (BND-7) compatibility"). Verify before
@@ -277,7 +277,7 @@ configure or supply**. A blank cell means not applicable.
 
 | Family | Archeto provides | Inherited | Deployer must configure / supply |
 |---|---|---|---|
-| **AC** Access Control | Operator-proof tiering for operator vs. coordinator vs. worker tokens; no address-based dashboard bypass; worker permission modes and sandbox (`docs/worker-security.md`); login banner (AC-8, `WARDMAST_LOGIN_BANNER`) | OS accounts and file permissions on the data home | Network access policy to the dashboard; remote-access method; per-account permission policy; account management procedures (no built-in user directory or roles beyond the token tiers) |
+| **AC** Access Control | Operator-proof tiering for operator vs. coordinator vs. worker tokens; no address-based dashboard bypass; worker permission modes and sandbox (`docs/worker-security.md`); login banner (AC-8, `ARCHETO_LOGIN_BANNER`) | OS accounts and file permissions on the data home | Network access policy to the dashboard; remote-access method; per-account permission policy; account management procedures (no built-in user directory or roles beyond the token tiers) |
 | **AT** Awareness and Training | | | All of it |
 | **AU** Audit and Accountability | Actor-attributed task audit trail (`/audit`); egress allow/deny events; lockout log and telemetry | Host log storage, clocks, protection of log files | Log forwarding and retention; SIEM integration (none shipped); review procedures |
 | **CA** Assessment, Authorization, Monitoring | `arb server doctor` checks (boundary, FIPS, DB encryption, forge reach, dashboard auth) usable as continuous-monitoring evidence | | Assessment, authorization, POA&M |

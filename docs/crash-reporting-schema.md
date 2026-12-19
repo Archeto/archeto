@@ -7,9 +7,9 @@
 
 ## Overview
 
-Arbiter's crash reporting is strictly **opt-in and off by default**:
+Archeto's crash reporting is strictly **opt-in and off by default**:
 
-- With no API key configured (`WARDMAST_CRASH_REPORTING_API_KEY` / `:api_key` unset), the feature is **hidden and inert**. No UI controls appear, nothing is queued, and no network call or DNS lookup is ever made.
+- With no API key configured (`ARCHETO_CRASH_REPORTING_API_KEY` / `:api_key` unset), the feature is **hidden and inert**. No UI controls appear, nothing is queued, and no network call or DNS lookup is ever made.
 - Even when a key is configured, reporting remains **off** until the operator explicitly opts in on `/settings`. Until opt-in, nothing is sent, queued for sending, or resolved over the network.
 - Opting out stops sending immediately and deletes all unsent reports (both server crash reports and pending desktop-shell panic files).
 - Crash reports only: no usage analytics, session metrics, or telemetry events are sent.
@@ -56,7 +56,7 @@ Reports are built exclusively from this allowlist:
 | `error.backtrace` | array of strings | Sanitized stack frames (`module.function/arity (relative_path:line)` or `symbol at relative_path:line`), with user home paths, worktree/repo paths, and function arguments removed. |
 | `tags.schema_version` | string | Always `"1"` for this schema version. |
 | `tags.install_id` | string | Random per-install UUID v4 that the operator can reset at any time on `/settings`. |
-| `tags.app_version` | string | Arbiter version string (e.g. `"0.2.18"`). |
+| `tags.app_version` | string | Archeto version string (e.g. `"0.2.18"`). |
 | `tags.os` | string | Host OS family (e.g. `"linux"`, `"macos"`, `"windows"`). |
 | `tags.arch` | string | Host CPU architecture (e.g. `"x86_64"`, `"aarch64"`). |
 | `tags.component` | string | `"elixir-server"` or `"rust-shell"`. |
@@ -92,10 +92,10 @@ Reports **never** include:
 
 ## Configuration & Operator Deployment Steps
 
-1. Create an AppSignal application for Arbiter.
+1. Create an AppSignal application for Archeto.
 2. Generate a **Front-end API key** in AppSignal (never use a Push API key).
-3. Publish the Arbiter privacy policy ([`docs/privacy-policy.md`](privacy-policy.md), currently DRAFT: fill `[LEGAL ENTITY]`, `[CONTACT EMAIL]` and `[EFFECTIVE DATE]` and remove the DRAFT banner once approved) covering opt-in crash reporting and schema v1 before enabling in a release.
+3. Publish the Archeto privacy policy ([`docs/privacy-policy.md`](privacy-policy.md), currently DRAFT: fill `[LEGAL ENTITY]`, `[CONTACT EMAIL]` and `[EFFECTIVE DATE]` and remove the DRAFT banner once approved) covering opt-in crash reporting and schema v1 before enabling in a release.
 4. Supply the Front-end key via release secret / environment:
-   - `WARDMAST_CRASH_REPORTING_API_KEY` (required to reveal and activate crash reporting)
-   - `WARDMAST_CRASH_REPORTING_ENDPOINT` (optional; defaults to `https://appsignal-endpoint.net/errors`)
+   - `ARCHETO_CRASH_REPORTING_API_KEY` (required to reveal and activate crash reporting)
+   - `ARCHETO_CRASH_REPORTING_ENDPOINT` (optional; defaults to `https://appsignal-endpoint.net/errors`)
    - Plain `http://` endpoints are accepted only for loopback hosts (`localhost`, `127.0.0.0/8`, `::1`); any other host must use `https://`, otherwise the feature stays hidden and inert.

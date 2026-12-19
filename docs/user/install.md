@@ -45,8 +45,7 @@ What it does and does not do:
 - The `.dmg` is not opened for you. An unsigned `.dmg` (name ends `-unsigned`
   or `-unnotarised`) needs right-click > **Open** on first launch, until
   signing lands.
-- `--component server` unpacks the tarball into `~/.archeto/releases/<tag>`
-  (or the existing `~/.wardmast` of an older install; `--dest` or
+- `--component server` unpacks the tarball into `~/.archeto/releases/<tag>` (`--dest` or
   `ARCHETO_INSTALL_DEST` picks another) and links `archeto`, as in
   [Server tarball](#server-tarball-linux).
   `--component cli` installs only `archeto` into `~/.local/bin`; that file is an
@@ -54,8 +53,7 @@ What it does and does not do:
 - `--print-asset` shows which files it would fetch without downloading.
 - It reads `archeto-<tag>-*` assets first and falls back to the older asset
   names, so it also installs an older release. The repository
-  defaults to `Archeto/archeto` (`ARCHETO_REPO` overrides it; the old
-  `WARDMAST_*` variables are still read).
+  defaults to `Archeto/archeto` (`ARCHETO_REPO` overrides it).
 
 With [Homebrew](https://brew.sh), from the `archeto/tap` tap:
 
@@ -69,11 +67,6 @@ The tap is updated automatically for each full release (not drafts or
 prereleases) from its real checksums; the release also carries the files as
 `archeto-desktop-cask.rb` and `archeto-formula.rb`. An unsigned `.dmg` installed by the cask still needs
 right-click > **Open** on first launch.
-
-Coming from an older tap, `wardmast/tap`? <!-- rename:keep: old tap name is functional --> Its `tap_migrations.json` forwards the old cask
-to `archeto-desktop` and the old CLI formulas to
-`archeto`, so `brew update && brew upgrade` moves you. If it does not, run
-`brew untap wardmast/tap && brew tap archeto/tap` and install as above.
 
 ## macOS app
 
@@ -94,11 +87,11 @@ in the menu bar when you close the window. The menu-bar menu has **Open
 dashboard**, **Start at login** and **Quit**. Quitting with workers running
 asks first.
 
-Your data lives in `~/Library/Application Support/Wardmast`. To use `archeto` in a
-terminal against the app's data, point it there:
+Your data lives in the app's own folder under `~/Library/Application Support`.
+To use `archeto` in a terminal against the app's data, point it there:
 
 ```sh
-export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"
+export ARCHETO_DATA_HOME="$HOME/Library/Application Support/<the app's folder>"
 ```
 
 The first launch creates the encryption key and stores it in the macOS
@@ -140,9 +133,9 @@ An AppImage needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04+). In a
 container without `/dev/fuse`, set `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 The app behaves like the macOS one: window, tray icon, **Start at login**,
-data in `~/.wardmast`, encryption key in the Secret Service keyring. It refuses
-to start while a systemd `wardmast.service` is running on the same data home —
-stop that service first (`systemctl --user stop wardmast.service`).
+data in the app's data home, encryption key in the Secret Service keyring. It refuses
+to start while a systemd user service is running on the same data home —
+stop that service first (`systemctl --user stop archeto.service`).
 
 To uninstall: `sudo apt remove` (or `sudo dnf remove`) the package (or delete the AppImage). Your data
 and keyring entries are kept.
@@ -155,7 +148,7 @@ enterprise distros.
 
 ```sh
 TAG=vX.Y.Z                         # the release you want
-D="$HOME/.archeto"                 # the data home (older installs use `~/.wardmast`)
+D="$HOME/.archeto"
 mkdir -p "$D/releases/$TAG"
 cd "$(mktemp -d)"
 # download the asset ending -linux.tar.gz and its .sha256 from the release
@@ -169,7 +162,7 @@ Make sure `~/.local/bin` is on your `PATH`. Then create the encryption key and
 start the service:
 
 ```sh
-echo "WARDMAST_CLOAK_KEY=$(openssl rand -base64 32)" >> "$D/archeto.env"
+echo "ARCHETO_CLOAK_KEY=$(openssl rand -base64 32)" >> "$D/archeto.env"
 archeto install service
 archeto server doctor
 ```
@@ -178,11 +171,10 @@ archeto server doctor
 starts at boot, and starts the server. Use `sudo archeto install service --system`
 for a system-wide unit. Secrets and `PATH` are kept in `$D/archeto.env`
 (readable only by you). The unit logs to the journal:
-`journalctl --user -u archeto.service -f`. An older install keeps
-`~/.wardmast`, `wardmast.env` and `wardmast.service` until it is moved:
-see [Moving to the Archeto install footprint](../migrate-to-archeto.md).
+`journalctl --user -u archeto.service -f`. Upgrading from an older install: see
+[Moving to the Archeto install footprint](../migrate-to-archeto.md).
 
-**Back up `WARDMAST_CLOAK_KEY` now** — see
+**Back up `ARCHETO_CLOAK_KEY` now** — see
 [Backup and key recovery](backup-and-key-recovery.md).
 
 The dashboard listens on `127.0.0.1:4848` only. To use it from another machine,

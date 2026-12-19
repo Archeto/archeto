@@ -44,7 +44,7 @@ $ ps -o pid,pgid,args -p "$(pgrep -d, -g 4242)"
 
 Under systemd the warden is forked before `systemd-run` moves the agent into its
 memory scope, so it stays in the server's own cgroup: `systemctl --user status
-wardmast.service` lists one `wardmast-group-warden` per running agent, while
+archeto.service` lists one `wardmast-group-warden` per running agent, while
 the agent and what it starts are in the run's `arb-run-…` scope.
 
 The warden holds no file descriptors of the agent's (its stdio is `/dev/null`),
@@ -63,10 +63,10 @@ SIGKILLs the whole group, itself included. That way:
 launched directly. To launch them directly anyway, set
 
 ```
-WARDMAST_WORKER_GROUP_WARDEN=off
+ARCHETO_WORKER_GROUP_WARDEN=off
 ```
 
-in the server's environment (`~/.wardmast/wardmast.env`) and restart. The group
+in the server's environment (`~/.archeto/archeto.env`) and restart. The group
 is still recorded and killed by the server after the agent exits, on teardown
 and at boot; only what the warden adds is lost.
 

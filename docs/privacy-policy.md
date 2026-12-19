@@ -6,7 +6,7 @@
 
 ## Who we are
 
-Archeto (also called Arbiter) is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY]** ("we", "the project"). Contact: **[CONTACT EMAIL]**.
+Archeto (also called Archeto) is self-hosted software. You run it on your own machines. The controller for the limited data described in this policy is **[LEGAL ENTITY]** ("we", "the project"). Contact: **[CONTACT EMAIL]**.
 
 The short version: **the project receives nothing from your install unless you opt in to crash reporting.** Apart from the GitHub version check (section 2), the dashboard fonts (section 3) and the public package and image sources listed in section 4, your install contacts only services you configure. None of these requests carry data about you or your work.
 
@@ -39,7 +39,7 @@ Reports are rate-limited, retried a bounded number of times, and dropped if deli
 
 ## 2. Update checks
 
-On a production install the server asks GitHub for the latest release (`GET <github api>/repos/<release repo>/releases/latest`, plus the release's migration manifest) about every 6 hours, and the CLI (`arb version`, `arb self-update`, `arb server deploy`) and node agents (`arb` upgrade) fetch release files from the same place. These are ordinary requests that GitHub sees as coming from your IP address; they carry no install ID, no account data and no project data. If you set `GITHUB_TOKEN`, it is sent to GitHub to authenticate the request. Disable the server check with `WARDMAST_UPDATE_CHECK=0` (for air-gapped installs).
+On a production install the server asks GitHub for the latest release (`GET <github api>/repos/<release repo>/releases/latest`, plus the release's migration manifest) about every 6 hours, and the CLI (`arb version`, `arb self-update`, `arb server deploy`) and node agents (`arb` upgrade) fetch release files from the same place. These are ordinary requests that GitHub sees as coming from your IP address; they carry no install ID, no account data and no project data. If you set `GITHUB_TOKEN`, it is sent to GitHub to authenticate the request. Disable the server check with `ARCHETO_UPDATE_CHECK=0` (for air-gapped installs).
 
 ## 3. Fonts in the web dashboard
 

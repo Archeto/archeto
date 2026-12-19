@@ -1,7 +1,7 @@
 # The Archeto server image
 
 `ghcr.io/<owner>/archeto-server:<version>` (also `:<tag>`, e.g. `v1.2.3`) is the
-Archeto server (the primary, `WARDMAST_ROLE=primary`) as a container image, built
+Archeto server (the primary, `ARCHETO_ROLE=primary`) as a container image, built
 by the `publish-server-image` job in `.github/workflows/release.yml` from the
 release tarball (the POSTGRES-flavour `linux-postgres` release, PG-9: k8s is Postgres
 only, and the SQLite tarball stays the host, desktop and systemd build) and
@@ -38,22 +38,22 @@ you can override; none is pinned by anything else.
 
 | Variable | Image default | Meaning |
 | --- | --- | --- |
-| `WARDMAST_ROLE` | `primary` | `primary` runs the server; `agent` makes this a node agent |
-| `WARDMAST_DATA_HOME` | `/data` | the data home: accounts, images, previews, crash reports |
+| `ARCHETO_ROLE` | `primary` | `primary` runs the server; `agent` makes this a node agent |
+| `ARCHETO_DATA_HOME` | `/data` | the data home: accounts, images, previews, crash reports |
 | `HOME` | `/data/home` | `$HOME` of the process: provider CLI state (`~/.claude`), git/ssh config |
-| `WARDMAST_CACHE_ROOT` | `/data/cache` | one root for the cloned repos (`<root>/repos`) and the worktrees (`<root>/worktrees`), which must share a filesystem |
-| `WARDMAST_WORKTREE_ROOT` | unset | explicit worktree root; if set it wins over `WARDMAST_CACHE_ROOT` for worktrees |
-| `WARDMAST_OUTPUT_LOG_ROOT` | `/data/output-logs` | worker output logs |
-| `WARDMAST_PRIMARY_CHECKOUT` | `/opt/archeto` | the live code tree worker writes are refused in (the release, here) |
-| `WARDMAST_SESSIONS_ROOT`, `WARDMAST_SOCKET_ROOT`, `WARDMAST_SERVER_LOG` | unset | other roots, defaulting under the data home; see `Archeto.Config.Paths` |
-| `WARDMAST_BIND_ADDRESS` | `0.0.0.0` | listen address (the server's own default is loopback; probes and a Service need the pod IP) |
-| `WARDMAST_PORT` | `4848` | listen port |
+| `ARCHETO_CACHE_ROOT` | `/data/cache` | one root for the cloned repos (`<root>/repos`) and the worktrees (`<root>/worktrees`), which must share a filesystem |
+| `ARCHETO_WORKTREE_ROOT` | unset | explicit worktree root; if set it wins over `ARCHETO_CACHE_ROOT` for worktrees |
+| `ARCHETO_OUTPUT_LOG_ROOT` | `/data/output-logs` | worker output logs |
+| `ARCHETO_PRIMARY_CHECKOUT` | `/opt/archeto` | the live code tree worker writes are refused in (the release, here) |
+| `ARCHETO_SESSIONS_ROOT`, `ARCHETO_SOCKET_ROOT`, `ARCHETO_SERVER_LOG` | unset | other roots, defaulting under the data home; see `Archeto.Config.Paths` |
+| `ARCHETO_BIND_ADDRESS` | `0.0.0.0` | listen address (the server's own default is loopback; probes and a Service need the pod IP) |
+| `ARCHETO_PORT` | `4848` | listen port |
 | `RELEASE_DISTRIBUTION` / `RELEASE_NODE` / `RELEASE_TMP` | `none` / `archeto` / `/tmp` | no Erlang distribution; `/tmp` for a read-only root filesystem (mount an `emptyDir`) |
 
 Required at run time (no default, the node refuses to boot without them):
 
 * `SECRET_KEY_BASE` (or `SECRET_KEY_BASE_REF`)
-* `WARDMAST_CLOAK_KEY` (the 32-byte base64 key that encrypts stored secrets)
+* `ARCHETO_CLOAK_KEY` (the 32-byte base64 key that encrypts stored secrets)
 
 Database: Postgres, from `DATABASE_URL` (or `DATABASE_URL_REF`, or the `WARDMAST_DB_*`
 parts). It is required: the release is the Postgres flavour and
@@ -72,16 +72,16 @@ Probes: `GET /healthz` (liveness) and `GET /readyz` (readiness); see
 # Postgres reachable from the container (here a `postgres` host on the same network).
 export DATABASE_URL="postgres://user:pass@postgres:5432/archeto"
 SECRET_KEY_BASE="$(openssl rand -hex 32)"
-WARDMAST_CLOAK_KEY="$(openssl rand -base64 32)"
+ARCHETO_CLOAK_KEY="$(openssl rand -base64 32)"
 IMAGE=ghcr.io/<owner>/archeto-server:<version>
 
 # 1. Apply the schema once (an init container or Job on Kubernetes).
-docker run --rm -e DATABASE_URL -e SECRET_KEY_BASE -e WARDMAST_CLOAK_KEY \
+docker run --rm -e DATABASE_URL -e SECRET_KEY_BASE -e ARCHETO_CLOAK_KEY \
   "$IMAGE" /opt/archeto/bin/archeto eval 'Archeto.Release.migrate()'
 
 # 2. Start the server.
 docker run -d --name archeto -p 4848:4848 -v archeto-data:/data \
-  -e DATABASE_URL -e SECRET_KEY_BASE -e WARDMAST_CLOAK_KEY \
+  -e DATABASE_URL -e SECRET_KEY_BASE -e ARCHETO_CLOAK_KEY \
   "$IMAGE"
 curl -fsS localhost:4848/readyz
 ```
@@ -106,15 +106,15 @@ docker build -f ctx/Containerfile.server -t archeto-server:dev ctx
 scripts/server-image-smoke.sh archeto-server:dev docker
 ```
 
-## Pod mode (`WARDMAST_POD_MODE=1`)
+## Pod mode (`ARCHETO_POD_MODE=1`)
 
 The chart sets one switch that makes the server a pod's process (K8S-14, bd-7n30mb;
 `Archeto.PodMode` documents each row). Without it nothing below applies.
 
 | Variable | Meaning |
 | --- | --- |
-| `WARDMAST_POD_MODE` | `1`/`true`/`yes`/`on` turns pod mode on |
-| `WARDMAST_INSTALL_ID` / `WARDMAST_INSTALL_ID_FILE` | the install id (`[a-z0-9]{16,64}`), or a mounted Secret file holding it, so a replacement pod keeps the id its node containers are labelled with. A malformed one stops the boot |
+| `ARCHETO_POD_MODE` | `1`/`true`/`yes`/`on` turns pod mode on |
+| `ARCHETO_INSTALL_ID` / `ARCHETO_INSTALL_ID_FILE` | the install id (`[a-z0-9]{16,64}`), or a mounted Secret file holding it, so a replacement pod keeps the id its node containers are labelled with. A malformed one stops the boot |
 
 In pod mode: `arb server deploy`, `arb self-update`, the dashboard's Update button and
 `POST /api/release/deploy` refuse (the image is the release); an unset `worker.placement`

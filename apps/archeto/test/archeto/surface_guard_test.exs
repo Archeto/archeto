@@ -70,4 +70,54 @@ defmodule Archeto.SurfaceGuardTest do
     assert script =~ "--surface"
     assert script =~ "surface.tsv"
   end
+
+  # User-facing prose: the README, the user guide, every docs/*.md and the
+  # download site. Left out on purpose: the migration docs (they name the old
+  # footprint because that is their subject), docs/rename and docs/design
+  # (historical records, and not under docs/*.md), the site's test fixtures
+  # (they mirror real past releases) and docs/desktop-shell.md, which describes
+  # the desktop shell's own data home, unit check and artifact names as the
+  # shell code still spells them.
+  @prose_excluded [
+    "docs/migrate-to-archeto.md",
+    "docs/migrate-from-arbiter.md",
+    "docs/desktop-shell.md"
+  ]
+
+  @prose_banned [
+    {~r/\bWardmast\b/, "capitalised \"Wardmast\" (write Archeto)"},
+    {~r/\bArbiter\b/, "capitalised \"Arbiter\" (write Archeto)"},
+    {~r{~/\.wardmast}, "`~/.wardmast` (a new install's data home is `~/.archeto`)"},
+    {~r/wardmast\.service/, "`wardmast.service` (the unit is `archeto.service`)"},
+    {~r/\b(formerly|renamed from|previously called)\b/i, "naming-history wording"}
+  ]
+
+  defp prose_files do
+    docs =
+      Path.wildcard(Path.join(@root, "docs/*.md")) ++
+        Path.wildcard(Path.join(@root, "docs/user/**/*.md"))
+
+    site =
+      Path.join(@root, "site/**/*")
+      |> Path.wildcard()
+      |> Enum.reject(
+        &(String.contains?(&1, ["/node_modules/", "/fixtures/", "/_build/", "/deps/"]) or
+            File.dir?(&1))
+      )
+      |> Enum.filter(&(Path.extname(&1) in [".md", ".html", ".tmpl", ".json", ".css", ".txt"]))
+
+    [Path.join(@root, "README.md") | docs ++ site]
+    |> Enum.reject(&(Path.relative_to(&1, @root) in @prose_excluded))
+  end
+
+  test "user-facing prose says Archeto and names the Archeto install footprint" do
+    hits =
+      for file <- prose_files(),
+          {line, n} <- file |> File.read!() |> String.split("\n") |> Enum.with_index(1),
+          {re, why} <- @prose_banned,
+          Regex.match?(re, line),
+          do: "#{Path.relative_to(file, @root)}:#{n}: #{why}"
+
+    assert hits == [], "Stale names in user-facing prose:\n" <> Enum.join(hits, "\n")
+  end
 end

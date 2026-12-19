@@ -1,6 +1,6 @@
 # Before/after UI screenshots: operator guide
 
-Arbiter captures before/after screenshots of a UI change, shows them to the reviewer, and
+Archeto captures before/after screenshots of a UI change, shows them to the reviewer, and
 posts them inline in the PR/MR description. The design and the rejected alternatives are in
 [design/ui-screenshot-capture.md](design/ui-screenshot-capture.md); this page is what an
 operator needs to turn it on and what it does and does not protect.
@@ -12,7 +12,7 @@ operator needs to turn it on and what it does and does not protect.
 2. The worker declares routes in `.arbiter/screenshots.json` (gitignored, worker-local), or
    declares a `skip` with a reason.
 3. **Before a reviewer is dispatched** (after the CI wait) the ReviewGate runs the capture on
-   the **Arbiter host**: it `git archive`s the merge-base and the head and boots the app once
+   the **Archeto host**: it `git archive`s the merge-base and the head and boots the app once
    from each (one after the other), every command inside the **capture sandbox** (below: no
    network, an allowlisted filesystem). Each boot first gets its own fresh **services**
    (a database, an object store: podman containers with no network, `screenshots.services`)
@@ -166,7 +166,7 @@ per capture set, no clone, `[skip ci]` in the message. The description reference
 commit-pinned `https://<host>/<owner>/<repo>/blob/<sha>/…?raw=true` URLs (GitHub Enterprise
 Server works: the host comes from the merger's base URL).
 
-* The token Arbiter uses needs **contents: write** on the repo.
+* The token Archeto uses needs **contents: write** on the repo.
 * **Branch protection.** `arbiter-assets` is machine-written and never merged. Exempt it from
   rulesets or protection that require PRs, reviews or status checks on every branch, and do
   not require signed commits there. The ref update is a plain non-forced move; if it is
@@ -174,7 +174,7 @@ Server works: the host comes from the merger's base URL).
 * Readers see the images only if they can read the repo (the URL is served with their
   session). They do not render in notification emails or link unfurls.
 * That a pinned `?raw=true` URL renders in a **private** repo's PR description is the widely
-  used pattern but has **not been verified** by Arbiter (design §12 R1). Check it once on a
+  used pattern but has **not been verified** by Archeto (design §12 R1). Check it once on a
   real private repo before relying on it.
 
 ### GitLab
@@ -182,7 +182,7 @@ Server works: the host comes from the merger's base URL).
 Images go through the project uploads API (`POST /projects/:id/uploads`); the returned
 project-relative markdown renders inline in the MR description. No branch is created and the
 branch-protection note does not apply. The token needs permission to upload (Developer or
-higher on the project). Arbiter does not delete GitLab uploads.
+higher on the project). Archeto does not delete GitLab uploads.
 
 ## Public repos: opt-in
 
@@ -193,7 +193,7 @@ Set it once, deliberately, only when your seeds are fixture data.
 
 ## The capture sandbox
 
-The capture runs **on the Arbiter host** (not in a podman pod, not on remote nodes), with the
+The capture runs **on the Archeto host** (not in a podman pod, not on remote nodes), with the
 host's toolchain, but nothing it boots runs as the host: every setup, seed and start command,
 and the browser, runs in a **bubblewrap sandbox** (bd-bhrsdv):
 
@@ -336,7 +336,7 @@ repo's screenshots config supplies them:
 * **No operator secrets.** The seed's environment is built from nothing: `PATH`, `HOME`, `LANG`,
   `TMPDIR`, `MIX_ENV`, the cache's own paths, the server's proxy variables (never one carrying a
   credential), and **only the values written in the screenshots config**, never the server's own
-  environment. A `deps.env` key is refused, like `env`, when it is a credential Arbiter scrubs from
+  environment. A `deps.env` key is refused, like `env`, when it is a credential Archeto scrubs from
   worker environments, a proxy variable, a non-loopback host, or has a placeholder; and when it is
   one the seed or the cache sets itself (`PATH`, `HOME`, `LANG`, `TMPDIR`, `MIX_ENV` (use
   `deps.mix_env`), `MIX_DEPS_PATH`, `HEX_HOME`, ...). Unknown keys under `deps` are refused.
@@ -513,7 +513,7 @@ Enforced today:
 * Environment built from nothing; the operator's `DATABASE_URL`, forge/provider credentials
   and proxies are not inherited.
 * Config validation (loopback `base_url`, no proxy/foreign-URL `env`, service keys).
-* Only Arbiter uploads, using the merger's credential; the worker never holds it. Public
+* Only Archeto uploads, using the merger's credential; the worker never holds it. Public
   repos fail closed (above). Public paste hosts and gists are never used.
 
 * **`login.ready_selector`** (optional, form login): a CSS selector the CDP shooter waits for on the
