@@ -104,7 +104,9 @@ workers:
   tmpSizeLimit: ""
   # {requests: {cpu, memory, ephemeral-storage}, limits: {...}} for run services; empty = default.
   servicesResources: {}
-  # schedule_s, pull_s, boot_s, grace_s, retain_failed_s, gate_timeout_s (seconds).
+  # schedule_s, pull_s, boot_s, grace_s, retain_failed_s, gate_timeout_s, fence_hold_s (seconds).
+  # fence_hold_s (1800): how long a run keeps its pod after the controller fenced it (no primary
+  # for restart_grace); 0 deletes it at once.
   timeouts: {}
   # 10-3600; unset = 300.
   snapshotIntervalS: null

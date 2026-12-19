@@ -21,7 +21,7 @@ defmodule Archeto.NodeAgent.K8s.ControllerTest do
 
   @config """
   max_concurrent: 2
-  timeouts: {schedule_s: 30, grace_s: 120, retain_failed_s: 300}
+  timeouts: {schedule_s: 30, grace_s: 120, retain_failed_s: 300, fence_hold_s: 600}
   """
 
   setup %{tmp_dir: dir} do
@@ -646,6 +646,90 @@ defmodule Archeto.NodeAgent.K8s.ControllerTest do
       assert :ok = Controller.cancel(controller, run, "stop", collect: true)
       assert [delete] = deletes(env)
       assert delete_body(delete)["gracePeriodSeconds"] == 120
+    end
+
+    # bd-zeyh6x: the emptyDir is the only copy of the work; a fence while the primary is away
+    # holds the pod (the worker keeps going) and only deletes it once `fence_hold_s` is spent,
+    # so a primary that comes back inside it can still be handed the final snapshot.
+    test "fence holds the pod for fence_hold_s, then deletes it with its grace period", env do
+      controller = start_controller(env)
+      run = assign!(controller, 1)
+      set_status(env, pod_name(1), running_status())
+      observed(run, :running)
+
+      assert :ok = Controller.fence(controller, run)
+      assert deletes(env) == []
+
+      advance(env, 599)
+      Controller.tick(controller)
+      assert deletes(env) == []
+      assert %{^run => "running"} = runs_by_state(controller)
+
+      advance(env, 1)
+      Controller.tick(controller)
+      assert [delete] = deletes(env)
+      assert delete_body(delete)["gracePeriodSeconds"] == 120
+    end
+
+    test "a second fence does not push the deadline out", env do
+      controller = start_controller(env)
+      run = assign!(controller, 1)
+      set_status(env, pod_name(1), running_status())
+      observed(run, :running)
+
+      assert :ok = Controller.fence(controller, run)
+      advance(env, 400)
+      assert :ok = Controller.fence(controller, run)
+      advance(env, 200)
+      Controller.tick(controller)
+      assert [_delete] = deletes(env)
+    end
+
+    test "a run the primary attaches again is no longer fenced", env do
+      controller = start_controller(env)
+      run = assign!(controller, 1)
+      set_status(env, pod_name(1), running_status())
+      observed(run, :running)
+
+      assert :ok = Controller.fence(controller, run)
+      assert :ok = Controller.attach(controller, run)
+      advance(env, 3_600)
+      Controller.tick(controller)
+      assert deletes(env) == []
+    end
+
+    test "a quiesce (cancel with collect) of a fenced run deletes at once", env do
+      controller = start_controller(env)
+      run = assign!(controller, 1)
+      set_status(env, pod_name(1), running_status())
+      observed(run, :running)
+
+      assert :ok = Controller.fence(controller, run)
+      assert :ok = Controller.cancel(controller, run, "quiesced", collect: true)
+      assert [delete] = deletes(env)
+      assert delete_body(delete)["gracePeriodSeconds"] == 120
+    end
+
+    test "fence_hold_s of 0 is the old fence: delete at once", env do
+      File.write!(
+        env.config_path,
+        "max_concurrent: 2\ntimeouts: {schedule_s: 30, grace_s: 120, fence_hold_s: 0}\n"
+      )
+
+      :ok = ConfigLoader.reload(env.loader)
+      controller = start_controller(env)
+      run = assign!(controller, 1)
+      set_status(env, pod_name(1), running_status())
+      observed(run, :running)
+
+      assert :ok = Controller.fence(controller, run)
+      assert [delete] = deletes(env)
+      assert delete_body(delete)["gracePeriodSeconds"] == 120
+    end
+
+    test "fence of an unknown run is :not_found", env do
+      controller = start_controller(env)
+      assert {:error, :not_found} = Controller.fence(controller, "run-nope")
     end
 
     test "cancel of an unknown run is :not_found", env do

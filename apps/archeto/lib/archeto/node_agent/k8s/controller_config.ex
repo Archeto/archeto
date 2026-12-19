@@ -20,7 +20,8 @@ defmodule Archeto.NodeAgent.K8s.ControllerConfig do
 
   `timeouts` is filled to the full set the controller reads: `schedule_s` (120),
   `pull_s` (600), `boot_s` (120), `grace_s` (120), `retain_failed_s` (300),
-  `gate_timeout_s` (30).
+  `gate_timeout_s` (30), `fence_hold_s` (1800: how long a run fenced by the node agent keeps its
+  pod before it is deleted, bd-zeyh6x).
   """
 
   alias Archeto.NodeAgent.K8s.PodConfig
@@ -33,7 +34,8 @@ defmodule Archeto.NodeAgent.K8s.ControllerConfig do
     "boot_s" => 120,
     "grace_s" => 120,
     "retain_failed_s" => 300,
-    "gate_timeout_s" => 30
+    "gate_timeout_s" => 30,
+    "fence_hold_s" => 1800
   }
 
   # String key (as the YAML has it) -> atom key. A fixed table: no `String.to_atom/1`
