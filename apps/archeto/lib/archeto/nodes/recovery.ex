@@ -356,7 +356,9 @@ defmodule Archeto.Nodes.Recovery do
 
   defp quiet_refusal?(:disabled), do: true
   defp quiet_refusal?({:ineligible, _}), do: true
-  defp quiet_refusal?(reason), do: reason in [:no_adopt_cap, :not_held, :not_running]
+  # bd-671hxe: `:fenced` is a cluster run whose primary was away past the agent's
+  # `restart_grace`: collecting it is the expected outcome, not a failed adoption.
+  defp quiet_refusal?(reason), do: reason in [:no_adopt_cap, :not_held, :not_running, :fenced]
 
   defp collect_run(pid, run, deadline, opts) do
     context_fun = Keyword.get(opts, :context_fun, &context/1)

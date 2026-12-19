@@ -244,8 +244,13 @@ defmodule Archeto.Nodes.RecoveryTest do
 
     @adopt_caps %{"run_hold" => "quiesce", "run_adopt" => "attach"}
 
-    defp running(run_ids) do
-      for id <- run_ids, do: %{"id" => id, "state" => "running", "exited" => false, "acked" => 0}
+    # A run whose mode is `:fenced` is one a cluster controller fenced while the primary was
+    # away (bd-671hxe): its report says so, and it is refused before a Worker is started.
+    defp running(run_ids, modes) do
+      for id <- run_ids do
+        report = %{"id" => id, "state" => "running", "exited" => false, "acked" => 0}
+        if Map.get(modes, id) == :fenced, do: Map.put(report, "fenced", true), else: report
+      end
     end
 
     # Plays an agent that held `runs` across the restart: answers `adopt` per `modes`
@@ -260,7 +265,7 @@ defmodule Archeto.Nodes.RecoveryTest do
           "proto" => 1,
           "caps" => caps,
           "capacity" => %{"suggestion" => 4},
-          "inventory" => %{"runs" => running(Enum.map(runs, & &1.id)), "retained" => []}
+          "inventory" => %{"runs" => running(Enum.map(runs, & &1.id), modes), "retained" => []}
         }
 
         {:ok, %{pid: pid}} = Registry.attach(node, self(), hello, tick_ms: :infinity)
@@ -480,6 +485,26 @@ defmodule Archeto.Nodes.RecoveryTest do
       assert {:ok, report} = Recovery.await(opts)
       assert report == %{run.id => :collected}
       refute_received {:adopt_called, _}
+    end
+
+    # bd-671hxe: a cluster controller fences a held run once the primary is away past its
+    # `restart_grace`; such a run is collected as a machine's killed one is, without a
+    # Worker started for it and without a warning (it is the expected outcome).
+    test "a run the node fenced is collected, with no Worker started and no warning" do
+      node = enroll!("adopt-fenced")
+      fenced = run!(node)
+      start_holding_agent(node, [fenced], %{fenced.id => :fenced})
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, report} = Recovery.await(adopt_opts(adopt_fun: never_adopt()))
+          assert report == %{fenced.id => :collected}
+        end)
+
+      refute_received {:adopt_called, _}
+      refute saw("adopt", fenced.id)
+      assert saw("recover", fenced.id)
+      refute log =~ "failed"
     end
 
     test "an agent that cannot adopt (no caps.run_adopt) has its run collected" do
