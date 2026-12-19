@@ -1,0 +1,16 @@
+#!/bin/sh
+# Compatibility link for installs that predate the Archeto rename (removed in R8).
+#
+# The old .deb shipped /usr/bin/wardmast-desktop. "Start at login" writes an XDG
+# autostart entry (dev.arbiter.desktop.desktop, named after the frozen bundle id)
+# whose Exec= is the path of the running binary, and the app only rewrites it
+# when it next starts. Without this link an upgraded install would have an
+# autostart entry pointing at a binary that no longer exists, and nothing would
+# launch at the next login.
+set -e
+
+if [ ! -e /usr/bin/wardmast-desktop ] && [ ! -L /usr/bin/wardmast-desktop ]; then
+  ln -s archeto-desktop /usr/bin/wardmast-desktop
+fi
+
+exit 0

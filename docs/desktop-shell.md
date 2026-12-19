@@ -55,7 +55,7 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   `src-tauri/release-bundle/` as the app's `release/` resource).
   `desktop/scripts/smoke.sh` then drives the *installed* app under `xvfb`:
   the release comes up and answers `/api/version`, the webview reports it
-  loaded the dashboard URL, `wardmast-desktop --quit` (the tray's Quit path) is
+  loaded the dashboard URL, `archeto-desktop --quit` (the tray's Quit path) is
   accepted, the app exits and the release's port stops answering. CI runs that
   against a real `mix release` (`build-linux` job); on macOS CI builds the app
   without bundling. Two things a CI runner lacks are supplied by the script, not
@@ -194,7 +194,7 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   deliberately well above that. A kill that lands mid-shutdown is still
   recoverable (the reconciler is the backstop, see its moduledoc), just noisier.
 * **Every** way out goes through `Shell::request_quit`: tray Quit, the
-  single-instance `quit` command (`wardmast-desktop --quit`) and an OS-level
+  single-instance `quit` command (`archeto-desktop --quit`) and an OS-level
   exit request. The last one (Cmd+Q, dock menu, logout, `RunEvent::ExitRequested`)
   used to let the event loop tear down on its own, skipping the prompt and
   orphaning the release. Now `Shell::on_exit_requested` returns
@@ -231,23 +231,23 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
 ## macOS app
 
 PKG 27 (bd-5oa113). The `desktop-macos` job in `.github/workflows/release.yml`
-turns a tagged release into `Wardmast-<version>-macos-arm64[-label].dmg`, attached
+turns a tagged release into `Archeto-<version>-macos-arm64[-label].dmg`, attached
 to the same GitHub Release as the tarballs. It needs `build` and `build-macos`
 and nothing needs it, so a failure turns the run red but never holds back the
 other artifacts.
 
 **Intel Macs (PKG 29, bd-8hri27).** The `desktop-macos-intel` job runs the same
 steps on `macos-15-intel` against the `darwin-x86_64` release from
-`build-macos-intel` and publishes `Wardmast-<version>-macos-x86_64[-label].dmg`.
+`build-macos-intel` and publishes `Archeto-<version>-macos-x86_64[-label].dmg`.
 It is a separate .dmg rather than a universal app: each download carries one
 architecture's OTP release (a universal app would ship both), and there is no
 cross-compilation of the Erlang runtime. Both .dmg files get a `.sha256`
-(`shasum -a 256 -c Wardmast-<version>-macos-<arch>[-label].dmg.sha256`) and use the
+(`shasum -a 256 -c Archeto-<version>-macos-<arch>[-label].dmg.sha256`) and use the
 same opt-in signing. The in-app updater already lists one tarball per platform
 (`darwin-arm64`, `darwin-x86_64`) in `update.json` and the shell picks the one
 matching its host.
 
-* **Contents.** `Wardmast.app` is the Tauri shell with the `darwin-arm64` release
+* **Contents.** `Archeto.app` is the Tauri shell with the `darwin-arm64` release
   published by `build-macos` under `Contents/Resources/release/` (fetched from
   the GitHub Release, checksum verified, staged by `scripts/stage-release.sh`).
   `tauri.macos.conf.json` (merged automatically on macOS) sets the minimum macOS
@@ -314,8 +314,8 @@ matching its host.
 ## Linux app
 
 PKG 22 (bd-a8ygv2). The `desktop-linux` job in `.github/workflows/release.yml`
-turns a tagged release into `Wardmast-<version>-linux-x86_64.deb` and
-`Wardmast-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
+turns a tagged release into `Archeto-<version>-linux-x86_64.deb` and
+`Archeto-<version>-linux-x86_64.AppImage` (each with a `.sha256`), attached to
 the same GitHub Release as the tarballs. It `needs: build` and nothing needs
 it, so a failed desktop build turns the run red without blocking or removing the
 server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
@@ -324,25 +324,25 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
 * **Data home and writable `RELEASE_TMP`.** With no `WARDMAST_DATA_HOME` /
   `ARB_DATA_HOME`, the shell resolves `~/.wardmast` (`shell-core/src/data_home.rs`),
   matching `Archeto.Env.data_home/0` and the `arb` CLI — no split-brain between
-  desktop and CLI. Because an installed `.deb` (`/usr/lib/Wardmast/release`) is
+  desktop and CLI. Because an installed `.deb` (`/usr/lib/Archeto/release`) is
   root-owned and an AppImage FUSE mount is read-only, the supervisor (and
   `rel/env.sh.eex` when `$RELEASE_ROOT` is unwritable) points `RELEASE_TMP` at
   `<data-home>/tmp`.
 * **Install:**
-  * **Debian / Ubuntu (`.deb`):** verify with `sha256sum -c Wardmast-<version>-linux-x86_64.deb.sha256`,
-    then `sudo apt install ./Wardmast-<version>-linux-x86_64.deb` (pulls
+  * **Debian / Ubuntu (`.deb`):** verify with `sha256sum -c Archeto-<version>-linux-x86_64.deb.sha256`,
+    then `sudo apt install ./Archeto-<version>-linux-x86_64.deb` (pulls
     `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`, and
     `libsecret-tools` for `secret-tool` per `tauri.linux.conf.json`).
   * **AppImage (any supported x86_64 distro):** verify with
-    `sha256sum -c Wardmast-<version>-linux-x86_64.AppImage.sha256`, then
-    `chmod +x Wardmast-<version>-linux-x86_64.AppImage && ./Wardmast-<version>-linux-x86_64.AppImage`.
+    `sha256sum -c Archeto-<version>-linux-x86_64.AppImage.sha256`, then
+    `chmod +x Archeto-<version>-linux-x86_64.AppImage && ./Archeto-<version>-linux-x86_64.AppImage`.
     Requires FUSE 2 (`libfuse2` on Ubuntu 22.04 / Fedora, `libfuse2t64` on
     Ubuntu 24.04+) or `APPIMAGE_EXTRACT_AND_RUN=1` in containers without
     `/dev/fuse`, plus `secret-tool` (`libsecret-tools` / `libsecret`) and a
     running Secret Service daemon unless `WARDMAST_CLOAK_KEY_REF` and
     `SECRET_KEY_BASE_REF` are set in the environment.
 * **Upgrade:**
-  * **`.deb`:** `sudo apt install ./Wardmast-<new-version>-linux-x86_64.deb`.
+  * **`.deb`:** `sudo apt install ./Archeto-<new-version>-linux-x86_64.deb`.
   * **`.AppImage`:** replace the `.AppImage` file, `chmod +x`, and launch it.
   * On launch, if an older desktop-managed release is still running on the same
     data home, `release_lock` drains it with `SIGTERM` and starts the new
@@ -382,7 +382,7 @@ server tarball. Both packages embed the `redhat/ubi8` x86_64 release under
   of spawning or boot-looping the release; clicking *Try again* re-runs the
   check.
 * **Supported distributions / glibc floor:**
-  The desktop binary (`wardmast-desktop`) and AppImage are built on **Ubuntu
+  The desktop binary (`archeto-desktop`) and AppImage are built on **Ubuntu
   22.04** (`x86_64`), setting a **glibc 2.35** floor and requiring
   `webkit2gtk-4.1` (`libsoup3`), `gtk3`, `libayatana-appindicator3`, and
   `secret-tool` (`libsecret`). Supported x86_64 distributions include Ubuntu
@@ -437,7 +437,7 @@ this is how the shell takes part.
   `shell_pid` and `shell_start`, so the CLI can tell a running shell from a record
   a past launch left behind). `appimage` and
   `macos-app` are updated in place. A **`.deb` is never overwritten by the
-  updater**: the banner and the CLI say `sudo apt install ./Wardmast-<tag>-linux-x86_64.deb`.
+  updater**: the banner and the CLI say `sudo apt install ./Archeto-<tag>-linux-x86_64.deb`.
   A server managed by `wardmast.service` (or a launchd job) is refused too, with
   `arb server deploy`.
 * **`update_hold.rs`: no relaunch while the database is restored.** A rollback that
@@ -494,21 +494,66 @@ this is how the shell takes part.
    macos, Tauri build on both, Linux `.deb` + `AppImage` smoke test against a
    real release).
 
-## Wardmast rename: bundle identifier and update continuity (bd-v5pxtz)
+## Archeto rename: product name, frozen ids and update continuity (bd-v5pxtz, ARC-R7)
 
-* The shell, window titles, tray menu, status page, `.desktop`/login-item
-  entries, `Wardmast.app`, `/usr/lib/Wardmast`, the `wardmast-desktop` binary
-  and the `Wardmast-<version>-…` release assets carry the Wardmast name.
-* **The bundle identifier stays `dev.arbiter.desktop`.** All user data already
-  lives under `~/.wardmast` / `~/Library/Application Support/Wardmast` and the
-  keychain service is `dev.arbiter.wardmast`, so nothing depends on the
-  identifier except the login-item label (`login_item::LABEL`), which names the
-  launchd plist / autostart file. Changing it would orphan the login items of
-  existing installs (a second, stale entry launching a path that no longer
-  exists) and needs a macOS run to verify a migration. The identifier is not
-  shown to users.
-* **Update continuity:** releases publish the signed manifest as
-  `wardmast-<tag>-update.json` and an identical `arbiter-<tag>-update.json`, so
-  builds that only look for the old name still find their next update; new
-  builds read the `wardmast-` name first and fall back to `arbiter-`.
-* **Icons:** no Wardmast icon exists in the repo, so the current icons are kept.
+* **What is Archeto now (R7).** The product name, window titles, tray menu,
+  status page, the `.desktop` autostart `Name=`, `Archeto.app`, `/usr/lib/Archeto`,
+  the `archeto-desktop` binary and the `Archeto-<version>-…` installers
+  (`.dmg`, `.deb`, `.AppImage`, each with a `.sha256`). `tauri.conf.json`
+  `productName`, the Cargo package and the packaging scripts are the source of
+  those names; `Archeto.DesktopRenameTest` pins them.
+* **Frozen, never renamed** (`docs/rename/archeto.md` §3, asserted by
+  `Archeto.DesktopRenameTest`): the bundle identifier `dev.arbiter.desktop`,
+  the keychain service `dev.arbiter.wardmast` (`credentials::SERVICE`) and the
+  login-item label `dev.arbiter.desktop` (`login_item::LABEL`). All user data
+  already lives under `~/.wardmast` / `~/Library/Application Support/Wardmast`,
+  so nothing depends on the identifier except the login item, which names the
+  launchd plist / autostart file. Changing any of them would orphan the login
+  items and keychain entries of existing installs. The identifier is not shown
+  to users. Only the keychain item's display label (`Archeto-<account>`,
+  `--label=Archeto`) follows the product name; lookups use service + account.
+* **Not part of R7 (install footprint, R5):** the data home
+  (`~/.wardmast`, `~/Library/Application Support/Wardmast`), `WARDMAST_*`
+  env vars, `wardmast.service` / `wardmast.pid` / `wardmast.env` and the
+  release start script `wardmast` in the release's `bin/` directory (the shim,
+  until R8). The shell keeps launching that script; the process guard also recognises an
+  `archeto` server process.
+* **Upgrading in place.**
+  * macOS: install `Archeto.app` over the old `Wardmast.app` (drag it to
+    Applications and remove the old one). Same bundle id, so the login item and
+    the keychain entries are the ones the old app made; the app rewrites the
+    login-item plist to the new executable path on its next start, so **open
+    Archeto once** after upgrading. Until then the plist still names
+    `Wardmast.app/Contents/MacOS/wardmast-desktop`: a drag-and-drop install that
+    leaves the old app in place launches the old app at login, and a Homebrew
+    cask upgrade (which removes `Wardmast.app`) leaves it pointing at a missing
+    binary. The Homebrew cask is `archeto-desktop` (`app "Archeto.app"`); the
+    old tap's `tap_migrations.json` moves cask users across.
+  * Debian / Ubuntu: the `.deb` is the `archeto` package and declares
+    `Conflicts: wardmast` / `Replaces: wardmast`, so `apt install` removes the
+    old package instead of installing beside it. The binary moves from
+    `/usr/bin/wardmast-desktop` to `/usr/bin/archeto-desktop`, and an
+    autostart entry written by the old app (`dev.arbiter.desktop.desktop`,
+    `Exec=/usr/bin/wardmast-desktop`) is only rewritten when the app next
+    starts, so the package's `postinst` leaves `/usr/bin/wardmast-desktop` as a
+    link to `archeto-desktop` (`postrm` removes it; both go in R8). "Start at
+    login" therefore keeps working across the upgrade; open Archeto once to
+    re-point the entry at the new path.
+  * AppImage via `install.sh`: `~/.local/bin/Archeto.AppImage` is installed and
+    an existing `~/.local/bin/Wardmast.AppImage` becomes a symlink to it, so an
+    autostart entry written by the old app (`Exec=` that path) still launches
+    the new build; the app rewrites the entry on that first start.
+* **Update continuity (the feed).** Releases publish every desktop installer
+  under both names for the shim window (until R8): canonical `Archeto-<version>-…`
+  plus a byte-identical `Wardmast-<version>-…` twin with a rewritten `.sha256`
+  (`scripts/release-desktop-legacy-names.sh`). `install.sh`, the Homebrew
+  renderer and the download page (`site/site.json` `asset_prefix`) resolve
+  `Archeto-` first; `install.sh` falls back to `Wardmast-`, so it also reads a
+  release cut before the rename, and an `install.sh` or cask from before the
+  rename still finds its asset in a new release. The in-app updater consumes the
+  server tarball and signed manifest, not the installers: the manifest is
+  published as `archeto-<tag>-update.json` with `wardmast-` and `arbiter-`
+  twins (R4), so a build that only looks for an older name still finds its next
+  update.
+* **Icons:** no Archeto desktop icon exists in the repo yet, so the current
+  icons are kept.
