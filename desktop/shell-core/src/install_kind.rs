@@ -125,7 +125,10 @@ mod tests {
     #[test]
     fn an_empty_appimage_var_is_not_an_appimage() {
         let exe = Path::new("/usr/bin/archeto-desktop");
-        assert_eq!(detect_with(false, Some(OsStr::new("")), Some(exe), false), "deb");
+        assert_eq!(
+            detect_with(false, Some(OsStr::new("")), Some(exe), false),
+            "deb"
+        );
     }
 
     #[test]
