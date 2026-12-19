@@ -1,6 +1,6 @@
 # Archeto user guide
 
-Archeto turns tickets into reviewed, merged code. You file a ticket, a
+Archeto turns tickets into reviewed, merged code, and works with Elixir repos today (Go, TypeScript and Python are next). You file a ticket, a
 **worker** (an AI coding agent) does the work in its own git worktree, a
 **review gate** checks the result, and the **merge queue** lands it. You watch
 from a dashboard in your browser or the desktop app, or from the `archeto`
@@ -15,6 +15,8 @@ directory you give it. Those are not part of this guide.
 
 | Page | Read it to |
 | --- | --- |
+| [Quick start](quick-start.md) | Go from install to your first merged ticket in about 15 minutes |
+| [Free and Pro](free-and-pro.md) | See what the free core includes and what the paid tiers will add |
 | [Install](install.md) | Put Archeto on a Mac, a Linux desktop, or a Linux server |
 | [First run](first-run.md) | Walk the setup wizard from an empty install to your first ticket |
 | [Repos and trackers](repos-and-trackers.md) | Register git repos and connect GitHub, GitLab, Jira, Linear or Shortcut |

@@ -46,13 +46,43 @@ defmodule Archeto.MarketingSiteTest do
     })
   end
 
-  test "committed site.json has all pricing and legal keys, all null", c do
+  defp null_launch_values(config) do
+    config
+    |> put_in(["pricing", "pro", "waitlist_url"], nil)
+    |> put_in(["legal", "privacy_url"], nil)
+    |> put_in(["legal", "contact_email"], nil)
+  end
+
+  test "committed site.json has no prices or checkout links, and no entity yet", c do
     for plan <- ~w(pro team), key <- ~w(checkout_url price) do
       assert c.config["pricing"][plan] |> Map.fetch!(key) == nil
     end
 
-    for key <- ~w(privacy_url terms_url entity),
+    for key <- ~w(terms_url entity),
         do: assert(Map.fetch!(c.config["legal"], key) == nil)
+  end
+
+  test "committed site.json carries the waitlist, privacy and support values", c do
+    assert c.config["pricing"]["pro"]["waitlist_url"] == "https://tally.so/r/0VMg0B"
+    assert c.config["legal"]["contact_email"] == "support@archeto.dev"
+    assert c.config["legal"]["privacy_url"] =~ "docs/privacy-policy.md"
+  end
+
+  test "the privacy policy uses the configured contact address and is out of DRAFT", c do
+    policy = File.read!(Path.join(@root, "docs/privacy-policy.md"))
+    assert policy =~ c.config["legal"]["contact_email"]
+    refute policy =~ "DRAFT"
+    refute policy =~ "[CONTACT EMAIL]"
+    assert policy =~ "Tally"
+    assert policy =~ "waitlist"
+  end
+
+  test "front page links Quick start, Free and Pro, the waitlist and support", c do
+    html = build!(c.config) |> Path.join("index.html") |> File.read!()
+    assert html =~ "docs/user/quick-start.md"
+    assert html =~ "docs/user/free-and-pro.md"
+    assert html =~ ~s(data-waitlist="pro" href="https://tally.so/r/0VMg0B")
+    assert html =~ "mailto:support@archeto.dev"
   end
 
   test "build emits marketing at /, download at /download/, and seo files", c do
@@ -131,7 +161,7 @@ defmodule Archeto.MarketingSiteTest do
     assert html =~ "View on GitHub"
   end
 
-  test "no third-party network references beyond github.com", c do
+  test "no third-party network references beyond github.com and the waitlist form", c do
     out = build!(c.config)
 
     for f <- ["index.html", "assets/marketing.css"] do
@@ -141,14 +171,15 @@ defmodule Archeto.MarketingSiteTest do
         Regex.scan(~r{(?:src|href|url\()\s*=?\s*["']?https?://([^/"'\s)]+)}, body)
         |> Enum.map(&Enum.at(&1, 1))
 
-      for h <- hosts, do: assert(h in ["github.com", "archeto.dev"], "#{f} references #{h}")
+      for h <- hosts,
+          do: assert(h in ["github.com", "archeto.dev", "tally.so"], "#{f} references #{h}")
     end
 
     refute File.read!(Path.join(out, "index.html")) =~ ~r/<script/i
   end
 
   test "null pricing/legal: coming soon, no buy links, no privacy/terms, plain copyright", c do
-    html = build!(c.config) |> Path.join("index.html") |> File.read!()
+    html = build!(null_launch_values(c.config)) |> Path.join("index.html") |> File.read!()
     assert html =~ ~s(id="plan-free")
     assert html =~ ~s(id="plan-pro")
     assert html =~ ~s(id="plan-team")
@@ -156,6 +187,7 @@ defmodule Archeto.MarketingSiteTest do
     refute html =~ "data-checkout"
     refute html =~ "data-waitlist"
     refute html =~ ~s(id="legal-privacy")
+    refute html =~ "mailto:"
     refute html =~ ~s(id="legal-terms")
     assert html =~ "© 2026 Archeto"
   end
@@ -215,7 +247,7 @@ defmodule Archeto.MarketingSiteTest do
   end
 
   test "null waitlist: no waitlist button" do
-    config = SiteBuild.load_config(Path.join(@site, "site.json"))
+    config = null_launch_values(SiteBuild.load_config(Path.join(@site, "site.json")))
     template = File.read!(Path.join(@site, "marketing.html.tmpl"))
     html = SiteBuild.render_marketing(config, template)
     refute html =~ "Join the waitlist"
