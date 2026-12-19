@@ -17,9 +17,9 @@ ok() { echo "ok: $*"; }
 make_bundle() {
   local dir="$1"
   mkdir -p "$dir/deb" "$dir/appimage"
-  printf 'fake-deb' >"$dir/deb/Wardmast_1.2.3_amd64.deb"
-  printf 'fake-appimage' >"$dir/appimage/Wardmast_1.2.3_amd64.AppImage"
-  chmod 0644 "$dir/appimage/Wardmast_1.2.3_amd64.AppImage"
+  printf 'fake-deb' >"$dir/deb/Archeto_1.2.3_amd64.deb"
+  printf 'fake-appimage' >"$dir/appimage/Archeto_1.2.3_amd64.AppImage"
+  chmod 0644 "$dir/appimage/Archeto_1.2.3_amd64.AppImage"
 }
 
 # --- 1. both .deb and .AppImage are packaged and checksummed ------------------
@@ -27,13 +27,13 @@ d="$root/ok"
 make_bundle "$d/bundle"
 "$script" "$d/bundle" "$d/out" "1.2.3" "x86_64" >"$d/stdout" 2>"$d/stderr"
 
-[ -f "$d/out/Wardmast-1.2.3-linux-x86_64.deb" ] \
-  && ok "deb named Wardmast-<version>-linux-x86_64.deb" || fail "missing deb"
-[ -f "$d/out/Wardmast-1.2.3-linux-x86_64.AppImage" ] \
-  && ok "AppImage named Wardmast-<version>-linux-x86_64.AppImage" || fail "missing AppImage"
-[ -x "$d/out/Wardmast-1.2.3-linux-x86_64.AppImage" ] \
+[ -f "$d/out/Archeto-1.2.3-linux-x86_64.deb" ] \
+  && ok "deb named Archeto-<version>-linux-x86_64.deb" || fail "missing deb"
+[ -f "$d/out/Archeto-1.2.3-linux-x86_64.AppImage" ] \
+  && ok "AppImage named Archeto-<version>-linux-x86_64.AppImage" || fail "missing AppImage"
+[ -x "$d/out/Archeto-1.2.3-linux-x86_64.AppImage" ] \
   && ok "AppImage is executable" || fail "AppImage not executable"
-(cd "$d/out" && sha256sum -c "Wardmast-1.2.3-linux-x86_64.deb.sha256" && sha256sum -c "Wardmast-1.2.3-linux-x86_64.AppImage.sha256") >/dev/null \
+(cd "$d/out" && sha256sum -c "Archeto-1.2.3-linux-x86_64.deb.sha256" && sha256sum -c "Archeto-1.2.3-linux-x86_64.AppImage.sha256") >/dev/null \
   && ok "sha256 files verify with relative paths" || fail "sha256 verification failed"
 
 # --- 2. missing AppImage fails loudly -----------------------------------------
