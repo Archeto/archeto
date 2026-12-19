@@ -349,18 +349,30 @@ defmodule Archeto.NodeAgent.Backend.K8sTest do
       assert graces == %{"arb-run-1" => 0, "arb-run-2" => 120}
     end
 
-    test "fence_all stops every live run with its grace period", env do
+    # bd-zeyh6x: the pod's emptyDir is the only copy of the tree, so a fence holds the pods (the
+    # controller deletes them `fence_hold_s` later; test/.../k8s/controller_test.exs).
+    test "fence_all holds every live run's pod: nothing is deleted yet", env do
       {:ok, "run-1"} = start!(1)
       running(env, 1)
       {:ok, "run-2"} = start!(2)
 
       assert :ok = Backend.K8s.fence_all()
+      assert deleted_pods(env) == []
+      assert Enum.sort(Backend.K8s.list_owned()) == ["run-1", "run-2"]
+    end
 
-      deleted =
-        for %{method: "DELETE", path: path, body: body} <- FakeK8sApi.requests(env.api),
-            do: {Path.basename(path), Jason.decode!(body)["gracePeriodSeconds"]}
+    test "a quiesce after a fence deletes the pod with its grace period at once", env do
+      {:ok, "run-1"} = start!(1)
+      running(env, 1)
 
-      assert Enum.sort(deleted) == [{"arb-run-1", 120}, {"arb-run-2", 120}]
+      assert :ok = Backend.K8s.fence_all()
+      assert :ok = Backend.K8s.quiesce("run-1")
+      assert deleted_pods(env) == [{"arb-run-1", 120}]
+    end
+
+    defp deleted_pods(env) do
+      for %{method: "DELETE", path: path, body: body} <- FakeK8sApi.requests(env.api),
+          do: {Path.basename(path), Jason.decode!(body)["gracePeriodSeconds"]}
     end
 
     test "signal and exit_ack reach the controller", env do

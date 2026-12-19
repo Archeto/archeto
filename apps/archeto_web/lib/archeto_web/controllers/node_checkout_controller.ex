@@ -24,12 +24,14 @@ defmodule ArchetoWeb.NodeCheckoutController do
   All are authorized the same way: the run must be one **this node's session
   holds** (`Archeto.Nodes.Session.checkout_context/2`), so a node can neither read
   nor write another node's run, and the path it names is a run id, never a path.
-  Every other answer is a `404`.
+  Every other answer is a `404`. The two upload endpoints (`checkout`, `transcripts`) also
+  take a **cluster** node's snapshotter upload for a run whose live row names that node but
+  whose stream this session lost in a primary restart (`Archeto.Nodes.Salvage`, bd-zeyh6x).
   """
 
   use ArchetoWeb, :controller
 
-  alias Archeto.Nodes.{Agent, Checkout, Registry, Session, Transcripts}
+  alias Archeto.Nodes.{Agent, Checkout, Registry, Salvage, Session, Transcripts}
 
   require Logger
 
@@ -135,7 +137,7 @@ defmodule ArchetoWeb.NodeCheckoutController do
   def transcripts(conn, %{"run" => run}), do: upload(conn, run, :transcripts)
 
   defp upload(conn, run, kind) do
-    case authorize(conn, run) do
+    case authorize_upload(conn, run) do
       # A reviewer's clone is read-only (bd-cgdhlu): it has no work to hand back.
       {:ok, _pid, %{read_only?: true}} when kind == :checkout ->
         error(conn, 403, "This run's checkout is read-only")
@@ -269,6 +271,31 @@ defmodule ArchetoWeb.NodeCheckoutController do
   end
 
   # ---- shared ----------------------------------------------------------------------
+
+  # The two upload endpoints also take a cluster node's snapshotter upload for a run the session
+  # holds no stream for (a restarted primary): `Archeto.Nodes.Salvage` (bd-zeyh6x). The seed and
+  # session reads do not.
+  defp authorize_upload(conn, run) do
+    case authorize(conn, run) do
+      {:ok, _pid, _ctx} = ok -> ok
+      :error -> salvage(conn, run)
+    end
+  end
+
+  defp salvage(conn, run) do
+    node = conn.assigns[:current_node]
+
+    with true <- is_binary(run) and Regex.match?(@run_re, run),
+         true <- not is_nil(node),
+         pid when is_pid(pid) <- Registry.lookup(node.id),
+         {:ok, ctx} <- Salvage.context(pid, run) do
+      {:ok, pid, ctx}
+    else
+      _ -> :error
+    end
+  catch
+    :exit, _ -> :error
+  end
 
   defp authorize(conn, run) do
     node = conn.assigns[:current_node]

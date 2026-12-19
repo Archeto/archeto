@@ -51,7 +51,7 @@ defmodule Archeto.NodeAgent.K8s.PodConfig do
 
   @resource_names ~w(cpu memory ephemeral-storage)
   @toleration_keys ~w(key operator value effect tolerationSeconds)
-  @timeout_keys ~w(schedule_s pull_s boot_s grace_s retain_failed_s gate_timeout_s)
+  @timeout_keys ~w(schedule_s pull_s boot_s grace_s retain_failed_s gate_timeout_s fence_hold_s)
   @max_wall_s 31_536_000
 
   @defaults %{

@@ -871,6 +871,44 @@ defmodule Archeto.Nodes.SessionTest do
       assert {:ok, _} = Task.await(waiter)
     end
 
+    # bd-zeyh6x: a cluster pod never reports `retained`; its salvage upload is its own and the
+    # recovery is settled by the pod's `exit`, however long (within the caller's budget) the
+    # final upload takes.
+    test "a cluster run being quiesced is settled by its exit, not by a retained report", %{
+      node: node,
+      clock: c
+    } do
+      params =
+        hello(%{
+          "kind" => "cluster",
+          "caps" => %{"backend" => "k8s"},
+          "runs" => [%{"id" => "r1", "state" => "running"}]
+        })
+
+      {:ok, %{pid: pid}} = attach(node, c, self(), params)
+
+      waiter = Task.async(fn -> Session.recover(pid, "r1", @ctx, 5_000) end)
+      _ = Session.snapshot(pid)
+      refute Task.yield(waiter, 50)
+      refute_received {:node_session, {:push, "recover", _}}
+
+      Session.node_event(pid, "exit", %{"run" => "r1", "status" => 255, "cancelled" => true})
+      assert {:ok, %{agent: %{"settled" => "exit"}}} = Task.await(waiter)
+      assert %{} = Session.claims(pid) |> Map.drop(["r1"])
+    end
+
+    test "a cluster run whose pod already exited is settled at once", %{node: node, clock: c} do
+      params =
+        hello(%{
+          "kind" => "cluster",
+          "caps" => %{"backend" => "k8s"},
+          "runs" => [%{"id" => "r1", "state" => "exited", "exited" => true}]
+        })
+
+      {:ok, %{pid: pid}} = attach(node, c, self(), params)
+      assert {:ok, %{agent: %{"settled" => "exited"}}} = Session.recover(pid, "r1", @ctx, 1_000)
+    end
+
     test "recover_abort withdraws a recovery that ran out of budget", %{node: node, clock: c} do
       {:ok, %{pid: pid}} = attach(node, c)
       Session.node_event(pid, "retained", retained_report("r1"))

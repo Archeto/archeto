@@ -38,7 +38,8 @@ defmodule Archeto.NodeAgent.Connection do
     payload}` here, and this process puts them on the channel (`stdout` as a binary
     `StdoutFrame`). On `hello_ok` every run is re-attached (it resends what the
     primary has not acknowledged), runs the primary does not know are quiesced, and
-    on any loss the runs are detached; a **fence** also stops every run (§10.1). Each
+    on any loss the runs are detached; a **fence** also stops every run (§10.1; a cluster
+    backend holds its pods for `fence_hold_s` first, bd-zeyh6x). Each
     of these is a backend hook (`attach_all/1`, `quiesce/1`, `detach_all/0`,
     `fence_all/0`, …), as are the `hello` and `hb` payloads, so this module names no
     backend: the machine's are `Archeto.NodeAgent.Backend.Podman`, a cluster
