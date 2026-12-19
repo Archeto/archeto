@@ -622,44 +622,26 @@ defmodule ArchetoWeb.RemoteClusterTest do
       refute Nodes.boot_epoch() == old
     end
 
-    # The Worker side of `Dispatch.adopt/2`, minus the ticket and the spawn's primary half: a
-    # Worker started to adopt the run takes the handle the node hands over.
-    defp worker_adopt(node_id) do
-      fn %Run{} = run, attempt_opts ->
-        {:ok, w} =
-          Worker.start(
-            task_id: run.task_id,
-            repo: "arbiter",
-            meta: %{adopt: Adoption.adopt_info(run)}
-          )
+    # `Dispatch.adopt/2`'s spawn, minus the ticket: the adopting Worker's own
+    # `ClaudeSession.start/1` with `adopt:`, its primary half (egress, image plan, published
+    # CLI) stood in for as for a placement, the node as `Overview` lists it.
+    defp spawn_adopt(ctx, node_id) do
+      for key <- [:worker_container_available, :worker_container_network_available],
+          do: put_env_restoring(:archeto, key, true)
 
-        case Executor.adopt(node_id, %{"run" => run.id, "bridges" => []},
-               owner: w,
-               adopt_timeout_ms: Keyword.get(attempt_opts, :adopt_timeout_ms)
-             ) do
-          {:ok, %{handle: handle, stdout_start: start}} ->
-            args = %{
-              exec: "claude",
-              argv: ["claude"],
-              cd: System.tmp_dir!(),
-              env: [],
-              remote: %{
-                node: node_id,
-                request: %{},
-                run_id: run.id,
-                prepared: handle,
-                stdout_start: start
-              }
-            }
+      worktree = worktree!(ctx)
 
-            config =
-              ClaudeSession.build_session_config(run.task_id, nil,
-                provider: "claude",
-                redact_values: [],
-                argv: ["claude"]
-              )
+      fn %Run{} = run, opts ->
+        info = Adoption.adopt_info(run)
+        {:ok, w} = Worker.start(task_id: run.task_id, repo: "arbiter", meta: %{adopt: info})
+        adopt = Map.put(info, :timeout_ms, Keyword.get(opts, :adopt_timeout_ms))
 
-            {:ok, ^handle} = GenServer.call(w, {:__claude_session_open__, args, config})
+        session_opts =
+          [owner: w, adopt: adopt] ++ remote_session_opts(ctx, worktree, run.task_id, node_id)
+
+        case ClaudeSession.start(session_opts) do
+          {:ok, {:remote, _}} ->
+            _ = Worker.advance(w, :claude)
             {:ok, %{worker_pid: w}}
 
           {:error, reason} ->
@@ -667,6 +649,62 @@ defmodule ArchetoWeb.RemoteClusterTest do
             {:error, reason}
         end
       end
+    end
+
+    # The ticket's private clone the run was placed from (the markers `PrivateClone` reads).
+    defp worktree!(ctx) do
+      repo = Path.join(ctx.home, "primary-home")
+      File.mkdir_p!(Path.join(repo, "lib"))
+      git!(repo, ["init", "-q", "-b", "main"])
+      git!(repo, ["config", "user.email", "t@example.com"])
+      git!(repo, ["config", "user.name", "t"])
+      File.write!(Path.join(repo, "lib/a.txt"), "a\n")
+      git!(repo, ["add", "-A"])
+      git!(repo, ["commit", "-q", "-m", "base"])
+      git!(repo, ["checkout", "-q", "-b", "arbiter/e2e"])
+      git!(repo, ["config", "arbiter.mainRepo", repo])
+      git!(repo, ["config", "arbiter.branch", "arbiter/e2e"])
+      repo
+    end
+
+    defp git!(dir, args) do
+      {out, 0} =
+        System.cmd("git", args,
+          cd: dir,
+          env: [{"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_SYSTEM", "/dev/null"}],
+          stderr_to_stdout: true
+        )
+
+      out
+    end
+
+    defp remote_session_opts(ctx, worktree, task_id, node_id) do
+      alias Archeto.Agents.SecurityPolicy
+
+      sockets = Path.join(ctx.home, "sockets")
+      File.mkdir_p!(sockets)
+      proxy = Path.join(sockets, "proxy.sock")
+      bridge = Path.join(sockets, "arb.sock")
+      File.write!(proxy, "")
+      File.write!(bridge, "")
+
+      egress = fn _opts ->
+        {:ok, [proxy_socket: proxy, proxy_port: 38_001, bridges: [{38_002, bridge}]], "rtest"}
+      end
+
+      [
+        worktree_path: worktree,
+        command: ["sh", "-c", ~s(exec "$@" < /dev/null), "sh", "/opt/arbiter/cli/claude"],
+        env: [{"CLAUDE_CODE_OAUTH_TOKEN", "tok"}, {"ARB_WORKER_BEAD_ID", task_id}],
+        security:
+          SecurityPolicy.merge(SecurityPolicy.base(), %{"sandbox" => %{"backend" => "podman"}}),
+        provider: "claude",
+        image: "localhost/arbiter-dev/beam:abc123",
+        publish: [stub: fn _ -> {:ok, %{ref: @canary_image}} end],
+        egress: egress,
+        arb_token: "arb-tok",
+        node: Overview.get(node_id)
+      ]
     end
 
     defp recover!(ctx, adopt_fun) do
@@ -706,11 +744,12 @@ defmodule ArchetoWeb.RemoteClusterTest do
       lease_held!()
       run = left_to_node!(ctx, node_id, "line-1")
       uid = pod_uid(ctx, run)
+      adopt_fun = spawn_adopt(ctx, node_id)
 
       restart_primary!()
       Phoenix.PubSub.subscribe(Archeto.PubSub, "worker:" <> run.task_id)
 
-      assert {:ok, report} = recover!(ctx, worker_adopt(node_id))
+      assert {:ok, report} = recover!(ctx, adopt_fun)
       assert report == %{run.id => :adopted}
 
       # a new Worker owns the run's row; the pod is the one placed before the restart, and
@@ -718,7 +757,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
       run_id = run.id
       adopter = Worker.whereis(run.task_id)
       assert is_pid(adopter)
-      assert %{run_id: ^run_id} = Worker.state(adopter)
+      assert %{run_id: ^run_id, state: :working} = Worker.state(adopter)
       assert rows_for(run.task_id) == [run.id]
       assert %{state: :working, outcome: nil} = Ash.get!(Run, run.id)
       assert pod_uid(ctx, run) == uid
@@ -776,6 +815,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
 
       lease_held!()
       run = left_to_node!(ctx, node_id, "line-1")
+      spawn = spawn_adopt(ctx, node_id)
       restart_primary!()
       Agent.update(skew, fn _ -> 600 end)
 
@@ -783,7 +823,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
 
       adopt = fn r, opts ->
         send(test, :adopt_called)
-        worker_adopt(node_id).(r, opts)
+        spawn.(r, opts)
       end
 
       assert {:ok, report} = recover!(ctx, adopt)
