@@ -135,8 +135,9 @@ be private behind something the probe cannot see).
   `MIX_HOME`. The composed image is the release base plus the CLIs, so a run in it has the base's
   tools (git, build-essential, chromium, `arb` with its own Erlang off `PATH`), the agent CLIs and
   `arb`, but no `mix` and no `node` of the repo's pinned version. A repo whose work needs its
-  language toolchain needs a run image built by a primary with podman (pushed to the same
-  `nodes.registry`) until a toolchain layer can be composed too.
+  language toolchain needs a server with a builder (a primary outside the cluster, which builds
+  the toolchain layer with podman) until a toolchain layer can be composed too: a server in a pod
+  composes its own run image and does not take one a primary pushed.
 * **No warm deps seed.** `deps`/`_build` start cold (the seed layer is skipped, and says so).
 * **No `agy --version` smoke run.** The primary runs the copied `agy` once at build time; a pod
   cannot run anything in the image, so the base's platform must match the CLI set's instead.
