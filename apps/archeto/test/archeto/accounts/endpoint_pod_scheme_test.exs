@@ -27,7 +27,9 @@ defmodule Archeto.Accounts.EndpointPodSchemeTest do
 
   test "pod mode accepts https://" do
     Application.put_env(:archeto, PodMode, enabled: true)
-    assert {:ok, _} = Endpoint.validate_config(%{@http | "base_url" => "https://llm.corp.example"})
+
+    assert {:ok, _} =
+             Endpoint.validate_config(%{@http | "base_url" => "https://llm.corp.example"})
   end
 
   test "outside pod mode http:// is still accepted" do
