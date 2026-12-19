@@ -628,6 +628,34 @@ defmodule ArchetoWeb.Api.ServerControllerTest do
     end
   end
 
+  describe "GET /api/server/pod_mode" do
+    setup do
+      prior = Application.get_env(:archeto, Archeto.PodMode)
+
+      on_exit(fn ->
+        if prior,
+          do: Application.put_env(:archeto, Archeto.PodMode, prior),
+          else: Application.delete_env(:archeto, Archeto.PodMode)
+      end)
+    end
+
+    test "is empty outside pod mode", %{conn: conn} do
+      Application.put_env(:archeto, Archeto.PodMode, enabled: false)
+      resp = conn |> get("/api/server/pod_mode") |> json_response(200)
+      assert %{"enabled" => false, "checks" => []} = resp
+    end
+
+    test "lists the pod-mode rows in pod mode", %{conn: conn} do
+      Application.put_env(:archeto, Archeto.PodMode, enabled: true, env: %{})
+      resp = conn |> get("/api/server/pod_mode") |> json_response(200)
+      assert %{"enabled" => true, "checks" => checks} = resp
+      ids = Enum.map(checks, & &1["id"])
+      assert "screenshots" in ids
+      assert "pty_sessions" in ids
+      assert Enum.find(checks, &(&1["id"] == "pty_sessions"))["status"] == "warn"
+    end
+  end
+
   describe "GET /api/server/worker_tmp" do
     test "reports the worker temp root, its filesystem and size", %{conn: conn} do
       resp = conn |> get("/api/server/worker_tmp") |> json_response(200)

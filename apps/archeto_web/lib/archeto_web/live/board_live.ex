@@ -293,6 +293,11 @@ defmodule ArchetoWeb.BoardLive do
 
   # ---- the Needs-attention swimlane ------------------------------------------
 
+  def handle_event("dismiss_alert", %{"id" => id}, socket) when is_binary(id) do
+    _ = Archeto.Alerts.dismiss(id, Archeto.Actor.current())
+    {:noreply, socket}
+  end
+
   def handle_event("toggle_attention_lane", _params, socket),
     do: {:noreply, socket |> update(:lane_open, &(not &1)) |> push_lane_pref()}
 
@@ -1288,6 +1293,16 @@ defmodule ArchetoWeb.BoardLive do
                 >
                   {alert.detail}
                 </span>
+                <button
+                  :if={alert.owner == :operator}
+                  id={"dismiss-alert-#{alert.id}"}
+                  type="button"
+                  phx-click="dismiss_alert"
+                  phx-value-id={alert.id}
+                  class="self-start text-[11px] font-medium text-[var(--text-secondary)] underline decoration-dotted hover:text-[var(--text-title)] transition-colors"
+                >
+                  Dismiss
+                </button>
               </div>
 
               <.link

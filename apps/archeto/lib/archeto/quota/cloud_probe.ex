@@ -650,6 +650,11 @@ defmodule Archeto.Quota.CloudProbe do
       CredentialWatchdog.mark_recovered(adapter, state.credential_watchdog, :usage_poll)
     end
 
+    # The watchdog's marks are in memory: after a restart it holds none, so a
+    # `:usage_poll` alert raised before it could never clear through the cast
+    # above. A healthy poll is itself the evidence, so clear it directly.
+    CoordinatorNotifier.credential_restored(%{workspace_id: nil}, adapter, :usage_poll)
+
     if hold_open? do
       CredentialWatchdog.mark_recovered(adapter, state.credential_watchdog, :worker_report)
       AuthHold.recovered(adapter, state.auth_hold)

@@ -2,7 +2,7 @@
 # Smoke test for the built desktop app: it must start a real release, open the
 # dashboard in its window, and stop the release when asked to Quit.
 #
-#   desktop/scripts/smoke.sh <wardmast-desktop-binary> [release-dir]
+#   desktop/scripts/smoke.sh <archeto-desktop-binary> [release-dir]
 #
 # With no release-dir the app falls back to its bundled `release/` resource,
 # which is what an installed package does. On Linux without a $DISPLAY the app
@@ -17,7 +17,7 @@
 # can click: SHELL_QUIT_ANSWER defaults to `yes`. Everything the app and release
 # write goes under a private temp dir.
 #
-# On macOS `<wardmast-desktop-binary>` is the .app's Contents/MacOS executable
+# On macOS `<archeto-desktop-binary>` is the .app's Contents/MacOS executable
 # and nothing is wrapped in xvfb. Set SMOKE_EXPECT_DATA_HOME=<dir> to also
 # assert where the release put its data: once it answers, <dir> must hold the
 # shell's `desktop-release.json` pidfile and no stray `~/.wardmast` may exist
@@ -27,11 +27,11 @@
 # Steps, each of which fails the script with a message:
 #   1. the app starts and the release answers GET /api/version;
 #   2. the webview reports it loaded the dashboard URL;
-#   3. `wardmast-desktop --quit` (the same path as the tray's Quit) is accepted;
+#   3. `archeto-desktop --quit` (the same path as the tray's Quit) is accepted;
 #   4. the app exits and the release's port stops answering.
 set -euo pipefail
 
-bin="${1:?usage: smoke.sh <wardmast-desktop-binary> [release-dir]}"
+bin="${1:?usage: smoke.sh <archeto-desktop-binary> [release-dir]}"
 release="${2:-}"
 bin="$(cd "$(dirname "$bin")" && pwd)/$(basename "$bin")"
 [ -x "$bin" ] || { echo "SMOKE FAIL: $bin is not executable" >&2; exit 1; }
@@ -61,6 +61,14 @@ fail() {
   echo "SMOKE FAIL: $*" >&2
   echo "--- app output ---" >&2
   tail -n 60 "$work/app.log" >&2 || true
+  # The release's own stdout/stderr is written under the data home, not app.log.
+  for dir in "${HOME:-/nonexistent}/.archeto" "${HOME:-/nonexistent}/.wardmast" "${HOME:-/nonexistent}/.local/share/archeto" "${HOME:-/nonexistent}/.local/share/wardmast"; do
+    [ -d "$dir" ] || continue
+    for f in $(find "$dir" -maxdepth 3 -type f \( -name '*.log' -o -name 'erl_crash.dump' \) 2>/dev/null | head -5); do
+      echo "--- ${f} ---" >&2
+      tail -n 60 "$f" >&2 || true
+    done
+  done
   exit 1
 }
 

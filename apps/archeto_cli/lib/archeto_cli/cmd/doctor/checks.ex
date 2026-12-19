@@ -181,6 +181,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     |> Kernel.++(if darwin?, do: Darwin.checks(darwin_opts(opts, platform)), else: [])
     |> Kernel.++(ProviderClis.checks(platform["clis"], platform["path_source"]))
     |> Kernel.++(CaptureRunner.checks(platform["capture_runner"]))
+    |> Kernel.++(pod_mode_checks())
     |> Enum.sort_by(&group_rank(&1.group))
     |> collapse_skipped()
   end
@@ -1710,6 +1711,54 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
         unknown_result("object store", other)
     end
   end
+
+  # Emitted outside `registry/1`: outside pod mode (or against a server that predates the
+  # endpoint) there are no rows at all, so it has no fixed id to count.
+  defp pod_mode_checks do
+    check_pod_mode()
+    |> Enum.map(fn r -> tag_one(r, "pod_mode." <> slug(r.name), :core, nil) end)
+  end
+
+  # K8S-14 (bd-7n30mb): in pod mode the server reports its pod-specific rows (screenshot
+  # capture feasibility, PTY sessions unsupported, install id source). Outside pod mode, and
+  # against a server that predates the endpoint, there is nothing to say: no rows.
+  defp check_pod_mode do
+    case Client.get("/api/server/pod_mode") do
+      {:ok, %{"enabled" => true, "checks" => checks}} when is_list(checks) ->
+        Enum.map(checks, &pod_mode_result/1)
+
+      {:ok, _} ->
+        []
+
+      {:error, %Client.Error{kind: :http, status: 404}} ->
+        []
+
+      {:error, %Client.Error{kind: :http, status: status} = err} when status != 404 ->
+        [server_error_result("pod mode", err)]
+
+      other ->
+        [unknown_result("pod mode", other)]
+    end
+  end
+
+  @pod_mode_names %{
+    "screenshots" => "pod mode: screenshots",
+    "pty_sessions" => "pod mode: PTY sessions",
+    "install_id" => "pod mode: install id"
+  }
+
+  defp pod_mode_result(%{"id" => id} = row) do
+    %Result{
+      name: Map.get(@pod_mode_names, id, "pod mode: " <> id),
+      status: pod_mode_status(row["status"]),
+      detail: row["detail"],
+      hint: row["hint"]
+    }
+  end
+
+  defp pod_mode_status("ok"), do: :ok
+  defp pod_mode_status("fail"), do: :fail
+  defp pod_mode_status(_), do: :warn
 
   # BND-11: configured self-hosted forge hosts reachable with the forge CA bundle.
   defp check_forge_reach do

@@ -153,6 +153,7 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       {{"get", "/api/server/forge_reach"}, {%{"ca_present" => true, "hosts" => []}, 200}},
       {{"get", "/api/server/object_store"},
        {%{"backend" => "local", "status" => "ok", "detail" => "probe ok"}, 200}},
+      {{"get", "/api/server/pod_mode"}, {%{"enabled" => false, "checks" => []}, 200}},
       {{"get", "/api/server/worker_trust"},
        {%{"checked" => 1, "untrusted" => [], "profile_present" => true}, 200}},
       {{"get", "/api/server/claude_credentials"}, {%{"checked" => 1, "missing" => []}, 200}},
@@ -462,6 +463,50 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       assert bad.status == :fail
       assert bad.detail =~ "AccessDenied"
       assert bad.hint =~ "WARDMAST_OBJECT_STORE_"
+    end
+
+    test "pod_mode adds no rows outside pod mode or against a server without the endpoint" do
+      stub_healthy([])
+      assert Checks.run() |> Enum.filter(&String.starts_with?(&1.name, "pod mode")) == []
+
+      stub_healthy([{{"get", "/api/server/pod_mode"}, {%{"error" => "nope"}, 404}}])
+      assert Checks.run() |> Enum.filter(&String.starts_with?(&1.name, "pod mode")) == []
+    end
+
+    test "pod_mode shows the screenshot, PTY and install-id rows with their severity" do
+      stub_healthy([
+        {{"get", "/api/server/pod_mode"},
+         {%{
+            "enabled" => true,
+            "checks" => [
+              %{
+                "id" => "screenshots",
+                "status" => "warn",
+                "detail" =>
+                  "screenshot capture is refused in this pod: bubblewrap (bwrap) is not installed",
+                "hint" => "needs user namespaces"
+              },
+              %{
+                "id" => "pty_sessions",
+                "status" => "warn",
+                "detail" => "coordinator PTY sessions are unsupported in pod mode",
+                "hint" => nil
+              },
+              %{"id" => "install_id", "status" => "ok", "detail" => "from config", "hint" => nil}
+            ]
+          }, 200}}
+      ])
+
+      rows = Checks.run() |> Enum.filter(&String.starts_with?(&1.name, "pod mode"))
+
+      assert Enum.map(rows, &{&1.name, &1.status}) == [
+               {"pod mode: screenshots", :warn},
+               {"pod mode: PTY sessions", :warn},
+               {"pod mode: install id", :ok}
+             ]
+
+      assert hd(rows).detail =~ "refused"
+      assert hd(rows).hint =~ "user namespaces"
     end
 
     test "a transport error is a warn too" do

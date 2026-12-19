@@ -50,7 +50,14 @@ defmodule Archeto.Release.InstallKindTest do
     refute InstallKind.in_app_updatable?()
     assert InstallKind.desktop?()
     text = InstallKind.update_instructions("v2.0.0")
-    assert text =~ "sudo apt install ./Wardmast-v2.0.0-linux-x86_64.deb"
+    assert text =~ "sudo apt install ./Archeto-v2.0.0-linux-x86_64.deb"
+  end
+
+  test "an .rpm is managed by dnf and says how to update", %{home: home} do
+    record(home, %{kind: "rpm"})
+    refute InstallKind.in_app_updatable?()
+    text = InstallKind.update_instructions("v2.0.0")
+    assert text =~ "sudo dnf install ./Archeto-v2.0.0-linux-x86_64.rpm"
   end
 
   test "a live shell does not make it a desktop install when a service manager owns the server",

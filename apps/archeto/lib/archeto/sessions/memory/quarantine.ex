@@ -79,6 +79,7 @@ defmodule Archeto.Sessions.Memory.Quarantine do
          :ok <- File.rename(source, target) do
       annotate(target, basename, verdict)
       Verdicts.delete(memory_root, basename)
+      Archeto.PodMode.MemoryMirror.changed()
       {:ok, name}
     end
   end
@@ -262,7 +263,7 @@ defmodule Archeto.Sessions.Memory.Quarantine do
   defp remove_quarantined(memory_root, name) do
     case File.rm(Path.join(dir(memory_root), name)) do
       :ok ->
-        :ok
+        Archeto.PodMode.MemoryMirror.changed()
 
       {:error, reason} ->
         Logger.warning(
