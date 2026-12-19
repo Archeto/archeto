@@ -64,11 +64,13 @@ defmodule Archeto.Test.FakeOciRegistry do
 
   @doc """
   Make `{method, kind}` (`kind` one of `:manifest`, `:blob`, `:upload`, `:token`) answer
-  `status`/`body`. `{{authorization}}` in `body` is replaced with the request's own
-  Authorization header, as a misbehaving proxy might echo it.
+  `status`/`body` (and `headers`, if given). `{{authorization}}` in `body` is replaced
+  with the request's own Authorization header, as a misbehaving proxy might echo it.
   """
-  def fail(agent, host, route, {status, body}),
-    do: update(agent, host, &put_in(&1, [:fail, route], {status, body}))
+  def fail(agent, host, route, {status, body}), do: fail(agent, host, route, {status, body, []})
+
+  def fail(agent, host, route, {status, body, headers}),
+    do: update(agent, host, &put_in(&1, [:fail, route], {status, body, headers}))
 
   @doc "Forget every token issued so far (they expire)."
   def revoke_tokens(agent, host), do: update(agent, host, &Map.put(&1, :tokens, %{}))
@@ -484,9 +486,13 @@ defmodule Archeto.Test.FakeOciRegistry do
       nil ->
         :ok
 
-      {status, body} ->
+      {status, body, headers} ->
         auth = List.first(Plug.Conn.get_req_header(conn, "authorization")) || ""
-        conn |> send(status, String.replace(body, "{{authorization}}", auth)) |> halted()
+
+        conn
+        |> Plug.Conn.merge_resp_headers(headers)
+        |> send(status, String.replace(body, "{{authorization}}", auth))
+        |> halted()
     end
   end
 

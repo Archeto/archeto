@@ -406,6 +406,124 @@ defmodule Archeto.Worker.Image.RegistryClientTest do
       assert Map.has_key?(FakeOciRegistry.blobs(ctx.agent, "registry.test", @repo), digest("b"))
     end
 
+    # Review of bd-iy285l: the text was cut (300 or 500 characters) before it was
+    # scrubbed, so a secret straddling the cut left its start behind.
+    test "a credential straddling where the error text is cut leaves none of itself", ctx do
+      FakeOciRegistry.fail(
+        ctx.agent,
+        "registry.test",
+        {"POST", :upload},
+        {500, String.duplicate("x", 295) <> @password <> " and more"}
+      )
+
+      with_target(ctx, fn session ->
+        assert {:error, {:http_status, 500, detail}} =
+                 RegistryClient.upload(session, digest("b"), {:binary, "b"})
+
+        refute detail =~ String.slice(@password, 0, 5)
+      end)
+
+      b64 = Base.encode64("bot:" <> @password)
+      message = String.duplicate("y", 480) <> " " <> b64
+      errors = Jason.encode!(%{"errors" => [%{"code" => "DENIED", "message" => message}]})
+      FakeOciRegistry.fail(ctx.agent, "registry.test", {"POST", :upload}, {500, errors})
+
+      with_target(ctx, fn session ->
+        assert {:error, {:http_status, 500, detail}} =
+                 RegistryClient.upload(session, digest("b"), {:binary, "b"})
+
+        refute detail =~ String.slice(b64, 0, 6)
+      end)
+    end
+
+    test "a long secret cut off where the error body stops being read is not left behind",
+         ctx do
+      long = "L0ng-" <> String.duplicate("p", 1_895)
+
+      assert {:error, {:http_status, 500, detail}} =
+               basic_blob_error(ctx, long, String.duplicate("x", 250) <> long <> " trailing")
+
+      refute detail =~ "L0ng-ppp"
+    end
+
+    test "a password the registry echoes JSON-escaped is scrubbed in that form too", ctx do
+      password = ~S(pa"ss\word-ESCAPED-123)
+      escaped = password |> Jason.encode!() |> String.slice(1..-2//1)
+      # Cut short, so not JSON: shown as it came.
+      body = ~s({"errors":[{"code":"UNAUTHORIZED","message":"bad login ) <> escaped
+
+      assert {:error, {:http_status, 500, detail}} = basic_blob_error(ctx, password, body)
+      refute detail =~ "ESCAPED-123"
+    end
+
+    test "error entries of an unexpected shape are shown, not a crash", ctx do
+      FakeOciRegistry.fail(
+        ctx.agent,
+        "registry.test",
+        {"POST", :upload},
+        {500, ~s({"errors":["plain",{"code":{"nested":1},"message":["m"]},3]})}
+      )
+
+      with_target(ctx, fn session ->
+        assert {:error, {:http_status, 500, detail}} =
+                 RegistryClient.upload(session, digest("b"), {:binary, "b"})
+
+        assert detail =~ "plain"
+      end)
+    end
+
+    test "a token realm that is not an http(s) URL is refused, not requested", ctx do
+      FakeOciRegistry.add(ctx.agent, "odd.test",
+        auth: :bearer,
+        anonymous_pull: true,
+        realm: "httpx://odd.test/token"
+      )
+
+      assert {:error, {:denied, 401}} =
+               RegistryClient.open("odd.test", @base_repo, req_options: ctx.req)
+
+      refute Enum.any?(FakeOciRegistry.requests(ctx.agent, "odd.test"), &(&1.path == "/token"))
+    end
+
+    # A TLS-terminating proxy that names a plain-http upload URL, or a registry naming
+    # another host: the private CLI layer is not sent there, in clear or to a stranger.
+    test "an upload location on another origin is refused before the layer is sent", ctx do
+      location = "http://registry.test/v2/#{@repo}/blobs/uploads/x?_state=y"
+
+      FakeOciRegistry.fail(
+        ctx.agent,
+        "registry.test",
+        {"POST", :upload},
+        {202, "", [{"location", location}]}
+      )
+
+      with_target(ctx, fn session ->
+        assert {:error, {:http_status, 202, detail}} =
+                 RegistryClient.upload(session, digest("b"), {:binary, "b"})
+
+        assert detail =~ "http://registry.test"
+      end)
+
+      refute Enum.any?(
+               FakeOciRegistry.requests(ctx.agent, "registry.test"),
+               &(&1.method == "PUT")
+             )
+    end
+
+    test "a token answer larger than any token is refused, not read whole", ctx do
+      big = Jason.encode!(%{"token" => "t", "padding" => String.duplicate("p", 70_000)})
+      FakeOciRegistry.fail(ctx.agent, "registry.test", {"GET", :token}, {200, big})
+
+      Registry.with_authfile(ctx.cfg, ctx.scratch, fn authfile ->
+        assert {:error, {:denied, 200}} =
+                 RegistryClient.open("registry.test", @repo,
+                   push: true,
+                   authfile: authfile,
+                   req_options: ctx.req
+                 )
+      end)
+    end
+
     test "a download whose directory cannot be made is a typed error, not a crash", ctx do
       digest = FakeOciRegistry.put_blob(ctx.agent, "ghcr.test", @base_repo, "abc")
       {:ok, session} = open_base(ctx)
@@ -419,4 +537,27 @@ defmodule Archeto.Worker.Image.RegistryClientTest do
   end
 
   defp digest(bytes), do: FakeOciRegistry.digest(bytes)
+
+  # A blob GET from a Basic-auth registry whose login is `password`, answered 500 `body`:
+  # an error read through the bounded body collector.
+  defp basic_blob_error(ctx, password, body) do
+    FakeOciRegistry.add(ctx.agent, "basic.test", auth: :basic, users: %{"bot" => password})
+    FakeOciRegistry.fail(ctx.agent, "basic.test", {"GET", :blob}, {500, body})
+
+    {:ok, cfg} =
+      Registry.fetch(
+        config: %{registry: "basic.test/arbiter", username: "bot", password: password}
+      )
+
+    Registry.with_authfile(cfg, ctx.scratch, fn authfile ->
+      {:ok, session} =
+        RegistryClient.open("basic.test", @repo,
+          authfile: authfile,
+          req_options: ctx.req,
+          redact: &Registry.redact(&1, cfg)
+        )
+
+      RegistryClient.blob(session, digest("b"), 1)
+    end)
+  end
 end

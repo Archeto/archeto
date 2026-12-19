@@ -81,6 +81,7 @@ defmodule Archeto.Worker.Image.RegistryClient do
   @transfer_timeout_ms 300_000
   @manifest_limit 4 * 1024 * 1024
   @error_limit 2_048
+  @token_limit 65_536
   @chunk 1_048_576
   @max_hops 3
   @redirects [301, 302, 303, 307, 308]
@@ -145,8 +146,10 @@ defmodule Archeto.Worker.Image.RegistryClient do
 
   defp authenticate(session, resp) do
     case challenge(resp) do
-      {"bearer", %{"realm" => "http" <> _ = realm} = params} ->
-        fetch_token(%{session | realm: realm, service: params["service"]})
+      {"bearer", %{"realm" => realm} = params} ->
+        if http_url?(realm),
+          do: fetch_token(%{session | realm: realm, service: params["service"]}),
+          else: {:error, {:denied, 401}}
 
       {"basic", _params} when not is_nil(session.login) ->
         {:ok, %{session | auth: :basic}}
@@ -175,7 +178,9 @@ defmodule Archeto.Worker.Image.RegistryClient do
       [scope: "repository:#{session.path}:#{session.actions}"] ++
         if(session.service, do: [service: session.service], else: [])
 
-    case raw(session, :get, session.realm, params: params, headers: realm_login(session)) do
+    token_opts = [params: params, headers: realm_login(session), body_limit: @token_limit]
+
+    case raw(session, :get, session.realm, token_opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         case token(body) do
           nil -> {:error, {:denied, 200}}
@@ -313,8 +318,20 @@ defmodule Archeto.Worker.Image.RegistryClient do
 
   defp upload_location(session, %Req.Response{status: 202} = resp) do
     case Req.Response.get_header(resp, "location") do
-      [location | _] -> {:ok, session |> base_url() |> URI.merge(location) |> URI.to_string()}
-      [] -> {:error, {:http_status, 202, "the registry gave no upload location"}}
+      [location | _] ->
+        url = session |> base_url() |> URI.merge(location) |> URI.to_string()
+
+        # Not to another host, nor down to plain http: the blob may be the private CLI layer.
+        if same_origin?(session, url),
+          do: {:ok, url},
+          else:
+            {:error,
+             {:http_status, 202,
+              "the registry named an upload location on another origin (#{origin(url)}); " <>
+                "the blob is not sent there"}}
+
+      [] ->
+        {:error, {:http_status, 202, "the registry gave no upload location"}}
     end
   end
 
@@ -369,7 +386,11 @@ defmodule Archeto.Worker.Image.RegistryClient do
   # hashed on the way. Redirects are followed here, at most `@max_hops`, so a credential
   # is attached per hop (`auth_headers/2`), never carried to another origin.
   defp fetch(session, url, limit, sink, headers \\ [], hops \\ @max_hops) do
-    opts = [into: collector(limit, sink), headers: headers, receive_timeout: @transfer_timeout_ms]
+    opts = [
+      into: collector(limit, sink, error_limit(session)),
+      headers: headers,
+      receive_timeout: @transfer_timeout_ms
+    ]
 
     case call(session, :get, url, opts) do
       {:ok, %Req.Response{status: status} = resp, session} when status in @redirects ->
@@ -406,17 +427,14 @@ defmodule Archeto.Worker.Image.RegistryClient do
     end
   end
 
-  defp collector(limit, sink) do
+  defp collector(limit, sink, error_limit) do
     fn {:data, data}, {req, resp} ->
       st = collected(resp)
 
       st =
         cond do
           resp.status != 200 ->
-            %{
-              st
-              | err: binary_part(st.err <> data, 0, min(@error_limit, byte_size(st.err <> data)))
-            }
+            %{st | err: head(st.err <> data, error_limit)}
 
           st.n + byte_size(data) > limit ->
             %{st | over?: true, n: st.n + byte_size(data)}
@@ -508,7 +526,20 @@ defmodule Archeto.Worker.Image.RegistryClient do
     {target.scheme, target.host, target.port} == {origin.scheme, origin.host, origin.port}
   end
 
+  # Every request goes to an http(s) URL with a host (a realm or a Location the registry
+  # named included): anything else is refused here, typed, rather than raised by the
+  # adapter. A body not read through `fetch/6`'s collector is read up to `:body_limit`
+  # (an error's text, a token), never whole.
   defp raw(session, method, url, extra) do
+    if http_url?(url),
+      do: request(session, method, url, extra),
+      else: {:error, {:bad_url, origin(url)}}
+  end
+
+  defp request(session, method, url, extra) do
+    {limit, extra} = Keyword.pop(extra, :body_limit, error_limit(session))
+    extra = Keyword.put_new(extra, :into, bounded(limit))
+
     tls =
       if session.insecure? and String.starts_with?(url, "https://"),
         do: [transport_opts: [verify: :verify_none]],
@@ -536,6 +567,34 @@ defmodule Archeto.Worker.Image.RegistryClient do
     end
   end
 
+  defp bounded(limit) do
+    fn {:data, data}, {req, resp} ->
+      body = resp.body <> data
+
+      if byte_size(body) > limit,
+        do: {:halt, {req, %{resp | body: head(body, limit)}}},
+        else: {:cont, {req, %{resp | body: body}}}
+    end
+  end
+
+  defp head(bytes, limit), do: binary_part(bytes, 0, min(limit, byte_size(bytes)))
+
+  defp http_url?(url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: scheme, host: host}} when scheme in ["http", "https"] ->
+        is_binary(host) and host != ""
+
+      _ ->
+        false
+    end
+  end
+
+  # `scheme://host:port`, what an error may name of a URL (no path, no query).
+  defp origin(url) do
+    uri = URI.parse(url)
+    "#{uri.scheme}://#{uri.host}" <> if(uri.port, do: ":#{uri.port}", else: "")
+  end
+
   defp schemes(%{insecure?: true}), do: ["https", "http"]
   defp schemes(_session), do: ["https"]
 
@@ -548,35 +607,66 @@ defmodule Archeto.Worker.Image.RegistryClient do
   defp status_error(_session, %Req.Response{status: 404}, _body), do: :not_found
 
   defp status_error(session, %Req.Response{status: status}, body),
-    do: {:http_status, status, scrub(session, detail(body))}
+    do: {:http_status, status, detail(session, body)}
 
-  # The registry's `{"errors":[{"code","message"}]}`, else the start of the body.
-  defp detail(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, %{"errors" => [_ | _] = errors}} ->
-        Enum.map_join(errors, "; ", fn e -> "#{e["code"]}: #{e["message"]}" end)
+  # The registry's `{"errors":[{"code","message"}]}`, else the start of the body. Scrubbed
+  # whole and only then cut, so no part of a secret is left at the cut (bd-iy285l).
+  defp detail(session, body) when is_binary(body) do
+    {text, max} =
+      case Jason.decode(body) do
+        {:ok, %{"errors" => [_ | _] = errors}} -> {Enum.map_join(errors, "; ", &entry/1), 500}
+        _ -> {body, 300}
+      end
 
-      _ ->
-        String.slice(body, 0, 300)
-    end
-    |> String.slice(0, 500)
+    session |> scrub(text) |> String.slice(0, max)
   end
 
-  defp detail(_body), do: ""
+  defp detail(_session, _body), do: ""
 
-  # No token and no login back out of a response, then the caller's redaction.
+  defp entry(%{} = error), do: Enum.map_join([error["code"], error["message"]], ": ", &plain/1)
+  defp entry(other), do: plain(other)
+
+  defp plain(text) when is_binary(text), do: text
+  defp plain(nil), do: ""
+  defp plain(other), do: inspect(other)
+
+  # No token and no login back out of a response (as sent, JSON-escaped or form-encoded),
+  # then the caller's redaction.
   defp scrub(session, text) do
-    secrets =
-      [session.token] ++
-        case session.login do
-          {user, password} -> [password, Base.encode64(user <> ":" <> password)]
-          nil -> []
-        end
-
-    secrets
-    |> Enum.reject(&(&1 in [nil, ""]))
+    session
+    |> secret_forms()
     |> Enum.reduce(text, &String.replace(&2, &1, "[REDACTED]"))
     |> session.redact.()
+  end
+
+  # An error body is read this far: the text shown, plus room for the longest secret to
+  # be read whole, so one cut off where reading stopped still lies past what is shown.
+  defp error_limit(session),
+    do: @error_limit + Enum.max([0 | Enum.map(secret_forms(session), &byte_size/1)])
+
+  defp secret_forms(session) do
+    login =
+      case session.login do
+        {user, password} -> [password, Base.encode64(user <> ":" <> password)]
+        nil -> []
+      end
+
+    [session.token | login]
+    |> Enum.reject(&(&1 in [nil, ""]))
+    |> Enum.flat_map(&[&1, URI.encode_www_form(&1) | json_escaped(&1)])
+    |> Enum.uniq()
+    |> Enum.sort_by(&byte_size/1, :desc)
+  end
+
+  defp json_escaped(secret) do
+    case Jason.encode(secret) do
+      {:ok, quoted} ->
+        escaped = binary_part(quoted, 1, byte_size(quoted) - 2)
+        [escaped, String.replace(escaped, "/", "\\/")]
+
+      {:error, _} ->
+        []
+    end
   end
 
   defp hex(ctx), do: ctx |> :crypto.hash_final() |> Base.encode16(case: :lower)
