@@ -58,8 +58,12 @@ if [ "${1:-}" = "--inside" ]; then
 
   echo "== bundled release runs, as an unprivileged user =="
   useradd -m smoke
+  smoke_secret_key_base="$(head -c 64 /dev/urandom | base64 -w0)"  # throwaway, never a real secret
   run_release() {
+    # runtime.exs (prod, primary role) raises without SECRET_KEY_BASE and `eval` loads it;
+    # it is the only prod-required env there.
     runuser -u smoke -- env HOME=/home/smoke RELEASE_DISTRIBUTION=none \
+      SECRET_KEY_BASE="$smoke_secret_key_base" \
       /usr/lib/Archeto/release/bin/wardmast "$@"
   }
   release_fail() {
