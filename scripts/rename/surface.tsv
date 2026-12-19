@@ -11,7 +11,7 @@
 #     `wardmast.service`, `bin/wardmast`, the `wardmast-*` image/chart/unit names, the
 #     `wardmast.dev` label domain: the install-footprint phase (R5) and cluster (R6);
 #   - the GitHub org/repo, release asset prefixes, Pages and the Homebrew tap: R4;
-#   - the desktop product (`Wardmast.app`, `Wardmast-<ver>.dmg`, the bundle id): R7;
+#   - the desktop product (`Wardmast.app`, `Wardmast-<ver>.dmg`): R7, done by hand in desktop/ (the bundle id stays);
 #   - the worker contract (`arb`, `ARB_*`, `.arbiter/`), see section 3 of the plan;
 #   - third-party-visible strings in other people's repos (L12): marked `rename:keep`.
 # Lowercase `wardmast` is an identifier in nearly every place it occurs, so no rule
@@ -45,6 +45,8 @@ exclude	pages-site	^site/
 exclude	desktop	^desktop/
 exclude	desktop-doc	^docs/desktop-shell\.md$
 exclude	homebrew-cask	^packaging/homebrew/archeto-desktop\.rb\.tmpl$
+# The legacy-named desktop installer twins (R7) name the old prefix on purpose.
+exclude	desktop-legacy-names	^(scripts/release-desktop-legacy-names\.sh|apps/archeto_cli/test/scripts/release_desktop_legacy_names_test\.exs)$
 # Existing migrations are frozen history.
 exclude	migrations	^apps/[^/]+/priv/repo/migrations[^/]*/
 opaque	binary	\.(png|jpe?g|gif|ico|icns|webp|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|xz|beam|ez|sqlite3|db)$

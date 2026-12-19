@@ -4,7 +4,7 @@
 //! `<data home>/desktop-install.json` at every launch:
 //!
 //! ```json
-//! {"kind":"appimage","exe":"/home/me/Wardmast.AppImage","release_dir":"/tmp/.mount_x/usr/lib/Wardmast/release","shell_pid":4242,"shell_start":"123456"}
+//! {"kind":"appimage","exe":"/home/me/Archeto.AppImage","release_dir":"/tmp/.mount_x/usr/lib/Archeto/release","shell_pid":4242,"shell_start":"123456"}
 //! ```
 //!
 //! `shell_pid` / `shell_start` (the shell's pid and `release_lock::start_time`)
@@ -101,7 +101,7 @@ mod tests {
             detect_with(
                 true,
                 None,
-                Some(Path::new("/Applications/Wardmast.app")),
+                Some(Path::new("/Applications/Archeto.app")),
                 false,
             ),
             "macos-app"
@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn appimage_env_wins_over_the_exe_path() {
-        let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/wardmast-desktop");
+        let exe = PathBuf::from("/tmp/.mount_abc/usr/bin/archeto-desktop");
         assert_eq!(
             detect_with(
                 false,
@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn an_empty_appimage_var_is_not_an_appimage() {
-        let exe = Path::new("/usr/bin/wardmast-desktop");
+        let exe = Path::new("/usr/bin/archeto-desktop");
         assert_eq!(detect_with(false, Some(OsStr::new("")), Some(exe), false), "deb");
     }
 
@@ -134,7 +134,7 @@ mod tests {
             detect_with(
                 false,
                 None,
-                Some(Path::new("/usr/bin/wardmast-desktop")),
+                Some(Path::new("/usr/bin/archeto-desktop")),
                 false,
             ),
             "deb"
@@ -143,7 +143,7 @@ mod tests {
             detect_with(
                 false,
                 None,
-                Some(Path::new("/opt/Wardmast/wardmast-desktop")),
+                Some(Path::new("/opt/Archeto/archeto-desktop")),
                 false,
             ),
             "deb"
@@ -152,13 +152,13 @@ mod tests {
 
     #[test]
     fn a_package_path_on_an_rpm_host_is_an_rpm() {
-        let exe = Path::new("/usr/bin/wardmast-desktop");
+        let exe = Path::new("/usr/bin/archeto-desktop");
         assert_eq!(detect_with(false, None, Some(exe), true), "rpm");
     }
 
     #[test]
     fn anything_else_is_portable_and_never_updated() {
-        let exe = Path::new("/home/me/bin/wardmast-desktop");
+        let exe = Path::new("/home/me/bin/archeto-desktop");
         assert_eq!(detect_with(false, None, Some(exe), true), "portable");
         assert_eq!(detect_with(false, None, None, true), "portable");
     }

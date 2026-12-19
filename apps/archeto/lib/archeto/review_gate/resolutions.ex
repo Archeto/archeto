@@ -11,7 +11,14 @@ defmodule Archeto.ReviewGate.Resolutions do
   require Ash.Query
   require Logger
 
-  alias Archeto.ReviewGate.{MergeAuthorization, Resolution, Round, RulingResume}
+  alias Archeto.ReviewGate.{
+    MergeAuthorization,
+    Resolution,
+    Round,
+    RulingResume,
+    SendBackDispatch
+  }
+
   alias Archeto.Tasks.Issue
 
   @type error :: {:invalid, String.t()} | {:not_found, String.t()}
@@ -45,6 +52,34 @@ defmodule Archeto.ReviewGate.Resolutions do
   """
   @spec record(map(), keyword()) :: {:ok, Resolution.t()} | {:error, error()}
   def record(attrs, opts \\ []) when is_map(attrs) and is_list(opts) do
+    with {:ok, resolution, _outcome} <- record_with_dispatch(attrs, opts), do: {:ok, resolution}
+  end
+
+  @typedoc """
+  What a recorded resolution set in motion (bd-6pv63n): `:none` (nothing is
+  expected of it), `{:resuming, path}` (a merge-permitting ruling is putting the
+  ticket back on the merge path), or a `Archeto.ReviewGate.SendBackDispatch`
+  outcome — `{:dispatched, _}`, `{:deferred, _}`, `{:skipped, reason}`,
+  `{:error, message}`. Never silent: a `send_back` that could not start an
+  implementer says why.
+  """
+  @type outcome ::
+          :none
+          | {:resuming, atom()}
+          | {:dispatched | :deferred, term()}
+          | {:skipped, term()}
+          | {:error, String.t()}
+
+  @doc """
+  `record/2`, also answering what the resolution did (`t:outcome/0`).
+
+  A `send_back` dispatches an implementer (`Archeto.ReviewGate.SendBackDispatch`;
+  `dispatch_fun:` is its test seam); an `accept_as_is` / `amend` resumes the
+  merge path, or the outcome names why it did not.
+  """
+  @spec record_with_dispatch(map(), keyword()) ::
+          {:ok, Resolution.t(), outcome()} | {:error, error()}
+  def record_with_dispatch(attrs, opts \\ []) when is_map(attrs) and is_list(opts) do
     with {:ok, task_id} <- required_string(attrs, :task_id),
          {:ok, decision} <- parse_enum(fetch(attrs, :decision), @decision_names, "decision"),
          {:ok, gate} <- parse_gate(fetch(attrs, :gate)),
@@ -73,20 +108,44 @@ defmodule Archeto.ReviewGate.Resolutions do
         {:ok, resolution} ->
           broadcast(resolution)
 
-          if Keyword.get(opts, :resume, true) do
-            RulingResume.resume_async(resolution)
-            # bd-dhrb7j: a send_back / reject withdraws an earlier amend's merge
-            # permission, and the merge path it set going.
-            RulingResume.revoke_async(resolution)
-          end
+          outcome =
+            if Keyword.get(opts, :resume, true), do: follow_up(resolution, opts), else: :none
 
-          {:ok, resolution}
+          {:ok, resolution, outcome}
 
         {:error, err} ->
           {:error, {:invalid, Exception.message(err)}}
       end
     end
   end
+
+  # What the answer sets in motion.
+  defp follow_up(%Resolution{decision: :send_back} = resolution, opts) do
+    # bd-dhrb7j: a send_back withdraws an earlier amend's merge permission (the
+    # dispatch revokes it first); bd-6pv63n: and sends an implementer back.
+    SendBackDispatch.dispatch(resolution, opts)
+  end
+
+  defp follow_up(%Resolution{decision: :reject} = resolution, _opts) do
+    RulingResume.revoke_async(resolution)
+    :none
+  end
+
+  defp follow_up(%Resolution{gate: :review_gate, task_id: task_id} = resolution, _opts) do
+    case RulingResume.resume_path(task_id) do
+      {:ok, path} ->
+        RulingResume.resume_async(resolution)
+
+        if Application.get_env(:archeto, :ruling_resume, :async) == :off,
+          do: {:skipped, :disabled},
+          else: {:resuming, path}
+
+      {:skip, why} ->
+        {:skipped, why}
+    end
+  end
+
+  defp follow_up(_resolution, _opts), do: :none
 
   @doc """
   Emit a `gate_cap_hit` event: `gate` escalated `task_id` because its round /
@@ -192,6 +251,44 @@ defmodule Archeto.ReviewGate.Resolutions do
       true -> "none"
     end
   end
+
+  @doc """
+  JSON-ready form of an `t:outcome/0` (MCP / REST): `%{status, reason}`, where
+  `status` is `none`, `resuming`, `dispatched`, `deferred`, `skipped` or `error`
+  and `reason` says why in words.
+  """
+  @spec serialize_outcome(outcome()) :: map()
+  def serialize_outcome(:none), do: %{status: "none"}
+
+  def serialize_outcome({:resuming, path}),
+    do: %{status: "resuming", reason: "merge path: #{path}"}
+
+  def serialize_outcome({:dispatched, result}),
+    do: %{status: "dispatched", run_id: result_field(result, :run_id)}
+
+  def serialize_outcome({:deferred, _}),
+    do: %{status: "deferred", reason: "queued until the primary has room for the resume"}
+
+  def serialize_outcome({:skipped, reason}), do: %{status: "skipped", reason: skip_reason(reason)}
+  def serialize_outcome({:error, message}), do: %{status: "error", reason: message}
+
+  defp result_field(%{} = result, key), do: Map.get(result, key)
+  defp result_field(_result, _key), do: nil
+
+  defp skip_reason(:gate_live),
+    do: "a ReviewGate process is live for the ticket and runs the next round itself"
+
+  defp skip_reason(reason) when reason in [:worker_live, :worker_active, :worker_resident],
+    do: "an agent is already working the ticket"
+
+  defp skip_reason(:disabled), do: "dispatch is disabled on this server"
+  defp skip_reason(:no_ticket), do: "no such ticket"
+  defp skip_reason({:not_in_progress, state}), do: "the ticket is #{state}, not In progress"
+
+  defp skip_reason({:not_parked_on_the_gate, state}),
+    do: "the ticket is #{state} and not parked on the gate, so there is no merge path to resume"
+
+  defp skip_reason(reason), do: inspect(reason)
 
   @doc "JSON-ready map of a resolution (MCP / REST)."
   @spec serialize(Resolution.t()) :: map()

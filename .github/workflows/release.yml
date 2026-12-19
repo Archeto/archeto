@@ -1071,7 +1071,7 @@ jobs:
 
   # macOS desktop app (bd-5oa113, PKG 27, docs/desktop-shell.md): the Tauri shell
   # with the darwin-arm64 release from `build-macos` bundled inside, packaged as
-  # Wardmast-<version>-macos-arm64[...].dmg and attached to the same GitHub Release.
+  # Archeto-<version>-macos-arm64[...].dmg and attached to the same GitHub Release.
   #
   # Signing is opt-in by secret. With APPLE_CERTIFICATE (+ _PASSWORD) the app and
   # every Mach-O file in it are signed with that Developer ID; with APPLE_ID,
@@ -1141,8 +1141,8 @@ jobs:
           PY
           npx --yes @tauri-apps/cli@2 build --ci --bundles app \
             --config tauri.release.version.conf.json
-          test -x target/release/bundle/macos/Wardmast.app/Contents/MacOS/wardmast-desktop
-          test -x target/release/bundle/macos/Wardmast.app/Contents/Resources/release/bin/wardmast
+          test -x target/release/bundle/macos/Archeto.app/Contents/MacOS/archeto-desktop
+          test -x target/release/bundle/macos/Archeto.app/Contents/Resources/release/bin/wardmast
 
       - name: Sign and notarise (when the secrets exist), build the .dmg
         # Secrets are passed through the environment; package-macos.sh decides
@@ -1156,7 +1156,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           desktop/scripts/package-macos.sh \
-            desktop/src-tauri/target/release/bundle/macos/Wardmast.app \
+            desktop/src-tauri/target/release/bundle/macos/Archeto.app \
             "${RUNNER_TEMP}/dmg" "${APP_VERSION}" arm64
           cat "${RUNNER_TEMP}/dmg/SIGNING_STATUS"
 
@@ -1166,7 +1166,7 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          app="${RUNNER_TEMP}/mnt/Wardmast.app"
+          app="${RUNNER_TEMP}/mnt/Archeto.app"
           codesign --verify --deep --strict --verbose=2 "${app}"
           details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
           case "${status}" in
@@ -1195,10 +1195,10 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          ditto "${RUNNER_TEMP}/mnt/Wardmast.app" "${RUNNER_TEMP}/Wardmast.app"
+          ditto "${RUNNER_TEMP}/mnt/Archeto.app" "${RUNNER_TEMP}/Archeto.app"
           hdiutil detach "${RUNNER_TEMP}/mnt"
           SMOKE_EXPECT_DATA_HOME="${HOME}/Library/Application Support/Wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Wardmast.app/Contents/MacOS/wardmast-desktop"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Archeto.app/Contents/MacOS/archeto-desktop"
           ls -la "${HOME}/Library/Application Support/Wardmast"
 
       - name: Checksum the .dmg (install.sh and the Homebrew cask verify it)
@@ -1210,10 +1210,16 @@ jobs:
       - name: Upload the .dmg as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wardmast-desktop-dmg
+          name: archeto-desktop-dmg
           path: ${{ runner.temp }}/dmg/*
           retention-days: 14
           if-no-files-found: error
+
+      - name: Write the legacy-named installer twins (shim window, until R8)
+        run: |
+          # Installers from before the rename (install.sh, the old cask, the old
+          # download page) look for Wardmast-<version>-*; same bytes, same digest.
+          scripts/release-desktop-legacy-names.sh "${RUNNER_TEMP}"/dmg/Archeto-*.dmg
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -1228,7 +1234,7 @@ jobs:
   # macOS Intel desktop app (bd-8hri27, PKG 29): the same shell and packaging
   # path as `desktop-macos`, built natively on the Intel runner with the
   # darwin-x86_64 release from `build-macos-intel` bundled inside, published as
-  # Wardmast-<version>-macos-x86_64[...].dmg (+ .sha256). A separate .dmg rather
+  # Archeto-<version>-macos-x86_64[...].dmg (+ .sha256). A separate .dmg rather
   # than a universal .app: each download stays at one architecture's release
   # (a universal app would carry both OTP releases, roughly doubling it), and no
   # cross-compiling or lipo of the Erlang runtime is needed. Same opt-in signing
@@ -1285,8 +1291,8 @@ jobs:
           PY
           npx --yes @tauri-apps/cli@2 build --ci --bundles app \
             --config tauri.release.version.conf.json
-          test -x target/release/bundle/macos/Wardmast.app/Contents/MacOS/wardmast-desktop
-          test -x target/release/bundle/macos/Wardmast.app/Contents/Resources/release/bin/wardmast
+          test -x target/release/bundle/macos/Archeto.app/Contents/MacOS/archeto-desktop
+          test -x target/release/bundle/macos/Archeto.app/Contents/Resources/release/bin/wardmast
 
       - name: Sign and notarise (when the secrets exist), build the .dmg
         # Secrets are passed through the environment; package-macos.sh decides
@@ -1300,7 +1306,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           desktop/scripts/package-macos.sh \
-            desktop/src-tauri/target/release/bundle/macos/Wardmast.app \
+            desktop/src-tauri/target/release/bundle/macos/Archeto.app \
             "${RUNNER_TEMP}/dmg" "${APP_VERSION}" x86_64
           cat "${RUNNER_TEMP}/dmg/SIGNING_STATUS"
 
@@ -1310,7 +1316,7 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          app="${RUNNER_TEMP}/mnt/Wardmast.app"
+          app="${RUNNER_TEMP}/mnt/Archeto.app"
           codesign --verify --deep --strict --verbose=2 "${app}"
           details="$(codesign -dv --verbose=4 "${app}" 2>&1)"
           case "${status}" in
@@ -1339,19 +1345,25 @@ jobs:
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
           hdiutil attach "${dmg}" -nobrowse -readonly -mountpoint "${RUNNER_TEMP}/mnt"
-          ditto "${RUNNER_TEMP}/mnt/Wardmast.app" "${RUNNER_TEMP}/Wardmast.app"
+          ditto "${RUNNER_TEMP}/mnt/Archeto.app" "${RUNNER_TEMP}/Archeto.app"
           hdiutil detach "${RUNNER_TEMP}/mnt"
           SMOKE_EXPECT_DATA_HOME="${HOME}/Library/Application Support/Wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Wardmast.app/Contents/MacOS/wardmast-desktop"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/Archeto.app/Contents/MacOS/archeto-desktop"
           ls -la "${HOME}/Library/Application Support/Wardmast"
 
       - name: Upload the .dmg as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wardmast-desktop-dmg-x86_64
+          name: archeto-desktop-dmg-x86_64
           path: ${{ runner.temp }}/dmg/*
           retention-days: 14
           if-no-files-found: error
+
+      - name: Write the legacy-named installer twins (shim window, until R8)
+        run: |
+          # Installers from before the rename (install.sh, the old cask, the old
+          # download page) look for Wardmast-<version>-*; same bytes, same digest.
+          scripts/release-desktop-legacy-names.sh "${RUNNER_TEMP}"/dmg/Archeto-*.dmg
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -1365,9 +1377,9 @@ jobs:
 
   # Linux x86_64 desktop packages (bd-a8ygv2, PKG 22, docs/desktop-shell.md):
   # the Tauri shell with the Linux x86_64 OTP release from `build` bundled
-  # inside, packaged as Wardmast-<version>-linux-x86_64.deb and
-  # Wardmast-<version>-linux-x86_64.rpm and
-  # Wardmast-<version>-linux-x86_64.AppImage (each with a .sha256) and attached
+  # inside, packaged as Archeto-<version>-linux-x86_64.deb and
+  # Archeto-<version>-linux-x86_64.rpm and
+  # Archeto-<version>-linux-x86_64.AppImage (each with a .sha256) and attached
   # to the same GitHub Release.
   #
   # Built on ubuntu-22.04 (glibc 2.35 + webkit2gtk-4.1 floor) with NO_STRIP=true
@@ -1450,18 +1462,18 @@ jobs:
           RELEASE_NODE: desktop_smoke_deb
           PHX_SERVER: "true"
         run: |
-          deb="${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.deb"
+          deb="${RUNNER_TEMP}/linux-desktop/Archeto-${APP_VERSION}-linux-x86_64.deb"
           dpkg-deb -f "${deb}" Depends | grep -q "libsecret-tools"
           dpkg -x "${deb}" "${RUNNER_TEMP}/pkg"
-          test -x "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
-          test -x "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release/bin/wardmast"
-          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
+          test -x "${RUNNER_TEMP}/pkg/usr/bin/archeto-desktop"
+          test -x "${RUNNER_TEMP}/pkg/usr/lib/Archeto/release/bin/wardmast"
+          chmod -R a-w "${RUNNER_TEMP}/pkg/usr/lib/Archeto/release"
           export HOME="${RUNNER_TEMP}/smoke-home-deb"
           mkdir -p "${HOME}"
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/wardmast-desktop"
-          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Wardmast/release"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/pkg/usr/bin/archeto-desktop"
+          chmod -R u+w "${RUNNER_TEMP}/pkg/usr/lib/Archeto/release"
 
       - name: Smoke test the AppImage (data home, dashboard, Quit)
         env:
@@ -1473,20 +1485,26 @@ jobs:
           mkdir -p "${HOME}"
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           SMOKE_EXPECT_DATA_HOME="${HOME}/.wardmast" \
-            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.AppImage"
+            desktop/scripts/smoke.sh "${RUNNER_TEMP}/linux-desktop/Archeto-${APP_VERSION}-linux-x86_64.AppImage"
 
       - name: Smoke test the .rpm in fedora:latest (dnf install, metadata, linkage)
         run: |
           desktop/scripts/smoke-rpm-fedora.sh \
-            "${RUNNER_TEMP}/linux-desktop/Wardmast-${APP_VERSION}-linux-x86_64.rpm"
+            "${RUNNER_TEMP}/linux-desktop/Archeto-${APP_VERSION}-linux-x86_64.rpm"
 
       - name: Upload the Linux desktop packages as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wardmast-desktop-linux
+          name: archeto-desktop-linux
           path: ${{ runner.temp }}/linux-desktop/*
           retention-days: 14
           if-no-files-found: error
+
+      - name: Write the legacy-named installer twins (shim window, until R8)
+        run: |
+          # Installers from before the rename (install.sh, the old cask, the old
+          # download page) look for Wardmast-<version>-*; same bytes, same digest.
+          scripts/release-desktop-legacy-names.sh "${RUNNER_TEMP}"/linux-desktop/Archeto-*.deb "${RUNNER_TEMP}"/linux-desktop/Archeto-*.rpm "${RUNNER_TEMP}"/linux-desktop/Archeto-*.AppImage
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -1520,16 +1538,16 @@ jobs:
         run: |
           mkdir -p "${RUNNER_TEMP}/in"
           gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir "${RUNNER_TEMP}/in" \
-            --pattern "Wardmast-*-macos-arm64*.dmg.sha256" \
-            --pattern "Wardmast-*-macos-x86_64*.dmg.sha256" --pattern "archeto.sha256"
+            --pattern "Archeto-*-macos-arm64*.dmg.sha256" \
+            --pattern "Archeto-*-macos-x86_64*.dmg.sha256" --pattern "archeto.sha256"
           ls -l "${RUNNER_TEMP}/in"
 
       - name: Render the cask and formula
         run: |
-          dmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Wardmast-*-macos-arm64*.dmg.sha256 | head -n 1)"
+          dmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Archeto-*-macos-arm64*.dmg.sha256 | head -n 1)"
           dmg_name="$(basename "${dmg_sha_file%.sha256}")"
           dmg_sha="$(awk 'NR==1 {print $1}' "${dmg_sha_file}")"
-          idmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Wardmast-*-macos-x86_64*.dmg.sha256 | head -n 1)"
+          idmg_sha_file="$(ls "${RUNNER_TEMP}"/in/Archeto-*-macos-x86_64*.dmg.sha256 | head -n 1)"
           idmg_name="$(basename "${idmg_sha_file%.sha256}")"
           idmg_sha="$(awk 'NR==1 {print $1}' "${idmg_sha_file}")"
           cli_sha="$(awk 'NR==1 {print $1}' "${RUNNER_TEMP}/in/archeto.sha256")"

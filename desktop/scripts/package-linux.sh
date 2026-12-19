@@ -6,12 +6,12 @@
 #
 # Expects <bundle-dir>/deb/*.deb, <bundle-dir>/rpm/*.rpm and <bundle-dir>/appimage/*.AppImage and emits
 # in <out-dir>:
-#   Wardmast-<version>-linux-<arch>.deb
-#   Wardmast-<version>-linux-<arch>.deb.sha256
-#   Wardmast-<version>-linux-<arch>.rpm
-#   Wardmast-<version>-linux-<arch>.rpm.sha256
-#   Wardmast-<version>-linux-<arch>.AppImage
-#   Wardmast-<version>-linux-<arch>.AppImage.sha256
+#   Archeto-<version>-linux-<arch>.deb
+#   Archeto-<version>-linux-<arch>.deb.sha256
+#   Archeto-<version>-linux-<arch>.rpm
+#   Archeto-<version>-linux-<arch>.rpm.sha256
+#   Archeto-<version>-linux-<arch>.AppImage
+#   Archeto-<version>-linux-<arch>.AppImage.sha256
 #
 # Offline-testable: desktop/scripts/test-package-linux.sh.
 set -euo pipefail
@@ -42,9 +42,9 @@ appimage_src="$(pick_one ".AppImage" "$bundle/appimage/*.AppImage")"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
-deb_name="Wardmast-${version}-linux-${arch}.deb"
-rpm_name="Wardmast-${version}-linux-${arch}.rpm"
-appimage_name="Wardmast-${version}-linux-${arch}.AppImage"
+deb_name="Archeto-${version}-linux-${arch}.deb"
+rpm_name="Archeto-${version}-linux-${arch}.rpm"
+appimage_name="Archeto-${version}-linux-${arch}.AppImage"
 
 cp "$deb_src" "$out/$deb_name"
 cp "$rpm_src" "$out/$rpm_name"

@@ -29,13 +29,14 @@ defmodule Archeto.DownloadSiteTest do
     base = "https://github.com/Archeto/archeto/releases/download/v0.6.61/"
 
     for name <- [
-          "Wardmast-0.6.61-macos-arm64-unsigned.dmg",
-          "Wardmast-0.6.61-macos-x86_64-unsigned.dmg",
-          "Wardmast-0.6.61-linux-x86_64.AppImage",
-          "Wardmast-0.6.61-linux-x86_64.deb",
-          "Wardmast-0.6.61-linux-x86_64.rpm"
+          "Archeto-0.6.61-macos-arm64-unsigned.dmg",
+          "Archeto-0.6.61-macos-x86_64-unsigned.dmg",
+          "Archeto-0.6.61-linux-x86_64.AppImage",
+          "Archeto-0.6.61-linux-x86_64.deb",
+          "Archeto-0.6.61-linux-x86_64.rpm"
         ] do
       assert html =~ ~s(href="#{base}#{name}")
+      refute html =~ "Wardmast-0.6.61"
     end
 
     assert html =~
@@ -73,7 +74,7 @@ defmodule Archeto.DownloadSiteTest do
 
     html = html!(c.config, signed, c.template)
     refute html =~ ~s(id="unsigned-note")
-    assert html =~ "Wardmast-0.6.61-macos-arm64.dmg"
+    assert html =~ "Archeto-0.6.61-macos-arm64.dmg"
   end
 
   test "drafts and prereleases are skipped", c do

@@ -65,6 +65,7 @@ defmodule Archeto.MCP.RefinePolicy do
     skill_get
     dep_list
     ticket_attachment_list
+    ticket_attachment_get
   )
 
   # --- allowed: the subtree write surface ----------------------------------

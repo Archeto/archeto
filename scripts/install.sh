@@ -113,15 +113,15 @@ use_rpm=0
 case "$COMPONENT" in
   desktop)
     if [ "$OS" = macos ]; then
-      CANDIDATES="Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
+      CANDIDATES="Archeto-${VERSION}-macos-${ARCH}.dmg Archeto-${VERSION}-macos-${ARCH}-unnotarised.dmg Archeto-${VERSION}-macos-${ARCH}-unsigned.dmg Wardmast-${VERSION}-macos-${ARCH}.dmg Wardmast-${VERSION}-macos-${ARCH}-unnotarised.dmg Wardmast-${VERSION}-macos-${ARCH}-unsigned.dmg"
     elif command -v dpkg >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
       use_deb=1
-      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.deb"
+      CANDIDATES="Archeto-${VERSION}-linux-x86_64.deb Wardmast-${VERSION}-linux-x86_64.deb"
     elif command -v rpm >/dev/null 2>&1 && [ "${ARCHETO_INSTALL_FORMAT:-${WARDMAST_INSTALL_FORMAT:-}}" != appimage ]; then
       use_rpm=1
-      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.rpm"
+      CANDIDATES="Archeto-${VERSION}-linux-x86_64.rpm Wardmast-${VERSION}-linux-x86_64.rpm"
     else
-      CANDIDATES="Wardmast-${VERSION}-linux-x86_64.AppImage"
+      CANDIDATES="Archeto-${VERSION}-linux-x86_64.AppImage Wardmast-${VERSION}-linux-x86_64.AppImage"
     fi
     ;;
   server)
@@ -217,14 +217,27 @@ case "$COMPONENT" in
     elif [ "$OS" = macos ]; then
       out="${DEST}/downloads"; mkdir -p "$out"; cp "${WORK}/${ASSET}" "${out}/${ASSET}"
       say "Verified. Open ${out}/${ASSET} and drag Archeto to Applications."
+      if [ -d /Applications/Wardmast.app ]; then
+        say "Upgrading? Remove /Applications/Wardmast.app, then open Archeto once: until you do, the"
+        say "login item still points at the old app, and it takes over the login item on that first start."
+      fi
       case "$ASSET" in
         *-unsigned.dmg | *-unnotarised.dmg)
           say "This .dmg is not notarised: on first launch right-click the app and choose Open." ;;
       esac
     else
       mkdir -p "$HOME/.local/bin"
-      cp "${WORK}/${ASSET}" "$HOME/.local/bin/Wardmast.AppImage"; chmod +x "$HOME/.local/bin/Wardmast.AppImage"
-      say "Installed ~/.local/bin/Wardmast.AppImage (needs FUSE 2; see the install docs)."
+      cp "${WORK}/${ASSET}" "$HOME/.local/bin/Archeto.AppImage"; chmod +x "$HOME/.local/bin/Archeto.AppImage"
+      say "Installed ~/.local/bin/Archeto.AppImage (needs FUSE 2; see the install docs)."
+      # An install from before the rename left Wardmast.AppImage here (this script put
+      # it there), and a "Start at login" autostart entry may name that path. The app
+      # only re-points that entry when it is launched, so keep the old path alive as a
+      # link to the new build: the next login still starts the app, and that first
+      # start rewrites the entry to Archeto.AppImage.
+      if [ -e "$HOME/.local/bin/Wardmast.AppImage" ] || [ -L "$HOME/.local/bin/Wardmast.AppImage" ]; then
+        ln -sf Archeto.AppImage "$HOME/.local/bin/Wardmast.AppImage"
+        say "Linked the earlier ~/.local/bin/Wardmast.AppImage to Archeto.AppImage (old login items keep working)."
+      fi
     fi
     ;;
   server)

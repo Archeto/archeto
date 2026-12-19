@@ -25,21 +25,55 @@ if [ "${1:-}" = "--inside" ]; then
 
   echo "== dnf install (dependency resolution) =="
   dnf install -y ./"$(basename "$rpm_file")" shadow-utils util-linux
-  test -x /usr/bin/wardmast-desktop
-  test -x /usr/lib/Wardmast/release/bin/wardmast
+  test -x /usr/bin/archeto-desktop
+  test -x /usr/lib/Archeto/release/bin/wardmast
   command -v secret-tool # libsecret provides it; the app shells out to it
 
   echo "== linkage: every shared library of the shell resolves =="
-  if ldd /usr/bin/wardmast-desktop | grep -i "not found"; then
-    echo "MISSING shared libraries for wardmast-desktop" >&2
+  if ldd /usr/bin/archeto-desktop | grep -i "not found"; then
+    echo "MISSING shared libraries for archeto-desktop" >&2
     exit 1
   fi
 
-  echo "== bundled release runs =="
+  echo "== linkage of the bundled release: erts, NIFs and ports =="
+  # The release was built on a different distro (ubi8); a library it links that
+  # Fedora does not ship makes the BEAM die at boot with no output. List every
+  # unresolved library per ELF file so the missing Requires is named in the log.
+  missing=0
+  while IFS= read -r elf; do
+    out="$(ldd "$elf" 2>&1 | grep -i "not found" || true)"
+    if [ -n "$out" ]; then
+      echo "UNRESOLVED in ${elf}:" >&2
+      echo "$out" >&2
+      missing=1
+    fi
+  done < <(find /usr/lib/Archeto/release -type f \( -name '*.so' -o -name '*.so.*' -o -perm -u+x \) \
+             -exec sh -c 'for f; do head -c4 "$f" | grep -q "ELF" && echo "$f"; done' _ {} +)
+  [ "$missing" = 0 ] || { echo "MISSING shared libraries in the bundled release (map them into the rpm Requires)" >&2; exit 1; }
+
+  echo "== bundled release runs, as an unprivileged user =="
   useradd -m smoke
-  runuser -u smoke -- env HOME=/home/smoke RELEASE_DISTRIBUTION=none \
-    /usr/lib/Wardmast/release/bin/wardmast version
-  echo "RPM SMOKE PASS (metadata + dnf install + linkage + release version)"
+  run_release() {
+    runuser -u smoke -- env HOME=/home/smoke RELEASE_DISTRIBUTION=none \
+      /usr/lib/Archeto/release/bin/wardmast "$@"
+  }
+  release_fail() {
+    echo "RELEASE FAILED: $1 (exit $2)" >&2
+    echo "--- release dir ownership ---" >&2
+    ls -ld /usr/lib/Archeto/release /usr/lib/Archeto/release/releases >&2 || true
+    echo "--- erl_crash.dump / logs ---" >&2
+    find /usr/lib/Archeto/release /home/smoke /tmp -maxdepth 4 \( -name 'erl_crash.dump' -o -name '*.log' \) 2>/dev/null | head -20 >&2
+    exit 1
+  }
+  set +e
+  out="$(run_release version 2>&1)"; code=$?
+  echo "wardmast version -> exit ${code}: ${out}"
+  [ "$code" = 0 ] || release_fail "version" "$code"
+  out="$(run_release eval 'IO.puts(:erlang.system_info(:otp_release)); IO.puts(:crypto.hash(:sha256, "x") |> Base.encode16())' 2>&1)"; code=$?
+  echo "wardmast eval (BEAM + crypto NIF) -> exit ${code}: ${out}"
+  [ "$code" = 0 ] || release_fail "eval" "$code"
+  set -e
+  echo "RPM SMOKE PASS (metadata + dnf install + linkage + release boots)"
   exit 0
 fi
 

@@ -3,8 +3,9 @@
 Status: R1 (the bridge) and R2 (the internals rename) are released. R3 (the surface:
 CLI, MCP, copy, brand) is in this release; see "What R2 did" under phase 2 and
 "What R3 did" under phase 3. R4 (distribution) is described under "What R4 did" in
-phase 3 and R5 (the install footprint) under "What R5 did" in phase 4; the R5
-operator runbook is `docs/migrate-to-archeto.md`. The remaining releases follow
+phase 3, R7 (the desktop app) after it, and R5 (the install footprint) under "What R5 did" in phase 4; the R5
+operator runbook is `docs/migrate-to-archeto.md`; R6 (the cluster chart move) has
+`docs/migrate-to-archeto-cluster.md`. The remaining releases follow
 this document.
 Source: epic bd-nq9fkd (GitHub #1869), built on the readiness catalog bd-btywwq
 (2026-12-15). This file is the in-repo source for R2-R8; change it in the same PR
@@ -283,7 +284,7 @@ one root named after the release; an R1 release has root `wardmast/` and
   `priv/static/brand/README.md` says how the PNGs were made.)
 - **Not in R3** (still to do): the Jira `archeto-pr=` write spelling, asset
   manifests under both names, GHCR/chart, the Pages site and CNAME (R4); the
-  install footprint (R5); the desktop shell (R7).
+  install footprint (R5); the desktop shell (R7, below).
 
 #### What R4 did (distribution)
 
@@ -306,7 +307,7 @@ ticket's deployment notes; what the code and CI now do:
   identity for the project's own repo, and for no fork.
 - **GHCR and chart.** `scripts/release-ghcr-names.sh` is the one source of names:
   `ghcr.io/archeto/archeto-{controller,worker-base}` and `charts/archeto-node` (the chart
-  directory is `charts/archeto-node`; object names inside it stay `wardmast-*` until R6).
+  directory is `charts/archeto-node`; object names inside it stay `wardmast-*`; see "What R6 did").
   The legacy `ghcr.io/wardmast/wardmast-*` images and the `wardmast-node` chart are copied
   by digest / re-packaged (`scripts/stage-legacy-chart.sh`) when `LEGACY_GHCR_TOKEN`
   is configured.
@@ -388,6 +389,35 @@ service` hint still saying `arb` (#1774).
 back, repoint `current`, restore `*.pre-archeto` units and the `.pre-migrate`
 env, rename logs. The DB is untouched, so it is a pure path move.
 
+#### What R7 did (desktop)
+
+- **Name.** `productName` / window title `Archeto` (so `Archeto.app`, `/usr/lib/Archeto`),
+  the Cargo package and shell binary `archeto-desktop`, tray, status page, autostart
+  `Name=`, keychain item display label. Installers are `Archeto-<version>-*`
+  (`.dmg` / `.deb` / `.AppImage` + `.sha256`).
+- **Frozen, asserted by `Archeto.DesktopRenameTest`:** bundle id `dev.arbiter.desktop`,
+  keychain service `dev.arbiter.wardmast`, login-item label `dev.arbiter.desktop`.
+  Existing installs keep their login item and keychain entries.
+- **Left for R5 (install footprint):** data home (`~/.wardmast`,
+  `~/Library/Application Support/Wardmast`), `WARDMAST_*` env, `wardmast.service` /
+  `.pid` / `.env`, and the shell still starts `bin/wardmast` (the shim, until R8).
+- **Updater feed / dual-publish.** Every installer is also published as a byte-identical
+  `Wardmast-<version>-*` twin (`scripts/release-desktop-legacy-names.sh`, run by the three
+  desktop jobs of `release.yml`; `.sha256` rewritten). `install.sh` tries `Archeto-` then
+  `Wardmast-` (so it also reads a pre-rename release); the Homebrew renderer and the
+  download page (`site.json` `asset_prefix`) take `Archeto-`. The in-app updater reads the
+  tarball and signed manifest, already dual-published by R4. The `.deb` is the `archeto`
+  package with `Conflicts` / `Replaces: wardmast`; its `postinst` links
+  `/usr/bin/wardmast-desktop` to `archeto-desktop` (`postrm` removes it, both until R8) so
+  an old autostart `Exec=` still launches, and the app re-points it once Archeto is opened;
+  `install.sh` installs
+  `Archeto.AppImage` and turns an existing `~/.local/bin/Wardmast.AppImage` into a symlink
+  to it, so an old autostart entry still launches (the app re-points it on that first start).
+  macOS: the login-item plist keeps naming `Wardmast.app` until Archeto is opened once, so
+  remove the old app and open Archeto after upgrading (a Homebrew cask upgrade removes
+  `Wardmast.app` and otherwise leaves the plist pointing at a missing binary).
+- **R8** drops the `Wardmast-` twins and the `install.sh` fallback.
+
 #### What R5 did
 
 The script is `scripts/migrate-to-archeto.sh` (`--dry-run`, `--rollback`); its
@@ -441,6 +471,25 @@ split-brain check). Decisions that differ from the playbook above:
     unit or label and `archeto install service`.
   - The worker jail masks every env file of either generation and the migrate
     backups (`Footprint.env_files/1`).
+
+#### What R6 did (cluster)
+
+The runbook is `docs/migrate-to-archeto-cluster.md`; the pin is
+`HelmChartMigrationTest` (`apps/archeto/test/archeto/node_agent/k8s/helm_chart_migration_test.exs`).
+It differs from the playbook step 7 above because nothing needed to move:
+
+- **No `--helm-notes` flag was built.** The Archeto chart renders the same (kind, name)
+  set as the Wardmast chart (every object stays `wardmast-*`, as the R4 section says), so
+  mesaana moved with one `helm upgrade` of the same release (rev 122 -> 123, v0.6.69):
+  no Secret copy, no Deployment replace. Rollback is `helm rollback mesaana 122`.
+- **`--reset-then-reuse-values` keeps the old `image.repository`**, so the upgrade must
+  set `image.repository=ghcr.io/archeto/archeto-controller` and `image.tag` explicitly.
+- **The Secret-ownership / Deployment-delete / Lease-Service steps** are kept in the
+  runbook as the fallback for an install whose `helm template` diff is not empty, and as
+  the list of what a later rename of object names needs.
+- **Chart:** only `Chart.yaml` text changed. The `part-of: wardmast` label and the
+  Deployment selector are unchanged, so the old release's objects stay readable.
+  The namespace `arbiter-workers` and `tag:arbiter-node` stay.
 
 ### Phase 5: cleanup (R8, dated)
 
