@@ -1341,17 +1341,31 @@ defmodule Archeto.Worker.ContainerSpawn do
   end
 
   defp remote_image(opts, worktree, node) do
-    case explicit_image(opts) do
-      tag when is_binary(tag) ->
+    case {adopted_image(Keyword.get(opts, :adopt)), explicit_image(opts)} do
+      {ref, _explicit} when is_binary(ref) ->
+        {:ok, %{tag: ref, ref: ref, plan: nil}}
+
+      {nil, tag} when is_binary(tag) ->
         registry_image(%{tag: tag, plan: nil}, node, %{}, opts)
 
-      nil ->
+      {nil, nil} ->
         case PrivateClone.main_repo(worktree) do
           repo_path when is_binary(repo_path) -> plan_image(opts, repo_path, node)
           _ -> {:error, {:image_unavailable, {:not_a_private_clone, worktree}}}
         end
     end
   end
+
+  # bd-5wehpj: a run being adopted already has its pod, so already has its image: the
+  # digest-pinned ref its row recorded when it was placed. Adopting it never waits on an
+  # image plan or publish (a recompose after a restart takes about a minute and outlasts the
+  # adopt timeout). A row with no pinned ref (a run from before provenance) composes as a
+  # placement does.
+  defp adopted_image(%{image_ref: ref}) when is_binary(ref) do
+    if String.contains?(ref, "@sha256:"), do: ref
+  end
+
+  defp adopted_image(_adopt), do: nil
 
   defp explicit_image(opts) do
     case Keyword.get(opts, :image) || Application.get_env(:archeto, :worker_container_image) do

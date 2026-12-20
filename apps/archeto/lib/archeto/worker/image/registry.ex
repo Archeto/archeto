@@ -36,6 +36,7 @@ defmodule Archeto.Worker.Image.Registry do
   alias Archeto.BoundaryMode
   alias Archeto.Settings
   alias Archeto.Tasks.Workspace
+  alias Archeto.Worker.Image.RegistryScheme
   alias Archeto.Worker.Image.RepoConfig
 
   @derive {Inspect, except: [:password]}
@@ -380,8 +381,12 @@ defmodule Archeto.Worker.Image.Registry do
 
     Enum.reduce_while(schemes(cfg), {:error, {:unreachable, :no_scheme}}, fn scheme, _ ->
       case head_manifest("#{scheme}://#{host}", path, reference, cfg, opts) do
-        {:error, {:unreachable, _}} = error -> {:cont, error}
-        answer -> {:halt, answer}
+        {:error, {:unreachable, _}} = error ->
+          {:cont, error}
+
+        answer ->
+          if cfg.insecure?, do: RegistryScheme.remember(host, scheme)
+          {:halt, answer}
       end
     end)
   end
@@ -526,8 +531,9 @@ defmodule Archeto.Worker.Image.Registry do
     |> Map.new(fn [_, key, value] -> {key, value} end)
   end
 
-  defp schemes(%__MODULE__{insecure?: true}), do: ["https", "http"]
-  defp schemes(%__MODULE__{}), do: ["https"]
+  # bd-5wehpj: the scheme an insecure registry answered on last is tried first.
+  defp schemes(%__MODULE__{host: host, insecure?: insecure?}),
+    do: RegistryScheme.order(host, insecure?)
 
   defp request(url, cfg, extra, opts) do
     transport = if cfg.insecure?, do: [transport_opts: [verify: :verify_none]], else: []

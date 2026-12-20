@@ -349,6 +349,48 @@ defmodule Archeto.Worker.ContainerSpawnTest do
   # SI4 (`docs/design/remote-workers.md` §21.2.1, §21.4): a run that takes the published
   # image is sent no CLI files, and a machine node that pulls it gets a read credential
   # for that pull, never a push credential.
+  # bd-5wehpj: a run adopted after a primary restart already has its pod, and so its image
+  # by digest (the row's `image_ref`): placing it must not wait for a recompose/publish.
+  describe "prepare_remote/1 for an adoption (bd-5wehpj)" do
+    test "takes the row's recorded image_ref and never plans or publishes", ctx do
+      ref = "registry.example/arbiter/x@sha256:" <> String.duplicate("c", 64)
+      node = %{id: Ecto.UUID.generate(), kind: :ssh, caps: %{"image" => "registry"}}
+      test = self()
+
+      stub = fn _ctx ->
+        send(test, :published)
+        {:ok, %{ref: "registry.example/arbiter/x@sha256:" <> String.duplicate("e", 64)}}
+      end
+
+      opts =
+        Keyword.merge(ctx.opts,
+          node: node,
+          publish: [stub: stub],
+          adopt: %{run_id: Ecto.UUID.generate(), image_ref: ref}
+        )
+
+      assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+      refute_received :published
+      assert request.image_ref == ref
+      assert %{ref: ^ref} = request.image
+    end
+
+    test "an adoption whose row recorded no image still composes as a placement does", ctx do
+      ref = "registry.example/arbiter/x@sha256:" <> String.duplicate("f", 64)
+      node = %{id: Ecto.UUID.generate(), kind: :ssh, caps: %{"image" => "registry"}}
+
+      opts =
+        Keyword.merge(ctx.opts,
+          node: node,
+          publish: [stub: fn _ -> {:ok, %{ref: ref}} end],
+          adopt: %{run_id: Ecto.UUID.generate(), image_ref: nil}
+        )
+
+      assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+      assert request.image_ref == ref
+    end
+  end
+
   describe "prepare_remote/1 for a run that takes the published image (SI4)" do
     @digest String.duplicate("d", 64)
     @push_install "PUSH-install-NEVER-ON-A-NODE"

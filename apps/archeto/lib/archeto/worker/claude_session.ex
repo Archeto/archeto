@@ -583,7 +583,8 @@ defmodule Archeto.Worker.ClaudeSession do
                    :egress,
                    :projection,
                    :services,
-                   :git_material
+                   :git_material,
+                   :adopt
                  ] ++ @cli_set_opts
                ) ++
                  [

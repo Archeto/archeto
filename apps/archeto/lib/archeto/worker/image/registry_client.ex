@@ -44,6 +44,8 @@ defmodule Archeto.Worker.Image.RegistryClient do
   """
 
   @derive {Inspect, except: [:login, :token, :redact]}
+  alias Archeto.Worker.Image.RegistryScheme
+
   defstruct host: nil,
             path: nil,
             scheme: "https",
@@ -136,8 +138,8 @@ defmodule Archeto.Worker.Image.RegistryClient do
       session = %{session | scheme: scheme}
 
       case send_request(session, :get, base_url(session) <> "/v2/", []) do
-        {:ok, %Req.Response{status: 200}} -> {:halt, {:ok, %{session | auth: :none}}}
-        {:ok, %Req.Response{status: 401} = resp} -> {:halt, authenticate(session, resp)}
+        {:ok, %Req.Response{status: 200}} -> {:halt, {:ok, %{remember(session) | auth: :none}}}
+        {:ok, %Req.Response{status: 401} = resp} -> {:halt, authenticate(remember(session), resp)}
         {:ok, resp} -> {:halt, {:error, status_error(session, resp, resp.body)}}
         {:error, reason} -> {:cont, {:error, {:unreachable, reason}}}
       end
@@ -596,8 +598,18 @@ defmodule Archeto.Worker.Image.RegistryClient do
     "#{uri.scheme}://#{uri.host}" <> if(uri.port, do: ":#{uri.port}", else: "")
   end
 
-  defp schemes(%{insecure?: true}), do: ["https", "http"]
-  defp schemes(_session), do: ["https"]
+  # bd-5wehpj: an insecure registry is tried on the scheme that answered last time first
+  # (`RegistryScheme`), so a plain-http one is not offered a TLS hello on every open.
+  defp schemes(%{host: host, insecure?: insecure?}), do: RegistryScheme.order(host, insecure?)
+
+  # A host that answered at all (any status) is remembered on this scheme, when it could have
+  # been either.
+  defp remember(%{insecure?: true, host: host, scheme: scheme} = session) do
+    RegistryScheme.remember(host, scheme)
+    session
+  end
+
+  defp remember(session), do: session
 
   defp base_url(session), do: "#{session.scheme}://#{session.host}"
   defp api(session, rest), do: "#{base_url(session)}/v2/#{session.path}/#{rest}"
