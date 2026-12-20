@@ -271,8 +271,73 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
       assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
     end
 
+    test "fence, server restart, then the pod's final upload: the run resumes from it, not the periodic checkpoint",
+         c do
+      %{node: node, credential: cred} = enroll!("fenced-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "12")
+
+      # the periodic checkpoint the home clone holds when the primary goes away
+      File.write!(Path.join(c.home, "lib/periodic.txt"), "tick 60\n")
+      git!(c.home, ["add", "-A"])
+      git!(c.home, ["commit", "-q", "-m", "periodic checkpoint"])
+      periodic = git!(c.home, ["rev-parse", "HEAD"])
+
+      # the node fenced (the primary was away past fence_after) and kept its pod; the restarted
+      # primary's session answers `hold` for it, holds no stream, and no adopt happens
+      {:ok, %{pid: pid, hello_ok: hello_ok}} = attach_restarted!(node, [run.id])
+      assert hello_ok["runs"][run.id] == "hold"
+      assert :error = Session.checkout_context(pid, run.id)
+
+      # the server restarts again before the pod's SIGTERM upload: no session for the node
+      Archeto.ProcessTeardown.stop_child(Archeto.Nodes.SessionSupervisor, pid)
+      assert Registry.lookup(node.id) == nil
+
+      # the pod's snapshotter uploads its final checkpoint (work past the periodic one)
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => head} = json_response(conn, 200)
+
+      # The ingest keeps the final work as the run's checkpoint and restores it as uncommitted
+      # work on the branch tip (the periodic checkpoint's commit), which is what a resume of the
+      # home clone starts from: the periodic commit alone would lose it.
+      assert head == periodic
+      assert git!(c.home, ["rev-parse", @branch]) == periodic
+      assert git!(c.home, ["status", "--porcelain"]) =~ "lib/salvaged.txt"
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+      assert File.read!(Path.join(c.home, "lib/periodic.txt")) == "tick 60\n"
+
+      # and the ingest's kept checkpoint (what `Nodes.Checkout.checkpoint_ref/1` names) holds it
+      checkpoint = Archeto.Nodes.Checkout.checkpoint_ref(run.id)
+      assert git!(c.home, ["show", "#{checkpoint}:lib/salvaged.txt"]) == "from the pod's emptyDir"
+    end
+
+    test "a session whose hello answered `unknown` (no hold) still takes the live run's upload",
+         c do
+      %{node: node, credential: cred} = enroll!("unknown-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "13")
+
+      # no run_hold capability: the primary does not know the run, so the agent quiesces it
+      {:ok, %{hello_ok: hello_ok}} =
+        Registry.attach(node, self(), %{
+          "agent_version" => "1.2.3",
+          "proto" => 1,
+          "kind" => "cluster",
+          "caps" => %{"backend" => "k8s"},
+          "capacity" => %{"ceiling" => 4, "suggestion" => 4},
+          "inventory" => %{"runs" => [%{"id" => run.id, "state" => "running"}], "retained" => []}
+        })
+
+      assert hello_ok["runs"][run.id] == "unknown"
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => _} = json_response(conn, 200)
+    end
+
     test "with no session, another node, a finished row and a machine node are refused", c do
-      %{node: quiet} = enroll!("quiet-cluster-2", "cluster")
+      %{node: quiet, credential: quiet_cred} = enroll!("quiet-cluster-2", "cluster")
       %{credential: cred} = enroll!("quiet-cluster-3", "cluster")
       %{node: quiet_machine, credential: machine_cred} = enroll!("quiet-machine", "machine")
 
@@ -286,6 +351,8 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
       # nor a quiet cluster node whose row it is not
       assert upload("/nodes/runs/#{theirs.id}/checkout", auth(cred), body).status == 404
       assert upload("/nodes/runs/#{done.id}/checkout", auth(cred), body).status == 404
+      # nor its own node, for a row that is no longer live
+      assert upload("/nodes/runs/#{done.id}/checkout", auth(quiet_cred), body).status == 404
       # a machine node with no session has no such fallback
       assert upload("/nodes/runs/#{on_machine.id}/checkout", auth(machine_cred), body).status ==
                404
