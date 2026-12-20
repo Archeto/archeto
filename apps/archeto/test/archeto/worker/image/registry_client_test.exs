@@ -243,6 +243,38 @@ defmodule Archeto.Worker.Image.RegistryClientTest do
       assert schemes_seen(host) == [:https]
     end
 
+    # The publisher probes `anonymous_read/3` (and the doctor `reachable/2`) before the
+    # composer opens its session: whichever answers first teaches the others the scheme.
+    test "the probes remember the scheme so the next open skips TLS", ctx do
+      host = "probe-registry-2947.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [req_options: [plug: plain_http_only(ctx, self())]]
+      cfg = %Registry{registry: host, host: host, insecure?: true}
+
+      assert :ok = Registry.reachable(cfg, opts)
+      assert schemes_seen(host) == [:https, :http]
+
+      assert {:ok, %{scheme: "http"}} =
+               RegistryClient.open(host, @repo, [insecure?: true] ++ opts)
+
+      assert schemes_seen(host) == [:http]
+    end
+
+    test "anonymous_read remembers the scheme so the next open skips TLS", ctx do
+      host = "anon-registry-3011.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [req_options: [plug: plain_http_only(ctx, self())]]
+      cfg = %Registry{registry: host, host: host, insecure?: true}
+
+      assert Registry.anonymous_read(cfg, @repo, opts) in [:public, :private]
+      assert schemes_seen(host) == [:https, :http]
+
+      assert {:ok, %{scheme: "http"}} =
+               RegistryClient.open(host, @repo, [insecure?: true] ++ opts)
+
+      assert schemes_seen(host) == [:http]
+    end
+
     test "a secure registry is never remembered nor tried over http", ctx do
       host = "secure-registry-#{System.unique_integer([:positive])}.test"
       FakeOciRegistry.add(ctx.agent, host, auth: :none)

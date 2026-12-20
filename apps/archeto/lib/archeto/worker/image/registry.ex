@@ -309,9 +309,15 @@ defmodule Archeto.Worker.Image.Registry do
   def reachable(%__MODULE__{} = cfg, opts \\ []) do
     Enum.reduce_while(schemes(cfg), {:error, :unreachable}, fn scheme, _ ->
       case request("#{scheme}://#{cfg.host}/v2/", cfg, [], opts) do
-        {:ok, %Req.Response{status: status}} when status in [200, 401] -> {:halt, :ok}
-        {:ok, %Req.Response{status: status}} -> {:cont, {:error, {:http_status, status}}}
-        {:error, reason} -> {:cont, {:error, reason}}
+        {:ok, %Req.Response{status: status}} when status in [200, 401] ->
+          remember_scheme(cfg, scheme)
+          {:halt, :ok}
+
+        {:ok, %Req.Response{status: status}} ->
+          {:cont, {:error, {:http_status, status}}}
+
+        {:error, reason} ->
+          {:cont, {:error, reason}}
       end
     end)
   end
@@ -341,8 +347,12 @@ defmodule Archeto.Worker.Image.Registry do
 
     Enum.reduce_while(schemes(cfg), {:unknown, :unreachable}, fn scheme, _ ->
       case read_tags("#{scheme}://#{cfg.host}", path, cfg, opts) do
-        {:unknown, _} = unknown -> {:cont, unknown}
-        answer -> {:halt, answer}
+        {:unknown, _} = unknown ->
+          {:cont, unknown}
+
+        answer ->
+          remember_scheme(cfg, scheme)
+          {:halt, answer}
       end
     end)
   end
@@ -385,7 +395,7 @@ defmodule Archeto.Worker.Image.Registry do
           {:cont, error}
 
         answer ->
-          if cfg.insecure?, do: RegistryScheme.remember(host, scheme)
+          remember_scheme(cfg, scheme)
           {:halt, answer}
       end
     end)
@@ -534,6 +544,13 @@ defmodule Archeto.Worker.Image.Registry do
   # bd-5wehpj: the scheme an insecure registry answered on last is tried first.
   defp schemes(%__MODULE__{host: host, insecure?: insecure?}),
     do: RegistryScheme.order(host, insecure?)
+
+  # A scheme that got an answer is the one the next probe, session or digest check tries
+  # first (only an `insecure?` registry has two to choose between).
+  defp remember_scheme(%__MODULE__{insecure?: true, host: host}, scheme),
+    do: RegistryScheme.remember(host, scheme)
+
+  defp remember_scheme(_cfg, _scheme), do: :ok
 
   defp request(url, cfg, extra, opts) do
     transport = if cfg.insecure?, do: [transport_opts: [verify: :verify_none]], else: []

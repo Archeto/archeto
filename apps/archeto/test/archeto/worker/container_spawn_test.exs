@@ -552,6 +552,84 @@ defmodule Archeto.Worker.ContainerSpawnTest do
       refute body =~ Base.encode64("deployer:" <> @push_repo)
       refute body =~ Base.encode64("pusher:" <> @push_install)
     end
+
+    # bd-5wehpj: an adopted run skips the compose/publish, but a re-open on a machine node
+    # (`place_reopen`) still has to pull: the spec keeps the CLI set, provider, insecure flag
+    # and read credential a placement would have sent.
+    test "an adopted run on a pulling machine node keeps its pull fields and never publishes",
+         ctx do
+      ref = "registry.gitlab.com/vstim/vstim/worker@sha256:" <> @digest
+
+      blocked = fn _ -> Process.sleep(:infinity) end
+
+      opts =
+        plan_opts(ctx,
+          node: pull_node(),
+          publish: [stub: blocked],
+          adopt: %{run_id: Ecto.UUID.generate(), image_ref: ref, cli_set: "0a1b2c3d"}
+        )
+
+      task = Task.async(fn -> ContainerSpawn.prepare_remote(opts) end)
+      assert {:ok, {:ok, request}} = Task.yield(task, 5_000) || Task.shutdown(task, :brutal_kill)
+
+      assert request.image_ref == ref
+      assert request.image.cli_set == "0a1b2c3d"
+      assert request.cli_set == "0a1b2c3d"
+      assert %{} = request.image.pull
+
+      assert {:ok, spec} =
+               ContainerSpawn.remote_spec(request, port_args(ctx, request), "run-adopt")
+
+      sent = wire(spec)
+      assert sent["image"]["ref"] == ref
+      assert sent["image"]["cli_set"] == "0a1b2c3d"
+      assert sent["image"]["provider"] == "claude"
+
+      assert sent["pull_auth"] == %{
+               "registry" => "registry.gitlab.com",
+               "username" => "reader",
+               "password" => @pull_repo
+             }
+    end
+
+    test "several held runs adopt together while every compose/publish is blocked", ctx do
+      ref = "registry.gitlab.com/vstim/vstim/worker@sha256:" <> @digest
+      blocked = fn _ -> Process.sleep(:infinity) end
+
+      results =
+        1..3
+        |> Task.async_stream(
+          fn _ ->
+            opts =
+              plan_opts(ctx,
+                node: pull_node(),
+                publish: [stub: blocked],
+                adopt: %{run_id: Ecto.UUID.generate(), image_ref: ref, cli_set: "0a1b2c3d"}
+              )
+
+            ContainerSpawn.prepare_remote(opts)
+          end,
+          timeout: 5_000,
+          on_timeout: :kill_task
+        )
+        |> Enum.to_list()
+
+      assert [ok: {:ok, _}, ok: {:ok, _}, ok: {:ok, _}] = results
+    end
+
+    test "an adopted run's CLI set falls back to the one it was built from", ctx do
+      ref = "registry.gitlab.com/vstim/vstim/worker@sha256:" <> @digest
+
+      opts =
+        plan_opts(ctx,
+          node: pull_node(),
+          adopt: %{run_id: Ecto.UUID.generate(), image_ref: ref, cli_set: nil}
+        )
+
+      assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+      assert is_binary(request.image.cli_set)
+      assert request.cli_set == request.image.cli_set
+    end
   end
 
   describe "run_command/3 (bd-8wdrql: the pre-push recipe in the run's own container)" do

@@ -97,7 +97,8 @@ defmodule Archeto.Nodes.Adoption do
       config_dir: run.config_dir,
       started_at: run.started_at,
       stdout_offset: run.stdout_offset,
-      image_ref: run.image_ref
+      image_ref: run.image_ref,
+      cli_set: run.cli_set
     }
   end
 

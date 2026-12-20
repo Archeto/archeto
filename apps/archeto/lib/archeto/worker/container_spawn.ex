@@ -1343,7 +1343,7 @@ defmodule Archeto.Worker.ContainerSpawn do
   defp remote_image(opts, worktree, node) do
     case {adopted_image(Keyword.get(opts, :adopt)), explicit_image(opts)} do
       {ref, _explicit} when is_binary(ref) ->
-        {:ok, %{tag: ref, ref: ref, plan: nil}}
+        {:ok, adopted_image_spec(ref, Keyword.get(opts, :adopt), node, opts)}
 
       {nil, tag} when is_binary(tag) ->
         registry_image(%{tag: tag, plan: nil}, node, %{}, opts)
@@ -1366,6 +1366,29 @@ defmodule Archeto.Worker.ContainerSpawn do
   end
 
   defp adopted_image(_adopt), do: nil
+
+  # The adopted run keeps what a placement would have recorded alongside the ref: a machine
+  # node that pulls needs the pull credential, `insecure` flag, provider and CLI set again
+  # when the run is re-opened (`place_reopen`), so `request` carries them. Choosing the
+  # source reads config only (no registry round trip). A node with no usable source stays
+  # on the bare ref: adopting a live run never fails on it.
+  defp adopted_image_spec(ref, adopt, node, opts) do
+    image = %{tag: ref, ref: ref, plan: nil}
+    ctx = %{workspace: Keyword.get(opts, :workspace), repo: Keyword.get(opts, :repo)}
+
+    case node_source(node, ctx, opts) do
+      {:pull, pull} ->
+        image = Map.put(image, :pull, pull)
+
+        case adopt do
+          %{cli_set: set} when is_binary(set) -> Map.put(image, :cli_set, set)
+          _ -> image
+        end
+
+      _ ->
+        image
+    end
+  end
 
   defp explicit_image(opts) do
     case Keyword.get(opts, :image) || Application.get_env(:archeto, :worker_container_image) do
