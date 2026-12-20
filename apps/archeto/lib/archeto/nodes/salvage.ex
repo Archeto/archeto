@@ -25,6 +25,12 @@ defmodule Archeto.Nodes.Salvage do
   A `:review` run's context carries `read_only?: true`, as its session context does, so its
   checkout upload is refused (403) rather than ingested into the implementer's home clone.
 
+  A cluster node with **no session at all** is answered too (`context_for_node/3`, bd-19pjjy): after
+  a primary restart (or a fence) a pod's snapshotter can upload its final checkpoint before the
+  node's controller has reconnected, and it authenticates with the node's own credential, not
+  through the session. The same live-row-on-this-node test applies, with cluster-ness read from
+  the persisted node's `kind`.
+
   A machine node (podman) is not affected: it reports `retained` and is recovered by the
   recovery path, whose context only the session hands out.
 
@@ -33,6 +39,7 @@ defmodule Archeto.Nodes.Salvage do
   context_fun: fun`.
   """
 
+  alias Archeto.Nodes.Node
   alias Archeto.Nodes.Recovery
   alias Archeto.Nodes.Session
   alias Archeto.Workers.Run
@@ -41,8 +48,32 @@ defmodule Archeto.Nodes.Salvage do
   @spec context(pid(), String.t(), keyword()) :: {:ok, map()} | :error
   def context(session, run_id, opts \\ []) when is_pid(session) and is_binary(run_id) do
     with %{node_id: node_id, caps: caps} <- Session.snapshot(session),
-         true <- cluster?(caps),
-         {:ok, %Run{} = run} <- live_row_on(run_id, node_id),
+         true <- cluster?(caps) do
+      salvage(run_id, node_id, opts)
+    else
+      _ -> :error
+    end
+  catch
+    :exit, _ -> :error
+  end
+
+  @doc """
+  The same answer for a node that has **no session** (bd-19pjjy): its controller has not
+  reconnected since the primary restarted, but a pod's snapshotter uploads on its own, with the
+  node's own credential, and its SIGTERM salvage is the only copy of the work. Cluster-ness is
+  then the persisted node's `kind` (what its last `hello` said), and the run's live row must name
+  that node exactly as above.
+  """
+  @spec context_for_node(Node.t() | nil, String.t(), keyword()) :: {:ok, map()} | :error
+  def context_for_node(node, run_id, opts \\ [])
+
+  def context_for_node(%Node{id: node_id, kind: "cluster"}, run_id, opts) when is_binary(run_id),
+    do: salvage(run_id, node_id, opts)
+
+  def context_for_node(_node, _run_id, _opts), do: :error
+
+  defp salvage(run_id, node_id, opts) do
+    with {:ok, %Run{} = run} <- live_row_on(run_id, node_id),
          {:ok, ctx} <- context_fun(opts).(run) do
       # A ReviewGate pod's clone is read-only (bd-cgdhlu), but `Recovery.context/1` names the
       # implementer's home clone for it: the upload endpoint refuses its checkout (403).
@@ -50,8 +81,6 @@ defmodule Archeto.Nodes.Salvage do
     else
       _ -> :error
     end
-  catch
-    :exit, _ -> :error
   end
 
   defp cluster?(%{"backend" => "k8s"}), do: true

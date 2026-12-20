@@ -287,14 +287,26 @@ defmodule ArchetoWeb.NodeCheckoutController do
 
     with true <- is_binary(run) and Regex.match?(@run_re, run),
          true <- not is_nil(node),
-         pid when is_pid(pid) <- Registry.lookup(node.id),
-         {:ok, ctx} <- Salvage.context(pid, run) do
+         {:ok, pid, ctx} <- salvage_context(node, run) do
       {:ok, pid, ctx}
     else
       _ -> :error
     end
   catch
     :exit, _ -> :error
+  end
+
+  # A live session answers from its own caps. A node with no session at all (its controller has
+  # not reconnected since a primary restart, but its pods' snapshotters upload on their own,
+  # bd-19pjjy) is answered from the persisted node; there is then no session to tell of the ingest.
+  defp salvage_context(node, run) do
+    case Registry.lookup(node.id) do
+      pid when is_pid(pid) ->
+        with {:ok, ctx} <- Salvage.context(pid, run), do: {:ok, pid, ctx}
+
+      _ ->
+        with {:ok, ctx} <- Salvage.context_for_node(node, run), do: {:ok, nil, ctx}
+    end
   end
 
   defp authorize(conn, run) do

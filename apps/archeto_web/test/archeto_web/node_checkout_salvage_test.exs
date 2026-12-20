@@ -69,9 +69,9 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
     }
   end
 
-  defp enroll!(name) do
-    {:ok, %{token: token}} = Nodes.mint_join_token([name: name], "operator:test")
-    {:ok, resp} = Nodes.redeem_join_token(token)
+  defp enroll!(name, kind \\ "machine") do
+    {:ok, %{token: token}} = Nodes.mint_join_token([name: name, kind: kind], "operator:test")
+    {:ok, resp} = Nodes.redeem_join_token(token, %{kind: kind})
     resp
   end
 
@@ -225,6 +225,73 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
     conn = upload("/nodes/runs/#{review.id}/checkout", c.cluster_auth, body)
     assert conn.status == 403
     refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+  end
+
+  describe "after a fence and a primary restart (bd-19pjjy)" do
+    # A real cluster controller's hello: kind cluster, run_hold/run_adopt, the pod it kept through
+    # the fence listed as `fenced`.
+    defp attach_restarted!(node, run_ids) do
+      Registry.attach(node, self(), %{
+        "agent_version" => "1.2.3",
+        "proto" => 1,
+        "kind" => "cluster",
+        "caps" => %{"backend" => "k8s", "run_hold" => "quiesce", "run_adopt" => "attach"},
+        "capacity" => %{"ceiling" => 4, "suggestion" => 4},
+        "inventory" => %{
+          "runs" => for(id <- run_ids, do: %{"id" => id, "state" => "running", "fenced" => true}),
+          "retained" => []
+        }
+      })
+    end
+
+    test "a fenced run the new session only holds is taken, and lands in the home clone", c do
+      %{node: node, credential: cred} = enroll!("restarted-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "7")
+      {:ok, %{pid: pid}} = attach_restarted!(node, [run.id])
+
+      # the session holds no stream and no adopt happened
+      assert :error = Session.checkout_context(pid, run.id)
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => _} = json_response(conn, 200)
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+    end
+
+    test "a node whose controller has not reconnected yet (no session) is taken too", c do
+      %{node: node, credential: cred} = enroll!("quiet-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "8")
+      assert Registry.lookup(node.id) == nil
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => _} = json_response(conn, 200)
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+    end
+
+    test "with no session, another node, a finished row and a machine node are refused", c do
+      %{node: quiet} = enroll!("quiet-cluster-2", "cluster")
+      %{credential: cred} = enroll!("quiet-cluster-3", "cluster")
+      %{node: quiet_machine, credential: machine_cred} = enroll!("quiet-machine", "machine")
+
+      theirs = run_row!(Nodes.get_node(quiet.id), :working, "9")
+      done = run_row!(Nodes.get_node(quiet.id), :finished, "10")
+      on_machine = run_row!(Nodes.get_node(quiet_machine.id), :working, "11")
+      body = bundle!(c, theirs.id)
+
+      # another cluster node (this one has a session) cannot upload for `theirs`
+      assert upload("/nodes/runs/#{theirs.id}/checkout", c.cluster_auth, body).status == 404
+      # nor a quiet cluster node whose row it is not
+      assert upload("/nodes/runs/#{theirs.id}/checkout", auth(cred), body).status == 404
+      assert upload("/nodes/runs/#{done.id}/checkout", auth(cred), body).status == 404
+      # a machine node with no session has no such fallback
+      assert upload("/nodes/runs/#{on_machine.id}/checkout", auth(machine_cred), body).status ==
+               404
+
+      refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+    end
   end
 
   test "the seed endpoint is not opened by it", c do
