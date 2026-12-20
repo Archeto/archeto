@@ -388,6 +388,48 @@ defmodule Archeto.Nodes.RecoveryTest do
       end
     end
 
+    # bd-5wehpj: the first run Recovery tried was never adopted because its adopt (waiting on
+    # a recompose) used up the node's budget while the others queued behind it. A node's
+    # held runs are adopted together, each with the whole of its own adopt timeout.
+    test "a node's held runs are adopted in parallel, not one behind another's adopt" do
+      node = enroll!("adopt-parallel")
+      runs = for _ <- 1..3, do: run!(node)
+      for run <- runs, do: on_exit(fn -> stop_worker(run.task_id) end)
+      start_holding_agent(node, runs)
+
+      test = self()
+      adopt = worker_adopt(node)
+
+      # Each adopt reports in, then waits for the test's release: a serial Recovery never
+      # gets the second one started while the first is held.
+      fun = fn %Run{} = run, o ->
+        send(test, {:adopting, run.id, self()})
+
+        receive do
+          :release -> adopt.(run, o)
+        end
+      end
+
+      task =
+        Task.async(fn ->
+          Recovery.await(
+            adopt_opts(adopt_fun: fun, total_timeout_ms: 6_000, node_timeout_ms: 6_000)
+          )
+        end)
+
+      started =
+        for _ <- runs do
+          assert_receive {:adopting, id, pid}, 2_000
+          {id, pid}
+        end
+
+      assert Enum.sort(Enum.map(started, &elem(&1, 0))) == Enum.sort(Enum.map(runs, & &1.id))
+      for {_id, pid} <- started, do: send(pid, :release)
+
+      assert {:ok, report} = Task.await(task, 8_000)
+      assert report == Map.new(runs, &{&1.id, :adopted})
+    end
+
     test "a held run is adopted, not collected: same row, a live Worker, nothing quiesced" do
       node = enroll!("adopt-ok")
       run = run!(node)

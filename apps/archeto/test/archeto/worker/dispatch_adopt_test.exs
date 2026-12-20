@@ -156,6 +156,38 @@ defmodule Archeto.Worker.DispatchAdoptTest do
              Ash.get!(Run, row.id)
   end
 
+  # bd-5wehpj: the real `ClaudeSession.start/1` -> `ContainerSpawn.prepare_remote/1` path
+  # with a worker-image publish that never returns (a recompose after a restart takes about a
+  # minute). The adoption must reach the node (here: it is not connected, so the node step
+  # refuses) instead of waiting on the publish and being cut off at `adopt_timeout`.
+  test "an adoption never waits on a worker-image compose/publish", %{task: task, row: row} do
+    test = self()
+    ref = "registry.example/arbiter/worker@sha256:" <> String.duplicate("a", 64)
+    {:ok, row} = Ash.update(row, %{image_ref: ref}, action: :update)
+
+    blocked = fn _ctx ->
+      send(test, :publish_called)
+      Process.sleep(:infinity)
+    end
+
+    adopting =
+      Task.async(fn ->
+        Dispatch.adopt(row,
+          start_driver: false,
+          publish: [stub: blocked],
+          adopt_timeout_ms: 5_000
+        )
+      end)
+
+    assert {:ok, result} = Task.yield(adopting, 20_000) || Task.shutdown(adopting, :brutal_kill)
+    assert {:error, {:adoption_failed, reason}} = result
+    refute inspect(reason) =~ "image_unavailable"
+    refute_received :publish_called
+
+    assert Worker.whereis(task.id) == nil
+    assert %{state: :working, outcome: nil} = Ash.get!(Run, row.id)
+  end
+
   test "a failure before the node handed the run over (F5) leaves no Worker and the row untouched",
        %{task: task, row: row} do
     assert {:error, {:adoption_failed, _}} =

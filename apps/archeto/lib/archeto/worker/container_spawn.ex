@@ -1341,15 +1341,52 @@ defmodule Archeto.Worker.ContainerSpawn do
   end
 
   defp remote_image(opts, worktree, node) do
-    case explicit_image(opts) do
-      tag when is_binary(tag) ->
+    case {adopted_image(Keyword.get(opts, :adopt)), explicit_image(opts)} do
+      {ref, _explicit} when is_binary(ref) ->
+        {:ok, adopted_image_spec(ref, Keyword.get(opts, :adopt), node, opts)}
+
+      {nil, tag} when is_binary(tag) ->
         registry_image(%{tag: tag, plan: nil}, node, %{}, opts)
 
-      nil ->
+      {nil, nil} ->
         case PrivateClone.main_repo(worktree) do
           repo_path when is_binary(repo_path) -> plan_image(opts, repo_path, node)
           _ -> {:error, {:image_unavailable, {:not_a_private_clone, worktree}}}
         end
+    end
+  end
+
+  # bd-5wehpj: a run being adopted already has its pod, so already has its image: the
+  # digest-pinned ref its row recorded when it was placed. Adopting it never waits on an
+  # image plan or publish (a recompose after a restart takes about a minute and outlasts the
+  # adopt timeout). A row with no pinned ref (a run from before provenance) composes as a
+  # placement does.
+  defp adopted_image(%{image_ref: ref}) when is_binary(ref) do
+    if String.contains?(ref, "@sha256:"), do: ref
+  end
+
+  defp adopted_image(_adopt), do: nil
+
+  # The adopted run keeps what a placement would have recorded alongside the ref: a machine
+  # node that pulls needs the pull credential, `insecure` flag, provider and CLI set again
+  # when the run is re-opened (`place_reopen`), so `request` carries them. Choosing the
+  # source reads config only (no registry round trip). A node with no usable source stays
+  # on the bare ref: adopting a live run never fails on it.
+  defp adopted_image_spec(ref, adopt, node, opts) do
+    image = %{tag: ref, ref: ref, plan: nil}
+    ctx = %{workspace: Keyword.get(opts, :workspace), repo: Keyword.get(opts, :repo)}
+
+    case node_source(node, ctx, opts) do
+      {:pull, pull} ->
+        image = Map.put(image, :pull, pull)
+
+        case adopt do
+          %{cli_set: set} when is_binary(set) -> Map.put(image, :cli_set, set)
+          _ -> image
+        end
+
+      _ ->
+        image
     end
   end
 

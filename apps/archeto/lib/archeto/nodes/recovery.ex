@@ -24,7 +24,7 @@ defmodule Archeto.Nodes.Recovery do
   "unknown run" for a run with a live row on it.
 
   For every run in a live state with a `node_id` (and no live Worker) it waits, in
-  parallel across nodes, for the node's session to be connected, then asks the
+  parallel across nodes and (bd-5wehpj) across one node's runs, for the node's session to be connected, then asks the
   session to `recover` the run (`Archeto.Nodes.Session.recover/4`): the agent uploads
   the transcripts, then the checkout bundle, through the ordinary upload endpoints,
   which accept them for the run because the recovery context says so. The
@@ -72,6 +72,8 @@ defmodule Archeto.Nodes.Recovery do
   @default_node_timeout_ms 60_000
   @default_total_timeout_ms 90_000
   @default_adopt_timeout_ms 30_000
+  # How many of one node's runs are recovered at once (`:recover_concurrency`).
+  @default_recover_concurrency 8
   # bd-zeyh6x: a cluster node's quiesced pod keeps uploading its salvage checkpoint for the pod's
   # grace period (`grace_s` 120 s, minus the snapshotter's margin). Its run is settled when the
   # pod's `exit` arrives, not at the machine-node budget, or the row would be stamped `node_lost`
@@ -267,7 +269,7 @@ defmodule Archeto.Nodes.Recovery do
   defp recover_node(node_id, runs, deadline, opts) do
     case wait_for_session(node_id, deadline) do
       {:ok, pid} ->
-        results = Map.new(runs, &{&1.id, recover_run(pid, &1, deadline, opts)})
+        results = recover_runs(pid, runs, deadline, opts)
         mark_lost(node_id, runs, results)
         results
 
@@ -276,6 +278,26 @@ defmodule Archeto.Nodes.Recovery do
         mark_lost(node_id, runs, results)
         results
     end
+  end
+
+  # bd-5wehpj: a node's runs are recovered together, not one after another. Run one at a
+  # time, the first run's adopt (up to `@default_adopt_timeout_ms`, longer than the node's
+  # budget allows a second one) used up the time the others needed, and a run adopted last
+  # was collected instead. Each run gets its own adopt deadline from the same start. The
+  # budget backstop (`collect/2`) kills this task and the linked ones with it; the runs it
+  # cut off are settled by `after_kill/1`.
+  defp recover_runs(pid, runs, deadline, opts) do
+    max_concurrency =
+      max(Keyword.get(opts, :recover_concurrency, @default_recover_concurrency), 1)
+
+    # Linked to this task, so the backstop's kill takes them down with it; a crash in one
+    # takes this task down, as it did when the runs were taken one by one.
+    runs
+    |> Task.async_stream(&{&1.id, recover_run(pid, &1, deadline, opts)},
+      max_concurrency: max_concurrency,
+      timeout: :infinity
+    )
+    |> Map.new(fn {:ok, {id, outcome}} -> {id, outcome} end)
   end
 
   # The session exists once the node has connected; a quiet node is waited for on the
