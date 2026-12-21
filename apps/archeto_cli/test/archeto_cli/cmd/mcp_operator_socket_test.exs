@@ -73,7 +73,11 @@ defmodule ArchetoCli.Cmd.McpOperatorSocketTest do
       assert code == 0, err
 
       assert {:ok, %{tier: :coordinator, operator: true}} =
-               out |> String.trim() |> Jason.decode!() |> Map.fetch!("token") |> Archeto.MCP.verify()
+               out
+               |> String.trim()
+               |> Jason.decode!()
+               |> Map.fetch!("token")
+               |> Archeto.MCP.verify()
     end
   end
 
@@ -94,7 +98,9 @@ defmodule ArchetoCli.Cmd.McpOperatorSocketTest do
   defp in_session_scope? do
     case File.read("/proc/self/cgroup") do
       {:ok, cgroups} ->
-        cgroups |> String.split(["/", "\n"]) |> Enum.any?(&Archeto.Sessions.Naming.session_unit?/1)
+        cgroups
+        |> String.split(["/", "\n"])
+        |> Enum.any?(&Archeto.Sessions.Naming.session_unit?/1)
 
       {:error, _} ->
         false
