@@ -174,6 +174,118 @@ defmodule Archeto.Worker.Image.RegistryClientTest do
     end
   end
 
+  # bd-5wehpj: an insecure (plain-http) registry answered a TLS hello with
+  # `{:unsupported_record_type, 72}` on every open, a delay of seconds each time. The scheme
+  # that worked is remembered per host, so only the first open pays for the TLS attempt.
+  describe "open/3 against an insecure plain-http registry (bd-5wehpj)" do
+    # Records each request's scheme and refuses TLS the way a plain-http port does.
+    defp plain_http_only(ctx, test) do
+      inner = FakeOciRegistry.plug(ctx.agent)
+
+      fn conn ->
+        send(test, {:scheme, conn.host, conn.scheme})
+
+        if conn.scheme == :https,
+          do: Req.Test.transport_error(conn, {:tls_alert, {:unsupported_record_type, 72}}),
+          else: inner.(conn)
+      end
+    end
+
+    defp schemes_seen(host, acc \\ []) do
+      receive do
+        {:scheme, ^host, scheme} -> schemes_seen(host, [scheme | acc])
+      after
+        0 -> Enum.reverse(acc)
+      end
+    end
+
+    test "tries TLS on the first open only, then goes straight to http", ctx do
+      host = "k3d-registry-#{System.unique_integer([:positive])}.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [insecure?: true, req_options: [plug: plain_http_only(ctx, self())]]
+
+      assert {:ok, %{scheme: "http"}} = RegistryClient.open(host, @repo, opts)
+      assert schemes_seen(host) == [:https, :http]
+
+      assert {:ok, %{scheme: "http"}} = RegistryClient.open(host, @repo, opts)
+      assert {:ok, %{scheme: "http"}} = RegistryClient.open(host, "another/repo", opts)
+      assert schemes_seen(host) == [:http, :http]
+    end
+
+    test "a remembered scheme that stops working falls back to the other", ctx do
+      host = "flip-registry-#{System.unique_integer([:positive])}.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      test = self()
+      inner = FakeOciRegistry.plug(ctx.agent)
+
+      # `Process.get(:down)` is the scheme the registry refuses now (the plug runs in
+      # the calling process).
+      plug = fn conn ->
+        send(test, {:scheme, conn.host, conn.scheme})
+
+        if conn.scheme == Process.get(:down),
+          do: Req.Test.transport_error(conn, :econnrefused),
+          else: inner.(conn)
+      end
+
+      opts = [insecure?: true, req_options: [plug: plug]]
+
+      Process.put(:down, :https)
+      assert {:ok, %{scheme: "http"}} = RegistryClient.open(host, @repo, opts)
+      assert schemes_seen(host) == [:https, :http]
+
+      # the registry moved to TLS: http is remembered, refused, and TLS is found again
+      Process.put(:down, :http)
+      assert {:ok, %{scheme: "https"}} = RegistryClient.open(host, @repo, opts)
+      assert schemes_seen(host) == [:http, :https]
+
+      assert {:ok, %{scheme: "https"}} = RegistryClient.open(host, @repo, opts)
+      assert schemes_seen(host) == [:https]
+    end
+
+    # The publisher probes `anonymous_read/3` (and the doctor `reachable/2`) before the
+    # composer opens its session: whichever answers first teaches the others the scheme.
+    test "the probes remember the scheme so the next open skips TLS", ctx do
+      host = "probe-registry-2947.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [req_options: [plug: plain_http_only(ctx, self())]]
+      cfg = %Registry{registry: host, host: host, insecure?: true}
+
+      assert :ok = Registry.reachable(cfg, opts)
+      assert schemes_seen(host) == [:https, :http]
+
+      assert {:ok, %{scheme: "http"}} =
+               RegistryClient.open(host, @repo, [insecure?: true] ++ opts)
+
+      assert schemes_seen(host) == [:http]
+    end
+
+    test "anonymous_read remembers the scheme so the next open skips TLS", ctx do
+      host = "anon-registry-3011.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [req_options: [plug: plain_http_only(ctx, self())]]
+      cfg = %Registry{registry: host, host: host, insecure?: true}
+
+      assert Registry.anonymous_read(cfg, @repo, opts) in [:public, :private]
+      assert schemes_seen(host) == [:https, :http]
+
+      assert {:ok, %{scheme: "http"}} =
+               RegistryClient.open(host, @repo, [insecure?: true] ++ opts)
+
+      assert schemes_seen(host) == [:http]
+    end
+
+    test "a secure registry is never remembered nor tried over http", ctx do
+      host = "secure-registry-#{System.unique_integer([:positive])}.test"
+      FakeOciRegistry.add(ctx.agent, host, auth: :none)
+      opts = [req_options: [plug: plain_http_only(ctx, self())]]
+
+      assert {:error, {:unreachable, _}} = RegistryClient.open(host, @repo, opts)
+      assert {:error, {:unreachable, _}} = RegistryClient.open(host, @repo, opts)
+      assert schemes_seen(host) == [:https, :https]
+    end
+  end
+
   describe "manifest/2" do
     test "answers the body, its content type and digest", ctx do
       body = ~s({"schemaVersion":2})

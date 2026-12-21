@@ -36,6 +36,7 @@ defmodule Archeto.Worker.Image.Registry do
   alias Archeto.BoundaryMode
   alias Archeto.Settings
   alias Archeto.Tasks.Workspace
+  alias Archeto.Worker.Image.RegistryScheme
   alias Archeto.Worker.Image.RepoConfig
 
   @derive {Inspect, except: [:password]}
@@ -308,9 +309,15 @@ defmodule Archeto.Worker.Image.Registry do
   def reachable(%__MODULE__{} = cfg, opts \\ []) do
     Enum.reduce_while(schemes(cfg), {:error, :unreachable}, fn scheme, _ ->
       case request("#{scheme}://#{cfg.host}/v2/", cfg, [], opts) do
-        {:ok, %Req.Response{status: status}} when status in [200, 401] -> {:halt, :ok}
-        {:ok, %Req.Response{status: status}} -> {:cont, {:error, {:http_status, status}}}
-        {:error, reason} -> {:cont, {:error, reason}}
+        {:ok, %Req.Response{status: status}} when status in [200, 401] ->
+          remember_scheme(cfg, scheme)
+          {:halt, :ok}
+
+        {:ok, %Req.Response{status: status}} ->
+          {:cont, {:error, {:http_status, status}}}
+
+        {:error, reason} ->
+          {:cont, {:error, reason}}
       end
     end)
   end
@@ -340,8 +347,12 @@ defmodule Archeto.Worker.Image.Registry do
 
     Enum.reduce_while(schemes(cfg), {:unknown, :unreachable}, fn scheme, _ ->
       case read_tags("#{scheme}://#{cfg.host}", path, cfg, opts) do
-        {:unknown, _} = unknown -> {:cont, unknown}
-        answer -> {:halt, answer}
+        {:unknown, _} = unknown ->
+          {:cont, unknown}
+
+        answer ->
+          remember_scheme(cfg, scheme)
+          {:halt, answer}
       end
     end)
   end
@@ -380,8 +391,12 @@ defmodule Archeto.Worker.Image.Registry do
 
     Enum.reduce_while(schemes(cfg), {:error, {:unreachable, :no_scheme}}, fn scheme, _ ->
       case head_manifest("#{scheme}://#{host}", path, reference, cfg, opts) do
-        {:error, {:unreachable, _}} = error -> {:cont, error}
-        answer -> {:halt, answer}
+        {:error, {:unreachable, _}} = error ->
+          {:cont, error}
+
+        answer ->
+          remember_scheme(cfg, scheme)
+          {:halt, answer}
       end
     end)
   end
@@ -526,8 +541,16 @@ defmodule Archeto.Worker.Image.Registry do
     |> Map.new(fn [_, key, value] -> {key, value} end)
   end
 
-  defp schemes(%__MODULE__{insecure?: true}), do: ["https", "http"]
-  defp schemes(%__MODULE__{}), do: ["https"]
+  # bd-5wehpj: the scheme an insecure registry answered on last is tried first.
+  defp schemes(%__MODULE__{host: host, insecure?: insecure?}),
+    do: RegistryScheme.order(host, insecure?)
+
+  # A scheme that got an answer is the one the next probe, session or digest check tries
+  # first (only an `insecure?` registry has two to choose between).
+  defp remember_scheme(%__MODULE__{insecure?: true, host: host}, scheme),
+    do: RegistryScheme.remember(host, scheme)
+
+  defp remember_scheme(_cfg, _scheme), do: :ok
 
   defp request(url, cfg, extra, opts) do
     transport = if cfg.insecure?, do: [transport_opts: [verify: :verify_none]], else: []
