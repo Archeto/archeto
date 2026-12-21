@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Tracker do
   @moduledoc """
-  `arb tracker <verb>` — operations on the workspace's external tracker.
+  `archeto tracker <verb>` — operations on the workspace's external tracker.
 
-      arb tracker migrate-epics                       dry run (read-only plan)
-      arb tracker migrate-epics --apply               migrate, write the rollback manifest
-      arb tracker migrate-epics --rollback <manifest> undo an applied migration
+      archeto tracker migrate-epics                       dry run (read-only plan)
+      archeto tracker migrate-epics --apply               migrate, write the rollback manifest
+      archeto tracker migrate-epics --rollback <manifest> undo an applied migration
 
   `migrate-epics` converts legacy `"Epic:"` stories (local `:epic` tickets whose
   `tracker_ref` is a plain Shortcut story id such as `1409`) into native

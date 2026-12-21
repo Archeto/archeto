@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Server do
   @moduledoc """
-  `arb server <verb>` — manage the Archeto server stack (SQLite + Phoenix).
+  `archeto server <verb>` — manage the Archeto server stack (SQLite + Phoenix).
 
-      arb server start    [--timeout SECONDS] [--json]
-      arb server restart  [--timeout SECONDS] [--json]
-      arb server deploy   [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force]
+      archeto server start    [--timeout SECONDS] [--json]
+      archeto server restart  [--timeout SECONDS] [--json]
+      archeto server deploy   [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force]
                           [--allow-cross-migration-rollback] [--local PATH]
                           [--no-self-update]
                           deploy from a GitHub Release: download + verify
@@ -21,15 +21,15 @@ defmodule ArchetoCli.Cmd.Server do
                           --allow-cross-migration-rollback to override.
                           The release repo comes from `ARB_RELEASE_REPO`,
                           else the running server's own release metadata,
-                          else the repo this arb was built from; the output
+                          else the repo this archeto was built from; the output
                           names which. Before the swap the database gets an
                           integrity-checked online backup
                           (<data-home>/snapshots/), which a failed deploy of
                           a release with migrations restores. After a green
-                          deploy the arb escript is updated to the same tag.
+                          deploy the archeto escript is updated to the same tag.
                           This never falls back to git-pull: a source
                           checkout is deployed only with --git-pull.
-      arb server deploy --git-pull [--timeout SECONDS] [--json] [--force]
+      archeto server deploy --git-pull [--timeout SECONDS] [--json] [--force]
                           dev-runtime path: git pull --ff-only main → rebuild
                           CLI if changed → restart Phoenix.
                           Use this after a `git pull` that brought in new
@@ -39,9 +39,9 @@ defmodule ArchetoCli.Cmd.Server do
                           restart's Boot.Migrator applies pending migrations on
                           boot, before the endpoint opens. Only a server that is
                           already down gets a standalone `mix archeto.migrate`.
-                          Only runs when asked for: a bare `arb server deploy`
+                          Only runs when asked for: a bare `archeto server deploy`
                           is always the release path.
-      arb server migrate  [--timeout SECONDS] [--json] [--force]
+      archeto server migrate  [--timeout SECONDS] [--json] [--force]
                           apply pending database migrations.
                           When the server is running: restarts it so
                           Boot.Migrator can apply migrations as a synchronous
@@ -51,18 +51,18 @@ defmodule ArchetoCli.Cmd.Server do
                           worker guard.
                           When the server is down: runs migrations standalone
                           (safe — no competing connection).
-      arb server db import-sqlite --from PATH [--dry-run] [--resume|--reset]
+      archeto server db import-sqlite --from PATH [--dry-run] [--resume|--reset]
                           [--no-backup] [--release DIR] [--json]
                           move a stopped SQLite install into a migrated, empty
                           Postgres database, with verification (see
                           `archeto server db --help` and
                           docs/sqlite-to-postgres-import.md).
-      arb server doctor   [--all|-v] [--json]
+      archeto server doctor   [--all|-v] [--json]
                           health checks: ok / warn / fail (exit 1 only on
                           fail). Default output is the failing and warning
                           checks only; --all lists every check, grouped.
-      arb server version  [--json]
-      arb server update-check [--json]
+      archeto server version  [--json]
+      archeto server update-check [--json]
                           check GitHub for a newer release now (at most one real
                           call a minute; inside that window the cached result is
                           returned with cached: true). Prints latest, running,
@@ -78,17 +78,17 @@ defmodule ArchetoCli.Cmd.Server do
 
   **Correct fix:**
 
-      arb server deploy --git-pull   # pull → restart (migrates on boot)
+      archeto server deploy --git-pull   # pull → restart (migrates on boot)
 
   or, if you already pulled manually:
 
-      arb server migrate             # restart (applies migrations via Boot.Migrator)
+      archeto server migrate             # restart (applies migrations via Boot.Migrator)
       # — or —
-      arb restart                    # same effect; Boot.Migrator runs on every boot
+      archeto restart                    # same effect; Boot.Migrator runs on every boot
 
   **Never run a standalone `mix archeto.migrate` against a live server** —
   it competes for the single SQLite writer connection and fails with
-  `queue_timeout`. Every deploy verb here enforces that: `arb server migrate`
+  `queue_timeout`. Every deploy verb here enforces that: `archeto server migrate`
   detects a running server and redirects to restart, and both deploy paths
   (release and `--git-pull`) leave pending migrations to `Boot.Migrator` on the
   next boot, after the old server is stopped.
@@ -169,7 +169,7 @@ defmodule ArchetoCli.Cmd.Server do
           :error ->
             Output.die(
               "could not locate the Archeto project root (no compose.yml found)",
-              "Set ARB_HOME to your Archeto checkout, or run `arb server migrate` from inside it."
+              "Set ARB_HOME to your Archeto checkout, or run `archeto server migrate` from inside it."
             )
         end
 

@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.DataHome do
   @moduledoc """
-  `arb doctor`'s data-home split-brain check (bd-dt5f6c; #1640 / #1643 /
+  `archeto doctor`'s data-home split-brain check (bd-dt5f6c; #1640 / #1643 /
   #1645).
 
   A wrong data home means a wrong (empty) database, and nothing else says so.

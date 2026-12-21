@@ -12,13 +12,13 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   launch in `<data-home>/desktop-install.json` (`{"kind": "deb"|"appimage"|
   "macos-app"|…, "exe": …}`), because only the shell knows its own path and
   `$APPIMAGE`. No record means the server was not started by the desktop shell,
-  so `arb server deploy` is the way to update it.
+  so `archeto server deploy` is the way to update it.
 
   | Install | Result |
   | --- | --- |
-  | `wardmast.service` (systemd user unit) or launchd job manages the server | refused, `arb server deploy` |
+  | `wardmast.service` (systemd user unit) or launchd job manages the server | refused, `archeto server deploy` |
   | `.deb` (or another package) | refused, `sudo apt install ./Archeto-<tag>-linux-x86_64.deb` |
-  | no desktop record | refused, `arb server deploy` |
+  | no desktop record | refused, `archeto server deploy` |
   | `appimage`, `macos-app` | allowed |
   """
 
@@ -35,7 +35,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
         {:refused, :service,
          "This server is managed by #{Supervisor.impl().unit_file_name()} " <>
            "(#{Supervisor.impl().manager_name()}), so the desktop updater will not replace it. " <>
-           "Update it with `arb server deploy` (or the dashboard's Update button), which restarts the service."}
+           "Update it with `archeto server deploy` (or the dashboard's Update button), which restarts the service."}
 
       _ ->
         check_kind(install_kind(), tag)
@@ -65,7 +65,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   defp check_kind(nil, _tag) do
     {:refused, :not_desktop,
      "This server was not started by the Archeto desktop app, so the desktop updater does not apply. " <>
-       "Update it with `arb server deploy`."}
+       "Update it with `archeto server deploy`."}
   end
 
   defp check_kind(kind, _tag) do

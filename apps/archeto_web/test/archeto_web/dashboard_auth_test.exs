@@ -49,7 +49,9 @@ defmodule ArchetoWeb.DashboardAuthTest do
     end
 
     test "the login page itself is reachable" do
-      assert anonymous() |> get("/login") |> html_response(200) =~ "arb dashboard login"
+      html = anonymous() |> get("/login") |> html_response(200)
+      assert html =~ "#{Archeto.Brand.cli()} dashboard login"
+      refute html =~ "arb dashboard"
     end
 
     test "the LiveView mount hook refuses a session with no grant" do
@@ -94,7 +96,7 @@ defmodule ArchetoWeb.DashboardAuthTest do
       html = anonymous() |> get("/login") |> html_response(200) |> LazyHTML.from_document()
 
       box = LazyHTML.query(html, "#dashboard-login > #login-browser-instructions")
-      assert LazyHTML.text(box) =~ "arb dashboard login"
+      assert LazyHTML.text(box) =~ "#{Archeto.Brand.cli()} dashboard login"
     end
 
     test "the confirm page has the form the shell submits" do

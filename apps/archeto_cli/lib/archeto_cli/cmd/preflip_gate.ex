@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.PreflipGate do
   @moduledoc """
-  `arb preflip-gate` — is §6.3's rollout gate clear to flip
+  `archeto preflip-gate` — is §6.3's rollout gate clear to flip
   `merge.coverage_enabled`?
 
   Runs `Archeto.Reviews.CoverageShadow.preflip_gate/0` against the running
@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.PreflipGate do
 
   Usage:
 
-      arb preflip-gate [--json]
+      archeto preflip-gate [--json]
 
   Reads from `GET /api/coverage_shadow/preflip_gate`.
   """

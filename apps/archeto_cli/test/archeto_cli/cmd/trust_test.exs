@@ -112,7 +112,7 @@ defmodule ArchetoCli.Cmd.TrustTest do
       assert out =~ "suspended"
       assert out =~ "public_upload_attempt"
       assert out =~ "pw-1"
-      assert out =~ "arb trust promote #{@subject} --to probation"
+      assert out =~ "archeto trust promote #{@subject} --to probation"
       assert out =~ "clean_runs"
     end
 
@@ -185,7 +185,7 @@ defmodule ArchetoCli.Cmd.TrustTest do
           ] do
         {_out, err, code} = capture(fn -> Trust.run(argv) end)
         assert code != 0
-        assert err =~ "usage: arb trust promote"
+        assert err =~ "usage: archeto trust promote"
       end
     end
   end
@@ -213,7 +213,7 @@ defmodule ArchetoCli.Cmd.TrustTest do
     test "dismiss needs a reason and passes it through" do
       {_out, err, code} = capture(fn -> Trust.run(["dismiss", @subject]) end)
       assert code != 0
-      assert err =~ "usage: arb trust dismiss"
+      assert err =~ "usage: archeto trust dismiss"
 
       test_pid = self()
 
@@ -238,12 +238,12 @@ defmodule ArchetoCli.Cmd.TrustTest do
   test "an unknown subcommand is an error" do
     {_out, err, code} = capture(fn -> Trust.run(["frobnicate"]) end)
     assert code != 0
-    assert err =~ "unknown `arb trust` subcommand"
+    assert err =~ "unknown `archeto trust` subcommand"
   end
 
   test "--help prints usage without hitting the API" do
     {out, _err, 0} = capture(fn -> Trust.run(["--help"]) end)
-    assert out =~ "arb trust promote"
+    assert out =~ "archeto trust promote"
     assert out =~ "operator"
   end
 end

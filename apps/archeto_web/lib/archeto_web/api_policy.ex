@@ -407,8 +407,8 @@ defmodule ArchetoWeb.ApiPolicy do
 
   def authorize(_policy, nil, _params) do
     {:error, :unauthenticated,
-     "Authorization: Bearer <token> required. On the server host, run `arb` from your own " <>
-       "shell: it mints a token over the operator socket (as `arb mcp token mint` does). " <>
+     "Authorization: Bearer <token> required. On the server host, run `#{Archeto.Brand.cli()}` from your own " <>
+       "shell: it mints a token over the operator socket (as `#{Archeto.Brand.cli()} mcp token mint` does). " <>
        "Elsewhere, set ARB_TOKEN."}
   end
 

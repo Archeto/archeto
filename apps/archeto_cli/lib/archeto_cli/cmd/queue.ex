@@ -2,21 +2,21 @@ defmodule ArchetoCli.Cmd.Queue do
   @moduledoc """
   Task-queue subcommand router:
 
-      arb queue retry-auto-resolve <task-id>    — re-arm one more auto-resolve
+      archeto queue retry-auto-resolve <task-id>    — re-arm one more auto-resolve
                                                    attempt on a task's merge
                                                    Watchdog after it exhausted
                                                    its budget on a :ci_failed
                                                    block (bd-bspakl) or on a
                                                    conflict (bd-4olwyg)
-      arb queue restart-watchdog <task-id>      — mint a fresh merge Watchdog
+      archeto queue restart-watchdog <task-id>      — mint a fresh merge Watchdog
                                                    for a Merging ticket whose
                                                    Watchdog died, from the
                                                    ticket's row (bd-8jixav,
                                                    bd-741sid)
-      arb queue rerun-ci <task-id> [--mode M]  — re-run a parked task's CI,
+      archeto queue rerun-ci <task-id> [--mode M]  — re-run a parked task's CI,
                                                    choosing the granularity
                                                    (bd-5mzzww)
-      arb queue mark-ci-external <task-id> <note>
+      archeto queue mark-ci-external <task-id> <note>
                                                — record an "infra, not this
                                                    diff" verdict on a
                                                    :ci_failed park (bd-5mzzww)
@@ -121,8 +121,8 @@ defmodule ArchetoCli.Cmd.Queue do
         Output.die("queue restart-watchdog requires: <task-id>")
 
       _ ->
-        IO.puts(:stderr, "arb: unknown queue subcommand")
-        IO.puts(:stderr, "Run `arb queue --help` for usage.")
+        IO.puts(:stderr, "archeto: unknown queue subcommand")
+        IO.puts(:stderr, "Run `archeto queue --help` for usage.")
         Output.halt(2)
     end
   end
@@ -146,7 +146,7 @@ defmodule ArchetoCli.Cmd.Queue do
           "no merge watchdog is currently running for task #{task_id}.\n" <>
             "Either the task never opened an MR, or its watchdog has already stopped.\n" <>
             "If the MR is still open, its watchdog died — start a replacement with:\n" <>
-            "  arb queue restart-watchdog #{task_id}"
+            "  archeto queue restart-watchdog #{task_id}"
         )
 
       {:error, %Client.Error{kind: :http, status: status} = err} when status in [400, 409] ->

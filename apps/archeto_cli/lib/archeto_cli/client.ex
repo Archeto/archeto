@@ -25,7 +25,7 @@ defmodule ArchetoCli.Client do
     * `ARB_SESSION_ID` — set by every Archeto session's `launch.sh`
       (`Archeto.Sessions.Provisioning`), absent everywhere else (the
       operator's own shell, a Claude Code session opened against a plain
-      `arb init` checkout). When set, this client is running **inside** an
+      `archeto init` checkout). When set, this client is running **inside** an
       Archeto session, and never makes an unauthenticated call even over
       loopback (bd-5b5hq7) — the session's own MCP token, read from a
       mode-`0600` file at `$ARB_SESSION_ROOT/mcp_token`

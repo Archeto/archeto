@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Prime do
   @moduledoc """
-  `arb prime` — dump everything a fresh Claude Code session needs to play
+  `archeto prime` — dump everything a fresh Claude Code session needs to play
   the coordinator role.
 
   Output (in order):
@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.Prime do
           column, step, blockers and attention, in dispatch order. Each ticket
           appears in exactly one section:
             1. Needs attention — the attention queue (`GET /api/attention`,
-               `arb attention`): every ticket with attention, the
+               `archeto attention`): every ticket with attention, the
                coordinator's first, then the operator's, each with its reason.
                The routine verification wait (a Verifying ticket whose
                attention is still the coordinator's `awaiting_verification`)

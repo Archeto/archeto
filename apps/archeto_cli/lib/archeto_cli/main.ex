@@ -251,7 +251,7 @@ defmodule ArchetoCli.Main do
       archeto init [path] [--force]
       archeto self-update          [--version vX.Y.Z] [--json] [--force]
                                 download and atomically replace ~/.local/bin/archeto
-                                (plus the ato alias and the ward/wm/arb shims) from the latest
+                                (plus the ato alias and the ward/wm/archeto shims) from the latest
                                 GitHub Release (or --version).
                                 alias: archeto upgrade
       archeto version

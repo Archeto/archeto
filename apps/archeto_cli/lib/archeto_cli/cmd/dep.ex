@@ -2,13 +2,13 @@ defmodule ArchetoCli.Cmd.Dep do
   @moduledoc """
   Dependency subcommand router:
 
-      arb dep add  <from> <type> <to>
-      arb dep add  --stdin [--json]
-      arb dep rm   <from> <to> [--type T]
-      arb dep list [<issue>] [--type T] [--workspace W] [--json]
+      archeto dep add  <from> <type> <to>
+      archeto dep add  --stdin [--json]
+      archeto dep rm   <from> <to> [--type T]
+      archeto dep list [<issue>] [--type T] [--workspace W] [--json]
 
   `list` with no `<issue>` lists every edge in the active workspace (see
-  `arb where` / `ARB_WORKSPACE` / `--workspace`); with an `<issue>` it lists
+  `archeto where` / `ARB_WORKSPACE` / `--workspace`); with an `<issue>` it lists
   that issue's edges in both directions (bd-1defgu). Each row shows both
   endpoints' id, title, state and priority, so a live edge is
   distinguishable from a closed↔closed one without a second lookup.
@@ -39,7 +39,7 @@ defmodule ArchetoCli.Cmd.Dep do
   A `depends_on` / `blocks` edge that would close a cycle is refused, with the
   cycle named.
 
-  ## Bulk: `arb dep add --stdin`
+  ## Bulk: `archeto dep add --stdin`
 
   Reads many edges from standard input and adds them in one call
   (`POST /api/dependencies` with `edges`). Input is either a JSON array
@@ -52,10 +52,10 @@ defmodule ArchetoCli.Cmd.Dep do
   Edges are applied in order, each through the same rules as a single `dep add`
   (an edge sees the ones before it), and each gets its own result — `ok` or
   `rejected` with the reason (a cycle, an unknown ticket, ...). A rejected edge does
-  **not** undo the others; arb prints one line per edge and exits 1 if any was
+  **not** undo the others; archeto prints one line per edge and exits 1 if any was
   rejected. At most 200 edges per call. Wire all edges **before** promoting the
   tickets they gate. To file new tickets together with their edges atomically use
-  `arb ticket create --from-file`.
+  `archeto ticket create --from-file`.
   """
 
   alias ArchetoCli.{ArgParser, BatchFile, Client, Output, Workspace}

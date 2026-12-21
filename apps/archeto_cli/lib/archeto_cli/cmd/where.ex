@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Where do
   @moduledoc """
-  `arb where` — prints information about the current arb context: which
+  `archeto where` — prints information about the current archeto context: which
   Phoenix host it's talking to and which workspace it resolves to.
   """
 
@@ -41,7 +41,7 @@ defmodule ArchetoCli.Cmd.Where do
 
           case resolved do
             nil ->
-              IO.puts("#{workspace}:       (not resolved — run `arb doctor`)")
+              IO.puts("#{workspace}:       (not resolved — run `archeto doctor`)")
 
             ws ->
               IO.puts("#{workspace}:")

@@ -1,17 +1,17 @@
 defmodule ArchetoCli.Cmd.Batch do
   @moduledoc """
-  arb batch [--file PATH] [--continue-on-error]
+  archeto batch [--file PATH] [--continue-on-error]
 
-  Run many `arb` commands in one VM. Each `arb` invocation boots a full BEAM
-  (~42 MB), so a shell loop over `arb` is slow and, backgrounded, can exhaust
-  RAM. `arb batch` reads command lines from stdin (or `--file`), runs them
+  Run many `archeto` commands in one VM. Each `archeto` invocation boots a full BEAM
+  (~42 MB), so a shell loop over `archeto` is slow and, backgrounded, can exhaust
+  RAM. `archeto batch` reads command lines from stdin (or `--file`), runs them
   sequentially over one HTTP client, and prints one JSON object per line:
 
       {"line": 2, "argv": ["ticket","show","bd-1"], "exit": 0, "output": {...}}
       {"line": 3, "argv": ["ticket","show","bd-9"], "exit": 4, "error": "..."}
 
   Input: one command per line, shell-like quoting (`'…'`, `"…"`, `\\x`), blank
-  lines and `#` comments ignored, a leading `arb` optional. `--json` is implied
+  lines and `#` comments ignored, a leading `archeto` optional. `--json` is implied
   (appended to each command). `output` is the command's parsed JSON stdout
   (or the raw text when it is not JSON); `error` is its failure message.
 
@@ -24,13 +24,13 @@ defmodule ArchetoCli.Cmd.Batch do
   `worker log -f`, `server start|restart|deploy`, `restart`, `self-update`,
   `install`, `session`, `scheduler wait`, nested `batch`) are refused per line.
 
-  `arb batch` is the CLI analogue of the bulk API/MCP verbs: API and MCP
+  `archeto batch` is the CLI analogue of the bulk API/MCP verbs: API and MCP
   clients already issue many operations per connection, and the bulk endpoints
   take a list in one call. Coalescing runs of same-verb lines into one bulk
   call is not implemented yet (each line is its own request).
 
   `ARB_FANOUT_WARN` (default 16) and `ARB_FANOUT_MAX` (default 64) tune the
-  guard that warns/refuses when too many `arb` VMs are already running;
+  guard that warns/refuses when too many `archeto` VMs are already running;
   `--force`, `--allow-fanout` or `ARB_ALLOW_FANOUT=1` overrides the refusal.
   """
 
@@ -44,7 +44,9 @@ defmodule ArchetoCli.Cmd.Batch do
       IO.puts(@moduledoc)
     else
       {opts, rest, _mode} = ArgParser.parse(argv, command: "archeto batch", switches: @switches)
-      if rest != [], do: Output.die("unexpected argument for arb batch: #{Enum.join(rest, " ")}")
+
+      if rest != [],
+        do: Output.die("unexpected argument for archeto batch: #{Enum.join(rest, " ")}")
 
       text = read_input(opts[:file])
       failed? = execute(text, Keyword.get(opts, :continue_on_error, false))
@@ -189,7 +191,7 @@ defmodule ArchetoCli.Cmd.Batch do
     words = Enum.reject(argv, &String.starts_with?(&1, "-"))
 
     cond do
-      match?(["batch" | _], words) -> "nested `arb batch` is not allowed"
+      match?(["batch" | _], words) -> "nested `archeto batch` is not allowed"
       follow_log?(words, argv) -> not_allowed("logs -f", "it never exits")
       deploy_update?(words, argv) -> not_allowed("update (deploy)", "it is long-lived")
       true -> table_refusal(words)
@@ -218,7 +220,7 @@ defmodule ArchetoCli.Cmd.Batch do
   defp deploy_update?(["update", first | _]), do: String.starts_with?(first, "-")
   defp deploy_update?(_), do: false
 
-  defp not_allowed(what, why), do: "`arb #{what}` is not allowed in arb batch: #{why}"
+  defp not_allowed(what, why), do: "`arb #{what}` is not allowed in archeto batch: #{why}"
 
   # ----- line splitting -----
 

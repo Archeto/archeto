@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Skill do
   @moduledoc """
-  `arb skill <verb>` — the system-wide skill registry (bd-cj6i08).
+  `archeto skill <verb>` — the system-wide skill registry (bd-cj6i08).
 
   A skill is a reusable markdown instruction module arbiter materializes into a
   worker's worktree at `.claude/skills/<name>/SKILL.md`. The registry is
@@ -8,12 +8,12 @@ defmodule ArchetoCli.Cmd.Skill do
   workspace, where it shadows a same-named global. `-w WS` (or ARB_WORKSPACE) on
   list/show/update/delete resolves names within that workspace; ids always work.
 
-      arb skill list                                registered skills (name + metadata; no body)
-      arb skill show   <id|name> [-w WS]            one skill's full body + metadata
-      arb skill create <name> [--body ... | --body-file PATH | -]
+      archeto skill list                                registered skills (name + metadata; no body)
+      archeto skill show   <id|name> [-w WS]            one skill's full body + metadata
+      archeto skill create <name> [--body ... | --body-file PATH | -]
                                      [--metadata JSON] [--activation-mode situational|always_on]
                                      [--code-only | --code-only=false]
-      arb skill update <id|name> [--name NEW] [--body ... | --body-file PATH | -]
+      archeto skill update <id|name> [--name NEW] [--body ... | --body-file PATH | -]
                                      [--metadata JSON] [--activation-mode situational|always_on]
                                      [--code-only]
 
@@ -23,7 +23,7 @@ defmodule ArchetoCli.Cmd.Skill do
   `--code-only` restricts the skill to code-producing tasks (feature/bug/chore),
   so an always-on code-discipline skill (TDD) never attaches to a decision /
   spike / doc task.
-      arb skill delete <id|name> [--force]
+      archeto skill delete <id|name> [--force]
 
   Body input for `create` / `update` comes from exactly one of:
 

@@ -78,7 +78,7 @@ defmodule ArchetoWeb.UpdateAvailableTest do
              "https://example.test/r"
            ]
 
-    assert LazyHTML.text(LazyHTML.query(doc, "#update-deploy-command")) == "arb server deploy"
+    assert LazyHTML.text(LazyHTML.query(doc, "#update-deploy-command")) == "archeto server deploy"
   end
 
   test "home page has no banner when up to date", %{conn: conn} do
@@ -96,7 +96,7 @@ defmodule ArchetoWeb.UpdateAvailableTest do
 
       assert has_element?(view, "#update-available")
       assert has_element?(view, "#update-release-link[href='https://example.test/r']")
-      assert has_element?(view, "#update-deploy-command", "arb server deploy")
+      assert has_element?(view, "#update-deploy-command", "archeto server deploy")
     end
 
     test "another LiveView page shows the update notice too", %{conn: conn} do

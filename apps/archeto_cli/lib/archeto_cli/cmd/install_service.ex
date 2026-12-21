@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallService do
   @moduledoc """
-  `arb install-service [--system] [--uninstall] [--json]` — install a systemd
+  `archeto install-service [--system] [--uninstall] [--json]` — install a systemd
   unit so the Archeto stack comes up automatically at machine boot.
 
   On macOS the same command installs a per-user launchd LaunchAgent instead
@@ -12,7 +12,7 @@ defmodule ArchetoCli.Cmd.InstallService do
   `systemctl` describes the Linux path.
 
   Two modes, chosen automatically from the resolved project root (the same
-  root `arb start` resolves via `ARB_HOME` / the recorded home / a directory
+  root `archeto start` resolves via `ARB_HOME` / the recorded home / a directory
   walk):
 
     * **Release install (default)** — when the root is not a source checkout,
@@ -29,14 +29,14 @@ defmodule ArchetoCli.Cmd.InstallService do
       detached background job. The script is generated at
       `<root>/.run-server.sh` if it doesn't already exist; an existing
       script is never overwritten. Note this script is also what
-      `Cmd.Start.start_phoenix/1` prefers for plain `arb start`/`arb restart`
+      `Cmd.Start.start_phoenix/1` prefers for plain `archeto start`/`archeto restart`
       when present, so it has to work standalone, not just under systemd.
 
   Either way the service runs as a long-lived foreground process
   (`Type=exec`), tracked by systemd for the full lifetime of the VM. Which
   mode a given box gets is stable across re-runs — it only depends on
   whether the resolved root is a source checkout, not on incidental state —
-  so re-running `arb install-service` never flips a working install from one
+  so re-running `archeto install-service` never flips a working install from one
   mode to the other.
 
   ## Names (the R5 install footprint)
@@ -300,7 +300,7 @@ defmodule ArchetoCli.Cmd.InstallService do
       :error ->
         Output.die(
           "could not locate the Archeto project root (no compose.yml found)",
-          "Set ARB_HOME to your Archeto checkout, or run `arb install-service` from inside it."
+          "Set ARB_HOME to your Archeto checkout, or run `archeto install-service` from inside it."
         )
     end
   end

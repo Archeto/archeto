@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Version do
   @moduledoc """
-  `arb version` — report CLI escript and server versions side by side.
+  `archeto version` — report CLI escript and server versions side by side.
 
   Prints the CLI escript's embedded {version, sha, built-at} and queries the
   server's {version, sha, built-at, booted-at}. A SHA mismatch between CLI
@@ -79,7 +79,7 @@ defmodule ArchetoCli.Cmd.Version do
     IO.puts("")
     IO.puts("UPDATE AVAILABLE: #{update["latest"]}")
     if update["release_url"], do: IO.puts("  release notes: #{update["release_url"]}")
-    IO.puts("  deploy with:   arb server deploy")
+    IO.puts("  deploy with:   archeto server deploy")
   end
 
   defp print_update(%{"error" => err}) when is_binary(err) do

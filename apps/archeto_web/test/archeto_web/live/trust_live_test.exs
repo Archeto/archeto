@@ -3,8 +3,8 @@ defmodule ArchetoWeb.TrustLiveTest do
   G18 (bd-7i9pxn, `docs/design/guardrail-profiles.md` §6.5): the `/trust`
   dashboard shows each subject's tier, record, recent events and pending
   promotion proposal, from the same `Archeto.Loop.Trust.View` maps as
-  `arb trust show`. It is a view: a promotion is the operator's, from
-  `arb trust promote`, and the page offers no control that applies one.
+  `archeto trust show`. It is a view: a promotion is the operator's, from
+  `archeto trust promote`, and the page offers no control that applies one.
   """
   use ArchetoWeb.ConnCase, async: false
 
@@ -214,7 +214,7 @@ defmodule ArchetoWeb.TrustLiveTest do
       assert has_element?(
                view,
                "#trust-pending",
-               ~s(arb trust promote #{@codex} --to probation --reason "...")
+               ~s(archeto trust promote #{@codex} --to probation --reason "...")
              )
     end
 
@@ -223,8 +223,13 @@ defmodule ArchetoWeb.TrustLiveTest do
 
       assert has_element?(view, "#trust-suspension", "public_upload_attempt")
       assert has_element?(view, "#trust-suspension", "bd-t9")
-      assert has_element?(view, "#trust-suspension", "arb trust confirm #{@agy}")
-      assert has_element?(view, "#trust-suspension", ~s(arb trust dismiss #{@agy} --reason "..."))
+      assert has_element?(view, "#trust-suspension", "archeto trust confirm #{@agy}")
+
+      assert has_element?(
+               view,
+               "#trust-suspension",
+               ~s(archeto trust dismiss #{@agy} --reason "...")
+             )
     end
 
     test "an unknown subject in the address says so", %{conn: conn} do

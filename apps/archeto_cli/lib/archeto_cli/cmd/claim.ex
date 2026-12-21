@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Claim do
   @moduledoc """
-  `arb claim <ref> [--force] [--difficulty N] [--priority N] [--type T]
+  `archeto claim <ref> [--force] [--difficulty N] [--priority N] [--type T]
   [--repo <repo>] [--json]` — create a task
   linked to a tracker issue assigned to the workspace user.
 
-  Bulk: `arb ticket claim --epic <tracker-epic-id>` or `--query <tracker search>`
+  Bulk: `archeto ticket claim --epic <tracker-epic-id>` or `--query <tracker search>`
   (instead of `<ref>`) lists every matching story, flagging those already
   claimed, and stops — a dry-run preview. Add `--yes` to claim the rest with the
   same `--repo` / `--difficulty` / `--force`. Already-claimed stories are
@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.Claim do
   POSTs to `/api/workspaces/:workspace_id/claim`. The server dispatches
   through the workspace's configured tracker adapter — GitHub, Jira,
   Shortcut, etc. — so `<ref>` is whatever that tracker uses: a GitHub issue
-  number (`arb claim 43`), a Jira key (`arb claim AX-1234`), a Shortcut story
+  number (`archeto claim 43`), a Jira key (`archeto claim AX-1234`), a Shortcut story
   id, and so on. The adapter fetches the issue and refuses it only if it is
   assigned to SOMEONE ELSE. An unassigned story is simply claimed: the task is
   created and the story is assigned to the workspace's authenticated user on
@@ -44,7 +44,7 @@ defmodule ArchetoCli.Cmd.Claim do
                    the adapter derives (GitHub labels; Shortcut story_type).
     --repo <repo>  Repo the claimed task belongs to, as a configured
                    `repo_paths` key. Persisted on the task and also printed
-                   as a tip for a later `arb dispatch`. Usually unnecessary
+                   as a tip for a later `archeto dispatch`. Usually unnecessary
                    (bd-9dwbvt): the claim fills it in from the workspace's
                    only repo, else its `default_repo`. A multi-repo
                    workspace with no `default_repo` REFUSES the claim until
@@ -94,7 +94,7 @@ defmodule ArchetoCli.Cmd.Claim do
 
         [] ->
           Output.die(
-            "claim requires a tracker ref (e.g. `arb claim 43` for GitHub, `arb claim AX-1234` for Jira)"
+            "claim requires a tracker ref (e.g. `archeto claim 43` for GitHub, `archeto claim AX-1234` for Jira)"
           )
 
         _ ->
@@ -171,7 +171,7 @@ defmodule ArchetoCli.Cmd.Claim do
       "  #{String.pad_trailing(row["ref"] || "", 10)} #{String.pad_trailing(row["status"] || "", 13)} #{row["title"]}#{suffix}"
     )
 
-    for w <- row["warnings"] || [], do: IO.puts(:stderr, "arb: warning: #{row["ref"]}: #{w}")
+    for w <- row["warnings"] || [], do: IO.puts(:stderr, "archeto: warning: #{row["ref"]}: #{w}")
   end
 
   defp maybe_put(map, _key, nil), do: map
@@ -195,11 +195,11 @@ defmodule ArchetoCli.Cmd.Claim do
     IO.puts("  state:        #{task["state"]}")
     IO.puts("  tracker:      #{task["tracker_type"]}:#{task["tracker_ref"]}")
 
-    for w <- payload["warnings"] || [], do: IO.puts(:stderr, "arb: warning: #{w}")
+    for w <- payload["warnings"] || [], do: IO.puts(:stderr, "archeto: warning: #{w}")
 
     if repo do
       IO.puts("")
-      IO.puts("Tip: `arb dispatch #{task["id"]} #{repo}` to start work on this task.")
+      IO.puts("Tip: `archeto dispatch #{task["id"]} #{repo}` to start work on this task.")
     end
   end
 end

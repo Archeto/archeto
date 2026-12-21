@@ -1,14 +1,14 @@
 defmodule ArchetoCli.Cmd.Provider do
   @moduledoc """
-  Provider pause controls (bd-5ef587), mirroring `arb scheduler pause`:
+  Provider pause controls (bd-5ef587), mirroring `archeto scheduler pause`:
 
-      arb provider pause <provider|account-ref> [--reason "…"] [--stop-running]
-      arb provider resume <provider|account-ref>
-      arb provider list                      — active pauses: who, when, why
+      archeto provider pause <provider|account-ref> [--reason "…"] [--stop-running]
+      archeto provider resume <provider|account-ref>
+      archeto provider list                      — active pauses: who, when, why
 
   `<provider>` is `claude`, `codex`, `antigravity` (alias `gemini`) or `grok`
   (the server accepts every registered provider); an account ref is an id,
-  `provider:slug` or an unambiguous slug (`arb account list`).
+  `provider:slug` or an unambiguous slug (`archeto account list`).
 
   A paused provider/account is dropped from every routing decision — implementer,
   reviewer, failover, resume, fix and conflict passes — with the reason
@@ -36,8 +36,8 @@ defmodule ArchetoCli.Cmd.Provider do
           list(Output.mode(argv))
 
         _ ->
-          IO.puts(:stderr, "arb: unknown provider subcommand")
-          IO.puts(:stderr, "Run `arb provider --help` for usage.")
+          IO.puts(:stderr, "archeto: unknown provider subcommand")
+          IO.puts(:stderr, "Run `archeto provider --help` for usage.")
           Output.halt(2)
       end
     end
@@ -108,7 +108,7 @@ defmodule ArchetoCli.Cmd.Provider do
   defp ref!([ref | _], _verb) when is_binary(ref), do: ref
 
   defp ref!(_, verb) do
-    Output.die("arb provider #{verb}: a provider or account ref is required")
+    Output.die("archeto provider #{verb}: a provider or account ref is required")
   end
 
   @doc "Print the paused-providers block (`arb quota`, `arb prime`); silent when none."

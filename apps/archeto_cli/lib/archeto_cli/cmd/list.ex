@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.List do
   @moduledoc """
-  `arb list [--state ...] [--type ...] [--priority N] [--difficulty N] [--labels ...]
+  `archeto list [--state ...] [--type ...] [--priority N] [--difficulty N] [--labels ...]
             [--tracker] [--with-deps] [--workspace-id ID] [--json]`
 
   Filters are passed through to `GET /api/issues` as query params
@@ -14,7 +14,7 @@ defmodule ArchetoCli.Cmd.List do
 
   `--with-deps` adds each row's `parent_id` (its parent epic, or null),
   `depends_on` (ids gating it) and `blocks` (ids it gates) to the `--json`
-  output, read in one batch — use it instead of an `arb ticket show` per ticket.
+  output, read in one batch — use it instead of an `archeto ticket show` per ticket.
 
   `--assignee` is deprecated (bd-1ozks5): it filtered the local `assignee`
   column, which no longer exists (Archeto is a local single-user app). The
@@ -91,14 +91,14 @@ defmodule ArchetoCli.Cmd.List do
     if opts[:labels] do
       IO.puts(
         :stderr,
-        "arb: warning: --labels is accepted for interface parity but the ticket resource has no labels field (ignored)."
+        "archeto: warning: --labels is accepted for interface parity but the ticket resource has no labels field (ignored)."
       )
     end
 
     if opts[:assignee] do
       IO.puts(
         :stderr,
-        "arb: warning: --assignee is deprecated and ignored — Archeto is a local " <>
+        "archeto: warning: --assignee is deprecated and ignored — Archeto is a local " <>
           "single-user app and no longer tracks an assignee locally (bd-1ozks5)."
       )
     end
@@ -123,7 +123,7 @@ defmodule ArchetoCli.Cmd.List do
         if mode == :text do
           IO.puts(
             :stderr,
-            "arb: notice: workspace tracker doesn't support listing — showing local tasks only."
+            "archeto: notice: workspace tracker doesn't support listing — showing local tasks only."
           )
         end
 

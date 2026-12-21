@@ -1,14 +1,14 @@
 defmodule ArchetoCli.Cmd.Node do
   @moduledoc """
-  `arb node` — remote worker nodes (`docs/design/remote-workers.md` §5.6).
+  `archeto node` — remote worker nodes (`docs/design/remote-workers.md` §5.6).
 
-      arb node add    [--name N] [--label k=v ...] [--max-workers N] [--ttl 15m]
+      archeto node add    [--name N] [--label k=v ...] [--max-workers N] [--ttl 15m]
                       [--token-file PATH] [--json]
                       mint a single-use join token. Prints the command to run
                       on the new node (it carries no secret) and, separately,
                       the token: to a terminal, or to --token-file (mode 0600).
                       It never prints the token to a pipe or a log.
-      arb node add    --kind cluster --name N [--namespace NS] [--max-workers N]
+      archeto node add    --kind cluster --name N [--namespace NS] [--max-workers N]
                       [--cpu Q] [--memory Q] [--node-selector k=v,k=v]
                       [--pull-secret NAME] [--registries PREFIX=SECRET,...]
                       [--reach direct|tailscale|proxy]
@@ -29,21 +29,21 @@ defmodule ArchetoCli.Cmd.Node do
                       --token-file or -o). Without --format: the manifests, or
                       Helm while the primary has no nodes.registry. --cacert FILE trusts a
                       private CA when fetching the values or manifests.
-      arb node pending [--json]                         (device-code pairing requests waiting)
-      arb node approve <code> [--name N] [--max-workers N] [--yes] [--json]
+      archeto node pending [--json]                         (device-code pairing requests waiting)
+      archeto node approve <code> [--name N] [--max-workers N] [--yes] [--json]
                       approve the pairing request showing <code> (XXXX-XXXX) on
                       a new node. Shows its hostname and source address first
                       and asks, unless --yes. The node then collects its own
                       credential; nothing long is typed anywhere.
-      arb node deny   <code>                             (refuse a pairing request)
-      arb node list   [--json]
-      arb node show   <name|id> [--json]
-      arb node set    <name|id> [--name N] [--label k=v ...] [--max-workers N|none]
+      archeto node deny   <code>                             (refuse a pairing request)
+      archeto node list   [--json]
+      archeto node show   <name|id> [--json]
+      archeto node set    <name|id> [--name N] [--label k=v ...] [--max-workers N|none]
                       [--workspace ID ... | --workspace none]   (pin: only these workspaces run here)
-      arb node set    local --max-workers N|none       (N may be 0: nodes do the work)
-      arb node events <name|id> [--json]
-      arb node drain|undrain|revoke|upgrade <name|id>
-      arb node remove <name|id>                        (a revoked node only)
+      archeto node set    local --max-workers N|none       (N may be 0: nodes do the work)
+      archeto node events <name|id> [--json]
+      archeto node drain|undrain|revoke|upgrade <name|id>
+      archeto node remove <name|id>                        (a revoked node only)
 
   `list` shows the primary first as `local`, then each node's state, live/max
   capacity, the node's own suggestion, your override, any ceiling set on the node
@@ -52,19 +52,19 @@ defmodule ArchetoCli.Cmd.Node do
   available machine's cap. The primary's own cap defaults to its hardware
   suggestion and is enforced like any node's. `drain` stops new
   work, `revoke` cuts the node off, `upgrade` asks a connected node to move to
-  the release this install serves. Each writes a node event (`arb node events`).
+  the release this install serves. Each writes a node event (`archeto node events`).
 
-  Everything but `list`, `show` and `events` — and those too — needs the operator's own token (the human's `arb`, not a
+  Everything but `list`, `show` and `events` — and those too — needs the operator's own token (the human's `archeto`, not a
   coordinator session): enrolling a machine hands it provider credentials.
   Two ways to enrol a node:
 
     * **Pairing (interactive):** on the new node run `curl -fsSL <primary>/join |
-      bash`. It prints a short code; run `arb node approve <code>` here (or
+      bash`. It prints a short code; run `archeto node approve <code>` here (or
       approve it on the dashboard's Nodes page). The code is not a secret: it
       only says which request you mean. Approve only a code you can see on a
       machine you recognise, and check the hostname and address `approve` shows.
       A request expires in 10 minutes and works once.
-    * **Join token (unattended):** `arb node add` mints a single-use token; give
+    * **Join token (unattended):** `archeto node add` mints a single-use token; give
       the node `ARB_JOIN_TOKEN_FILE=<path>` (or `ARB_JOIN_MODE=token` to type it
       at a prompt).
   """
@@ -141,8 +141,8 @@ defmodule ArchetoCli.Cmd.Node do
     do: verb(verb, positional!(rest, "archeto node #{verb}"), mode)
 
   defp dispatch(_argv, _mode) do
-    IO.puts(:stderr, "arb: unknown node subcommand")
-    IO.puts(:stderr, "Run `arb node --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown node subcommand")
+    IO.puts(:stderr, "Run `archeto node --help` for usage.")
     Output.halt(2)
   end
 
@@ -323,7 +323,7 @@ defmodule ArchetoCli.Cmd.Node do
        when not is_binary(url) do
     IO.puts(
       :stderr,
-      "arb: the primary has no nodes.registry, so it cannot render the raw manifests; " <>
+      "archeto: the primary has no nodes.registry, so it cannot render the raw manifests; " <>
         "showing the Helm install"
     )
 
@@ -430,7 +430,7 @@ defmodule ArchetoCli.Cmd.Node do
       other ->
         IO.puts(
           :stderr,
-          "arb: could not save the #{what} to #{path} (#{inspect(other)}); " <>
+          "archeto: could not save the #{what} to #{path} (#{inspect(other)}); " <>
             "use #{instead} below instead"
         )
 
@@ -478,7 +478,7 @@ defmodule ArchetoCli.Cmd.Node do
     IO.puts("")
     IO.puts("  #{helm_install(helm, cluster["namespace"], values_file)}")
     IO.puts("")
-    IO.puts("Once the controller is up, `arb node list` shows it. The Secret is spent after")
+    IO.puts("Once the controller is up, `archeto node list` shows it. The Secret is spent after")
 
     IO.puts(
       "first boot: delete it with `kubectl -n #{cluster["namespace"]} delete secret wardmast-join`."
@@ -506,7 +506,7 @@ defmodule ArchetoCli.Cmd.Node do
     print_secret_steps(cluster, token, token_file, 2)
     print_pull_secrets(cluster["pull_secret_commands"])
     IO.puts("")
-    IO.puts("Once the controller is up, `arb node list` shows it. The Secret is spent after")
+    IO.puts("Once the controller is up, `archeto node list` shows it. The Secret is spent after")
 
     IO.puts(
       "first boot: delete it with `kubectl -n #{cluster["namespace"]} delete secret wardmast-join`."
@@ -568,7 +568,7 @@ defmodule ArchetoCli.Cmd.Node do
     else
       Output.die(
         "refusing to print the join token to a pipe or file",
-        "pass --token-file PATH (written mode 0600), or run `arb node add` in a terminal"
+        "pass --token-file PATH (written mode 0600), or run `archeto node add` in a terminal"
       )
     end
   end
@@ -671,7 +671,7 @@ defmodule ArchetoCli.Cmd.Node do
         )
 
         for r <- rows, do: IO.puts(pairing_row(pairing_cells(r)) |> String.trim_trailing())
-        IO.puts("\nApprove one with: arb node approve <code>")
+        IO.puts("\nApprove one with: archeto node approve <code>")
 
       {:error, err} ->
         Output.die(err)
@@ -695,7 +695,7 @@ defmodule ArchetoCli.Cmd.Node do
     yes? = opts[:yes] == true
 
     if mode == :json and not yes?,
-      do: Output.die("arb node approve --json needs --yes (there is no prompt in JSON mode)")
+      do: Output.die("archeto node approve --json needs --yes (there is no prompt in JSON mode)")
 
     req = find_pairing!(typed)
     body = %{} |> put(:name, opts[:name]) |> put(:max_workers, opts[:max_workers])
@@ -732,7 +732,7 @@ defmodule ArchetoCli.Cmd.Node do
   defp pairing_ref!([ref | _], _verb) when is_binary(ref) and ref != "", do: ref
 
   defp pairing_ref!(_, verb),
-    do: Output.die("arb node #{verb}: the pairing code the node shows is required")
+    do: Output.die("archeto node #{verb}: the pairing code the node shows is required")
 
   defp pairing_path(req, verb),
     do: "/api/nodes/pairings/" <> URI.encode(req["id"], &URI.char_unreserved?/1) <> "/" <> verb
@@ -747,7 +747,7 @@ defmodule ArchetoCli.Cmd.Node do
         Enum.find(rows, &(normalize_code(&1["code"]) == wanted)) ||
           Output.die(
             "no pending pairing request with code #{typed}",
-            "list them with `arb node pending`; a request lasts 10 minutes"
+            "list them with `archeto node pending`; a request lasts 10 minutes"
           )
 
       {:error, err} ->
@@ -789,7 +789,7 @@ defmodule ArchetoCli.Cmd.Node do
         Output.emit_json(resp)
 
       {:ok, %{"nodes" => []} = resp} when not is_map_key(resp, "local") ->
-        IO.puts("No nodes. Add one with `arb node add`.")
+        IO.puts("No nodes. Add one with `archeto node add`.")
 
       {:ok, %{"nodes" => nodes} = resp} ->
         rows = Enum.reject([resp["local"]], &is_nil/1) ++ nodes
@@ -818,7 +818,7 @@ defmodule ArchetoCli.Cmd.Node do
         end
 
         print_totals(resp)
-        if nodes == [], do: IO.puts("\nNo remote nodes. Add one with `arb node add`.")
+        if nodes == [], do: IO.puts("\nNo remote nodes. Add one with `archeto node add`.")
 
       {:error, err} ->
         Output.die(err)
@@ -1083,7 +1083,7 @@ defmodule ArchetoCli.Cmd.Node do
     ref = ref!(rest, "set")
 
     if ref == "local" and not local_applicable?(opts),
-      do: Output.die("arb node set local: only --max-workers applies to local")
+      do: Output.die("archeto node set local: only --max-workers applies to local")
 
     body =
       %{}
@@ -1096,7 +1096,7 @@ defmodule ArchetoCli.Cmd.Node do
     if body == %{},
       do:
         Output.die(
-          "arb node set: nothing to set " <>
+          "archeto node set: nothing to set " <>
             "(--name, --label, --max-workers, --workspace, --allow-unenforced-network)"
         )
 
@@ -1175,7 +1175,7 @@ defmodule ArchetoCli.Cmd.Node do
   # ---- helpers ---------------------------------------------------------------
 
   defp ref!([ref | _], _verb) when is_binary(ref) and ref != "", do: ref
-  defp ref!(_, verb), do: Output.die("arb node #{verb}: a node name or id is required")
+  defp ref!(_, verb), do: Output.die("archeto node #{verb}: a node name or id is required")
 
   defp path(ref), do: "/api/nodes/" <> URI.encode(ref, &URI.char_unreserved?/1)
 

@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Reopen do
   @moduledoc """
-  `arb reopen <id>` — reopen a closed (or verifying) ticket.
+  `archeto reopen <id>` — reopen a closed (or verifying) ticket.
 
   Wraps `POST /api/issues/:id/reopen`, which runs the `reopen` transition
   (`:closed` | `:verifying` → `:queued`): it clears `closed_at` and returns the
-  ticket to the ready queue. `arb ticket update` never moves a ticket's state,
+  ticket to the ready queue. `archeto ticket update` never moves a ticket's state,
   so this dedicated verb is the supported path out of `:closed`.
   """
 

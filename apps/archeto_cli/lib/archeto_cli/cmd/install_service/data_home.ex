@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallService.DataHome do
   @moduledoc """
-  The data home `arb install service` pins into the service definition
+  The data home `archeto install service` pins into the service definition
   (bd-56wi24), resolved once per install so the wrapper script, the env file
   (`Archeto.Footprint.env_file/1`), the plist / unit and the server's
   database, pid and accounts all agree.

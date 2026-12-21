@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Support do
   @moduledoc """
-  arb support bundle [--out <file>]
+  archeto support bundle [--out <file>]
 
   Write a diagnostics archive (`.tar.gz`) for a bug report: server version,
   platform snapshot, config and the tail of the server log, plus this CLI's
-  `arb doctor` check results (`client/doctor-checks.txt`). The server redacts
+  `archeto doctor` check results (`client/doctor-checks.txt`). The server redacts
   known secret shapes and secret-looking config values
   (`Archeto.Support.Bundle`), including the doctor text; the dashboard's
   About page has the same button (without the CLI-side doctor checks).

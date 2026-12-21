@@ -36,7 +36,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.OutdatedNodes do
       %{
         name: n["name"],
         version: v,
-        command: n["upgrade_command"] || "arb node upgrade #{n["name"]}"
+        command: n["upgrade_command"] || "archeto node upgrade #{n["name"]}"
       }
     end
   end

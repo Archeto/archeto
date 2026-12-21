@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Update.Formatter do
   @moduledoc """
-  Text/JSON rendering for `arb update`'s deploy-mode outcomes: already up to
+  Text/JSON rendering for `archeto update`'s deploy-mode outcomes: already up to
   date, deployed, and restart timeout.
   """
 
@@ -19,7 +19,7 @@ defmodule ArchetoCli.Cmd.Update.Formatter do
 
   def emit_up_to_date(:text, integration_branch) do
     IO.puts("Already up to date on #{integration_branch} — nothing to deploy.")
-    IO.puts("(Run `arb restart` if you want to bounce Phoenix anyway.)")
+    IO.puts("(Run `archeto restart` if you want to bounce Phoenix anyway.)")
   end
 
   @doc """

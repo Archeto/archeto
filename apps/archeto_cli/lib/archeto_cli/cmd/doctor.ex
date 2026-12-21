@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor do
   @moduledoc """
-  `arb server doctor [--all|-v] [--spawn] [--json]` — health checks.
+  `archeto server doctor [--all|-v] [--spawn] [--json]` — health checks.
 
   Every check has a severity:
 
@@ -34,7 +34,7 @@ defmodule ArchetoCli.Cmd.Doctor do
   memory scope, env and credential handoff) with the agent CLI's `--version` —
   no ticket, no run record, no scheduler slot, no model tokens — and reports,
   per provider, whether it spawned and reached the agent, the exit code, the
-  duration and the first error line. A plain `arb server doctor` runs it
+  duration and the first error line. A plain `archeto server doctor` runs it
   automatically the first time after the server boots (so the first doctor
   after a deploy proves the new build spawns) and reuses that result until the
   next boot, re-running it while it is failing so a fix shows up at once.
@@ -42,7 +42,7 @@ defmodule ArchetoCli.Cmd.Doctor do
   records no clone backs (the `private_clone_records` check lists them; bd-1h0zhg).
   `--spawn` forces a fresh canary and prints its rows whatever their severity.
   A failed spawn is a `fail`, so the doctor exits 1. The readiness polls of
-  `arb start`/`restart`/`server deploy` do not run it.
+  `archeto start`/`restart`/`server deploy` do not run it.
 
   Checks, by group:
 

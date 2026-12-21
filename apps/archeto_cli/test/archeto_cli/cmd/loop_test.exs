@@ -172,7 +172,7 @@ defmodule ArchetoCli.Cmd.LoopTest do
     assert out =~ "Queued proposals (1)"
     assert out =~ "hypothesis"
     assert out =~ "1i/1t"
-    assert out =~ "arb loop apply"
+    assert out =~ "archeto loop apply"
   end
 
   describe "the proposal queue" do
@@ -482,7 +482,7 @@ defmodule ArchetoCli.Cmd.LoopTest do
       assert exit_code == 0
       assert out =~ "applied p-2"
       assert err =~ "skipped p-1"
-      assert err =~ "arb trust promote"
+      assert err =~ "archeto trust promote"
       refute_received :applied_trust
     end
 
@@ -602,7 +602,7 @@ defmodule ArchetoCli.Cmd.LoopTest do
     test "loop diff without an id is a usage error" do
       {_out, err, exit_code} = capture(fn -> Loop.run(["diff"]) end)
       assert exit_code == 1
-      assert err =~ "usage: arb loop diff"
+      assert err =~ "usage: archeto loop diff"
     end
   end
 
@@ -694,7 +694,7 @@ defmodule ArchetoCli.Cmd.LoopTest do
   test "--help prints usage without hitting the API" do
     {out, _err, exit_code} = capture(fn -> Loop.run(["--help"]) end)
     assert exit_code == 0
-    assert out =~ "arb loop analyze"
+    assert out =~ "archeto loop analyze"
   end
 
   describe "workspace plumbing (-w and --workspace)" do

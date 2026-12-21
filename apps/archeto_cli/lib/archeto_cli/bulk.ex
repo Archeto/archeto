@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Bulk do
   @moduledoc """
-  Shared plumbing for the bulk ticket verbs (`arb ticket promote|demote|rank
+  Shared plumbing for the bulk ticket verbs (`archeto ticket promote|demote|rank
   id1 id2 ...`, bd-3cyf8j): collecting ids from argv and `--stdin`, and
   rendering the server's per-id result list
   (`{results: [{id, status: ok | refused | not_found, reason?, ticket?}],

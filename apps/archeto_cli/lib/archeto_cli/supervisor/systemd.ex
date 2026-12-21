@@ -3,8 +3,8 @@ defmodule ArchetoCli.Supervisor.Systemd do
   `ArchetoCli.Supervisor` backend for Linux/systemd: the only module in the
   CLI that spawns `systemctl`, `loginctl` or names `journalctl`.
 
-  Command shapes and failure wording are exactly what `arb restart`,
-  `arb session list` and `arb install-service` used before the extraction.
+  Command shapes and failure wording are exactly what `archeto restart`,
+  `archeto session list` and `archeto install-service` used before the extraction.
   """
 
   @behaviour ArchetoCli.Supervisor

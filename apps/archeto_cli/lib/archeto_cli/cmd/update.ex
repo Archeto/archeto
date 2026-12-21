@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Update do
   @moduledoc """
-  `arb update` wears two hats, chosen by whether you name an issue.
+  `archeto update` wears two hats, chosen by whether you name an issue.
 
-  ## Deploy mode — `arb update [--timeout SECONDS] [--json]`
+  ## Deploy mode — `archeto update [--timeout SECONDS] [--json]`
 
-  With **no issue id**, `arb update` deploys freshly-merged work: it
+  With **no issue id**, `archeto update` deploys freshly-merged work: it
   `git pull --ff-only`s the integration branch (`main`) in the Archeto
   checkout, then runs an explicit deploy sequence: migrations → CLI escript
   rebuild (if changed) → Phoenix restart. One verb for the contributor +
@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.Update do
   Steps:
 
     1. **Locate the checkout** — the Archeto project root (same resolution as
-       `arb start`/`arb restart`: `ARB_HOME`, the escript's umbrella, or a
+       `archeto start`/`archeto restart`: `ARB_HOME`, the escript's umbrella, or a
        walk up for `compose.yml`).
     2. **Refuse to clobber work.** Abort if the working tree is dirty, or if
        `HEAD` isn't on the integration branch — deploying is a fast-forward of
@@ -39,11 +39,11 @@ defmodule ArchetoCli.Cmd.Update do
     7. **Restart Phoenix** via `ArchetoCli.Cmd.Restart.perform/2` to load the
        freshly-pulled code. Also re-runs the boot reconciler.
 
-  ## Issue-edit mode — `arb update <id> [field flags]`
+  ## Issue-edit mode — `archeto update <id> [field flags]`
 
-  With an **issue id**, `arb update` patches that issue's fields:
+  With an **issue id**, `archeto update` patches that issue's fields:
 
-      arb update <id> [--title t] [--description d] [--priority N] [--difficulty N]
+      archeto update <id> [--title t] [--description d] [--priority N] [--difficulty N]
                       [--type T] [--auto-close | --no-auto-close]
                       [--acceptance a | --acceptance-file PATH]
                       [--notes text | --append-notes text]
@@ -65,7 +65,7 @@ defmodule ArchetoCli.Cmd.Update do
 
   `--tracker-ref REF` links the ticket to an upstream tracker issue by hand —
   the recovery step the server names when its upstream create fails
-  (`arb ticket update <id> --tracker-ref REF`). `--tracker-type` says which
+  (`archeto ticket update <id> --tracker-ref REF`). `--tracker-type` says which
   tracker (`github`, `jira`, `none`, …); `--tracker-context-type` /
   `--tracker-context-ref` set the read-only parent-ticket context a child
   carries (#1973). `--target-branch` / `--pr-ref` set the PR's base branch and
@@ -89,7 +89,7 @@ defmodule ArchetoCli.Cmd.Update do
   release, so an existing script that still passes it doesn't break.
 
   There is no `--status`: a ticket's lifecycle `state` only moves through its
-  transitions (`arb ticket promote` / `demote` / `close` / `reopen`), so the
+  transitions (`archeto ticket promote` / `demote` / `close` / `reopen`), so the
   flag is refused with that pointer rather than silently dropped.
 
   `--acceptance` sets the acceptance criteria field, which guides the worker
@@ -102,7 +102,7 @@ defmodule ArchetoCli.Cmd.Update do
 
   `--repo` assigns the task to a repo (a configured `repo_paths` key). Every
   dispatch of the task then binds that repo, so a multi-repo workspace no longer
-  needs `repo` passed per dispatch. An explicit `arb dispatch <id> <repo>` still
+  needs `repo` passed per dispatch. An explicit `archeto dispatch <id> <repo>` still
   overrides it for that one run.
 
   `--pr-body` sets the worker-authored PR/MR description the MergeQueue opens
@@ -113,7 +113,7 @@ defmodule ArchetoCli.Cmd.Update do
   task as one whose only execution context is the long-lived server. When set,
   merging the task's PR moves it to `verifying` instead of closing
   it, and the coordinator restarts and observes the new path before recording
-  the result with `arb ticket verify`.
+  the result with `archeto ticket verify`.
 
   `--require-provider <p>` / `--exclude-provider <p>` (bd-13pqcp) constrain where
   the ticket's implementer may run — only those providers, or anything but those
@@ -148,10 +148,10 @@ defmodule ArchetoCli.Cmd.Update do
   ## Why one verb
 
   The two modes never collide: editing an issue *requires* an id, so any
-  invocation with a positional argument is an edit, and a bare `arb update`
+  invocation with a positional argument is an edit, and a bare `archeto update`
   (which previously just errored "requires a ticket id") becomes the deploy.
 
-  ## Bulk edit — `arb ticket update <id> <id> ... [flags]` / `--stdin`
+  ## Bulk edit — `archeto ticket update <id> <id> ... [flags]` / `--stdin`
 
   Several ids (or `--stdin`, one id per line; at most 200) apply the same field
   flags to each (`PATCH /api/issues`), one line per id (`ok` | `refused` |
@@ -260,8 +260,8 @@ defmodule ArchetoCli.Cmd.Update do
       ArgParser.parse_strict!(argv, "archeto update",
         strict: @deploy_switches,
         hint: fn flag ->
-          "To deploy, run `arb update` with no ticket id. To edit a ticket, " <>
-            "name it: `arb update <id> #{flag} …`."
+          "To deploy, run `archeto update` with no ticket id. To edit a ticket, " <>
+            "name it: `archeto update <id> #{flag} …`."
         end
       )
 
@@ -276,7 +276,7 @@ defmodule ArchetoCli.Cmd.Update do
         :error ->
           Output.die(
             "could not locate the Archeto project root (no compose.yml found)",
-            "Set ARB_HOME to your Archeto checkout, or run `arb update` from inside it."
+            "Set ARB_HOME to your Archeto checkout, or run `archeto update` from inside it."
           )
       end
 
@@ -493,7 +493,7 @@ defmodule ArchetoCli.Cmd.Update do
   end
 
   defp print_lint_warnings(issue, :text) do
-    for warning <- issue["warnings"] || [], do: IO.puts(:stderr, "arb: warning: #{warning}")
+    for warning <- issue["warnings"] || [], do: IO.puts(:stderr, "archeto: warning: #{warning}")
     :ok
   end
 
@@ -531,7 +531,7 @@ defmodule ArchetoCli.Cmd.Update do
     if Enum.any?(argv, &(&1 == "--status" or String.starts_with?(&1, "--status="))) do
       Output.die(
         "--status was removed: a ticket's state moves only through its transitions",
-        "Use `arb ticket promote`, `demote`, `close` or `reopen <id>`."
+        "Use `archeto ticket promote`, `demote`, `close` or `reopen <id>`."
       )
     end
   end
@@ -541,7 +541,7 @@ defmodule ArchetoCli.Cmd.Update do
   defp warn_deprecated_assignee(_value, :text) do
     IO.puts(
       :stderr,
-      "arb: warning: --assignee is deprecated and ignored — Archeto is a local " <>
+      "archeto: warning: --assignee is deprecated and ignored — Archeto is a local " <>
         "single-user app and no longer tracks an assignee locally (bd-1ozks5)."
     )
   end

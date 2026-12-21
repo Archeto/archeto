@@ -167,7 +167,7 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
       :error ->
         fail(
           "could not determine which GitHub repo publishes Archeto releases",
-          "Set ARB_RELEASE_REPO=owner/repo, or use a release-built arb (it carries its own repo)."
+          "Set ARB_RELEASE_REPO=owner/repo, or use a release-built archeto (it carries its own repo)."
         )
     end
   end

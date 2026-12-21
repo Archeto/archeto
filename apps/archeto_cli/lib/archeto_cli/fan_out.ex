@@ -6,7 +6,7 @@ defmodule ArchetoCli.FanOut do
   same user by reading `/proc` (no subprocess) and:
 
     * warns on stderr above `ARB_FANOUT_WARN` (default 16), pointing at
-      `arb batch` and the bulk verbs;
+      `archeto batch` and the bulk verbs;
     * refuses (exit 1) above `ARB_FANOUT_MAX` (default 64) unless
       `--force`, `--allow-fanout` or `ARB_ALLOW_FANOUT=1` is given.
 

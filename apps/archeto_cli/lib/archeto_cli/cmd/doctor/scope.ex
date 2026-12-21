@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.Scope do
   @moduledoc """
-  What this install uses, for `arb server doctor`'s applicability (bd-7pnat1).
+  What this install uses, for `archeto server doctor`'s applicability (bd-7pnat1).
 
   Read once per doctor run from `GET /api/server/doctor_scope`
   (`Archeto.Doctor.Scope`). A check declares when it applies (`:always`,

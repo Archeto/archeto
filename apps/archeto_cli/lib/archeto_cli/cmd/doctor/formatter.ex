@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.Formatter do
   @moduledoc """
-  Text/JSON rendering for `arb doctor` (bd-7pnat1).
+  Text/JSON rendering for `archeto doctor` (bd-7pnat1).
 
   Default text output is a header, one summary line and only the `warn`/`fail`
   checks (each with its hint). `all: true` (`--all`, `-v`) prints every check,

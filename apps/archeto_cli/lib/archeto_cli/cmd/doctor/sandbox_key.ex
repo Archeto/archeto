@@ -1,12 +1,12 @@
 defmodule ArchetoCli.Cmd.Doctor.SandboxKey do
   @moduledoc """
-  `arb doctor`'s "sandbox backend key" check (bd-4j0nfe): flags a workspace
+  `archeto doctor`'s "sandbox backend key" check (bd-4j0nfe): flags a workspace
   that still stores the deprecated root `sandbox` key, naming the backend its
   runs actually use and the key that backend came from.
 
   The sandbox is read from `agent.security.sandbox` only. A root
   `sandbox.backend` (stored by a `force` write before the alias existed) is read
-  by nothing, yet `arb config get sandbox` showed it, so an operator who set
+  by nothing, yet `archeto config get sandbox` showed it, so an operator who set
   `sandbox.backend auto` saw `auto` while every run stayed on bwrap. The server
   now rewrites such writes and folds a stored key on boot
   (`Archeto.Boot.ConfigMigrator.migrate_root_sandbox/1`, canonical winning),
