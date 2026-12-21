@@ -2490,26 +2490,26 @@ defmodule Archeto.Workflows.ReviewPatrol do
   # per-repo override is honoured.
   def repo_name_for_repo(%Workspace{config: config} = workspace, repo)
       when is_binary(repo) and repo != "" do
-    config = config || %{}
+    merge_config = Mergers.merge_config(ReviewPatrolSupervisor.scope(workspace, repo), nil)
 
-    case Mergers.merge_config(ReviewPatrolSupervisor.scope(workspace, repo), nil) do
-      %{"config" => %{"owner" => owner, "repo" => name}}
-      when is_binary(owner) and owner != "" and is_binary(name) and name != "" ->
-        if "#{owner}/#{name}" == repo,
-          do: name,
-          else: repo_name_from_repo_paths_or_slug(config, repo)
-
-      %{"config" => %{"repo" => name}} when is_binary(name) and name != "" ->
-        if bare_name_from_slug(repo) == name,
-          do: name,
-          else: repo_name_from_repo_paths_or_slug(config, repo)
-
-      _ ->
-        repo_name_from_repo_paths_or_slug(config, repo)
-    end
+    repo_name_from_merge_config(merge_config, repo) ||
+      repo_name_from_repo_paths_or_slug(config || %{}, repo)
   end
 
   def repo_name_for_repo(_workspace, _repo), do: nil
+
+  defp repo_name_from_merge_config(%{"config" => %{"repo" => name} = cfg}, repo)
+       when is_binary(name) and name != "" do
+    if matches_merge_repo?(Map.get(cfg, "owner"), name, repo), do: name
+  end
+
+  defp repo_name_from_merge_config(_merge_config, _repo), do: nil
+
+  defp matches_merge_repo?(owner, name, repo) when is_binary(owner) and owner != "",
+    do: "#{owner}/#{name}" == repo
+
+  defp matches_merge_repo?(_owner, name, repo),
+    do: bare_name_from_slug(repo) == name
 
   defp repo_name_from_repo_paths_or_slug(config, repo) do
     repo_name_from_repo_paths(config, repo) || bare_name_from_slug(repo)
