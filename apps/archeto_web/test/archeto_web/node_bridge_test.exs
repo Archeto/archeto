@@ -53,7 +53,7 @@ defmodule ArchetoWeb.NodeBridgeTest do
       Path.join(Archeto.Config.Paths.socket_root(), "nb-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(dir) end)
 
     %{node: node, socket: socket, session: Registry.lookup(node.id), dir: dir}
   end

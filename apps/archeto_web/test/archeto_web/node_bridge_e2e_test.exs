@@ -39,7 +39,7 @@ defmodule ArchetoWeb.NodeBridgeE2ETest do
       Path.join(Archeto.Config.Paths.socket_root(), "be-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(root)
-    on_exit(fn -> rm_rf_settled(root) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(root) end)
 
     ArchetoWeb.NodeFixtures.use_data_home!(Path.join(tmp_dir, "data"))
     put_env_restoring(:archeto, :node_primary_version, @version)
@@ -148,26 +148,6 @@ defmodule ArchetoWeb.NodeBridgeE2ETest do
       sibling: sibling,
       egress_dir: Path.join(root, "eg")
     }
-  end
-
-  # A writer (jail/executor, egress) can still be creating files while the root
-  # is removed, so rmdir fails with eexist. Retry until the tree is gone; a path
-  # that is already gone is fine.
-  defp rm_rf_settled(path, attempts \\ 20) do
-    _ = Archeto.Worker.RunTmp.force_rm_rf(path)
-
-    cond do
-      not File.exists?(path) ->
-        :ok
-
-      attempts <= 1 ->
-        File.rm_rf(path)
-        :ok
-
-      true ->
-        Process.sleep(50)
-        rm_rf_settled(path, attempts - 1)
-    end
   end
 
   defp put_env_restoring(app, key, value) do
