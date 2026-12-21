@@ -32,7 +32,7 @@ defmodule Archeto.Preview.Checkout do
   def prepare(%Issue{} = issue, repo_path, preview_dir) do
     branch = BranchNamer.derive(issue)
     worktree = Worktree.worktree_path(branch)
-    local? = File.dir?(worktree)
+    local? = File.dir?(worktree) and File.exists?(Path.join(worktree, ".git"))
 
     cond do
       remote_run?(issue.id) ->

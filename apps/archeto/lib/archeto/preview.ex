@@ -30,6 +30,8 @@ defmodule Archeto.Preview do
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.RepoConfig
   alias Archeto.Tasks.Workspace
+  alias Archeto.Worker.BranchNamer
+  alias Archeto.Worker.Worktree
 
   @topic "previews"
   @host "127.0.0.1"
@@ -78,11 +80,62 @@ defmodule Archeto.Preview do
          {:ok, repo} <- pick_repo(issue, opts),
          {:ok, workspace} <- fetch_workspace(issue),
          {:ok, cfg} <- resolve_config(workspace, repo),
+         :ok <- ensure_work_to_preview(issue, workspace, repo),
          {:ok, lease} <- lease_and_launch(issue, workspace, repo, cfg) do
       if Keyword.get(opts, :wait, false),
         do: await(lease.repo, lease.task_id, Keyword.get(opts, :timeout, :default)),
         else: {:ok, lease}
     end
+  end
+
+  defp ensure_work_to_preview(issue, workspace, repo) do
+    if Runner.whereis(repo, issue.id) || has_work?(issue, workspace, repo) do
+      :ok
+    else
+      {:error, :no_work_to_preview}
+    end
+  end
+
+  defp has_work?(%Issue{} = issue, workspace, repo) do
+    has_pr?(issue) or has_checkout_or_branch?(issue, workspace, repo)
+  end
+
+  defp has_pr?(%Issue{pr_ref: pr_ref, merger_url: merger_url}) do
+    present?(pr_ref) or present?(merger_url)
+  end
+
+  defp present?(val) when is_binary(val), do: String.trim(val) != ""
+  defp present?(_), do: false
+
+  defp has_checkout_or_branch?(issue, workspace, repo) do
+    branch = BranchNamer.derive(issue)
+    worktree = Worktree.worktree_path(branch)
+
+    local_checkout?(worktree) or pushed_branch?(workspace, repo, branch)
+  end
+
+  defp local_checkout?(worktree) do
+    File.dir?(worktree) and File.exists?(Path.join(worktree, ".git"))
+  end
+
+  defp pushed_branch?(workspace, repo, branch) do
+    case repo_path(workspace, repo) do
+      {:ok, path} ->
+        local_remote_ref?(path, branch) or Worktree.remote_head(path, branch) != nil
+
+      _ ->
+        false
+    end
+  end
+
+  defp local_remote_ref?(path, branch) do
+    match?(
+      {_, 0},
+      System.cmd("git", ["show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}"],
+        cd: path,
+        stderr_to_stdout: true
+      )
+    )
   end
 
   defp lease_and_launch(issue, workspace, repo, cfg) do
@@ -379,6 +432,10 @@ defmodule Archeto.Preview do
 
   def error(:no_repo_path), do: {:invalid_request, "the repo has no checkout path configured"}
 
+  def error(:no_work_to_preview) do
+    {:conflict, "no work to preview yet: this ticket has no worktree, pushed branch, or PR"}
+  end
+
   def error({:no_checkout, branch}) do
     {:not_found,
      "no checkout to preview: the ticket has none on this machine and branch #{branch} " <>
@@ -405,20 +462,23 @@ defmodule Archeto.Preview do
   end
 
   @doc """
-  What the dashboard shows for a ticket: `%{repo, configured?, row, log_tail}`.
+  What the dashboard shows for a ticket: `%{repo, configured?, has_work?, row, log_tail}`.
   `configured?` is whether the ticket's repo has a usable preview config;
-  `row` the preview's row (nil when none); `log_tail` the end of the log of a
-  failed one. Does not touch the preview's idle clock.
+  `has_work?` is whether the ticket has something to preview (a worktree/checkout,
+  a pushed branch, or a PR); `row` the preview's row (nil when none); `log_tail`
+  the end of the log of a failed one. Does not touch the preview's idle clock.
   """
   @spec overview(String.t()) :: map()
   def overview(task_id) when is_binary(task_id) do
-    {repo, configured?} =
-      with {:ok, %Issue{repo: repo, workspace_id: ws_id}} when is_binary(repo) <-
+    {repo, configured?, has_work?} =
+      with {:ok, %Issue{repo: repo, workspace_id: ws_id} = issue} when is_binary(repo) <-
              Ash.get(Issue, task_id),
            {:ok, %Workspace{} = ws} <- Ash.get(Workspace, ws_id) do
-        {repo, match?({:ok, _}, Config.resolve(ws, repo))}
+        configured? = match?({:ok, _}, Config.resolve(ws, repo))
+        has_work? = configured? and has_work?(issue, ws, repo)
+        {repo, configured?, has_work?}
       else
-        _ -> {nil, false}
+        _ -> {nil, false, false}
       end
 
     row = task_id |> rows([]) |> List.first()
@@ -431,7 +491,13 @@ defmodule Archeto.Preview do
         _ -> nil
       end
 
-    %{repo: (row && row.repo) || repo, configured?: configured?, row: row, log_tail: log_tail}
+    %{
+      repo: (row && row.repo) || repo,
+      configured?: configured?,
+      has_work?: has_work?,
+      row: row,
+      log_tail: log_tail
+    }
   end
 
   @doc "A JSON-ready map for a preview row."
