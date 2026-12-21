@@ -119,7 +119,9 @@ defmodule Archeto.Nodes.Salvage do
 
     later =
       Run
-      |> Ash.Query.filter(task_id == ^run.task_id and id != ^run.id and inserted_at > ^inserted_at)
+      |> Ash.Query.filter(
+        task_id == ^run.task_id and id != ^run.id and inserted_at > ^inserted_at
+      )
       |> Ash.Query.limit(1)
       |> Ash.read!()
 
