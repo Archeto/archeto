@@ -20,7 +20,8 @@ later mark change touches only those and the rasters below.
 
 Desktop/menubar shells (bd-6tif6q) can take the 16-1024 PNGs directly; 1024
 is the source for `.icns`/`.ico` bundling. Tiles are square: platforms round
-them, so no radius is baked in.
+them, so no radius is baked in. `desktop/src-tauri/icons/` holds copies of
+these rasters (a test compares the pixels): redraw those too.
 
 Colours: copper `#B56842` (the mark on light grounds), light copper `#D28A62`
 (the mark on dark grounds), deep copper `#9C4E2E` (the icon tile), ink
