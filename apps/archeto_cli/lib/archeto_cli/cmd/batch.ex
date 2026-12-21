@@ -220,7 +220,8 @@ defmodule ArchetoCli.Cmd.Batch do
   defp deploy_update?(["update", first | _]), do: String.starts_with?(first, "-")
   defp deploy_update?(_), do: false
 
-  defp not_allowed(what, why), do: "`#{Archeto.Brand.cli()} #{what}` is not allowed in archeto batch: #{why}"
+  defp not_allowed(what, why),
+    do: "`#{Archeto.Brand.cli()} #{what}` is not allowed in archeto batch: #{why}"
 
   # ----- line splitting -----
 

@@ -56,7 +56,8 @@ defmodule ArchetoWeb.Api.ReleaseDeployController do
        "cannot reach the service manager (systemd user manager or launchd) to launch the deploy"}
 
   def error({:cli_missing, path}),
-    do: {:conflict, "the #{Archeto.Brand.cli()} CLI is not installed at #{path}; install it first"}
+    do:
+      {:conflict, "the #{Archeto.Brand.cli()} CLI is not installed at #{path}; install it first"}
 
   def error({:managed_elsewhere, message}), do: {:conflict, message}
 

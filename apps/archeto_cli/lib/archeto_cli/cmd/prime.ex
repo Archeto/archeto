@@ -685,7 +685,7 @@ defmodule ArchetoCli.Cmd.Prime do
     if sections.verifying != [] do
       IO.puts(
         "  → restart the server, observe each, then: " <>
-          ~s(arb ticket verify <id> --observed "<evidence>")
+          ~s(#{Archeto.Brand.cli()} ticket verify <id> --observed "<evidence>")
       )
 
       IO.puts("")
