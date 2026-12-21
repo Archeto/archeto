@@ -24,6 +24,7 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
   """
   use Archeto.DataCase, async: false
 
+  alias Archeto.Config.Paths
   alias Archeto.Sessions
   alias Archeto.Sessions.BudgetWatch
   alias Archeto.Sessions.Terminal.Tmux
@@ -40,9 +41,13 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
     SessionEnv.sandbox("budget-watch-tmux")
     SessionRunnerStub.reset()
 
+    root = Paths.socket_root()
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+
     dir =
       Path.join(
-        System.tmp_dir!(),
+        root,
         "arb-bw-#{System.pid()}-#{System.unique_integer([:positive])}"
       )
 
