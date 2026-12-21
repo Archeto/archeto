@@ -225,6 +225,7 @@ defmodule Archeto.NodeAgent.Connection do
   def handle_info(:heartbeat, state), do: {:noreply, state}
 
   def handle_info(:hello_timeout, %{phase: phase} = state) when phase in [:joining, :hello] do
+    Logger.debug("node agent: hello timeout in phase #{phase}; abandoning this attempt")
     {:noreply, lost(state, "no hello_ok within #{div(state.config.hello_timeout_ms, 1000)}s")}
   end
 
@@ -252,17 +253,32 @@ defmodule Archeto.NodeAgent.Connection do
   defp ca_transport_opts(nil), do: []
   defp ca_transport_opts(path), do: [cacertfile: path]
 
+  # The socket URL carries the credential as a query param; never log it.
+  defp redact(url), do: url |> String.split("?", parts: 2) |> hd()
+
   defp connect(state) do
     config = state.config
+    started = now()
+    n = state.attempt + 1
+
+    Logger.debug(
+      "node agent: connect attempt #{n} to #{redact(Config.socket_url(config))} " <>
+        "(handshake cap #{config.handshake_timeout_ms} ms, upgrade #{config.upgrade_timeout_ms} ms, " <>
+        "hello #{config.hello_timeout_ms} ms)"
+    )
 
     case WsClient.start(
            url: Config.socket_url(config),
            owner: self(),
            proxy: config.proxy,
            transport_opts: ca_transport_opts(config.ca_file),
-           connect_timeout_ms: config.connect_timeout_ms
+           connect_timeout_ms: config.connect_timeout_ms,
+           handshake_timeout_ms: config.handshake_timeout_ms,
+           upgrade_timeout_ms: config.upgrade_timeout_ms
          ) do
       {:ok, client} ->
+        Logger.debug("node agent: connect attempt #{n} transport up in #{now() - started} ms")
+
         ref = Process.monitor(client)
         join_ref = client |> WsClient.join(Protocol.topic(config), %{}) |> ref_or_nil()
 
@@ -280,6 +296,10 @@ defmodule Archeto.NodeAgent.Connection do
         }
 
       {:error, reason} ->
+        Logger.debug(
+          "node agent: connect attempt #{n} failed after #{now() - started} ms: #{inspect(reason)}"
+        )
+
         schedule_retry(state, "connect failed: #{inspect(reason)}")
     end
   end
