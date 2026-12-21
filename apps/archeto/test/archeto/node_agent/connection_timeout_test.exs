@@ -85,4 +85,47 @@ defmodule Archeto.NodeAgent.ConnectionTimeoutTest do
     refute log =~ "secret-credential"
     assert Connection.info(:conn_timeout_conn).attempt >= 1
   end
+
+  test "WsClient abandons an upgrade that never answers and join returns :closed", %{port: port} do
+    {:ok, client} =
+      WsClient.start(
+        url: "ws://127.0.0.1:#{port}/socket/websocket",
+        connect_timeout_ms: 5_000,
+        handshake_timeout_ms: 5_000,
+        upgrade_timeout_ms: 300
+      )
+
+    {micros, result} = :timer.tc(fn -> WsClient.join(client, "node:n1", %{}) end)
+
+    assert result == {:error, :closed}
+    assert micros < 3_000_000
+    assert_receive {:ws, ^client, :closed, {:upgrade_timeout, 300}}, 1_000
+  end
+
+  test "Connection retries after an upgrade timeout", %{port: port} do
+    path = Path.join(System.tmp_dir!(), "status-#{System.unique_integer([:positive])}.json")
+    status = start_supervised!({Status, path: path, name: :conn_upgrade_status})
+
+    config = %Config{
+      primary_url: "http://127.0.0.1:#{port}",
+      credential: "secret-credential",
+      node_id: "n1",
+      version: "0.0.0",
+      upgrade_timeout_ms: 200,
+      backoff: [base: 10, max: 20]
+    }
+
+    previous = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: previous) end)
+
+    log =
+      capture_log([level: :debug], fn ->
+        start_supervised!({Connection, config: config, status: status, name: :conn_upgrade_conn})
+        assert_receive {:accepted, _}, 2_000
+        assert_receive {:accepted, _}, 2_000
+      end)
+
+    assert log =~ "upgrade_timeout"
+  end
 end

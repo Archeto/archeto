@@ -70,15 +70,19 @@ defmodule Archeto.NodeAgent.WsClient do
   when the connection is already gone (the owner gets, or already has, `:closed`).
   """
   @spec join(t(), String.t(), map()) :: String.t() | {:error, :closed}
-  def join(client, topic, params \\ %{}), do: call(client, {:join, topic, params})
+  def join(client, topic, params \\ %{}),
+    do: call(client, {:join, topic, params}, :infinity)
 
   @doc "Push on a joined topic; returns the ref a reply will carry, or `{:error, :closed}`."
   @spec push(t(), String.t(), String.t(), map() | {:binary, binary()}) ::
           String.t() | {:error, :closed}
   def push(client, topic, event, payload), do: call(client, {:push, topic, event, payload})
 
-  defp call(client, request) do
-    GenServer.call(client, request)
+  # A join issued before the HTTP upgrade finishes is queued and answered only once it
+  # does (or `{:error, :closed}` when `:upgrade_timeout_ms` closes the client), so it must
+  # not carry GenServer.call's 5 s default: that would race `:upgrade_timeout_ms`.
+  defp call(client, request, timeout \\ 5_000) do
+    GenServer.call(client, request, timeout)
   catch
     :exit, _ -> {:error, :closed}
   end

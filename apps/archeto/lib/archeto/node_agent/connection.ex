@@ -601,6 +601,8 @@ defmodule Archeto.NodeAgent.Connection do
     cancel(state.hello_timer)
     cancel(state.grace_timer)
 
+    Logger.debug("node agent: connect attempt #{state.attempt} succeeded (hello_ok, ready)")
+
     # Seeded with `hb_interval_ms` so the timer below has the same value the
     # fence check measures against.
     config = %{
