@@ -440,23 +440,23 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
       _ -> :ok
     end
 
-    case extras[:cli_update] do
-      %{skipped: why} ->
-        IO.puts("note: the server is deployed; archeto was not updated: #{why}")
-
-      %{updated: true, version: v, previous_version: prior} ->
-        IO.puts("Updated archeto to #{v}" <> if(prior, do: " (was #{prior})", else: ""))
-
-      %{error: err} ->
-        IO.puts(
-          "warning: the server is deployed, but archeto itself was not updated: #{err}\n" <>
-            "         run `archeto self-update` to match it."
-        )
-
-      _ ->
-        :ok
-    end
+    cli_update_text(extras[:cli_update])
   end
+
+  defp cli_update_text(%{skipped: why}),
+    do: IO.puts("note: the server is deployed; archeto was not updated: #{why}")
+
+  defp cli_update_text(%{updated: true, version: v, previous_version: prior}),
+    do: IO.puts("Updated archeto to #{v}" <> if(prior, do: " (was #{prior})", else: ""))
+
+  defp cli_update_text(%{error: err}) do
+    IO.puts(
+      "warning: the server is deployed, but archeto itself was not updated: #{err}\n" <>
+        "         run `archeto self-update` to match it."
+    )
+  end
+
+  defp cli_update_text(_), do: :ok
 
   defp bullets(items), do: Enum.map_join(items, "\n", &("  - " <> &1))
 
