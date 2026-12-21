@@ -55,6 +55,10 @@ defmodule ArchetoCli.CliCase do
         # The legacy-name audit reads the host env, home and project files.
         Process.put(:legacy_names_probe, :absent)
 
+        # `doctor` and `version` list the `archeto` copies on PATH; never the
+        # host's.
+        Process.put(:arb_path_override, "")
+
         # `arb restart` refuses to signal anything when an `wardmast.service`
         # unit file exists on disk (bd-3t973v); never read the host's unit
         # dirs from a test.

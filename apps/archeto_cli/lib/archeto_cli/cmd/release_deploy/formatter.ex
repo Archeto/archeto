@@ -441,6 +441,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
     end
 
     case extras[:cli_update] do
+      %{skipped: why} ->
+        IO.puts("note: the server is deployed; archeto was not updated: #{why}")
+
       %{updated: true, version: v, previous_version: prior} ->
         IO.puts("Updated archeto to #{v}" <> if(prior, do: " (was #{prior})", else: ""))
 
