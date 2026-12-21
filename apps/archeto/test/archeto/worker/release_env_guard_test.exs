@@ -263,8 +263,8 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # Port with the `SpawnEnv.port_env/2` env, and spawns `ps` / `kill` to find
     # and signal its process group.
     "apps/archeto/lib/archeto/preview/runner.ex" => :scrubbed,
-    # bd-d2v4rz: git only (clone / cat-file / checkout / remote remove) to build
-    # the primary-side read-only preview checkout of a pushed branch head.
+    # bd-d2v4rz: git only (clone / cat-file / checkout / remote remove / show-ref) to build
+    # and probe the primary-side read-only preview checkout of a pushed branch head.
     "apps/archeto/lib/archeto/preview/checkout.ex" => :pure_tool,
     # bd-1ydndq: capture step. `git archive` directly, `tar` through `ReleaseEnv.cmd/3`.
     "apps/archeto/lib/archeto/screenshots/capture.ex" => :scrubbed,

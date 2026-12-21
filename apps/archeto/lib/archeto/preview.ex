@@ -121,21 +121,11 @@ defmodule Archeto.Preview do
   defp pushed_branch?(workspace, repo, branch) do
     case repo_path(workspace, repo) do
       {:ok, path} ->
-        local_remote_ref?(path, branch) or Worktree.remote_head(path, branch) != nil
+        Checkout.remote_ref?(path, branch) or Worktree.remote_head(path, branch) != nil
 
       _ ->
         false
     end
-  end
-
-  defp local_remote_ref?(path, branch) do
-    match?(
-      {_, 0},
-      System.cmd("git", ["show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}"],
-        cd: path,
-        stderr_to_stdout: true
-      )
-    )
   end
 
   defp lease_and_launch(issue, workspace, repo, cfg) do

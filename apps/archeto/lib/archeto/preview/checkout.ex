@@ -108,6 +108,15 @@ defmodule Archeto.Preview.Checkout do
     end
   end
 
+  @doc "Whether `origin/<branch>` is present as a remote-tracking ref in `repo_path`."
+  @spec remote_ref?(String.t(), String.t()) :: boolean()
+  def remote_ref?(repo_path, branch) when is_binary(repo_path) and is_binary(branch) do
+    match?(
+      {:ok, _},
+      git(repo_path, ["show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}"])
+    )
+  end
+
   defp git(dir, args) do
     case System.cmd("git", args, cd: dir, stderr_to_stdout: true) do
       {out, 0} -> {:ok, String.trim(out)}
