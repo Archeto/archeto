@@ -199,7 +199,7 @@ defmodule SiteBuild do
     """
 
     pro =
-      paid_card("pro", "Pro", "For one developer beyond one box.", ["Remote execution (Kubernetes worker nodes)", "Account pools", "More tracker workspaces"], pricing)
+      paid_card("pro", "Pro", "For one developer beyond one box.", ["Remote execution (Kubernetes worker nodes)", "Account pools", "More than one active tracker"], pricing)
 
     team =
       paid_card("team", "Team", "Per seat.", ["Users and SSO", "Merge policy", "Audit export", "Review engagements"], pricing)
