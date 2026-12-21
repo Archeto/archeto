@@ -245,6 +245,28 @@ defmodule ArchetoWeb.SettingsLive do
 
   defp format_time(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
+  defp pro_waitlist_url do
+    case Application.get_env(:archeto, :pro_waitlist_url) do
+      url when is_binary(url) ->
+        trimmed = String.trim(url)
+        if trimmed != "" and safe_http_url?(trimmed), do: trimmed, else: nil
+
+      _ ->
+        nil
+    end
+  end
+
+  defp safe_http_url?(url) do
+    case URI.parse(url) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        true
+
+      _ ->
+        false
+    end
+  end
+
   # ---- render ---------------------------------------------------------------
 
   @impl true
@@ -254,6 +276,7 @@ defmodule ArchetoWeb.SettingsLive do
       |> assign(:version, ArchetoWeb.VersionHelper.get_version())
       |> assign(:paths, InstallationSettings.paths())
       |> assign(:bind, InstallationSettings.bind_address())
+      |> assign(:pro_waitlist_url, pro_waitlist_url())
 
     ~H"""
     <Layouts.app
@@ -384,6 +407,23 @@ defmodule ArchetoWeb.SettingsLive do
               Providers
             </.link>
             page.
+          </p>
+          <p
+            :if={@pro_waitlist_url}
+            id="settings-pro-waitlist"
+            class="m-0 mt-2 text-[12px] text-[var(--text-label)]"
+          >
+            Pro and Team tiers are coming soon —
+            <a
+              id="settings-pro-waitlist-link"
+              href={@pro_waitlist_url}
+              target="_blank"
+              rel="noopener"
+              class="text-[var(--accent-primary)] hover:underline"
+            >
+              join the waitlist
+            </a>
+            (opens in your browser; nothing is sent from your install).
           </p>
         </Core.panel>
       </div>

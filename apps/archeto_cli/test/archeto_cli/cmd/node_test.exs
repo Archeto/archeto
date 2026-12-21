@@ -485,6 +485,61 @@ defmodule ArchetoCli.Cmd.NodeTest do
       assert_receive {:request, "GET", "/nodes/join/values.yaml"}
     end
 
+    test "--cacert renders the PEM into primary.caBundle.pem of the saved and printed values" do
+      tty(false)
+      yaml = "mode: node\nprimary:\n  url: https://p.example\n"
+
+      Req.Test.stub(Process.get(:bd2_stub_name), fn conn ->
+        case conn.request_path do
+          "/api/nodes/join-tokens" ->
+            conn |> Plug.Conn.put_status(201) |> Req.Test.json(@helm_minted)
+
+          "/nodes/join/values.yaml" ->
+            conn
+            |> Plug.Conn.put_resp_content_type("application/yaml")
+            |> Plug.Conn.send_resp(200, yaml)
+        end
+      end)
+
+      pem_path = tmp_path("arb-ca")
+      out_path = tmp_path("arb-values")
+      token_path = tmp_path("arb-node-token")
+      token2_path = tmp_path("arb-node-token")
+      on_exit(fn -> Enum.each([pem_path, out_path, token_path, token2_path], &File.rm/1) end)
+      File.write!(pem_path, "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n")
+
+      {out, _err, 0} =
+        capture(fn ->
+          Node.run(
+            @cluster_argv ++
+              ["--format", "values", "--token-file", token2_path, "--cacert", pem_path]
+          )
+        end)
+
+      assert out =~ "primary:\n  caBundle:\n    pem: |\n      -----BEGIN CERTIFICATE-----\n"
+      assert out =~ "      MIIBfake\n"
+      assert out =~ "  url: https://p.example\n"
+
+      {_out, _err, 0} =
+        capture(fn ->
+          Node.run(
+            @cluster_argv ++
+              [
+                "--format",
+                "helm",
+                "-o",
+                out_path,
+                "--token-file",
+                token_path,
+                "--cacert",
+                pem_path
+              ]
+          )
+        end)
+
+      assert File.read!(out_path) =~ "caBundle:\n    pem: |\n      -----BEGIN CERTIFICATE-----"
+    end
+
     test "--format values with nowhere to put the token or the values is refused before minting" do
       tty(true)
       {_out, err, code} = capture(fn -> Node.run(@cluster_argv ++ ~w(--format values)) end)

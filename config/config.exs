@@ -293,6 +293,10 @@ config :archeto, :crash_reporting,
   endpoint: "https://appsignal-endpoint.net/errors",
   api_key: nil
 
+# Pro / Team waitlist URL shown on the dashboard Settings page. Overridable at
+# runtime via `ARCHETO_PRO_WAITLIST_URL` (blank/nil hides the link).
+config :archeto, :pro_waitlist_url, "https://tally.so/r/0VMg0B"
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"
