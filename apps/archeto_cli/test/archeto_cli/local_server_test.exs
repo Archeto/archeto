@@ -60,7 +60,13 @@ defmodule ArchetoCli.LocalServerTest do
   # The shell's own record, naming this test VM.
   defp shell!(home, started) do
     File.mkdir_p!(home)
-    record = %{kind: "macos-app", shell_pid: String.to_integer(System.pid()), shell_start: started}
+
+    record = %{
+      kind: "macos-app",
+      shell_pid: String.to_integer(System.pid()),
+      shell_start: started
+    }
+
     File.write!(Path.join(home, "desktop-install.json"), Jason.encode!(record))
   end
 
@@ -101,7 +107,6 @@ defmodule ArchetoCli.LocalServerTest do
       System.put_env("WARDMAST_DATA_HOME", "/srv/pinned")
       assert LocalServer.data_home() == "/srv/pinned"
     end
-
   end
 
   describe "where a new install goes" do
