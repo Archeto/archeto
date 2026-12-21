@@ -120,6 +120,7 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   @behaviour Archeto.MCP.AgentConfig
 
   alias Archeto.Agents.Gemini.ConfigDir
+  alias Archeto.MCP.AgentConfig
   alias Archeto.MCP.Catalog
   alias Archeto.MCP.Scope
 
@@ -155,7 +156,8 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
   Routes on `cli_flavour/1`:
 
     * `:gemini` — writes `.gemini/settings.json`, the upstream CLI's
-      project-scoped settings file.
+      project-scoped settings file. A repo that tracks its own gets
+      `{:error, :unsupported}` and an untouched file (GH #1448).
     * `:agy` — writes `mcp_config.json` into the spawn's **isolated `$HOME`**
       (`Archeto.Agents.Gemini.ConfigDir`, keyed on the same `worktree`), which
       is the only path agy reads MCP servers from. Nothing is written into the
@@ -180,11 +182,33 @@ defmodule Archeto.MCP.AgentConfig.Gemini do
         end
 
       :gemini ->
-        dir = Path.join(worktree, @dirname)
+        write_project_settings(worktree, opts)
+    end
+  end
 
-        with :ok <- File.mkdir_p(dir) do
-          File.write(Path.join(dir, @filename), Jason.encode!(config_map(opts), pretty: true))
-        end
+  defp write_project_settings(worktree, opts) do
+    rel = Path.join(@dirname, @filename)
+
+    if AgentConfig.project_owned?(worktree, rel) do
+      :ok = AgentConfig.restore_overwritten(worktree, rel, &generated?(&1, opts))
+      {:error, :unsupported}
+    else
+      with :ok <- File.mkdir_p(Path.join(worktree, @dirname)) do
+        File.write(Path.join(worktree, rel), Jason.encode!(config_map(opts), pretty: true))
+      end
+    end
+  end
+
+  # What `config_map/1` produces: our server alone, under `httpUrl`.
+  defp generated?(content, opts) do
+    name = Keyword.get(opts, :server_name, "archeto")
+
+    case Jason.decode(content) do
+      {:ok, %{"mcpServers" => %{^name => %{"httpUrl" => _}} = servers} = found} ->
+        map_size(found) == 1 and map_size(servers) == 1
+
+      _ ->
+        false
     end
   end
 

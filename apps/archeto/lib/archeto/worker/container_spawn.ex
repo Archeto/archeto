@@ -1694,9 +1694,11 @@ defmodule Archeto.Worker.ContainerSpawn do
     end
   end
 
+  # GH #1448: a tracked `.mcp.json` is the repo's (the bundle carries it); what
+  # ships then is the `.arbiter/mcp.json` the dispatch wrote beside it.
   defp mcp_file(worktree) do
-    name = Archeto.MCP.AgentConfig.Claude.filename()
-    path = Path.join(worktree, name)
+    path = Archeto.MCP.AgentConfig.Claude.config_path(worktree)
+    name = Path.relative_to(path, worktree)
 
     with true <- regular_file?(path),
          {:ok, body} <- File.read(path),

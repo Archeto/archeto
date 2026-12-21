@@ -372,6 +372,37 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
       assert files[".claude/skills/tdd/SKILL.md"] == "# tdd"
     end
 
+    test "a tracked .mcp.json is not shipped: the config travels as .arbiter/mcp.json (#1448)", %{
+      request: request,
+      tmp_dir: dir
+    } do
+      worktree = Path.join(dir, "tracked")
+      File.mkdir_p!(worktree)
+      project = ~s({"mcpServers":{"project":{"command":"p"}}}\n)
+      File.write!(Path.join(worktree, ".mcp.json"), project)
+      {_, 0} = System.cmd("git", ["init", "-q", worktree])
+      {_, 0} = System.cmd("git", ["-C", worktree, "add", ".mcp.json"])
+
+      :ok =
+        AgentConfig.Claude.write_mcp_config(worktree,
+          mcp_url: "http://127.0.0.1:4848/mcp",
+          scope_token: "scope-token-xyz"
+        )
+
+      assert {:ok, files, secrets} = ContainerSpawn.worktree_files(worktree)
+      assert Map.keys(files) == [".arbiter/mcp.json"]
+      assert files[".arbiter/mcp.json"] =~ "Bearer ${ARBITER_MCP_TOKEN}"
+      assert secrets == %{"ARBITER_MCP_TOKEN" => "scope-token-xyz"}
+
+      request = Map.merge(request, %{worktree_files: files, worktree_secrets: secrets})
+
+      assert {:ok, spec} =
+               ContainerSpawn.remote_spec(request, %{argv: ["claude"], env: []}, "run-1")
+
+      wire = spec |> Jason.encode!() |> Jason.decode!()
+      assert {:ok, %Archeto.NodeAgent.RunSpec{}} = Archeto.NodeAgent.RunSpec.validate(wire)
+    end
+
     test "worktree_files/1 ships the staged visual images under .arbiter/visual-actual", %{
       tmp_dir: dir
     } do

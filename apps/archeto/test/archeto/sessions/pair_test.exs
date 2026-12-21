@@ -123,6 +123,25 @@ defmodule Archeto.Sessions.PairTest do
       assert git!(second.cwd, ["rev-parse", "HEAD"]) == sha
     end
 
+    test "a repo's tracked .mcp.json is left alone and claude is handed the token file (#1448)", %{
+      issue: issue,
+      git: git
+    } do
+      project = ~s({"mcpServers":{"project":{"command":"p"}}}\n)
+      GitFixture.commit!(git.checkout, %{".mcp.json" => project}, "project mcp config")
+      git!(git.checkout, ["push", "-q", "origin", "main"])
+
+      %{session: session} = open!(issue)
+
+      assert File.read!(Path.join(session.cwd, ".mcp.json")) == project
+      assert git!(session.cwd, ["status", "--porcelain"]) == ""
+
+      config = Path.join(session.cwd, ".arbiter/mcp.json")
+      assert File.read!(config) =~ "Bearer "
+      script = session.id |> Layout.launch_script_path() |> File.read!()
+      assert script =~ "--mcp-config '#{config}'"
+    end
+
     test "writes no doctrine into the worktree and leaves it clean", %{issue: issue} do
       %{session: session} = open!(issue)
 
