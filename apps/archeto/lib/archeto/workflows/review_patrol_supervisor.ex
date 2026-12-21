@@ -62,7 +62,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   end
 
   defp do_start_patrol(workspace, adapter, repos, opts) do
-    external = external_engagement_repos(workspace.id, repos)
+    external = external_engagement_repos(workspace, repos)
 
     cond do
       not supported_adapter?(adapter) ->
@@ -139,7 +139,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   @spec reconcile(Workspace.t()) :: DynamicSupervisor.on_start_child() | :skip
   def reconcile(%Workspace{} = workspace) do
     repos = patrol_repos(workspace)
-    external = external_engagement_repos(workspace.id, repos)
+    external = external_engagement_repos(workspace, repos)
     adapter = resolve_adapter(workspace, repos)
 
     if supported_adapter?(adapter) and (repos != [] or external != []) do
@@ -170,9 +170,9 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
 
     with true <- supported_adapter?(adapter),
          {kind, repo} <-
-           resolve_demand_repo(ref, repos, workspace.id, Keyword.get(opts, :issue_repo)),
+           resolve_demand_repo(ref, repos, workspace, Keyword.get(opts, :issue_repo)),
          false <- off_mode?(workspace, repo) do
-      external = external_engagement_repos(workspace.id, repos)
+      external = external_engagement_repos(workspace, repos)
 
       external =
         if kind == :external and repo not in external,
@@ -191,16 +191,51 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
     end
   end
 
+  @doc """
+  The patrol identity a merge ref belongs to in `workspace`: `{:ok, repo}` for
+  a qualified ref, `:bare` when it names none.
+
+  A qualified GitLab path resolves to the identity of the configured project
+  that owns it (which may be a numeric `project_id`), and stays the path itself
+  only when no configured project does. When ownership can't be told
+  (`ForgeRepos.owner/3`), the ref is `:bare`.
+  """
+  @spec ref_repo(Workspace.t() | nil, term()) :: {:ok, String.t()} | :bare
+  def ref_repo(workspace, ref) do
+    case {PatrolRepoScope.repo_of_ref(ref), PatrolRepoScope.path_of_ref(ref), workspace} do
+      {:bare, {:ok, path}, %Workspace{}} -> gitlab_ref_repo(workspace, path)
+      {repo, _path, _workspace} -> repo
+    end
+  end
+
+  defp gitlab_ref_repo(workspace, path) do
+    case ForgeRepos.owner(workspace, path, @forge_opts) do
+      {:ok, slug} -> {:ok, slug}
+      :external -> {:ok, path}
+      :unknown -> :bare
+    end
+  end
+
+  @doc false
+  # Whether an engagement keyed by the forge slug `repo` is watched under that
+  # slug: its ref resolves to it, or carries no repo at all.
+  @spec external_ref?(Workspace.t() | nil, term(), String.t()) :: boolean()
+  def external_ref?(workspace, ref, repo) when is_binary(ref) do
+    ref_repo(workspace, ref) == {:ok, repo} or PatrolRepoScope.path_of_ref(ref) == :bare
+  end
+
+  def external_ref?(_workspace, _ref, _repo), do: false
+
   # Resolve the repo a demand-start ref belongs to, against the workspace's
   # patrolled repos (or an external-repo engagement keyed by its forge slug).
-  defp resolve_demand_repo(ref, repos, workspace_id, issue_repo) do
-    case PatrolRepoScope.repo_of_ref(ref) do
+  defp resolve_demand_repo(ref, repos, workspace, issue_repo) do
+    case ref_repo(workspace, ref) do
       {:ok, slug} ->
         cond do
           slug in repos ->
             {:configured, slug}
 
-          issue_repo == slug or ReviewPatrol.has_open_external_engagement?(workspace_id, slug) ->
+          issue_repo == slug or ReviewPatrol.has_open_external_engagement?(workspace.id, slug) ->
             {:external, slug}
 
           true ->
@@ -390,7 +425,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   defp configured_children(workspace_id, repos),
     do: Enum.map(repos, &{"#{workspace_id}:#{&1}", &1})
 
-  defp external_engagement_repos(workspace_id, configured_repos) do
+  defp external_engagement_repos(%Workspace{id: workspace_id} = workspace, configured_repos) do
     configured = MapSet.new(configured_repos)
 
     Issue
@@ -401,7 +436,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
     |> Enum.flat_map(fn %Issue{repo: repo, source_pr: ref} ->
       if is_binary(repo) and String.contains?(repo, "/") and
            not MapSet.member?(configured, repo) and
-           PatrolRepoScope.ref_matches_repo?(ref, repo) do
+           external_ref?(workspace, ref, repo) do
         [repo]
       else
         []

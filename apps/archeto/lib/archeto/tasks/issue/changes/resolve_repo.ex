@@ -79,22 +79,17 @@ defmodule Archeto.Tasks.Issue.Changes.ResolveRepo do
   # unset when omitted (instead of failing or attaching to an unrelated
   # `default_repo`) and accept an explicit forge slug (`owner/repo`) that has no
   # `repo_paths` entry, while still canonicalizing known keys and rejecting
-  # non-slug typos.
+  # non-slug typos. A slug maps to a key only when that key is the same forge
+  # repo, never merely a same-named one.
   defp resolve_for_issue(workspace_id, explicit, true) do
     case blank_to_nil(explicit) do
       nil ->
         {:ok, nil}
 
       repo ->
-        case IssueRepo.configured_key(workspace_id, repo) do
-          nil ->
-            if forge_slug?(repo),
-              do: {:ok, repo},
-              else: IssueRepo.resolve(workspace_id, repo)
-
-          key ->
-            {:ok, key}
-        end
+        if forge_slug?(repo),
+          do: {:ok, IssueRepo.key_for_slug(workspace_id, nil, repo) || repo},
+          else: IssueRepo.resolve(workspace_id, repo)
     end
   end
 

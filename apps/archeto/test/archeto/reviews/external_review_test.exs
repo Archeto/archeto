@@ -1123,6 +1123,23 @@ defmodule Archeto.Reviews.ExternalReviewTest do
       refute Enum.any?(msgs, &(&1.subject =~ "engagement"))
     end
 
+    test "PR repo sharing a configured key's name under another owner is keyed by its slug" do
+      a = tmp_git_repo("git@github.com:otherteam/widget.git")
+      b = tmp_git_repo("git@github.com:octo/beta.git")
+      ws = multi_repo_ws("er-multi-same-name", %{"widget" => a, "beta" => b})
+      stub_full_review(head_sha: "sha-same", author: "coworker", max_comment_id: 1)
+
+      assert {:ok, result} =
+               ExternalReview.review(
+                 pr: "octo/widget#42",
+                 workspace: ws.name,
+                 follow_up: true,
+                 check_runner: one_finding()
+               )
+
+      assert Ash.get!(Issue, result.engagement).repo == "octo/widget"
+    end
+
     test "dispatch/1 with follow_up: true and PR repo not in repo_paths reports follow_up: true and opens the engagement" do
       a = tmp_git_repo("git@github.com:octo/alpha.git")
       b = tmp_git_repo("git@github.com:octo/beta.git")

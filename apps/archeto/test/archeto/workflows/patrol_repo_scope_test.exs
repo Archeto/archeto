@@ -13,11 +13,9 @@ defmodule Archeto.Workflows.PatrolRepoScopeTest do
                {:ok, "acme-corp/apex_server"}
     end
 
-    test "extracts the project path from GitLab qualified refs" do
-      assert PatrolRepoScope.repo_of_ref("group/project!5") == {:ok, "group/project"}
-
-      assert PatrolRepoScope.repo_of_ref("gitlab:group/sub/project!42") ==
-               {:ok, "group/sub/project"}
+    test "leaves GitLab qualified refs :bare" do
+      assert PatrolRepoScope.repo_of_ref("group/project!5") == :bare
+      assert PatrolRepoScope.repo_of_ref("gitlab:group/sub/project!42") == :bare
     end
 
     test "treats a bare GitHub ref as :bare" do
@@ -34,6 +32,21 @@ defmodule Archeto.Workflows.PatrolRepoScopeTest do
 
     test "a three-segment path is not a valid owner/repo slug" do
       assert PatrolRepoScope.repo_of_ref("a/b/c#1") == :bare
+    end
+  end
+
+  describe "path_of_ref/1" do
+    test "extracts the project path from GitLab qualified refs" do
+      assert PatrolRepoScope.path_of_ref("group/project!5") == {:ok, "group/project"}
+
+      assert PatrolRepoScope.path_of_ref("gitlab:group/sub/project!42") ==
+               {:ok, "group/sub/project"}
+    end
+
+    test "matches repo_of_ref/1 for everything else" do
+      assert PatrolRepoScope.path_of_ref("github:octo/widget#4") == {:ok, "octo/widget"}
+      assert PatrolRepoScope.path_of_ref("!5") == :bare
+      assert PatrolRepoScope.path_of_ref(nil) == :bare
     end
   end
 

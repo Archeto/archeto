@@ -350,7 +350,7 @@ defmodule Archeto.Workflows.ReviewPatrol do
   alias Archeto.Reviews.Record
   alias Archeto.Tasks.{Issue, RepoConfig}
   alias Archeto.Worker.{ReviewAutomation, ReviewScope}
-  alias Archeto.Workflows.{CodeReview, PatrolRepoScope, PatrolServer, ReviewReply}
+  alias Archeto.Workflows.{CodeReview, PatrolServer, ReviewReply}
   alias Archeto.Workflows.ReviewPatrol.ThreadMemory
   alias Archeto.Workflows.ReviewPatrolSupervisor
   require Ash.Query
@@ -549,12 +549,22 @@ defmodule Archeto.Workflows.ReviewPatrol do
       |> Issue.only_engagements()
       |> Ash.Query.filter(state != :closed and workspace_id == ^workspace_id and repo == ^repo)
       |> Ash.read!()
-      |> Enum.any?(fn %Issue{source_pr: ref} -> PatrolRepoScope.ref_matches_repo?(ref, repo) end)
+      |> external_engagement?(workspace_id, repo)
     else
       false
     end
   rescue
     _ -> false
+  end
+
+  defp external_engagement?([], _workspace_id, _repo), do: false
+
+  defp external_engagement?(engagements, workspace_id, repo) do
+    workspace = PatrolServer.refetch_workspace(workspace_id)
+
+    Enum.any?(engagements, fn %Issue{source_pr: ref} ->
+      ReviewPatrolSupervisor.external_ref?(workspace, ref, repo)
+    end)
   end
 
   @doc """
@@ -598,18 +608,20 @@ defmodule Archeto.Workflows.ReviewPatrol do
     _ -> []
   end
 
+  defp filter_engagements_for_repo([], _workspace_id, _repo), do: []
+
   defp filter_engagements_for_repo(engagements, workspace_id, repo) do
+    workspace = PatrolServer.refetch_workspace(workspace_id)
+
     # Only check patrol_repos/1 if a :bare ref exists so external patrols never
     # steal bare refs from a single-repo workspace's configured patrol.
     bare_allowed? = fn ->
-      case PatrolServer.refetch_workspace(workspace_id) do
-        %Workspace{} = ws -> repo in ReviewPatrolSupervisor.patrol_repos(ws)
-        _ -> false
-      end
+      match?(%Workspace{}, workspace) and
+        repo in ReviewPatrolSupervisor.patrol_repos(workspace)
     end
 
     Enum.filter(engagements, fn %Issue{source_pr: ref} ->
-      case PatrolRepoScope.repo_of_ref(ref) do
+      case ReviewPatrolSupervisor.ref_repo(workspace, ref) do
         {:ok, slug} -> slug == repo
         :bare -> bare_allowed?.()
       end

@@ -31,25 +31,41 @@ defmodule Archeto.Workflows.PatrolRepoScope do
   @gitlab_qualified ~r{^((?:[^/\s!]+/)+[^/\s!]+)!\d+$}
 
   @doc """
-  Extract the `"owner/repo"` slug (or GitLab `"group[/sub]/project"` path)
-  embedded in a merge ref, or `:bare` when the ref carries no embedded repo
-  (single-repo / bare GitLab shape, or anything unparseable).
+  Extract the `"owner/repo"` slug embedded in a merge ref, or `:bare` when the
+  ref carries no embedded repo (single-repo / GitLab shape, or anything
+  unparseable).
   """
   @spec repo_of_ref(term()) :: {:ok, String.t()} | :bare
   def repo_of_ref(ref) when is_binary(ref) do
-    cond do
-      m = Regex.run(@qualified, String.replace_prefix(ref, "github:", "")) ->
-        {:ok, Enum.at(m, 1)}
+    ref = String.replace_prefix(ref, "github:", "")
 
-      m = Regex.run(@gitlab_qualified, String.replace_prefix(ref, "gitlab:", "")) ->
-        {:ok, Enum.at(m, 1)}
-
-      true ->
-        :bare
+    case Regex.run(@qualified, ref) do
+      [_, slug] -> {:ok, slug}
+      _ -> :bare
     end
   end
 
   def repo_of_ref(_ref), do: :bare
+
+  @doc """
+  `repo_of_ref/1`, plus the project path of a qualified GitLab ref
+  (`"group[/sub]/project!N"`).
+
+  A GitLab path is not by itself a patrol identity — a workspace may patrol
+  that project under a numeric `project_id` — so only review follow-up uses
+  this, after asking which configured project owns the path
+  (`ReviewPatrolSupervisor.ref_repo/2`). Every other consumer keeps treating a
+  GitLab ref as `:bare`.
+  """
+  @spec path_of_ref(term()) :: {:ok, String.t()} | :bare
+  def path_of_ref(ref) when is_binary(ref) do
+    case Regex.run(@gitlab_qualified, String.replace_prefix(ref, "gitlab:", "")) do
+      [_, path] -> {:ok, path}
+      _ -> repo_of_ref(ref)
+    end
+  end
+
+  def path_of_ref(_ref), do: :bare
 
   @doc """
   Whether a watched item's merge `ref` belongs to `repo` (an `"owner/repo"`

@@ -1344,9 +1344,10 @@ defmodule Archeto.Reviews.ExternalReview do
     else
       # Verify the PR's repo is in the configured patrol repos
       repo_match? =
-        Enum.any?(repos, fn repo ->
-          PatrolRepoScope.ref_matches_repo?(mr_ref, repo)
-        end)
+        case ReviewPatrolSupervisor.ref_repo(workspace, mr_ref) do
+          {:ok, repo} -> repo in repos
+          :bare -> true
+        end
 
       case ReviewAutomation.repo_override_mode(config, repo_name) do
         :off -> false
@@ -1529,19 +1530,32 @@ defmodule Archeto.Reviews.ExternalReview do
     Ash.create(Issue, attrs)
   end
 
-  # The `repo_paths` key owning this PR: the review's repo name first, then the
-  # full forge slug embedded in the `mr_ref` (the same slug
-  # `PatrolRepoScope.ref_matches_repo?/2` matches on), which `configured_key/2`
-  # maps via each checkout's `origin` when the names differ (bd-7do39e). When
-  # the PR's repo has no `repo_paths` entry at all (e.g. another team's infra
-  # repo), fall back to the forge slug itself so the review-only engagement is
-  # still created without requiring `repo_paths` or `default_repo` (bd-qvjum0).
-  defp engagement_repo_key(%{workspace: %Workspace{id: ws_id}, mr_ref: mr_ref} = prepared) do
-    IssueRepo.configured_key(ws_id, Map.get(prepared, :repo_name)) ||
-      case PatrolRepoScope.repo_of_ref(mr_ref) do
-        {:ok, slug} -> IssueRepo.configured_key(ws_id, slug) || slug
-        :bare -> nil
-      end
+  # The `repo_paths` key owning this PR. When the `mr_ref` embeds a forge slug,
+  # a key is accepted only if it is that same forge repo (`IssueRepo.key_for_slug/3`,
+  # which also covers a key whose name differs from the forge repo's, bd-7do39e).
+  # When no `repo_paths` entry is (e.g. another team's infra repo, even one named
+  # like a configured key), the engagement is keyed by the forge slug itself so it
+  # is still created without requiring `repo_paths` or `default_repo` (bd-qvjum0).
+  # A bare ref carries only the review's repo name, so that is matched by name.
+  defp engagement_repo_key(%{workspace: %Workspace{id: ws_id} = ws, mr_ref: mr_ref} = prepared) do
+    name = Map.get(prepared, :repo_name)
+
+    case PatrolRepoScope.path_of_ref(mr_ref) do
+      {:ok, slug} ->
+        IssueRepo.key_for_slug(ws_id, name, slug) || external_repo_slug(ws, mr_ref, slug)
+
+      :bare ->
+        IssueRepo.configured_key(ws_id, name)
+    end
+  end
+
+  # `slug`, unless a configured project (patrolled under another identity, such
+  # as a numeric GitLab `project_id`) owns or may own the ref.
+  defp external_repo_slug(workspace, mr_ref, slug) do
+    case ReviewPatrolSupervisor.ref_repo(workspace, mr_ref) do
+      {:ok, ^slug} -> slug
+      _ -> nil
+    end
   end
 
   defp verdict_or_nil(_verdict, true), do: nil
