@@ -82,7 +82,14 @@ defmodule Archeto.MarketingSiteTest do
     assert html =~ "docs/user/quick-start.md"
     assert html =~ "docs/user/free-and-pro.md"
     assert html =~ ~s(data-waitlist="pro" href="https://tally.so/r/0VMg0B")
+    assert html =~ ~s(data-waitlist="team" href="https://tally.so/r/0VMg0B")
     assert html =~ "mailto:support@archeto.dev"
+  end
+
+  test "README links the waitlist without showing any prices" do
+    readme = File.read!(Path.join(@root, "README.md"))
+    assert readme =~ "https://tally.so/r/0VMg0B"
+    refute readme =~ ~r/\$\s?\d/
   end
 
   test "build emits marketing at /, download at /download/, and seo files", c do
@@ -246,10 +253,15 @@ defmodule Archeto.MarketingSiteTest do
     refute SiteBuild.render_marketing(config, template) =~ ~r/\$\s?\d/
   end
 
-  test "null waitlist: no waitlist button" do
+  test "null or unset waitlist: no waitlist button" do
     config = null_launch_values(SiteBuild.load_config(Path.join(@site, "site.json")))
     template = File.read!(Path.join(@site, "marketing.html.tmpl"))
     html = SiteBuild.render_marketing(config, template)
     refute html =~ "Join the waitlist"
+
+    {_, unset_config} = pop_in(config, ["pricing", "pro", "waitlist_url"])
+    unset_html = SiteBuild.render_marketing(unset_config, template)
+    refute unset_html =~ "Join the waitlist"
+    refute unset_html =~ "data-waitlist"
   end
 end

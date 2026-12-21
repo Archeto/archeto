@@ -157,6 +157,18 @@ if crash_endpoint || crash_api_key do
   config :archeto, :crash_reporting, updated
 end
 
+# Pro / Team waitlist URL (`ARCHETO_PRO_WAITLIST_URL`). Unset keeps the
+# shipped default from config.exs; empty/whitespace clears it to nil (hiding
+# the dashboard link).
+case System.get_env("ARCHETO_PRO_WAITLIST_URL") do
+  nil ->
+    :ok
+
+  url ->
+    trimmed = String.trim(url)
+    config :archeto, :pro_waitlist_url, if(trimmed == "", do: nil, else: trimmed)
+end
+
 # The dashboard's auth model is "a loopback peer is trusted; there is no
 # login" (see ArchetoWeb.Loopback) — bind loopback-only by default (bd-1c4pg3).
 # WARDMAST_BIND_ADDRESS overrides it explicitly; ArchetoWeb.Application logs a
