@@ -27,18 +27,25 @@ defmodule Archeto.Workflows.PatrolRepoScope do
   # "github:" scheme prefix is stripped first.
   @qualified ~r{^([^/\s#]+/[^/\s#]+)#\d+$}
 
+  # GitLab qualified ref: group[/sub]/project!N, with optional "gitlab:" prefix.
+  @gitlab_qualified ~r{^((?:[^/\s!]+/)+[^/\s!]+)!\d+$}
+
   @doc """
-  Extract the `"owner/repo"` slug embedded in a merge ref, or `:bare` when the
-  ref carries no embedded repo (single-repo / GitLab shape, or anything
-  unparseable).
+  Extract the `"owner/repo"` slug (or GitLab `"group[/sub]/project"` path)
+  embedded in a merge ref, or `:bare` when the ref carries no embedded repo
+  (single-repo / bare GitLab shape, or anything unparseable).
   """
   @spec repo_of_ref(term()) :: {:ok, String.t()} | :bare
   def repo_of_ref(ref) when is_binary(ref) do
-    ref = String.replace_prefix(ref, "github:", "")
+    cond do
+      m = Regex.run(@qualified, String.replace_prefix(ref, "github:", "")) ->
+        {:ok, Enum.at(m, 1)}
 
-    case Regex.run(@qualified, ref) do
-      [_, slug] -> {:ok, slug}
-      _ -> :bare
+      m = Regex.run(@gitlab_qualified, String.replace_prefix(ref, "gitlab:", "")) ->
+        {:ok, Enum.at(m, 1)}
+
+      true ->
+        :bare
     end
   end
 

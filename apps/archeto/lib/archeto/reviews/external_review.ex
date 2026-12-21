@@ -1532,11 +1532,14 @@ defmodule Archeto.Reviews.ExternalReview do
   # The `repo_paths` key owning this PR: the review's repo name first, then the
   # full forge slug embedded in the `mr_ref` (the same slug
   # `PatrolRepoScope.ref_matches_repo?/2` matches on), which `configured_key/2`
-  # maps via each checkout's `origin` when the names differ (bd-7do39e).
+  # maps via each checkout's `origin` when the names differ (bd-7do39e). When
+  # the PR's repo has no `repo_paths` entry at all (e.g. another team's infra
+  # repo), fall back to the forge slug itself so the review-only engagement is
+  # still created without requiring `repo_paths` or `default_repo` (bd-qvjum0).
   defp engagement_repo_key(%{workspace: %Workspace{id: ws_id}, mr_ref: mr_ref} = prepared) do
     IssueRepo.configured_key(ws_id, Map.get(prepared, :repo_name)) ||
       case PatrolRepoScope.repo_of_ref(mr_ref) do
-        {:ok, slug} -> IssueRepo.configured_key(ws_id, slug)
+        {:ok, slug} -> IssueRepo.configured_key(ws_id, slug) || slug
         :bare -> nil
       end
   end

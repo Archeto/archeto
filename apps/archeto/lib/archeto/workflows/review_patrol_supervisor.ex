@@ -23,9 +23,10 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   and `ensure_started/2` sweeps stale patrols the same way before starting.
   """
 
+  require Ash.Query
   require Logger
 
-  alias Archeto.{Mergers, Tasks.Workspace}
+  alias Archeto.{Mergers, Tasks.Issue, Tasks.Workspace}
   alias Archeto.Mergers.ForgeRepos
   alias Archeto.ProcessTeardown
   alias Archeto.Worker.ReviewAutomation
@@ -61,6 +62,8 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   end
 
   defp do_start_patrol(workspace, adapter, repos, opts) do
+    external = external_engagement_repos(workspace.id, repos)
+
     cond do
       not supported_adapter?(adapter) ->
         Logger.info(
@@ -70,7 +73,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
 
         :skip
 
-      repos == [] ->
+      repos == [] and external == [] ->
         Logger.info(
           "ReviewPatrolSupervisor: skip workspace #{workspace.id} (#{workspace.name}) — " <>
             "no repos resolvable (set merge.config.repo / merge.config.project_id, " <>
@@ -80,7 +83,7 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
         :skip
 
       true ->
-        desired = desired_children(workspace.id, repos)
+        desired = desired_children(workspace.id, repos, external)
         stop_stale_children(workspace.id, desired)
 
         results =
@@ -136,9 +139,10 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   @spec reconcile(Workspace.t()) :: DynamicSupervisor.on_start_child() | :skip
   def reconcile(%Workspace{} = workspace) do
     repos = patrol_repos(workspace)
+    external = external_engagement_repos(workspace.id, repos)
     adapter = resolve_adapter(workspace, repos)
 
-    if supported_adapter?(adapter) and repos != [] do
+    if supported_adapter?(adapter) and (repos != [] or external != []) do
       do_start_patrol(workspace, adapter, repos, [])
     else
       stop_stale_children(workspace.id, [])
@@ -153,20 +157,29 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   engagement exists, so this starts the repo's patrol optimistically rather than
   gating on a DB read that could race the not-yet-committed create. `ref` is the
   engagement's `source_pr`; the repo is resolved from it against the workspace
-  config. Still respects `:off` mode (an off repo is never patrolled).
+  config (or from an external-repo engagement keyed by its forge slug). Still
+  respects `:off` mode (an off repo is never patrolled).
   Idempotent; returns `:skip` when the ref names no repo this workspace patrols
   or that repo is `:off`.
   """
-  @spec ensure_started(Workspace.t(), String.t()) ::
+  @spec ensure_started(Workspace.t(), String.t(), keyword()) ::
           DynamicSupervisor.on_start_child() | :skip
-  def ensure_started(%Workspace{} = workspace, ref) when is_binary(ref) do
+  def ensure_started(%Workspace{} = workspace, ref, opts \\ []) when is_binary(ref) do
     repos = patrol_repos(workspace)
     adapter = resolve_adapter(workspace, repos)
 
     with true <- supported_adapter?(adapter),
-         repo when is_binary(repo) <- resolve_demand_repo(ref, repos),
+         {kind, repo} <-
+           resolve_demand_repo(ref, repos, workspace.id, Keyword.get(opts, :issue_repo)),
          false <- off_mode?(workspace, repo) do
-      desired = desired_children(workspace.id, repos)
+      external = external_engagement_repos(workspace.id, repos)
+
+      external =
+        if kind == :external and repo not in external,
+          do: Enum.sort([repo | external]),
+          else: external
+
+      desired = desired_children(workspace.id, repos, external)
       # A patrol still pinned to a repo the config has moved away from may hold
       # this very registry key (bd-7feiul) — replace it rather than collapse
       # into `{:already_started, stale_pid}`.
@@ -179,12 +192,23 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
   end
 
   # Resolve the repo a demand-start ref belongs to, against the workspace's
-  # patrolled repos. A qualified ref must name one of them; a bare ref can only
-  # come from a single-repo workspace, so it maps to the sole repo.
-  defp resolve_demand_repo(ref, repos) do
+  # patrolled repos (or an external-repo engagement keyed by its forge slug).
+  defp resolve_demand_repo(ref, repos, workspace_id, issue_repo) do
     case PatrolRepoScope.repo_of_ref(ref) do
-      {:ok, slug} -> if slug in repos, do: slug, else: nil
-      :bare -> if match?([_], repos), do: hd(repos), else: nil
+      {:ok, slug} ->
+        cond do
+          slug in repos ->
+            {:configured, slug}
+
+          issue_repo == slug or ReviewPatrol.has_open_external_engagement?(workspace_id, slug) ->
+            {:external, slug}
+
+          true ->
+            nil
+        end
+
+      :bare ->
+        if match?([_], repos), do: {:configured, hd(repos)}, else: nil
     end
   end
 
@@ -350,13 +374,44 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisor do
       :ok
   end
 
-  # `{registry_key, repo}` for each patrol the workspace's config resolves to: a
-  # single repo registers under the bare workspace id, several under
-  # "workspace_id:owner/repo".
-  defp desired_children(workspace_id, [repo]), do: [{workspace_id, repo}]
+  # `{registry_key, repo}` for each patrol the workspace's config resolves to
+  # (a single configured repo registers under the bare workspace id, several
+  # under "workspace_id:owner/repo"), plus any external-repo engagements keyed
+  # by their forge slug (always under "workspace_id:owner/repo" so opening one
+  # never perturbs a single-repo workspace's bare key).
+  defp desired_children(workspace_id, configured, external) do
+    configured_children(workspace_id, configured) ++
+      Enum.map(external, &{"#{workspace_id}:#{&1}", &1})
+  end
 
-  defp desired_children(workspace_id, repos),
+  defp configured_children(_workspace_id, []), do: []
+  defp configured_children(workspace_id, [repo]), do: [{workspace_id, repo}]
+
+  defp configured_children(workspace_id, repos),
     do: Enum.map(repos, &{"#{workspace_id}:#{&1}", &1})
+
+  defp external_engagement_repos(workspace_id, configured_repos) do
+    configured = MapSet.new(configured_repos)
+
+    Issue
+    |> Issue.only_engagements()
+    |> Ash.Query.filter(state != :closed and workspace_id == ^workspace_id and not is_nil(repo))
+    |> Ash.Query.select([:repo, :source_pr])
+    |> Ash.read!()
+    |> Enum.flat_map(fn %Issue{repo: repo, source_pr: ref} ->
+      if is_binary(repo) and String.contains?(repo, "/") and
+           not MapSet.member?(configured, repo) and
+           PatrolRepoScope.ref_matches_repo?(ref, repo) do
+        [repo]
+      else
+        []
+      end
+    end)
+    |> Enum.uniq()
+    |> Enum.sort()
+  rescue
+    _ -> []
+  end
 
   # Stop every patrol of this workspace that is not in `desired` — a 1↔N
   # registry-scheme change as well as a patrol still pinned to a repo the

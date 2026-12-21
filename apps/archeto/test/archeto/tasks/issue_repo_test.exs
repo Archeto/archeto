@@ -210,4 +210,72 @@ defmodule Archeto.Tasks.IssueRepoTest do
       assert IssueRepo.configured_key(ws.id, nil) == nil
     end
   end
+
+  describe "Issue create — review_only engagements" do
+    alias Archeto.Tasks.Issue
+
+    test "allows repo unset in a multi-repo workspace with no default_repo" do
+      ws = ws!(%{"repo_paths" => %{"alpha" => "/srv/alpha", "beta" => "/srv/beta"}})
+
+      assert {:ok, eng} =
+               Ash.create(Issue, %{
+                 title: "Review PR",
+                 tracker_type: :none,
+                 review_only: true,
+                 source_pr: "octo/infra#42",
+                 workspace_id: ws.id
+               })
+
+      assert eng.repo == nil
+    end
+
+    test "does not attach a review_only engagement with repo unset to default_repo" do
+      ws =
+        ws!(%{
+          "repo_paths" => %{"alpha" => "/srv/alpha", "beta" => "/srv/beta"},
+          "default_repo" => "alpha"
+        })
+
+      assert {:ok, eng} =
+               Ash.create(Issue, %{
+                 title: "Review PR",
+                 tracker_type: :none,
+                 review_only: true,
+                 source_pr: "octo/infra#42",
+                 workspace_id: ws.id
+               })
+
+      assert eng.repo == nil
+    end
+
+    test "accepts an explicit forge slug not in repo_paths for review_only engagements" do
+      ws = ws!(%{"repo_paths" => %{"alpha" => "/srv/alpha", "beta" => "/srv/beta"}})
+
+      assert {:ok, eng} =
+               Ash.create(Issue, %{
+                 title: "Review PR",
+                 tracker_type: :none,
+                 review_only: true,
+                 source_pr: "octo/infra#42",
+                 repo: "octo/infra",
+                 workspace_id: ws.id
+               })
+
+      assert eng.repo == "octo/infra"
+    end
+
+    test "still rejects a non-slug unknown repo on review_only engagements" do
+      ws = ws!(%{"repo_paths" => %{"alpha" => "/srv/alpha", "beta" => "/srv/beta"}})
+
+      assert {:error, _} =
+               Ash.create(Issue, %{
+                 title: "Review PR",
+                 tracker_type: :none,
+                 review_only: true,
+                 source_pr: "octo/infra#42",
+                 repo: "nonexistent",
+                 workspace_id: ws.id
+               })
+    end
+  end
 end

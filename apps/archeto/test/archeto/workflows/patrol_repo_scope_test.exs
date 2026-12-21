@@ -13,6 +13,13 @@ defmodule Archeto.Workflows.PatrolRepoScopeTest do
                {:ok, "acme-corp/apex_server"}
     end
 
+    test "extracts the project path from GitLab qualified refs" do
+      assert PatrolRepoScope.repo_of_ref("group/project!5") == {:ok, "group/project"}
+
+      assert PatrolRepoScope.repo_of_ref("gitlab:group/sub/project!42") ==
+               {:ok, "group/sub/project"}
+    end
+
     test "treats a bare GitHub ref as :bare" do
       assert PatrolRepoScope.repo_of_ref("#42") == :bare
     end

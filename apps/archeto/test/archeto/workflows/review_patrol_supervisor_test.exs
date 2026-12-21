@@ -895,4 +895,93 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisorTest do
       assert ReviewPatrol.state(new_pid).repo == "serious-alchemy/arbiter"
     end
   end
+
+  describe "external-repo engagements (not in repo_paths)" do
+    test "start_patrol starts a patrol for an external engagement in a multi-repo workspace" do
+      repo_a = git_repo_with_origin("git@github.com:acme/alpha.git")
+      repo_b = git_repo_with_origin("git@github.com:acme/beta.git")
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-multi-#{System.unique_integer([:positive])}",
+          prefix: "rem#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "acme"}},
+            "repo_paths" => %{"alpha" => repo_a, "beta" => repo_b}
+          }
+        })
+
+      {:ok, _eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "acme/infra#42",
+          repo: "acme/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      start(ws)
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/infra"]
+      [{_, pid}] = ReviewPatrolSupervisor.whereis_all(ws.id)
+      assert Process.alive?(pid)
+      assert ReviewPatrol.state(pid).repo == "acme/infra"
+    end
+
+    test "start_patrol starts an external engagement even when workspace has no repo_paths or merge.config.repo" do
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-bare-#{System.unique_integer([:positive])}",
+          prefix: "reb#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "acme"}}
+          }
+        })
+
+      {:ok, _eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "acme/infra#42",
+          repo: "acme/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      assert {:ok, pid} = start(ws)
+      assert Process.alive?(pid)
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/infra"]
+      assert ReviewPatrol.state(pid).repo == "acme/infra"
+    end
+
+    test "external engagement in a single-repo workspace preserves the configured repo's ws.id key" do
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-single-#{System.unique_integer([:positive])}",
+          prefix: "res#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{
+              "strategy" => "github",
+              "config" => %{"owner" => "octo", "repo" => "widget"}
+            }
+          }
+        })
+
+      open_engagement!(ws, "#1")
+
+      {:ok, _ext} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "other/infra#99",
+          repo: "other/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      assert {:ok, _pid} = start(ws)
+      assert keys_for_workspace(ws.id) == Enum.sort([ws.id, "#{ws.id}:other/infra"])
+      assert is_pid(ReviewPatrolSupervisor.whereis(ws.id))
+    end
+  end
 end

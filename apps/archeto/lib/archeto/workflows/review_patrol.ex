@@ -527,7 +527,8 @@ defmodule Archeto.Workflows.ReviewPatrol do
   end
 
   defp repo_still_configured?(workspace, repo) do
-    if repo in ReviewPatrolSupervisor.patrol_repos(workspace) do
+    if repo in ReviewPatrolSupervisor.patrol_repos(workspace) or
+         has_open_external_engagement?(workspace.id, repo) do
       true
     else
       Logger.warning(
@@ -537,6 +538,23 @@ defmodule Archeto.Workflows.ReviewPatrol do
 
       false
     end
+  end
+
+  @doc false
+  @spec has_open_external_engagement?(String.t(), String.t()) :: boolean()
+  def has_open_external_engagement?(workspace_id, repo)
+      when is_binary(workspace_id) and is_binary(repo) do
+    if String.contains?(repo, "/") do
+      Issue
+      |> Issue.only_engagements()
+      |> Ash.Query.filter(state != :closed and workspace_id == ^workspace_id and repo == ^repo)
+      |> Ash.read!()
+      |> Enum.any?(fn %Issue{source_pr: ref} -> PatrolRepoScope.ref_matches_repo?(ref, repo) end)
+    else
+      false
+    end
+  rescue
+    _ -> false
   end
 
   @doc """
@@ -575,9 +593,27 @@ defmodule Archeto.Workflows.ReviewPatrol do
     |> Issue.only_engagements()
     |> Ash.Query.filter(state != :closed and workspace_id == ^workspace_id)
     |> Ash.read!()
-    |> Enum.filter(fn %Issue{source_pr: ref} -> PatrolRepoScope.ref_matches_repo?(ref, repo) end)
+    |> filter_engagements_for_repo(workspace_id, repo)
   rescue
     _ -> []
+  end
+
+  defp filter_engagements_for_repo(engagements, workspace_id, repo) do
+    # Only check patrol_repos/1 if a :bare ref exists so external patrols never
+    # steal bare refs from a single-repo workspace's configured patrol.
+    bare_allowed? = fn ->
+      case PatrolServer.refetch_workspace(workspace_id) do
+        %Workspace{} = ws -> repo in ReviewPatrolSupervisor.patrol_repos(ws)
+        _ -> false
+      end
+    end
+
+    Enum.filter(engagements, fn %Issue{source_pr: ref} ->
+      case PatrolRepoScope.repo_of_ref(ref) do
+        {:ok, slug} -> slug == repo
+        :bare -> bare_allowed?.()
+      end
+    end)
   end
 
   # Pace GitHub `get()` calls across a tick's engagements so a workspace with
@@ -2457,12 +2493,33 @@ defmodule Archeto.Workflows.ReviewPatrol do
     config = config || %{}
 
     case Mergers.merge_config(ReviewPatrolSupervisor.scope(workspace, repo), nil) do
-      %{"config" => %{"repo" => name}} when is_binary(name) and name != "" -> name
-      _ -> repo_name_from_repo_paths(config, repo)
+      %{"config" => %{"owner" => owner, "repo" => name}}
+      when is_binary(owner) and owner != "" and is_binary(name) and name != "" ->
+        if "#{owner}/#{name}" == repo,
+          do: name,
+          else: repo_name_from_repo_paths_or_slug(config, repo)
+
+      %{"config" => %{"repo" => name}} when is_binary(name) and name != "" ->
+        if bare_name_from_slug(repo) == name,
+          do: name,
+          else: repo_name_from_repo_paths_or_slug(config, repo)
+
+      _ ->
+        repo_name_from_repo_paths_or_slug(config, repo)
     end
   end
 
   def repo_name_for_repo(_workspace, _repo), do: nil
+
+  defp repo_name_from_repo_paths_or_slug(config, repo) do
+    repo_name_from_repo_paths(config, repo) || bare_name_from_slug(repo)
+  end
+
+  defp bare_name_from_slug(repo) when is_binary(repo) do
+    if String.contains?(repo, "/") do
+      repo |> String.split("/") |> List.last()
+    end
+  end
 
   defp repo_name_from_repo_paths(config, repo) do
     repo_map = Map.get(config, "repo_paths") || %{}
