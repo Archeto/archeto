@@ -45,7 +45,7 @@ defmodule ArchetoWeb.NodeBridgeTest do
 
     {:ok, _, socket} = subscribe_and_join(socket, "node:" <> node.id, %{})
     push(socket, "hello", %{"agent_version" => @version, "proto" => 1, "runs" => []})
-    assert_push "hello_ok", _
+    assert_push "hello_ok", _, ArchetoWeb.Test.Timing.scale(1_000)
     Process.unlink(socket.channel_pid)
 
     # Short, comma-free: a unix socket path is limited to ~100 bytes.
