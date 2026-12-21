@@ -49,11 +49,13 @@ case "$args" in
       echo "podD uidD Running - bd-3 run4 node2"
     fi ;;
   *"delete pod"*) touch "$FAKE_STATE/killed" ;;
-  *"exec"*"podC"*"cat "*) seq 1 9; seq 1 16 ;;
+  # podC restored to checkpoint tick 9 (pre-kill 12), then its loop carried on: the file never
+  # shows a rewind (1..16); only the first tail after the restore says 9.
+  *"exec"*"podC"*"cat "*) seq 1 16 ;;
   *"exec"*"podA"*"cat "*) seq 1 20 ;;
   *"exec"*"podA"*) if killed; then echo 20; else echo 12; fi ;;
   *"exec"*"podB"*) echo 12 ;;
-  *"exec"*"podC"*) echo 16 ;;
+  *"exec"*"podC"*) if [ "$(bump podC.tail)" = 1 ]; then echo 9; else echo 16; fi ;;
   *"exec"*"podD"*) echo 7 ;;
   *"logs"*"wardmast-controller"*"--previous"*)
     echo "node agent fenced run run3 (previous container)" ;;
@@ -165,7 +167,7 @@ has "$t/state/calls" "arb dispatch bd-1"
 has "$t/state/calls" "delete pod"
 
 # --fail-on-loss turns a measured loss into exit 10.
-rm -f "$t/state/killed" "$t/state/ready.n" "$t/state/srv.n"
+rm -f "$t/state/killed" "$t/state/ready.n" "$t/state/srv.n" "$t/state/podC.tail"
 rc=0
 DRILL_SLEEP_CMD=true PATH="$base_path" bash "$drill" "${common[@]}" --settle-timeout-s 5 --fail-on-loss --out-dir "$t/run2" >"$t/o9" 2>&1 || rc=$?
 [ "$rc" = 10 ] || fail "--fail-on-loss should exit 10 on a loss, got $rc"

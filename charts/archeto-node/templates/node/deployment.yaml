@@ -8,9 +8,10 @@ owns the worker pods; nothing about them is a value here.
 {{- $reach := .Values.reach.mode }}
 {{- $primary := required "primary.url is required" .Values.primary.url }}
 {{- $ca := .Values.primary.caBundle | default dict }}
+{{- if and $ca.pem (or $ca.secretName $ca.configMapName) }}{{ fail "primary.caBundle: pem is exclusive with secretName/configMapName" }}{{ end }}
 {{- if and $ca.secretName $ca.configMapName }}{{ fail "primary.caBundle: set secretName or configMapName, not both" }}{{ end }}
 {{- $caKey := "" }}
-{{- if or $ca.secretName $ca.configMapName }}{{ $caKey = default "ca.crt" $ca.key }}{{ end }}
+{{- if or $ca.secretName $ca.configMapName $ca.pem }}{{ $caKey = default "ca.crt" $ca.key }}{{ end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -179,7 +180,7 @@ spec:
                 path: {{ $caKey }}
           {{- else }}
           configMap:
-            name: {{ $ca.configMapName }}
+            name: {{ if $ca.pem }}wardmast-primary-ca{{ else }}{{ $ca.configMapName }}{{ end }}
             items:
               - key: {{ $caKey }}
                 path: {{ $caKey }}
