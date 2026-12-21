@@ -100,6 +100,7 @@ defmodule Archeto.NodeAgent.RunSpec do
   @worktree_file_roots [
     ".mcp.json",
     ".arbiter/mcp.json",
+    ".arbiter/git-hooks",
     ".claude/skills",
     ".arbiter/visual-actual"
   ]

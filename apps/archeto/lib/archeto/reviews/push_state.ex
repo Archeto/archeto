@@ -360,7 +360,15 @@ defmodule Archeto.Reviews.PushState do
 
   defp push_once(path, branch, state, opts), do: run_push(path, branch, state, opts, [])
 
+  # GH #1448: a commit carrying a token or injected config is never published.
   defp run_push(path, branch, state, opts, lease_args) do
+    case Archeto.Worker.PushGuard.check(path, "HEAD") do
+      :ok -> do_run_push(path, branch, state, opts, lease_args)
+      {:error, reason} -> {:error, reason, state}
+    end
+  end
+
+  defp do_run_push(path, branch, state, opts, lease_args) do
     remote = state.remote
     refspec = "HEAD:refs/heads/" <> branch
 

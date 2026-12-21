@@ -403,6 +403,25 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
       assert {:ok, %Archeto.NodeAgent.RunSpec{}} = Archeto.NodeAgent.RunSpec.validate(wire)
     end
 
+    test "worktree_files/1 ships the push guard's hooks when the checkout has them (#1448)", %{
+      request: request,
+      tmp_dir: dir
+    } do
+      worktree = injected_worktree(dir)
+      :ok = Archeto.Worker.PushGuard.install(Path.join(worktree, ".arbiter/git-hooks"), worktree)
+
+      {:ok, files, secrets} = ContainerSpawn.worktree_files(worktree)
+      assert files[".arbiter/git-hooks/pre-push"] =~ "push refused"
+
+      request = Map.merge(request, %{worktree_files: files, worktree_secrets: secrets})
+
+      assert {:ok, spec} =
+               ContainerSpawn.remote_spec(request, %{argv: ["claude"], env: []}, "run-1")
+
+      wire = spec |> Jason.encode!() |> Jason.decode!()
+      assert {:ok, %Archeto.NodeAgent.RunSpec{}} = Archeto.NodeAgent.RunSpec.validate(wire)
+    end
+
     test "worktree_files/1 ships the staged visual images under .arbiter/visual-actual", %{
       tmp_dir: dir
     } do

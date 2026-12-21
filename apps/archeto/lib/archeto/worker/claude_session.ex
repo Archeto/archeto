@@ -98,6 +98,7 @@ defmodule Archeto.Worker.ClaudeSession do
   alias Archeto.Agents.Qwen.RetryHold
   alias Archeto.Guardrails.Events, as: GuardrailEvents
   alias Archeto.Guardrails.Scan
+  alias Archeto.MCP.AgentConfig
   alias Archeto.Nodes.PlacementWatch
   alias Archeto.Worker
   alias Archeto.Worker.CliSet
@@ -105,8 +106,10 @@ defmodule Archeto.Worker.ClaudeSession do
   alias Archeto.Worker.GitCredential
   alias Archeto.Worker.OutputLog
   alias Archeto.Worker.ProcessGroup
+  alias Archeto.Worker.PushGuard
   alias Archeto.Worker.RunTmp
   alias Archeto.Worker.StepSummary
+  alias Archeto.Worker.Worktree
   alias Archeto.Workers.RunStep
 
   require Logger
@@ -122,6 +125,8 @@ defmodule Archeto.Worker.ClaudeSession do
   # the durable transcript and it does not.
   @line_cap 1000
   @cli_set_opts CliSet.option_keys()
+  # GH #1448: where a run that cannot use its TMPDIR gets the push guard.
+  @checkout_hooks_dir ".arbiter/git-hooks"
   # bd-7a0pi8 / bd-c27m5o: the marker must be a line on its own (only
   # whitespace/punctuation/decoration around it). The per-line check sees one line; the split-delta safety
   # net sees a rolling buffer, so the anchor is "start of buffer or after a
@@ -326,11 +331,12 @@ defmodule Archeto.Worker.ClaudeSession do
             nil
         end
 
-      with {:ok, env} <-
+      with {:ok, hooks_dir} <- install_push_guard(opts, worktree_path, tmp_dir, git.material),
+           {:ok, env} <-
              host_toolchain_env(
                opts,
                worktree_path,
-               env_pairs(opts, task_id, worker_env, tmp_dir)
+               env_pairs(opts, task_id, worker_env, tmp_dir, hooks_dir)
              ),
            {:ok, port_args} <-
              port_args(
@@ -346,6 +352,38 @@ defmodule Archeto.Worker.ClaudeSession do
         session_config = host_harness_version(session_config, port_args, opts)
         GenServer.call(owner, {:__claude_session_open__, port_args, session_config}, :infinity)
       end
+    end
+  end
+
+  # GH #1448: the worker's own `git push` goes through a pre-push guard, set for
+  # this spawn's environment only. It lives in the run's TMPDIR; a node run that
+  # can push gets it in the checkout instead (git-excluded), which ships to the
+  # node with the rest of the injected config.
+  defp install_push_guard(opts, worktree_path, tmp_dir, material) do
+    node? = Keyword.get(opts, :node) != nil
+
+    cond do
+      # Not a git checkout: nothing to push from.
+      Worktree.hooks_dir(worktree_path) == nil ->
+        {:ok, nil}
+
+      # A node run with no git credential cannot push.
+      node? and is_nil(material) ->
+        {:ok, nil}
+
+      node? or is_nil(tmp_dir) ->
+        _ = AgentConfig.add_to_git_exclude(worktree_path, [@checkout_hooks_dir <> "/"])
+        install_hooks(Path.join(worktree_path, @checkout_hooks_dir), worktree_path)
+
+      true ->
+        install_hooks(Path.join(tmp_dir, ".arb-git-hooks"), worktree_path)
+    end
+  end
+
+  defp install_hooks(dir, worktree_path) do
+    case PushGuard.install(dir, worktree_path) do
+      :ok -> {:ok, dir}
+      {:error, reason} -> {:error, {:push_guard_unavailable, reason}}
     end
   end
 
@@ -2873,7 +2911,11 @@ defmodule Archeto.Worker.ClaudeSession do
     end
   end
 
-  defp env_pairs(opts, task_id, worker_env, tmp_dir) do
+  # GH #1448: after every other pair, so the spawn's own `GIT_CONFIG_*` are kept.
+  defp guard_env(pairs, nil), do: pairs
+  defp guard_env(pairs, hooks_dir), do: PushGuard.env(hooks_dir, pairs)
+
+  defp env_pairs(opts, task_id, worker_env, tmp_dir, hooks_dir) do
     base =
       case Keyword.fetch(opts, :env) do
         {:ok, list} when is_list(list) -> list
@@ -2893,16 +2935,17 @@ defmodule Archeto.Worker.ClaudeSession do
     # Release cleanup (bd-4hkzn3) is folded into `SpawnEnv.port_env/2`.
     case task_id do
       id when is_binary(id) and id != "" ->
-        Archeto.Worker.SpawnEnv.port_env(
+        pairs =
           dev_server_clean ++
             worker_env ++
             base ++
-            RunTmp.env_pairs(tmp_dir) ++ arb_token_pair(opts) ++ [{"ARB_WORKER_BEAD_ID", id}],
-          provider
-        )
+            RunTmp.env_pairs(tmp_dir) ++ arb_token_pair(opts) ++ [{"ARB_WORKER_BEAD_ID", id}]
+
+        Archeto.Worker.SpawnEnv.port_env(guard_env(pairs, hooks_dir), provider)
 
       _ ->
-        Archeto.Worker.SpawnEnv.port_env(base ++ RunTmp.env_pairs(tmp_dir), provider)
+        pairs = base ++ RunTmp.env_pairs(tmp_dir)
+        Archeto.Worker.SpawnEnv.port_env(guard_env(pairs, hooks_dir), provider)
     end
   end
 end
