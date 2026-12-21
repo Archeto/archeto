@@ -170,11 +170,10 @@ defmodule Archeto.QuotaTest do
       # Manually update the DB row's captured_at to be old using raw SQL
       old_time = DateTime.utc_now() |> DateTime.add(-5, :second)
 
-      {:ok, _} =
-        Archeto.Repo.query(
-          "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
-          [old_time, quota_account_id!(ws.id)]
-        )
+      Archeto.Test.FlavourSql.query!(
+        "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
+        [old_time, Archeto.Test.FlavourSql.uuid(quota_account_id!(ws.id))]
+      )
 
       serialized = Quota.serialize(quota_account_id!(ws.id))
 
@@ -195,11 +194,10 @@ defmodule Archeto.QuotaTest do
 
       old_time = DateTime.utc_now() |> DateTime.add(-5, :second)
 
-      {:ok, _} =
-        Archeto.Repo.query(
-          "UPDATE anthropic_quotas SET captured_at = ?, oauth_captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
-          [old_time, DateTime.utc_now(), quota_account_id!(ws.id)]
-        )
+      Archeto.Test.FlavourSql.query!(
+        "UPDATE anthropic_quotas SET captured_at = ?, oauth_captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
+        [old_time, DateTime.utc_now(), Archeto.Test.FlavourSql.uuid(quota_account_id!(ws.id))]
+      )
 
       serialized = Quota.serialize(quota_account_id!(ws.id))
 
@@ -215,11 +213,10 @@ defmodule Archeto.QuotaTest do
       account_id = quota_account_id!(ws.id)
       captured_at = DateTime.utc_now() |> DateTime.add(-3_725, :second)
 
-      {:ok, _} =
-        Archeto.Repo.query(
-          "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
-          [captured_at, account_id]
-        )
+      Archeto.Test.FlavourSql.query!(
+        "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
+        [captured_at, Archeto.Test.FlavourSql.uuid(account_id)]
+      )
 
       assert Quota.serialize(account_id).captured_age_seconds in 3_724..3_730
     end

@@ -18,9 +18,9 @@ defmodule Archeto.Loop.ReplayTest do
   alias Archeto.Loop.ReplayRun
   alias Archeto.Quota.Budget
   alias Archeto.Quota.Gate.Snapshot
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
   alias Archeto.Test.GitFixture
   alias Archeto.Worker.PrepushCheck
   alias Archeto.Worker.PrivateClone
@@ -98,9 +98,9 @@ defmodule Archeto.Loop.ReplayTest do
 
     issue = LifecycleFixtures.put_state!(issue, :closed)
 
-    Repo.query!("UPDATE issues SET merger_status = ?2 WHERE id = ?1", [
+    FlavourSql.query!("UPDATE issues SET merger_status = ?2 WHERE id = ?1", [
       issue.id,
-      Jason.encode!(%{"head_sha" => head, "status" => "merged"})
+      FlavourSql.json(%{"head_sha" => head, "status" => "merged"})
     ])
 
     %{
@@ -293,7 +293,9 @@ defmodule Archeto.Loop.ReplayTest do
   defp refs(repo), do: git!(repo, ["for-each-ref", "--format=%(refname) %(objectname)"])
 
   defp row(table, id) do
-    %{rows: rows, columns: columns} = Repo.query!("SELECT * FROM #{table} WHERE id = ?1", [id])
+    %{rows: rows, columns: columns} =
+      FlavourSql.query!("SELECT * FROM #{table} WHERE id = ?1", [id])
+
     Enum.map(rows, &Enum.zip(columns, &1))
   end
 
@@ -301,13 +303,13 @@ defmodule Archeto.Loop.ReplayTest do
     for table <-
           ~w(worker_runs review_gate_rounds usage_events ticket_transitions loop_pending_writes),
         into: %{} do
-      %{rows: [[n]]} = Repo.query!("SELECT COUNT(*) FROM #{table}")
+      %{rows: [[n]]} = FlavourSql.query!("SELECT COUNT(*) FROM #{table}")
       {table, n}
     end
   end
 
   defp settings do
-    %{rows: rows} = Repo.query!("SELECT * FROM installation_settings")
+    %{rows: rows} = FlavourSql.query!("SELECT * FROM installation_settings")
     rows
   end
 
@@ -885,9 +887,9 @@ defmodule Archeto.Loop.ReplayTest do
     end
 
     test "an ineligible task is refused with no record", ctx do
-      Repo.query!("UPDATE issues SET permissions = ?2 WHERE id = ?1", [
+      FlavourSql.query!("UPDATE issues SET permissions = ?2 WHERE id = ?1", [
         ctx.issue.id,
-        ~s(["prod_ssh"])
+        FlavourSql.json(["prod_ssh"])
       ])
 
       assert {:error, {:permissions, ["prod_ssh"]}} = replay(ctx, runner: no_spend())

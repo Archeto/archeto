@@ -160,9 +160,9 @@ defmodule Archeto.Boot.ConfigMigratorTest do
     defp plant_ws!(name, config) do
       ws = create_ws!(name, %{})
 
-      Archeto.Repo.query!("UPDATE workspaces SET config = ?1 WHERE id = ?2", [
-        Jason.encode!(config),
-        ws.id
+      Archeto.Test.FlavourSql.query!("UPDATE workspaces SET config = ?1 WHERE id = ?2", [
+        Archeto.Test.FlavourSql.json(config),
+        Archeto.Test.FlavourSql.uuid(ws.id)
       ])
 
       ws

@@ -61,7 +61,9 @@ defmodule Archeto.Tasks.IssueEngagementTest do
 
   test "a NULL review_only row is not an engagement (and is not dropped by exclude)", ctx do
     # `review_only` is nullable; a NULL must behave as false, not as SQL unknown.
-    Archeto.Repo.query!("UPDATE issues SET review_only = NULL WHERE id = ?", [ctx.follow_up.id])
+    Archeto.Test.FlavourSql.query!("UPDATE issues SET review_only = NULL WHERE id = ?", [
+      ctx.follow_up.id
+    ])
 
     got =
       Issue

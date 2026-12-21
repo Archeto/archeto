@@ -9,8 +9,8 @@ defmodule Archeto.Loop.AnalysisDifficultyFeedTest do
   alias Archeto.Loop
   alias Archeto.Loop.Analysis
   alias Archeto.Loop.Analysis.Request
-  alias Archeto.Repo
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
 
   @model "claude-haiku-4-5"
 
@@ -86,16 +86,16 @@ defmodule Archeto.Loop.AnalysisDifficultyFeedTest do
       task_id = "feed-t#{i}"
       difficulty = if i <= raised, do: 3, else: 2
 
-      Repo.query!(
+      FlavourSql.query!(
         """
         INSERT INTO issues (id, workspace_id, title, issue_type, difficulty, priority,
-                            tracker_type, state, created_at, updated_at)
-        VALUES (?1, ?2, ?1, 'feature', ?3, 2, 'none', 'active', ?4, ?4)
+                            tracker_type, state, rank, created_at, updated_at)
+        VALUES (?1, ?2, ?1, 'feature', ?3, 2, 'none', 'active', 1, ?4, ?4)
         """,
-        [task_id, ws, difficulty, iso(started)]
+        [task_id, FlavourSql.uuid(ws), difficulty, started]
       )
 
-      Repo.query!(
+      FlavourSql.query!(
         """
         INSERT INTO worker_runs (id, task_id, base_task_id, workspace_id, repo, kind, role, model,
                                  provider, difficulty_at_dispatch, model_tier, state, outcome,
@@ -103,19 +103,16 @@ defmodule Archeto.Loop.AnalysisDifficultyFeedTest do
         VALUES (?1, ?2, ?2, ?3, 'arbiter', 'implement', 'base', ?4, 'claude', 2, 'standard',
                 'finished', 'succeeded', ?5, ?5, ?5)
         """,
-        [Ecto.UUID.generate(), task_id, ws, @model, iso(started)]
+        [FlavourSql.uuid(Ecto.UUID.generate()), task_id, ws, @model, started]
       )
 
-      Repo.query!(
+      FlavourSql.query!(
         """
         UPDATE issues SET state = 'closed', close_reason = 'completed', closed_at = ?2,
                           updated_at = ?2 WHERE id = ?1
         """,
-        [task_id, iso(closed)]
+        [task_id, closed]
       )
     end
   end
-
-  defp iso(%DateTime{} = dt),
-    do: dt |> Map.put(:microsecond, {elem(dt.microsecond, 0), 6}) |> DateTime.to_iso8601()
 end

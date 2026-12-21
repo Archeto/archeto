@@ -9,9 +9,9 @@ defmodule Archeto.Worker.RepoCapTest do
 
   require Ash.Query
 
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
   alias Archeto.Worker.Registry, as: WorkerRegistry
   alias Archeto.Worker.RepoCap
 
@@ -136,15 +136,15 @@ defmodule Archeto.Worker.RepoCapTest do
   describe "live count and admission" do
     defp ticket!(ws, state, repo \\ nil) do
       id = "rc-#{System.unique_integer([:positive])}"
-      now = DateTime.utc_now() |> DateTime.to_iso8601()
+      now = DateTime.utc_now()
 
-      Repo.query!(
+      FlavourSql.query!(
         """
         INSERT INTO issues (id, workspace_id, title, issue_type, priority, tracker_type,
-                            state, repo, created_at, updated_at)
-        VALUES (?1, ?2, ?1, 'feature', 2, 'none', ?3, ?5, ?4, ?4)
+                            state, repo, rank, created_at, updated_at)
+        VALUES (?1, ?2, ?1, 'feature', 2, 'none', ?3, ?5, 1, ?4, ?4)
         """,
-        [id, ws.id, to_string(state), now, repo]
+        [id, FlavourSql.uuid(ws.id), to_string(state), now, repo]
       )
 
       Ash.get!(Issue, id)

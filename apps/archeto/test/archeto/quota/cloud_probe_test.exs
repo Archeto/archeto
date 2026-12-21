@@ -315,11 +315,10 @@ defmodule Archeto.Quota.CloudProbeTest do
       # pattern).
       backdated = DateTime.add(first.captured_at, -2, :second)
 
-      {:ok, _} =
-        Archeto.Repo.query(
-          "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
-          [backdated, quota_account_id!(ws.id)]
-        )
+      Archeto.Test.FlavourSql.query!(
+        "UPDATE anthropic_quotas SET captured_at = ? WHERE provider_account_id = ? AND provider = 'claude'",
+        [backdated, Archeto.Test.FlavourSql.uuid(quota_account_id!(ws.id))]
+      )
 
       first = %{first | captured_at: backdated}
 

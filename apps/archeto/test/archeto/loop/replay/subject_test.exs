@@ -12,9 +12,9 @@ defmodule Archeto.Loop.Replay.SubjectTest do
 
   alias Archeto.LifecycleFixtures
   alias Archeto.Loop.Replay.Subject
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
   alias Archeto.Test.GitFixture
 
   import GitFixture, only: [git!: 2, commit!: 3]
@@ -67,13 +67,17 @@ defmodule Archeto.Loop.Replay.SubjectTest do
     do: ctx |> ticket!(attrs) |> LifecycleFixtures.put_state!(:closed)
 
   defp set!(issue, column, value) do
-    value = if is_map(value) or is_list(value), do: Jason.encode!(value), else: value
-    Repo.query!("UPDATE issues SET #{column} = ?2 WHERE id = ?1", [issue.id, value])
+    value =
+      if (is_map(value) and not is_struct(value)) or is_list(value),
+        do: FlavourSql.json(value),
+        else: value
+
+    FlavourSql.query!("UPDATE issues SET #{column} = ?2 WHERE id = ?1", [issue.id, value])
     issue
   end
 
   defp first_attempt!(issue, ws, attrs) do
-    Repo.query!(
+    FlavourSql.query!(
       """
       INSERT INTO worker_runs (id, task_id, base_task_id, workspace_id, repo, kind, role, model,
                                provider, difficulty_at_dispatch, state, outcome,
@@ -82,13 +86,13 @@ defmodule Archeto.Loop.Replay.SubjectTest do
               ?7, ?7, ?7)
       """,
       [
-        Ecto.UUID.generate(),
+        FlavourSql.uuid(Ecto.UUID.generate()),
         issue.id,
         ws.id,
         attrs.model,
         attrs.provider,
         attrs.difficulty,
-        DateTime.to_iso8601(attrs.started_at)
+        attrs.started_at
       ]
     )
   end
@@ -200,7 +204,7 @@ defmodule Archeto.Loop.Replay.SubjectTest do
     end
 
     test "never a review-only ticket: it changed no code", ctx do
-      issue = ctx |> closed!() |> set!("review_only", 1)
+      issue = ctx |> closed!() |> set!("review_only", FlavourSql.bool(true))
       assert {:error, :review_only} = Subject.resolve(issue.id)
     end
 
@@ -226,10 +230,10 @@ defmodule Archeto.Loop.Replay.SubjectTest do
       older =
         ctx |> closed!(%{title: "older"}) |> set!("merger_status", %{"head_sha" => ctx.head})
 
-      set!(older, "closed_at", "2026-10-01T10:00:00Z")
+      set!(older, "closed_at", ~U[2026-10-01 10:00:00Z])
 
       newer = ctx |> closed!(%{title: "newer"}) |> set!("permissions", ["tracker_write"])
-      set!(newer, "closed_at", "2026-10-02T10:00:00Z")
+      set!(newer, "closed_at", ~U[2026-10-02 10:00:00Z])
 
       _open = ctx |> ticket!(%{title: "open"}) |> LifecycleFixtures.put_state!(:active)
 

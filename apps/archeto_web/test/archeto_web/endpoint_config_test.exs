@@ -1,6 +1,44 @@
 defmodule ArchetoWeb.EndpointConfigTest do
   use ExUnit.Case
 
+  @db_env_vars ~w(
+    DATABASE_PATH
+    DATABASE_URL
+    DATABASE_URL_REF
+    WARDMAST_DB_HOST
+    WARDMAST_DB_PORT
+    WARDMAST_DB_USER
+    WARDMAST_DB_PASSWORD
+    WARDMAST_DB_PASSWORD_REF
+    WARDMAST_DB_NAME
+    WARDMAST_DB_SSLMODE
+    WARDMAST_DB_SSL_CA_FILE
+  )
+
+  defp configure_db_env! do
+    Enum.each(@db_env_vars, &System.delete_env/1)
+
+    Archeto.Repo.Dialect.pick(%{
+      postgres: fn ->
+        System.put_env("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/archeto_test")
+      end,
+      sqlite: fn -> :ok end
+    }).()
+  end
+
+  setup do
+    saved = for k <- @db_env_vars, do: {k, System.get_env(k)}
+    configure_db_env!()
+
+    on_exit(fn ->
+      for {k, v} <- saved do
+        if v, do: System.put_env(k, v), else: System.delete_env(k)
+      end
+    end)
+
+    :ok
+  end
+
   describe "config/runtime.exs in dev mode" do
     test "requires SECRET_KEY_BASE environment variable for dev config" do
       # Simulate loading dev config without SECRET_KEY_BASE set
@@ -29,18 +67,15 @@ defmodule ArchetoWeb.EndpointConfigTest do
   # with WARDMAST_BIND_ADDRESS as the explicit, operator-opted-in override.
   describe "config/runtime.exs bind address (prod)" do
     setup do
-      env = %{
-        "SECRET_KEY_BASE" => System.get_env("SECRET_KEY_BASE"),
-        "DATABASE_PATH" => System.get_env("DATABASE_PATH")
-      }
+      previous = System.get_env("SECRET_KEY_BASE")
+      System.put_env("SECRET_KEY_BASE", previous || "test-secret-key-base")
 
       on_exit(fn ->
-        for {k, v} <- env do
-          if v, do: System.put_env(k, v), else: System.delete_env(k)
-        end
+        if previous,
+          do: System.put_env("SECRET_KEY_BASE", previous),
+          else: System.delete_env("SECRET_KEY_BASE")
       end)
 
-      System.put_env("SECRET_KEY_BASE", env["SECRET_KEY_BASE"] || "test-secret-key-base")
       :ok
     end
 

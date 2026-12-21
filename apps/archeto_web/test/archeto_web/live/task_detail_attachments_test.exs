@@ -7,9 +7,9 @@ defmodule ArchetoWeb.TaskDetailAttachmentsTest do
 
   alias Archeto.AttachmentFixture, as: Fixture
   alias Archeto.Attachments
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
 
   @moduletag :tmp_dir
 
@@ -232,10 +232,9 @@ defmodule ArchetoWeb.TaskDetailAttachmentsTest do
 
   # What the retention sweep does to a row: the blob goes, `pruned_at` is set.
   defp prune!(att) do
-    Ecto.Adapters.SQL.query!(
-      Repo,
+    FlavourSql.query!(
       "UPDATE ticket_attachments SET pruned_at = ? WHERE id = ?",
-      [DateTime.to_iso8601(DateTime.utc_now()), att.id]
+      [DateTime.utc_now(), FlavourSql.uuid(att.id)]
     )
   end
 end

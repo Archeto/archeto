@@ -265,16 +265,13 @@ x3 and archeto_web x2** (`archeto_cli` has no database).
 
 | Trigger | Runs |
 |---|---|
-| `pull_request` | only if it changes `apps/archeto/lib/**`, `apps/archeto/priv/repo/**`, `config/**` or `mix.lock` (the `pg-changes` job decides; otherwise `test-postgres` is skipped) |
+| `pull_request` | only if it changes `apps/archeto/lib/**`, `apps/archeto/priv/repo/**`, `apps/archeto/test/support/**`, `config/**`, `mix.lock` or `.github/workflows/ci.yml` (the `pg-changes` job decides; otherwise `test-postgres` is skipped) |
 | `push` to `main` | always |
 | `schedule` | nightly 03:17 UTC; the trigger is workflow-wide, so every job of `ci.yml` runs |
 
-**A failing shard does not fail the check yet.** The merger reads every check
-run's conclusion and treats a non-success as a failed pipeline, and the lists
-below are not empty. A shard writes its result and failing tests to the job
-summary, uploads the full log (`pg-test-log-<app>-<partition>`) and exits 0.
-Once every failure is fixed or tagged, set the repository variable
-`PG_TESTS_BLOCKING=true` and a failing shard fails its job.
+A failing shard writes its result and failing tests to the job summary,
+uploads the full log (`pg-test-log-<app>-<partition>`) and fails the job
+(blocking since `bd-v66p3n`).
 
 ### What still fails on Postgres
 

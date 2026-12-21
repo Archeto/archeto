@@ -8,7 +8,31 @@ defmodule Archeto.NodeAgent.RuntimeConfigTest do
   use ExUnit.Case, async: false
 
   @runtime Path.expand("../../../../../config/runtime.exs", __DIR__)
-  @env_vars ~w(WARDMAST_ROLE SECRET_KEY_BASE DATABASE_PATH WARDMAST_CLOAK_KEY)
+  @env_vars ~w(
+    WARDMAST_ROLE
+    SECRET_KEY_BASE
+    DATABASE_PATH
+    DATABASE_URL
+    DATABASE_URL_REF
+    WARDMAST_CLOAK_KEY
+    WARDMAST_DB_HOST
+    WARDMAST_DB_PORT
+    WARDMAST_DB_USER
+    WARDMAST_DB_PASSWORD
+    WARDMAST_DB_PASSWORD_REF
+    WARDMAST_DB_NAME
+    WARDMAST_DB_SSLMODE
+    WARDMAST_DB_SSL_CA_FILE
+  )
+
+  defp configure_primary_db_env! do
+    Archeto.Repo.Dialect.pick(%{
+      postgres: fn ->
+        System.put_env("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/archeto_test")
+      end,
+      sqlite: fn -> :ok end
+    }).()
+  end
 
   setup do
     saved = for name <- @env_vars, do: {name, System.get_env(name)}
@@ -52,10 +76,12 @@ defmodule Archeto.NodeAgent.RuntimeConfigTest do
   end
 
   test "the default (primary) prod boot still refuses to start without SECRET_KEY_BASE" do
+    configure_primary_db_env!()
     assert_raise RuntimeError, ~r/SECRET_KEY_BASE is missing/, fn -> read(:prod) end
   end
 
   test "WARDMAST_ROLE=primary is the default boot, unchanged" do
+    configure_primary_db_env!()
     System.put_env("WARDMAST_ROLE", "primary")
     System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
 
@@ -71,6 +97,7 @@ defmodule Archeto.NodeAgent.RuntimeConfigTest do
   end
 
   test "an unset WARDMAST_ROLE writes no role, so the application default (primary) applies" do
+    configure_primary_db_env!()
     System.put_env("SECRET_KEY_BASE", String.duplicate("k", 64))
     refute Keyword.has_key?(read(:prod)[:archeto], :role)
   end

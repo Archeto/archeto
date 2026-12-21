@@ -17,6 +17,7 @@ defmodule Archeto.Board.AutopilotIntegrationTest do
   alias Archeto.Board.Snapshot
   alias Archeto.Messages.Message
   alias Archeto.Tasks.{Dependency, Issue, Workspace}
+  alias Archeto.Test.FlavourSql
 
   setup do
     # Workers are supervised at the VM level and every one of them lands in a
@@ -227,7 +228,7 @@ defmodule Archeto.Board.AutopilotIntegrationTest do
     # `:set_rank` action (bd-djapyj, `arb ticket rank`); it only supports
     # relative moves (top/bottom/before/after), not an arbitrary absolute
     # value, so raw SQL is still the right tool for this ordering test.
-    Ecto.Adapters.SQL.query!(Archeto.Repo, "UPDATE issues SET rank = ? WHERE id = ?", [
+    FlavourSql.query!("UPDATE issues SET rank = ? WHERE id = ?", [
       first_filed.rank - 1,
       ranked_ahead.id
     ])
