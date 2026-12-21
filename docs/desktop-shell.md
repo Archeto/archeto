@@ -55,8 +55,8 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   `src-tauri/release-bundle/` as the app's `release/` resource).
   `desktop/scripts/smoke.sh` then drives the *installed* app under `xvfb`:
   the release comes up and answers `/api/version`, the webview reports it
-  loaded the dashboard URL, `archeto-desktop --quit` (the tray's Quit path) is
-  accepted, the app exits and the release's port stops answering. CI runs that
+  loaded the dashboard URL and signed itself in, `archeto-desktop --quit` (the
+  tray's Quit path) is accepted, the app exits and the release's port stops answering. CI runs that
   against a real `mix release` (`build-linux` job); on macOS CI builds the app
   without bundling. Two things a CI runner lacks are supplied by the script, not
   faked in the app: the release's secrets (throwaway `file:` refs; the shell
@@ -228,6 +228,32 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   (prompt included). The smoke test and a service manager use it instead of
   driving the tray.
 
+### Signing the window in (bd-ifd6fm)
+
+The dashboard needs a login, and `arb dashboard login` prints a link that signs
+in whichever browser opens it, not this window. The shell started the release,
+so it is the operator and signs its own window in (`shell-core/src/sign_in.rs`)
+whenever the webview lands on `/login`:
+
+1. mint a 60-second, no-dispatch operator proof over the operator socket
+   (`<run dir>/operator-<port>.sock`, the path `Archeto.MCP.OperatorProof`
+   uses);
+2. `POST /api/dashboard/login_tokens` with it;
+3. load the one-time link in the webview and submit its confirm form.
+
+The link stays inside the shell process and its webview: it is not printed or
+opened in a browser, and the page-load log line redacts it.
+
+There is one automatic attempt per trip to the login page. If it fails, or
+lands back on `/login`, the page's browser instructions are replaced by the
+reason and a **Sign in** button. The button is a navigation the shell cancels
+and acts on, so the dashboard origin still gets no Tauri IPC, and it works only
+while the shell is offering it. Reaching the dashboard, or a release restart,
+re-arms the automatic attempt. So **signing out inside the app signs straight
+back in**: the window belongs to the operator who started the app.
+
+Browsers that open the same server see the usual login page.
+
 ## macOS app
 
 PKG 27 (bd-5oa113). The `desktop-macos` job in `.github/workflows/release.yml`
@@ -296,7 +322,8 @@ matching its host.
   the installed `.app` with a private `HOME` and no data-home variable, and
   asserts the release came up with its pidfile under
   `$HOME/Library/Application Support/Wardmast` (and no `~/.wardmast`), the
-  webview loaded the dashboard, and Quit stopped the release. For a notarised
+  webview loaded the dashboard and signed itself in, and Quit stopped the
+  release. For a notarised
   build this also runs the hardened-runtime binaries, which is what catches a
   missing entitlement.
 * **Offline test.** `scripts/test-package-macos.sh` (run by `desktop.yml` on

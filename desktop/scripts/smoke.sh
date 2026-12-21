@@ -27,8 +27,9 @@
 # Steps, each of which fails the script with a message:
 #   1. the app starts and the release answers GET /api/version;
 #   2. the webview reports it loaded the dashboard URL;
-#   3. `archeto-desktop --quit` (the same path as the tray's Quit) is accepted;
-#   4. the app exits and the release's port stops answering.
+#   3. the window signed itself in to the dashboard, with no link logged;
+#   4. `archeto-desktop --quit` (the same path as the tray's Quit) is accepted;
+#   5. the app exits and the release's port stops answering.
 set -euo pipefail
 
 bin="${1:?usage: smoke.sh <archeto-desktop-binary> [release-dir]}"
@@ -131,6 +132,10 @@ fi
 
 wait_for "webview to load the dashboard" 60 grep -q "page loaded $url/" "$work/app.log"
 echo "ok: window loaded the dashboard"
+
+wait_for "the window to sign itself in" 60 grep -q "archeto-desktop: signed in" "$work/app.log"
+if grep -q "login?token=" "$work/app.log"; then fail "a sign-in link was logged"; fi
+echo "ok: window signed itself in"
 
 "$bin" --quit || fail "--quit was not accepted by the running app"
 echo "ok: quit request accepted"
