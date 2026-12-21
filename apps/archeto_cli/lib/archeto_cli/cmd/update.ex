@@ -34,7 +34,7 @@ defmodule ArchetoCli.Cmd.Update do
        here and report how many migrations it applied.
     6. **Rebuild and install the CLI escript** if `apps/archeto_cli` changed
        in the pulled commits. Detects changes via `git diff --name-only`, builds
-       via `mix escript.build`, and installs to `~/.local/bin/arb`, making it
+       via `mix escript.build`, and installs to `~/.local/bin/archeto`, making it
        executable. Skips rebuild if the CLI didn't change.
     7. **Restart Phoenix** via `ArchetoCli.Cmd.Restart.perform/2` to load the
        freshly-pulled code. Also re-runs the boot reconciler.

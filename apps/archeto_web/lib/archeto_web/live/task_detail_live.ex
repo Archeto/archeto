@@ -3529,10 +3529,10 @@ defmodule ArchetoWeb.TaskDetailLive do
                     Merged, but nothing has run the new code yet. Restart the server, observe
                     the new path once, then record what you saw:
                   </p>
-                  <code class="block text-[11px] text-[var(--text-label)]" phx-no-curly-interpolation>
+                  <code class="block text-[11px] text-[var(--text-label)]">
                     {Archeto.Brand.cli()} ticket verify {@task_id} --observed "&lt;evidence&gt;"
                   </code>
-                  <code class="block text-[11px] text-[var(--text-label)]" phx-no-curly-interpolation>
+                  <code class="block text-[11px] text-[var(--text-label)]">
                     {Archeto.Brand.cli()} ticket verify {@task_id} --failed "&lt;evidence&gt;"
                   </code>
                 </div>

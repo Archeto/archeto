@@ -3,7 +3,7 @@ defmodule ArchetoCli.Cmd.Install do
   `archeto install <target>` — install Archeto's local artifacts.
 
       archeto install cli       [--json]
-                            build and install the CLI escript to ~/.local/bin/arb.
+                            build and install the CLI escript to ~/.local/bin/archeto.
       archeto install service   [--system] [--uninstall] [--json]
                             install a systemd unit so the stack starts at boot
                             (ExecStart=archeto server start). --uninstall removes it.

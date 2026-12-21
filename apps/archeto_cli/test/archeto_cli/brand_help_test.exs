@@ -5,7 +5,7 @@ defmodule ArchetoCli.BrandHelpTest do
 
   # `arb done` is the worker-container contract, where `arb`
   # is the binary on PATH.
-  @old ~r/\barb (?!done\b)(?=[a-z<\[-])/
+  @old ~r/\barb (?!done\b)(?=[a-z<\[-])|bin\/arb\b/
 
   test "no command's help names the old `arb` binary" do
     {:ok, modules} = :application.get_key(:archeto_cli, :modules)
