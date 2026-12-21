@@ -257,9 +257,20 @@ matching its host.
   `~/.wardmast` on other platforms), and always hands the result to the release
   as `WARDMAST_DATA_HOME`, so the database, the cookie and the shell's pidfile
   and keychain-backup files all live there. The server's own default is still
-  `~/.wardmast` (`Archeto.Env.data_home/0`): the `arb` CLI in a terminal needs
-  `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"` to talk to
-  the app's data, and `arb doctor` reports a mismatch (data-home split-brain).
+  `~/.archeto` (`Archeto.Env.data_home/0`), but the `arb` CLI in a terminal finds
+  the app's server with no variables (`ArchetoCli.LocalServer`):
+  * **Data home.** A variable wins; else `~/.archeto` (or the older `~/.wardmast`,
+    `~/.arbiter`) when it holds an install (a database, an env file, a `current`
+    release); else the app's directory above.
+  * **Port.** With no `WARDMAST_HOST` / `WARDMAST_PORT`, the port recorded in
+    that home's `desktop-release.json` while its pid is alive, else 4848. The app
+    takes another port when 4848 is busy.
+  * **Operator socket.** Tried in the per-user runtime dir (Linux), then in
+    `run/` under both homes.
+
+  With another install in `~/.archeto`, the CLI stays on that one and `arb doctor`
+  reports the app's server running beside it. Point the CLI at the app with
+  `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
 * **Menu bar.** The tray icon is a template image of the Archeto mark,
   rasterized at startup from `brand/archeto-mark.svg`
   (`shell-core/src/tray_icon.rs`), so macOS tints it for light/dark.

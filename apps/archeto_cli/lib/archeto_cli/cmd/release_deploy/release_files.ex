@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles do
   @retain_prior 3
 
   @spec data_home() :: String.t()
-  def data_home, do: Archeto.Env.data_home()
+  def data_home, do: ArchetoCli.LocalServer.data_home()
 
   @spec releases_dir() :: String.t()
   def releases_dir, do: Path.join(data_home(), "releases")
