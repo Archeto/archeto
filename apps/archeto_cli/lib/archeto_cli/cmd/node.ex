@@ -351,6 +351,7 @@ defmodule ArchetoCli.Cmd.Node do
   def __with_ca_bundle__(yaml, pem) do
     block =
       pem
+      |> String.replace("\r\n", "\n")
       |> String.trim()
       |> String.split("\n")
       |> Enum.map_join("", &("      " <> &1 <> "\n"))

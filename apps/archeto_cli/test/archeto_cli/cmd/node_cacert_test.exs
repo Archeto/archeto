@@ -108,3 +108,14 @@ defmodule ArchetoCli.Cmd.NodeCacertValuesTest do
     assert Node.__with_ca_bundle__("kind: Deployment\n", @pem) == "kind: Deployment\n"
   end
 end
+
+defmodule ArchetoCli.Cmd.NodeCacertCrlfTest do
+  use ExUnit.Case, async: true
+
+  test "a CRLF PEM leaves no carriage returns in the values" do
+    pem = "-----BEGIN CERTIFICATE-----\r\nMIIBfake\r\n-----END CERTIFICATE-----\r\n"
+    out = ArchetoCli.Cmd.Node.__with_ca_bundle__("primary:\n  url: x\n", pem)
+    refute out =~ "\r"
+    assert out =~ "      MIIBfake\n"
+  end
+end
