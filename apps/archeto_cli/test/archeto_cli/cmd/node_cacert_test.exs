@@ -78,7 +78,7 @@ defmodule ArchetoCli.Cmd.NodeCacertTest do
                connect_options: host_opts
              )
 
-    [connect_options: [transport_opts: ca_trust]] = Node.__fetch_opts__(pem)
+    [connect_options: [transport_opts: ca_trust], ca_pem_file: ^pem] = Node.__fetch_opts__(pem)
     ca_opts = [transport_opts: any_host ++ ca_trust]
 
     assert {:ok, "mode:"} =
@@ -86,5 +86,25 @@ defmodule ArchetoCli.Cmd.NodeCacertTest do
                decode_body: false,
                connect_options: ca_opts
              )
+  end
+end
+
+defmodule ArchetoCli.Cmd.NodeCacertValuesTest do
+  use ExUnit.Case, async: true
+
+  alias ArchetoCli.Cmd.Node
+
+  @pem "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+  @values "# header\nmode: node\nprimary:\n  url: https://p.example\nconcurrency:\n  max: 2\n"
+
+  test "--cacert PEM lands in primary.caBundle.pem of the values" do
+    out = Node.__with_ca_bundle__(@values, @pem)
+    assert out =~ "primary:\n  caBundle:\n    pem: |\n      -----BEGIN CERTIFICATE-----\n"
+    assert out =~ "  url: https://p.example\n"
+    assert out =~ "concurrency:"
+  end
+
+  test "text without a primary: block is left alone" do
+    assert Node.__with_ca_bundle__("kind: Deployment\n", @pem) == "kind: Deployment\n"
   end
 end

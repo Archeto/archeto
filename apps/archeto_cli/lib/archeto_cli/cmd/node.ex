@@ -341,7 +341,23 @@ defmodule ArchetoCli.Cmd.Node do
 
   defp fetch_opts(path) do
     File.exists?(path) || Output.die("--cacert #{path} does not exist")
-    [connect_options: [transport_opts: [cacertfile: path]]]
+    [connect_options: [transport_opts: [cacertfile: path]], ca_pem_file: path]
+  end
+
+  # `--cacert FILE` also renders the PEM as `primary.caBundle.pem` in the values, so the
+  # controller trusts the same CA the CLI did. Only a document with a top-level `primary:`
+  # (the values file) is touched.
+  @doc false
+  def __with_ca_bundle__(yaml, pem) do
+    block =
+      pem
+      |> String.trim()
+      |> String.split("\n")
+      |> Enum.map_join("", &("      " <> &1 <> "\n"))
+
+    String.replace(yaml, ~r/^primary:\n/m, "primary:\n  caBundle:\n    pem: |\n" <> block,
+      global: false
+    )
   end
 
   # The manifests and the values hold no secret, so they are fetched from the primary like
@@ -367,6 +383,18 @@ defmodule ArchetoCli.Cmd.Node do
   # nxdomain from a laptop). The routes are the same on the server this CLI talks to, so
   # fetch the path and query from `Client.base_url/0` first and fall back to the URL as named.
   defp fetch_text(url, fo) do
+    {ca_file, fo} = Keyword.pop(fo, :ca_pem_file)
+
+    case fetch_text_raw(url, fo) do
+      {:ok, body} when is_binary(body) and is_binary(ca_file) ->
+        {:ok, __with_ca_bundle__(body, File.read!(ca_file))}
+
+      other ->
+        other
+    end
+  end
+
+  defp fetch_text_raw(url, fo) do
     case Client.probe_url(via_base_url(url), [decode_body: false] ++ fo) do
       {:ok, body} when is_binary(body) ->
         {:ok, body}

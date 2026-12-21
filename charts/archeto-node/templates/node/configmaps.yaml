@@ -54,3 +54,20 @@ metadata:
   labels:
     {{- include "archeto-node.labels" . | nindent 4 }}
 {{- end }}
+{{- if include "archeto-node.node" . }}
+{{- with (.Values.primary.caBundle | default dict) }}
+{{- if .pem }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wardmast-primary-ca
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "archeto-node.labels" $ | nindent 4 }}
+data:
+  {{ default "ca.crt" .key }}: |
+    {{- .pem | trim | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
