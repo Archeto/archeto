@@ -34,12 +34,15 @@ defmodule Archeto.NodeAgent.WsClient do
 
   @default_heartbeat_ms 30_000
   @default_connect_timeout_ms 10_000
+  @default_handshake_timeout_ms 15_000
+  @default_upgrade_timeout_ms 10_000
 
   @type t :: pid()
 
   @doc """
   Connect. Options: `:url` (`ws://` / `wss://`), `:owner` (default: the
-  caller), `:headers`, `:connect_timeout_ms`, `:phoenix_heartbeat_ms`,
+  caller), `:headers`, `:connect_timeout_ms`, `:handshake_timeout_ms`,
+  `:upgrade_timeout_ms`, `:phoenix_heartbeat_ms`,
   `:transport_opts` (merged into the *target's* transport options, e.g. a CA
   bundle), and `:proxy` — an HTTP proxy to CONNECT through, `{:http, host, port, []}`
   or a `http://host:port` URL (tailscale's userspace proxy is `127.0.0.1:1055`,
@@ -50,8 +53,13 @@ defmodule Archeto.NodeAgent.WsClient do
   def start(opts) do
     opts = Keyword.put_new(opts, :owner, self())
 
-    case GenServer.start(__MODULE__, opts) do
+    # bd-g0mrbi: `init/1` blocks on TCP + proxy CONNECT + TLS; `:handshake_timeout_ms` is a
+    # hard cap on all of it (GenServer.start kills the half-started client on expiry).
+    handshake = Keyword.get(opts, :handshake_timeout_ms, @default_handshake_timeout_ms)
+
+    case GenServer.start(__MODULE__, opts, timeout: handshake) do
       {:ok, pid} -> {:ok, pid}
+      {:error, :timeout} -> {:error, {:handshake_timeout, handshake}}
       {:error, {:connect_failed, reason}} -> {:error, reason}
       {:error, reason} -> {:error, reason}
     end
@@ -62,15 +70,19 @@ defmodule Archeto.NodeAgent.WsClient do
   when the connection is already gone (the owner gets, or already has, `:closed`).
   """
   @spec join(t(), String.t(), map()) :: String.t() | {:error, :closed}
-  def join(client, topic, params \\ %{}), do: call(client, {:join, topic, params})
+  def join(client, topic, params \\ %{}),
+    do: call(client, {:join, topic, params}, :infinity)
 
   @doc "Push on a joined topic; returns the ref a reply will carry, or `{:error, :closed}`."
   @spec push(t(), String.t(), String.t(), map() | {:binary, binary()}) ::
           String.t() | {:error, :closed}
   def push(client, topic, event, payload), do: call(client, {:push, topic, event, payload})
 
-  defp call(client, request) do
-    GenServer.call(client, request)
+  # A join issued before the HTTP upgrade finishes is queued and answered only once it
+  # does (or `{:error, :closed}` when `:upgrade_timeout_ms` closes the client), so it must
+  # not carry GenServer.call's 5 s default: that would race `:upgrade_timeout_ms`.
+  defp call(client, request, timeout \\ 5_000) do
+    GenServer.call(client, request, timeout)
   catch
     :exit, _ -> {:error, :closed}
   end
@@ -172,6 +184,8 @@ defmodule Archeto.NodeAgent.WsClient do
          {:ok, conn, ref} <-
            Mint.WebSocket.upgrade(scheme, conn, path, Keyword.get(opts, :headers, [])) do
       heartbeat_ms = Keyword.get(opts, :phoenix_heartbeat_ms, @default_heartbeat_ms)
+      upgrade_ms = Keyword.get(opts, :upgrade_timeout_ms, @default_upgrade_timeout_ms)
+      Process.send_after(self(), {:upgrade_timeout, upgrade_ms}, upgrade_ms)
 
       {:ok,
        %{
@@ -217,6 +231,11 @@ defmodule Archeto.NodeAgent.WsClient do
   @impl true
   def handle_info({:DOWN, ref, :process, _pid, _reason}, %{owner_ref: ref} = state),
     do: {:stop, :normal, state}
+
+  def handle_info({:upgrade_timeout, ms}, %{ws: nil} = state),
+    do: closed(state, {:upgrade_timeout, ms})
+
+  def handle_info({:upgrade_timeout, _ms}, state), do: {:noreply, state}
 
   def handle_info(:phoenix_heartbeat, %{pending_heartbeat: pending} = state)
       when not is_nil(pending),

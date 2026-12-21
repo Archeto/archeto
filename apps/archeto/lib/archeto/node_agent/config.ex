@@ -67,7 +67,12 @@ defmodule Archeto.NodeAgent.Config do
     restart_grace_ms: 180_000,
     readiness_ttl_ms: 600_000,
     connect_timeout_ms: 10_000,
-    hello_timeout_ms: 240_000,
+    # bd-g0mrbi: hard cap on one whole attempt (TCP + proxy CONNECT + TLS), and on the wait
+    # for the HTTP upgrade answer; with `hello_timeout_ms` all far below `restart_grace_ms`,
+    # so a stuck attempt is abandoned and retried long before the node fences.
+    handshake_timeout_ms: 15_000,
+    upgrade_timeout_ms: 10_000,
+    hello_timeout_ms: 60_000,
     idle_poll_ms: 5_000,
     backoff: []
   ]
@@ -104,7 +109,7 @@ defmodule Archeto.NodeAgent.Config do
          opts
          |> merged_opts()
          |> Keyword.take(
-           ~w(hb_interval_ms fence_after_ms restart_grace_ms readiness_ttl_ms connect_timeout_ms
+           ~w(hb_interval_ms fence_after_ms restart_grace_ms readiness_ttl_ms connect_timeout_ms handshake_timeout_ms upgrade_timeout_ms
             hello_timeout_ms idle_poll_ms backoff req_options halt_fun live_runs_fun readiness_fun
             run_opts cluster)a
          )
