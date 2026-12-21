@@ -306,8 +306,11 @@ matching its host.
 * **Operator setup.** Enrol in the Apple Developer Program, create a *Developer
   ID Application* certificate, export it as `.p12`, and add the six secrets above
   to the repository. Until then every release gets an `-unsigned` `.dmg`.
-* **Known gaps.** The app icon is the 128 px placeholder PNG (Tauri derives the
-  `.icns` from it), the `.dmg` has no background or window layout, there is no
+* **App icon.** `src-tauri/icons/` holds copies of the brand rasters
+  (`apps/archeto_web/priv/static/brand/png/`, the RGB ones re-encoded as RGBA),
+  one per `.icns` slot; Tauri derives the `.icns` from the list in
+  `tauri.conf.json`. A test in `brand_assets_test.exs` keeps them in step.
+* **Known gaps.** The `.dmg` has no background or window layout, there is no
   universal app (Intel gets its own .dmg), and nothing here has
   been run on a Mac by a person: the first tagged release is the first real run.
 
