@@ -88,7 +88,9 @@ defmodule Archeto.Worker.PushGuardSpawnTest do
     out = run(ctx.repo, script, arb_token: "tok-ordinary")
 
     assert out =~ "push status 0"
-    assert git!(ctx.forge, ["rev-parse", "refs/heads/feat"]) == git!(ctx.repo, ["rev-parse", "HEAD"])
+
+    assert git!(ctx.forge, ["rev-parse", "refs/heads/feat"]) ==
+             git!(ctx.repo, ["rev-parse", "HEAD"])
   end
 
   test "the hooks live outside the checkout and leave it clean", ctx do
