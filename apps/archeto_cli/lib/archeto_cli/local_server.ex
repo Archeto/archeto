@@ -21,6 +21,11 @@ defmodule ArchetoCli.LocalServer do
   install in the default home therefore keeps the CLI on its own server;
   `arb doctor`'s data-home check reports the desktop release running beside it.
 
+  Step 3 is for finding a server. Writing an install (`arb server deploy`,
+  `install_home/0`) takes the desktop app's home only while the app runs there:
+  a directory a closed or removed app left behind is no place for a new server,
+  and `arb install service` would not look in it.
+
   `config :archeto_cli, :local_server` is the test seam: `:user_home`, `:os`,
   `:runtime_dir` (`ArchetoCli.OperatorSocket`) and `desktop?: false`.
   """
@@ -29,6 +34,7 @@ defmodule ArchetoCli.LocalServer do
   alias ArchetoCli.ProcessProbe
 
   @record "desktop-release.json"
+  @shell_record "desktop-install.json"
   @database "arbiter.sqlite3"
 
   @typedoc "A desktop release that is running now."
@@ -36,6 +42,22 @@ defmodule ArchetoCli.LocalServer do
 
   @spec data_home() :: String.t()
   def data_home, do: Env.explicit_data_home() || unnamed_data_home()
+
+  @doc """
+  The home `arb server deploy` writes to: `data_home/0`, except that the desktop
+  app's home, when no variable names it, takes an install only while the app
+  (its shell or its release) runs there. Otherwise `default_install_home/0`.
+  """
+  @spec install_home() :: String.t()
+  def install_home, do: Env.explicit_data_home() || unnamed_install_home()
+
+  @doc """
+  `Archeto.Env.data_home/0`, under this module's user home: where a new server
+  install goes (`arb install service`).
+  """
+  @spec default_install_home() :: String.t()
+  def default_install_home,
+    do: Env.explicit_data_home() || Env.default_data_home(user_home())
 
   @doc "Every home a server's files may be in, `data_home/0` first."
   @spec data_homes() :: [String.t()]
@@ -88,6 +110,26 @@ defmodule ArchetoCli.LocalServer do
     end
   end
 
+  defp unnamed_install_home do
+    home = unnamed_data_home()
+    default = default_install_home()
+
+    if home == default or app_running?(home), do: home, else: default
+  end
+
+  # The shell outlives a release it is restarting, so a deploy's home does not
+  # move while the release is down.
+  defp app_running?(home), do: release_in(home) != nil or shell_in?(home)
+
+  defp shell_in?(home) do
+    with {:ok, body} <- File.read(Path.join(home, @shell_record)),
+         {:ok, %{"shell_pid" => pid} = record} <- Jason.decode(body) do
+      live?(pid, record["shell_start"])
+    else
+      _ -> false
+    end
+  end
+
   # An empty (or log-only) `~/.archeto` is not an install.
   defp installed?(home) do
     markers =
@@ -97,20 +139,26 @@ defmodule ArchetoCli.LocalServer do
     Enum.any?(markers, &match?({:ok, _}, File.lstat(Path.join(home, &1))))
   end
 
-  # The live release `home` records, or nil. A pid of 1 or less is no release,
-  # and a recorded start time must still match (the pid may have been reused).
+  # The live release `home` records, or nil.
   defp release_in(home) do
     with {:ok, body} <- File.read(Path.join(home, @record)),
          {:ok, %{"pid" => pid, "port" => port} = record} <- Jason.decode(body),
-         true <- is_integer(pid) and pid > 1,
          true <- is_integer(port) and port > 0 and port <= 65_535,
-         started when is_binary(started) <- ProcessProbe.start_time(pid),
-         true <- record["start_time"] in [nil, started] do
+         true <- live?(pid, record["start_time"]) do
       %{home: home, pid: pid, port: port}
     else
       _ -> nil
     end
   end
+
+  # A pid of 1 or less is no desktop process, and a recorded start time must
+  # still match (the pid may have been reused).
+  defp live?(pid, recorded) when is_integer(pid) and pid > 1 do
+    started = ProcessProbe.start_time(pid)
+    is_binary(started) and recorded in [nil, started]
+  end
+
+  defp live?(_pid, _recorded), do: false
 
   defp user_home, do: Keyword.get_lazy(seam(), :user_home, &System.user_home!/0)
 

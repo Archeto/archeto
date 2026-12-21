@@ -267,6 +267,10 @@ matching its host.
     takes another port when 4848 is busy.
   * **Operator socket.** Tried in the per-user runtime dir (Linux), then in
     `run/` under both homes.
+  * **New installs.** `arb server deploy` writes into the app's directory only
+    while the app runs there (or a variable names it). A directory left by a
+    closed or removed app gets nothing: deploy and `arb install service` both
+    use the server's default home.
 
   With another install in `~/.archeto`, the CLI stays on that one and `arb doctor`
   reports the app's server running beside it. Point the CLI at the app with

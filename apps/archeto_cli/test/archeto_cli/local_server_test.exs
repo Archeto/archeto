@@ -5,12 +5,14 @@ defmodule ArchetoCli.LocalServerTest do
   use ExUnit.Case, async: false
 
   alias ArchetoCli.{Client, LocalServer, OperatorSocket, ProcessProbe}
+  alias ArchetoCli.Cmd.InstallService.DataHome
+  alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
 
   @moduletag :tmp_dir
 
   @vars ~w(ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME
            ARCHETO_HOST WARDMAST_HOST ARB_HOST ARBITER_HOST
-           ARCHETO_PORT WARDMAST_PORT ARB_PORT ARBITER_PORT ARB_OPERATOR_SOCKET)
+           ARCHETO_PORT WARDMAST_PORT ARB_PORT ARBITER_PORT ARB_OPERATOR_SOCKET ARB_HOME)
 
   setup %{tmp_dir: tmp} do
     saved = Map.new(@vars, &{&1, System.get_env(&1)})
@@ -55,6 +57,13 @@ defmodule ArchetoCli.LocalServerTest do
     File.write!(Path.join(home, "desktop-release.json"), Jason.encode!(record))
   end
 
+  # The shell's own record, naming this test VM.
+  defp shell!(home, started) do
+    File.mkdir_p!(home)
+    record = %{kind: "macos-app", shell_pid: String.to_integer(System.pid()), shell_start: started}
+    File.write!(Path.join(home, "desktop-install.json"), Jason.encode!(record))
+  end
+
   defp install!(home) do
     File.mkdir_p!(home)
     File.write!(Path.join(home, "arbiter.sqlite3"), "")
@@ -93,9 +102,51 @@ defmodule ArchetoCli.LocalServerTest do
       assert LocalServer.data_home() == "/srv/pinned"
     end
 
-    test "the release tooling reads the same home", ctx do
+  end
+
+  describe "where a new install goes" do
+    # A closed or removed app leaves only its directory behind.
+    test "deploy and install service agree on the default home", ctx do
       File.mkdir_p!(ctx.desktop)
-      assert ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles.data_home() == ctx.desktop
+      root = Path.join(ctx.tmp_dir, "root")
+
+      assert ReleaseFiles.current_link() == Path.join(ctx.dot, "current")
+
+      assert DataHome.resolve_release(root) == %{path: ctx.dot, source: :default}
+
+      # Finding a server still looks in the app's home.
+      assert LocalServer.data_home() == ctx.desktop
+    end
+
+    test "dead desktop records do not draw an install into the app's home", ctx do
+      record!(ctx.desktop, %{live_record(57282) | start_time: "not-this-process"})
+      shell!(ctx.desktop, "not-this-process")
+
+      assert ReleaseFiles.data_home() == ctx.dot
+    end
+
+    test "deploy takes the app's home while its release runs there", ctx do
+      record!(ctx.desktop, live_record(57282))
+      assert ReleaseFiles.data_home() == ctx.desktop
+    end
+
+    # The release is down for a moment while a deploy restarts it.
+    test "deploy keeps the app's home while only its shell runs", ctx do
+      shell!(ctx.desktop, live_record(57282).start_time)
+      assert ReleaseFiles.data_home() == ctx.desktop
+    end
+
+    test "an install in ~/.archeto keeps deploy there beside a running app", ctx do
+      install!(ctx.dot)
+      record!(ctx.desktop, live_record(57282))
+      assert ReleaseFiles.data_home() == ctx.dot
+    end
+
+    test "a variable names the home for both", ctx do
+      System.put_env("WARDMAST_DATA_HOME", ctx.desktop)
+
+      assert ReleaseFiles.data_home() == ctx.desktop
+      assert DataHome.resolve_release(ctx.tmp_dir).path == ctx.desktop
     end
   end
 
