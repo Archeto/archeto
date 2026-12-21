@@ -87,6 +87,7 @@ defmodule ArchetoWeb.PreviewLiveTest do
   defp settle(view) do
     Enum.each(Preview.list(), &Preview.stop(&1.task_id))
     _ = render(view)
+    render_async(view, ArchetoWeb.Test.Timing.scale(15_000))
     :ok
   end
 
@@ -266,6 +267,53 @@ defmodule ArchetoWeb.PreviewLiveTest do
     Worker.stop(bare.id)
     Worker.stop(wt_issue.id)
     settle(row_view)
+  end
+
+  test "an open ticket page shows #preview-start-btn once work starts via worker or task lifecycle",
+       %{conn: conn} = ctx do
+    {ws, issue} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    view = mount_task(conn, issue)
+
+    assert has_element?(view, "#preview-no-work")
+    refute has_element?(view, "#preview-start-btn")
+
+    branch = BranchNamer.derive(issue)
+    path = Worktree.worktree_path(branch)
+    File.mkdir_p!(Path.dirname(path))
+    GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+
+    send(view.pid, {:worker_lifecycle, :started, %{task_id: "#{issue.id}#impl"}})
+    eventually(view, "#panel-preview #preview-start-btn")
+
+    other = Ash.create!(Issue, %{title: "open pr later", workspace_id: ws.id, repo: "app"})
+    other_view = mount_task(conn, other)
+    assert has_element?(other_view, "#preview-no-work")
+    refute has_element?(other_view, "#preview-start-btn")
+
+    updated = Ash.update!(other, %{pr_ref: "88"})
+    send(other_view.pid, {:task_lifecycle, :updated, updated})
+    eventually(other_view, "#panel-preview #preview-start-btn")
+  end
+
+  test "an open worker page reveals #worker-preview-strip once work starts",
+       %{conn: conn} = ctx do
+    {_ws, bare} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    {:ok, _} = Worker.start(task_id: bare.id, repo: "app")
+
+    {:ok, view, _html} = live(conn, ~p"/workers/#{bare.id}")
+    render_async(view, ArchetoWeb.Test.Timing.scale(15_000))
+    refute has_element?(view, "#worker-preview-strip")
+
+    branch = BranchNamer.derive(bare)
+    path = Worktree.worktree_path(branch)
+    File.mkdir_p!(Path.dirname(path))
+    GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+
+    send(view.pid, {:worker_lifecycle, :started, %{task_id: bare.id}})
+    eventually(view, "#worker-preview-strip #preview-start-btn")
+
+    Worker.stop(bare.id)
+    settle(view)
   end
 
   test "the global list on /workers shows running previews with a Stop button",

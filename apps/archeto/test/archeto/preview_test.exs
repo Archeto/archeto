@@ -397,6 +397,20 @@ defmodule Archeto.PreviewTest do
 
       assert %{configured?: true, has_work?: true} = Preview.overview(pushed_issue.id)
     end
+
+    test "overview/1 stays local-only without running ls-remote while start/2 still checks origin",
+         ctx do
+      ws = workspace!(ctx, preview_cfg(ctx))
+      unfetched_issue = ticket!(ws)
+      branch = BranchNamer.derive(unfetched_issue)
+      GitFixture.git!(ctx.origin, ["branch", branch])
+
+      assert %{configured?: true, has_work?: false, row: nil} =
+               Preview.overview(unfetched_issue.id)
+
+      assert {:ok, %{status: "running", checkout_kind: "remote_head"}} =
+               Preview.start(unfetched_issue.id, wait: true, timeout: 30_000)
+    end
   end
 
   describe "lifecycle" do

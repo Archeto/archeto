@@ -89,15 +89,15 @@ defmodule Archeto.Preview do
   end
 
   defp ensure_work_to_preview(issue, workspace, repo) do
-    if Runner.whereis(repo, issue.id) || has_work?(issue, workspace, repo) do
+    if Runner.whereis(repo, issue.id) || has_work?(issue, workspace, repo, check_remote: true) do
       :ok
     else
       {:error, :no_work_to_preview}
     end
   end
 
-  defp has_work?(%Issue{} = issue, workspace, repo) do
-    has_pr?(issue) or has_checkout_or_branch?(issue, workspace, repo)
+  defp has_work?(%Issue{} = issue, workspace, repo, opts \\ []) do
+    has_pr?(issue) or has_checkout_or_branch?(issue, workspace, repo, opts)
   end
 
   defp has_pr?(%Issue{pr_ref: pr_ref, merger_url: merger_url}) do
@@ -107,21 +107,22 @@ defmodule Archeto.Preview do
   defp present?(val) when is_binary(val), do: String.trim(val) != ""
   defp present?(_), do: false
 
-  defp has_checkout_or_branch?(issue, workspace, repo) do
+  defp has_checkout_or_branch?(issue, workspace, repo, opts) do
     branch = BranchNamer.derive(issue)
     worktree = Worktree.worktree_path(branch)
 
-    local_checkout?(worktree) or pushed_branch?(workspace, repo, branch)
+    local_checkout?(worktree) or pushed_branch?(workspace, repo, branch, opts)
   end
 
   defp local_checkout?(worktree) do
     File.dir?(worktree) and File.exists?(Path.join(worktree, ".git"))
   end
 
-  defp pushed_branch?(workspace, repo, branch) do
+  defp pushed_branch?(workspace, repo, branch, opts) do
     case repo_path(workspace, repo) do
       {:ok, path} ->
-        Checkout.remote_ref?(path, branch) or Worktree.remote_head(path, branch) != nil
+        Checkout.remote_ref?(path, branch) or
+          (Keyword.get(opts, :check_remote, false) and Worktree.remote_head(path, branch) != nil)
 
       _ ->
         false
