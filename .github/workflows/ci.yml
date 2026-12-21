@@ -375,7 +375,8 @@ jobs:
   # WHEN IT RUNS (the design's cost control, bd-d13eer section 4): on pull
   # requests only when a path that can change the data layer moves
   # (`pg-changes` below: apps/archeto/lib/**, apps/archeto/priv/repo/**,
-  # config/**, mix.lock); always on a push to main and on the nightly schedule.
+  # apps/archeto/test/support/**, config/**, mix.lock,
+  # .github/workflows/ci.yml); always on a push to main and on the nightly schedule.
   # NOTE the nightly trigger is workflow-wide: `schedule` runs every job of this
   # file against main, not just this one.
   #
