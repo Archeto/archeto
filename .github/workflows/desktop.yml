@@ -1,5 +1,5 @@
 # Desktop shell (docs/desktop-shell.md): shell-core tests on Linux and macOS,
-# the Tauri app built on both, and a scripted smoke test on Linux that runs the
+# and on both the Tauri app built and smoke-tested by script, running the
 # bundled app against a real `mix release`.
 #
 # PATH FILTER. Wardmast's merger reads every check run's conclusion on the PR
@@ -82,11 +82,79 @@ jobs:
           desktop/scripts/test-package-macos.sh
           desktop/scripts/test-package-linux.sh
 
-  # macOS: compile the Tauri app (no bundle, no release: the release tarball
-  # build is its own workflow). Catches a src-tauri that no longer builds
-  # against the macOS SDK.
+  # A real darwin-arm64 `mix release` for the macOS job below, with the
+  # toolchain steps of release.yml's `build-macos` (same OTP build and cache key).
+  release-macos:
+    name: mix release (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      ELIXIR_ERL_OPTIONS: "+fnu"
+      MIX_ENV: prod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Erlang/OTP build cache
+        id: otp-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/otp
+          key: otp-static-openssl-macos15-arm64-${{ hashFiles('scripts/build-release-otp.sh') }}
+
+      - name: Build Erlang/OTP with static OpenSSL
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-release-otp.sh --prefix "${HOME}/otp"
+
+      - name: Put Erlang/OTP on PATH
+        run: echo "${HOME}/otp/bin" >> "$GITHUB_PATH"
+
+      - name: Install Elixir ${{ env.ELIXIR_VERSION }}
+        run: |
+          curl -fsSL "https://repo.hex.pm/builds/elixir/v${ELIXIR_VERSION}-otp-${OTP_VERSION%%.*}.zip" -o "${RUNNER_TEMP}/elixir.zip"
+          mkdir -p "${HOME}/elixir"
+          unzip -q "${RUNNER_TEMP}/elixir.zip" -d "${HOME}/elixir"
+          echo "${HOME}/elixir/bin" >> "$GITHUB_PATH"
+
+      # `mix release` vendors playwright-core with `npm ci` (node >= 22).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build/prod
+          key: desktop-release-macos-arm64-${{ env.OTP_VERSION }}-${{ hashFiles('mix.lock') }}
+
+      - run: mix local.hex --force && mix local.rebar --force
+      - run: mix deps.get --only prod
+      - run: mix cmd --app archeto_web mix assets.setup
+      - run: mix compile
+      - run: mix cmd --app archeto_web mix assets.deploy
+      # As in the Linux job: a cached release would be kept, not rebuilt.
+      - run: rm -rf _build/prod/rel
+      - run: mix release archeto
+
+      - name: Pack the release
+        run: COPYFILE_DISABLE=1 tar -czf "${RUNNER_TEMP}/wardmast-release.tar.gz" -C _build/prod/rel/archeto .
+
+      - name: Upload the release
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardmast-release-macos-arm64
+          path: ${{ runner.temp }}/wardmast-release.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  # macOS: build the .app with the release inside it and drive it: start, open
+  # the dashboard, sign its own window in (WKWebView), Quit, confirm the release
+  # stopped. No signing or .dmg; that is release.yml's `desktop-macos`.
   build-macos:
-    name: build Tauri app (macos-15)
+    name: build + smoke Tauri app (macos-15)
+    needs: release-macos
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -105,9 +173,33 @@ jobs:
             desktop/src-tauri/target
           key: desktop-tauri-macos-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
 
-      - name: Build the app
+      - uses: actions/download-artifact@v4
+        with:
+          name: wardmast-release-macos-arm64
+          path: ${{ runner.temp }}/release
+
+      - name: Stage the release for bundling
+        run: desktop/scripts/stage-release.sh "${RUNNER_TEMP}/release/wardmast-release.tar.gz"
+
+      - name: Build the .app
         working-directory: desktop/src-tauri
-        run: npx --yes @tauri-apps/cli@2 build --no-bundle --ci
+        run: npx --yes @tauri-apps/cli@2 build --ci --config tauri.release.conf.json --bundles app
+
+      - name: Smoke test the .app (start, dashboard, sign-in, Quit stops the release)
+        timeout-minutes: 10
+        env:
+          RELEASE_DISTRIBUTION: none
+          RELEASE_NODE: desktop_smoke_macos
+          PHX_SERVER: "true"
+        run: |
+          # Private HOME, and no data home override: the app derives its own.
+          # Keep it short: the operator socket under it is limited to 103 bytes.
+          export HOME="${RUNNER_TEMP}/h"
+          mkdir -p "${HOME}"
+          unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
+          SMOKE_EXPECT_DATA_HOME="${HOME}/Library/Application Support/Wardmast" \
+            desktop/scripts/smoke.sh \
+            desktop/src-tauri/target/release/bundle/macos/Archeto.app/Contents/MacOS/archeto-desktop
 
   # A real `mix release`, built the way release.yml builds it (prod compile,
   # digested assets), handed to the Linux job below.

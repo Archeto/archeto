@@ -63,12 +63,16 @@ fail() {
   echo "--- app output ---" >&2
   tail -n 60 "$work/app.log" >&2 || true
   # The release's own stdout/stderr is written under the data home, not app.log.
-  for dir in "${HOME:-/nonexistent}/.archeto" "${HOME:-/nonexistent}/.wardmast" "${HOME:-/nonexistent}/.local/share/archeto" "${HOME:-/nonexistent}/.local/share/wardmast"; do
+  local home="${HOME:-/nonexistent}" dir f
+  for dir in "$home/.archeto" "$home/.wardmast" "$home/.local/share/archeto" "$home/.local/share/wardmast" \
+    "$home/Library/Application Support/Wardmast"; do
     [ -d "$dir" ] || continue
-    for f in $(find "$dir" -maxdepth 3 -type f \( -name '*.log' -o -name 'erl_crash.dump' \) 2>/dev/null | head -5); do
-      echo "--- ${f} ---" >&2
-      tail -n 60 "$f" >&2 || true
-    done
+    # Read line by line: the macOS data home has a space in it.
+    find "$dir" -maxdepth 3 -type f \( -name '*.log' -o -name 'erl_crash.dump' \) 2>/dev/null | head -5 |
+      while IFS= read -r f; do
+        echo "--- ${f} ---" >&2
+        tail -n 60 "$f" >&2 || true
+      done || true
   done
   exit 1
 }

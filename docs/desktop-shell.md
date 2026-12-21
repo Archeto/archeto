@@ -57,8 +57,8 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   the release comes up and answers `/api/version`, the webview reports it
   loaded the dashboard URL and signed itself in, `archeto-desktop --quit` (the
   tray's Quit path) is accepted, the app exits and the release's port stops answering. CI runs that
-  against a real `mix release` (`build-linux` job); on macOS CI builds the app
-  without bundling. Two things a CI runner lacks are supplied by the script, not
+  against a real `mix release` (`build-linux` job), and on macOS against the
+  built `.app` (`build-macos` job, `macos-15`, unsigned). Two things a CI runner lacks are supplied by the script, not
   faked in the app: the release's secrets (throwaway `file:` refs; the shell
   leaves operator-set `WARDMAST_CLOAK_KEY_REF` / `SECRET_KEY_BASE_REF` alone and
   skips the keychain when both are set) and a click on the Quit dialog (the real
@@ -70,11 +70,11 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   stopped it gracefully (SIGTERM reached the BEAM: the start script `exec`s, so
   the pid the shell holds is the VM's, and the port was closed afterwards).
   `bin/archeto stop` is therefore not needed.
-* **Not exercised here:** macOS has no local run: the `.app`/`.dmg` is built
-  and smoke-tested only by the release workflow (see [macOS app](#macos-app)),
-  signing and notarisation only run there with real Apple credentials, and the
-  tray or dialog is never clicked through (the smoke test sends the quit request
-  over the single-instance socket).
+* **Not exercised here:** macOS has no local run: the `.app` is smoke-tested
+  only in CI, and the `.dmg` only by the release workflow (see
+  [macOS app](#macos-app)), signing and notarisation only run there with real
+  Apple credentials, and the tray or dialog is never clicked through (the smoke
+  test sends the quit request over the single-instance socket).
 
 ## Lifecycle decisions
 
@@ -525,8 +525,8 @@ this is how the shell takes part.
    Still open: notifications, and a real error UI (retry with details, "copy
    diagnostics" using the PKG 16 support bundle).
 8. ~~CI~~ Done: `.github/workflows/desktop.yml` (`cargo test` on ubuntu and
-   macos, Tauri build on both, Linux `.deb` + `AppImage` smoke test against a
-   real release).
+   macos, Tauri build on both, smoke tests of the Linux `.deb` + `AppImage` and
+   the macOS `.app` against a real release).
 
 ## Product name, frozen ids and update continuity (bd-v5pxtz, ARC-R7)
 
