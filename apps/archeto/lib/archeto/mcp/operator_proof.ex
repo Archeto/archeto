@@ -152,10 +152,15 @@ defmodule Archeto.MCP.OperatorProof do
              {:ok, peer_cgroup} <- peer_cgroup(proc, pid),
              :ok <- check_session_scope(peer_cgroup) do
           server_cgroup = Keyword.get_lazy(opts, :server_cgroup, fn -> own_cgroup(proc) end)
-          with {:error, _} = refused <- check_service_cgroup(peer_cgroup, server_cgroup) do
-            if launched_server?(proc, pid, server_pid, 0), do: :ok, else: refused
-          end
+          check_cgroup_or_launcher(proc, pid, server_pid, peer_cgroup, server_cgroup)
         end
+    end
+  end
+
+  # Check 3, with its one exception: `launched_server?/4`.
+  defp check_cgroup_or_launcher(proc, pid, server_pid, peer_cgroup, server_cgroup) do
+    with {:error, _} = refused <- check_service_cgroup(peer_cgroup, server_cgroup) do
+      if launched_server?(proc, pid, server_pid, 0), do: :ok, else: refused
     end
   end
 
