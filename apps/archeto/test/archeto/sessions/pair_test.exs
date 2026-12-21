@@ -141,6 +141,11 @@ defmodule Archeto.Sessions.PairTest do
       assert File.read!(config) =~ "Bearer "
       script = session.id |> Layout.launch_script_path() |> File.read!()
       assert script =~ "--mcp-config '#{config}'"
+
+      # The doctrine names the file that holds the token, not the repo's own.
+      doctrine = session.config_dir |> Path.join("CLAUDE.md") |> File.read!()
+      assert doctrine =~ "`.arbiter/mcp.json` in the worktree carries"
+      refute doctrine =~ "`.mcp.json` in the worktree carries"
     end
 
     test "writes no doctrine into the worktree and leaves it clean", %{issue: issue} do

@@ -9,8 +9,16 @@ defmodule Archeto.Worker.PushGuard do
 
     * **the worker's own `git push`** — a `pre-push` hook (`install/2`) reached
       through `core.hooksPath` in the spawn's environment only (`env/2`);
-    * **a push Archeto makes for a worker** — `check/2`, run by
-      `Archeto.Worker.Worktree.push/2` and the other branch pushes.
+    * **a push Archeto makes of a worker's commits** — `check/2`, run by
+      `Archeto.Worker.Worktree.push/2`, `Archeto.Reviews.PushState`,
+      `Archeto.Mergers.BranchSync` and `Archeto.Mergers.Gitlab` (opening an MR);
+      `Archeto.Mergers.Direct` runs `check_revs/2` before it merges.
+
+  Two branch pushes carry no worker's unpublished commit and are not checked:
+  `Archeto.Mergers.TrainCar.push/4` (a `merge-tree` commit of commits already
+  on `origin`) and `Archeto.Worker.VisualBaselines` (one commit of CI's
+  baseline images on a throwaway checkout of the `origin` tip; it stops if
+  anything else is staged).
 
   Every commit being pushed is read, not the net diff: a token removed by a
   later commit is still in the history that would be published.

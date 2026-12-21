@@ -1909,8 +1909,12 @@ a tracked file.
 * **Never pushed.** `Archeto.Worker.PushGuard` installs a `pre-push` hook in each
   worker spawn (through `core.hooksPath` in the spawn's environment only) that
   refuses a commit adding an injected path or carrying a worker token. The repo's
-  own hooks still run. The pushes Archeto makes from the host run the same check
-  first.
+  own hooks still run. Where Archeto pushes a worker's commits from the host
+  (`Worktree.push/2`, `PushState`, `BranchSync`, the GitLab adapter's push before
+  opening an MR, the direct merger) it runs the same check first. Two pushes are
+  exempt because they carry no unpublished worker commit: a merge-train car (a
+  `merge-tree` commit of commits already on `origin`) and a visual-baseline
+  refresh (CI's images, committed on a throwaway checkout of the `origin` tip).
 
 The hook stops mistakes, not a hostile process: `git push --no-verify`, or
 unsetting the `GIT_CONFIG_*` variables, skips it.

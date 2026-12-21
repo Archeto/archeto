@@ -19,8 +19,10 @@ defmodule Archeto.Mergers.BranchSync do
     1. fetch `origin/<branch>` and `origin/<target>`;
     2. bring the local branch up to `origin/<branch>` without discarding a
        commit (`Worktree.align_branch/3`; a diverged branch is refused);
-    3. `git merge --no-edit origin/<target>`;
-    4. `git push origin HEAD:refs/heads/<branch>` — never `--force`: a push the
+    3. refuse (`Archeto.Worker.PushGuard.check/2`) if a local-only commit carries
+       a token or injected agent config, before any merge commit is made;
+    4. `git merge --no-edit origin/<target>`;
+    5. `git push origin HEAD:refs/heads/<branch>` — never `--force`: a push the
        remote would only take as a rewrite is rejected and surfaces as an error.
 
   A merge that conflicts is aborted (`git merge --abort`), nothing is pushed,
@@ -44,6 +46,7 @@ defmodule Archeto.Mergers.BranchSync do
   alias Archeto.Tasks.Workspace
   alias Archeto.Worker.GitLayout
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.PushGuard
   alias Archeto.Worker.Worktree
 
   @type reason ::
@@ -54,6 +57,7 @@ defmodule Archeto.Mergers.BranchSync do
           | {:diverged, String.t(), String.t()}
           | {:fetch_failed, String.t()}
           | {:push_failed, String.t()}
+          | {:refused_paths, [String.t()]}
           | {:git_failed, String.t()}
           | {:worktree_failed, term()}
 
@@ -101,6 +105,8 @@ defmodule Archeto.Mergers.BranchSync do
          :ok <- clean(path),
          {:ok, tips} <- fetch_tips(path, branch, target),
          {:ok, _} <- Worktree.align_branch(path, branch, Map.fetch!(tips, branch)),
+         # GH #1448: the push publishes every local-only commit, not just the merge.
+         :ok <- PushGuard.check(path, "HEAD"),
          {:ok, result} <- merge_target(path, target) do
       push(path, branch, result)
     end
