@@ -69,9 +69,9 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
     }
   end
 
-  defp enroll!(name) do
-    {:ok, %{token: token}} = Nodes.mint_join_token([name: name], "operator:test")
-    {:ok, resp} = Nodes.redeem_join_token(token)
+  defp enroll!(name, kind \\ "machine") do
+    {:ok, %{token: token}} = Nodes.mint_join_token([name: name, kind: kind], "operator:test")
+    {:ok, resp} = Nodes.redeem_join_token(token, %{kind: kind})
     resp
   end
 
@@ -225,6 +225,229 @@ defmodule ArchetoWeb.NodeCheckoutSalvageTest do
     conn = upload("/nodes/runs/#{review.id}/checkout", c.cluster_auth, body)
     assert conn.status == 403
     refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+  end
+
+  describe "after a fence and a primary restart (bd-19pjjy)" do
+    # A real cluster controller's hello: kind cluster, run_hold/run_adopt, the pod it kept through
+    # the fence listed as `fenced`.
+    defp attach_restarted!(node, run_ids) do
+      Registry.attach(node, self(), %{
+        "agent_version" => "1.2.3",
+        "proto" => 1,
+        "kind" => "cluster",
+        "caps" => %{"backend" => "k8s", "run_hold" => "quiesce", "run_adopt" => "attach"},
+        "capacity" => %{"ceiling" => 4, "suggestion" => 4},
+        "inventory" => %{
+          "runs" => for(id <- run_ids, do: %{"id" => id, "state" => "running", "fenced" => true}),
+          "retained" => []
+        }
+      })
+    end
+
+    test "a fenced run the new session only holds is taken, and lands in the home clone", c do
+      %{node: node, credential: cred} = enroll!("restarted-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "7")
+      {:ok, %{pid: pid}} = attach_restarted!(node, [run.id])
+
+      # the session holds no stream and no adopt happened
+      assert :error = Session.checkout_context(pid, run.id)
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => _} = json_response(conn, 200)
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+    end
+
+    test "a node whose controller has not reconnected yet (no session) is taken too", c do
+      %{node: node, credential: cred} = enroll!("quiet-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "8")
+      assert Registry.lookup(node.id) == nil
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => _} = json_response(conn, 200)
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+    end
+
+    test "fence, server restart, then the pod's final upload: the run resumes from it, not the periodic checkpoint",
+         c do
+      %{node: node, credential: cred} = enroll!("fenced-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "12")
+
+      # the periodic checkpoint the home clone holds when the primary goes away
+      File.write!(Path.join(c.home, "lib/periodic.txt"), "tick 60\n")
+      git!(c.home, ["add", "-A"])
+      git!(c.home, ["commit", "-q", "-m", "periodic checkpoint"])
+      periodic = git!(c.home, ["rev-parse", "HEAD"])
+
+      # the node fenced (the primary was away past fence_after) and kept its pod; the restarted
+      # primary's session answers `hold` for it, holds no stream, and no adopt happens
+      {:ok, %{pid: pid, hello_ok: hello_ok}} = attach_restarted!(node, [run.id])
+      assert hello_ok["runs"][run.id] == "hold"
+      assert :error = Session.checkout_context(pid, run.id)
+
+      # the server restarts again before the pod's SIGTERM upload: no session for the node
+      Archeto.ProcessTeardown.stop_child(Archeto.Nodes.SessionSupervisor, pid)
+      assert Registry.lookup(node.id) == nil
+
+      # the pod's snapshotter uploads its final checkpoint (work past the periodic one)
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => head} = json_response(conn, 200)
+
+      # The ingest keeps the final work as the run's checkpoint and restores it as uncommitted
+      # work on the branch tip (the periodic checkpoint's commit), which is what a resume of the
+      # home clone starts from: the periodic commit alone would lose it.
+      assert head == periodic
+      assert git!(c.home, ["rev-parse", @branch]) == periodic
+      assert git!(c.home, ["status", "--porcelain"]) =~ "lib/salvaged.txt"
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+      assert File.read!(Path.join(c.home, "lib/periodic.txt")) == "tick 60\n"
+
+      # and the ingest's kept checkpoint (what `Nodes.Checkout.checkpoint_ref/1` names) holds it
+      checkpoint = Archeto.Nodes.Checkout.checkpoint_ref(run.id)
+      assert git!(c.home, ["show", "#{checkpoint}:lib/salvaged.txt"]) == "from the pod's emptyDir"
+    end
+
+    # The drill's row 6: Recovery's boot settle ran out before the fenced controller reconnected,
+    # so the live row was stamped `node_lost`; the hello then got `unknown`, and the pod's
+    # SIGTERM upload (the only copy of the work past the periodic checkpoint) got a 404.
+    defp stamp_by_recovery!(run) do
+      assert {:ok, report} =
+               Archeto.Nodes.Recovery.await(
+                 primary?: true,
+                 adopt?: false,
+                 total_timeout_ms: 50,
+                 node_timeout_ms: 50,
+                 cluster_settle_ms: 50
+               )
+
+      assert {:unreachable, _} = report[run.id]
+      stamped = Ash.get!(Run, run.id)
+      assert stamped.state == :finished and stamped.stop_category == "node_lost"
+      stamped
+    end
+
+    defp hello_unknown!(node, run) do
+      # as `Backend.K8s.hello/2` sends it, `run_hold` included
+      {:ok, %{hello_ok: hello_ok}} =
+        Registry.attach(node, self(), %{
+          "agent_version" => "1.2.3",
+          "proto" => 1,
+          "kind" => "cluster",
+          "caps" => %{"backend" => "k8s", "run_hold" => "quiesce", "run_adopt" => "attach"},
+          "capacity" => %{"ceiling" => 4, "suggestion" => 4},
+          "inventory" => %{
+            "runs" => [%{"id" => run.id, "state" => "running", "fenced" => true}],
+            "retained" => []
+          }
+        })
+
+      assert hello_ok["runs"][run.id] == "unknown"
+    end
+
+    test "a run Recovery stamped node_lost still takes the node's final upload until a resume starts",
+         c do
+      %{node: node, credential: cred} = enroll!("lost-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "13")
+
+      File.write!(Path.join(c.home, "lib/periodic.txt"), "tick 60\n")
+      git!(c.home, ["add", "-A"])
+      git!(c.home, ["commit", "-q", "-m", "periodic checkpoint"])
+      periodic = git!(c.home, ["rev-parse", "HEAD"])
+
+      stamp_by_recovery!(run)
+      hello_unknown!(node, run)
+
+      body = bundle!(c, run.id)
+      conn = upload("/nodes/runs/#{run.id}/checkout", auth(cred), body)
+      assert %{"head" => ^periodic} = json_response(conn, 200)
+
+      # the home clone a resume reads holds the final work, not just the periodic checkpoint
+      assert File.read!(Path.join(c.home, "lib/salvaged.txt")) == "from the pod's emptyDir\n"
+      assert File.read!(Path.join(c.home, "lib/periodic.txt")) == "tick 60\n"
+      checkpoint = Archeto.Nodes.Checkout.checkpoint_ref(run.id)
+      assert git!(c.home, ["show", "#{checkpoint}:lib/salvaged.txt"]) == "from the pod's emptyDir"
+    end
+
+    test "once a later run of the task exists (the resume started), the upload is refused", c do
+      %{node: node, credential: cred} = enroll!("resumed-cluster", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "14")
+      stamp_by_recovery!(run)
+
+      resumed =
+        Ash.create!(Run, %{
+          task_id: run.task_id,
+          base_task_id: run.base_task_id,
+          repo: "trib/repo",
+          kind: :implement,
+          provider: "claude",
+          state: :starting,
+          started_at: DateTime.utc_now()
+        })
+
+      assert resumed.id != run.id
+      body = bundle!(c, run.id)
+      assert upload("/nodes/runs/#{run.id}/checkout", auth(cred), body).status == 404
+      refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+    end
+
+    test "a node_lost run is refused to another node, and any other finished run to its own", c do
+      %{node: node, credential: cred} = enroll!("lost-own", "cluster")
+      node = Nodes.get_node(node.id)
+      run = run_row!(node, :working, "15")
+      stamp_by_recovery!(run)
+
+      # the other cluster node (it has a session) is refused
+      body = bundle!(c, run.id)
+      assert upload("/nodes/runs/#{run.id}/checkout", c.cluster_auth, body).status == 404
+
+      # a run that ended some other way (succeeded, or interrupted but not node_lost)
+      for {tag, attrs} <- [
+            {"16", %{outcome: :succeeded}},
+            {"17", %{outcome: :interrupted, stop_category: "user"}},
+            {"18", %{outcome: :failed, stop_category: "node_lost"}}
+          ] do
+        done = run_row!(node, :working, tag)
+
+        Ash.update!(done, Map.merge(%{state: :finished, completed_at: DateTime.utc_now()}, attrs),
+          action: :update
+        )
+
+        assert upload("/nodes/runs/#{done.id}/checkout", auth(cred), body).status == 404
+      end
+
+      refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+    end
+
+    test "with no session, another node, a finished row and a machine node are refused", c do
+      %{node: quiet, credential: quiet_cred} = enroll!("quiet-cluster-2", "cluster")
+      %{credential: cred} = enroll!("quiet-cluster-3", "cluster")
+      %{node: quiet_machine, credential: machine_cred} = enroll!("quiet-machine", "machine")
+
+      theirs = run_row!(Nodes.get_node(quiet.id), :working, "9")
+      done = run_row!(Nodes.get_node(quiet.id), :finished, "10")
+      on_machine = run_row!(Nodes.get_node(quiet_machine.id), :working, "11")
+      body = bundle!(c, theirs.id)
+
+      # another cluster node (this one has a session) cannot upload for `theirs`
+      assert upload("/nodes/runs/#{theirs.id}/checkout", c.cluster_auth, body).status == 404
+      # nor a quiet cluster node whose row it is not
+      assert upload("/nodes/runs/#{theirs.id}/checkout", auth(cred), body).status == 404
+      assert upload("/nodes/runs/#{done.id}/checkout", auth(cred), body).status == 404
+      # nor its own node, for a row that is no longer live
+      assert upload("/nodes/runs/#{done.id}/checkout", auth(quiet_cred), body).status == 404
+      # a machine node with no session has no such fallback
+      assert upload("/nodes/runs/#{on_machine.id}/checkout", auth(machine_cred), body).status ==
+               404
+
+      refute File.exists?(Path.join(c.home, "lib/salvaged.txt"))
+    end
   end
 
   test "the seed endpoint is not opened by it", c do

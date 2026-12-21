@@ -412,7 +412,9 @@ defmodule Archeto.Nodes.Session do
   `ArchetoWeb.NodeController` reports the outcome of an ingest: answers whoever is in
   `collect/4`, and records a rejection as a `checkout_rejected` node event.
   """
-  @spec checkout_done(pid(), String.t(), {:ok, term()} | {:error, term()}) :: :ok
+  @spec checkout_done(pid() | nil, String.t(), {:ok, term()} | {:error, term()}) :: :ok
+  # `nil`: an upload taken with no session (`Archeto.Nodes.Salvage.context_for_node/3`).
+  def checkout_done(nil, _run, _result), do: :ok
   def checkout_done(pid, run, result), do: GenServer.cast(pid, {:checkout_done, run, result})
 
   @doc """

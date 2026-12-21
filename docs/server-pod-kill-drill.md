@@ -65,6 +65,10 @@ What the code now does, by reading and by test:
    now lets `PUT /nodes/runs/:run/checkout` and `/transcripts` (not the seed or session reads)
    accept a cluster node's upload when the run's **live** row names the calling node and a home
    clone exists. Tests: `salvage_test.exs`, `node_checkout_salvage_test.exs`.
+   The upload is also taken when the node has **no session** yet (its controller has not
+   reconnected after the primary restart; `Salvage.context_for_node/3`, bd-19pjjy): a fenced run's
+   final upload used to 404 then and the run resumed from the periodic checkpoint. Test:
+   `node_checkout_salvage_test.exs` "after a fence and a primary restart".
    A `:review` run's salvage context is `read_only?: true` (its checkout upload is a 403, as on the
    regular path). `Nodes.Recovery` no longer times a cluster run out at the machine-node budget
    (60 s), which stamped the row `node_lost` (refusing the in-flight final upload) and let the

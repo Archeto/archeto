@@ -140,4 +140,67 @@ defmodule Archeto.Nodes.SalvageTest do
     assert :error =
              Salvage.context(pid, run.id, context_fun: fn _ -> {:error, :no_home_clone} end)
   end
+
+  describe "context_for_node/3: no session (bd-19pjjy)" do
+    defp enroll_cluster!(name) do
+      {:ok, %{token: token}} =
+        Nodes.mint_join_token([name: name, kind: "cluster"], "operator:test")
+
+      {:ok, %{node: node}} = Nodes.redeem_join_token(token, %{kind: "cluster"})
+      Nodes.get_node(node.id)
+    end
+
+    test "a live run on a cluster node with no session is accepted" do
+      node = enroll_cluster!("c1")
+      assert Registry.lookup(node.id) == nil
+
+      assert {:ok, %{home: "/h"}} =
+               Salvage.context_for_node(node, run!(node, :working).id, opts())
+    end
+
+    test "a review run is read-only" do
+      node = enroll_cluster!("c2")
+
+      review =
+        Ash.create!(Run, %{
+          task_id: "bd-salv-r#review",
+          base_task_id: "bd-salv-r",
+          repo: "trib/repo",
+          kind: :review,
+          provider: "claude",
+          state: :working,
+          node_id: node.id,
+          started_at: DateTime.utc_now()
+        })
+
+      assert {:ok, %{read_only?: true}} = Salvage.context_for_node(node, review.id, opts())
+    end
+
+    test "a finished run, another node's run, a run with no node and no row are refused" do
+      node = enroll_cluster!("c3")
+      other = enroll_cluster!("c4")
+
+      assert :error = Salvage.context_for_node(node, run!(node, :finished).id, opts())
+      assert :error = Salvage.context_for_node(node, run!(other, :working).id, opts())
+      assert :error = Salvage.context_for_node(node, run!(nil, :working).id, opts())
+      assert :error = Salvage.context_for_node(node, "no-such-run", opts())
+    end
+
+    test "a machine node, or no node, is refused" do
+      machine = enroll!("m2")
+      machine = Nodes.get_node(machine.id)
+      assert :error = Salvage.context_for_node(machine, run!(machine, :working).id, opts())
+      assert :error = Salvage.context_for_node(nil, "x", opts())
+    end
+
+    test "no home clone is a refusal" do
+      node = enroll_cluster!("c5")
+      run = run!(node, :working)
+
+      assert :error =
+               Salvage.context_for_node(node, run.id,
+                 context_fun: fn _ -> {:error, :no_home_clone} end
+               )
+    end
+  end
 end
