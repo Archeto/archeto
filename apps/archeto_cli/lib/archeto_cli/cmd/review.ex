@@ -75,7 +75,8 @@ defmodule ArchetoCli.Cmd.Review do
     --report-only      (`--pr` only) post nothing; report proposed comments.
     --follow-up / --no-follow-up
                        (`--pr` only) adopt the PR into ReviewPatrol after the verdict
-                       (default: yes when the workspace runs a ReviewPatrol).
+                       (default: the `review_patrol` `follow_up` config for the
+                       repo, else yes when the workspace patrols it).
     --scope <diff|repo>
                        (`--pr` only) review depth; default from the workspace's
                        `review_scope` policy.

@@ -1007,7 +1007,18 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
     review_patrol  (map)
       our_login  string — the fleet's own forge login, used to filter PR review
                 threads down to the ones we participated in
+      follow_up  true | false | "auto" — whether a `pr:` review dispatched without
+                an explicit `follow_up` argument opens a ReviewPatrol engagement
+                (re-review on new commits, reply handling). `false`: post the
+                first-pass verdict only. `true`: always open one. "auto"
+                (default): open one when the workspace patrols the repo and its
+                review_automation mode is not "off". The argument on the
+                dispatch always wins. Read at dispatch time only: setting it to
+                `false` leaves already-open engagements running to completion
+                (close the engagement ticket to stop one).
       repos     (map) per-repo overrides keyed by repo name:
+        <repo>.follow_up  true | false | "auto" — overrides review_patrol.follow_up
+                for this repo.
         <repo>.doc_paths_are_code  true | [glob, ...] — ReviewPatrol's "approval
                 stands" skip treats doc/test-only pushes as non-invalidating; set
                 this on a repo whose deliverable IS docs (a specs repo) so its

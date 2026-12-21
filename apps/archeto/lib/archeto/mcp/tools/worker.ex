@@ -143,8 +143,8 @@ defmodule Archeto.MCP.Tools.Worker do
   #
   # `follow_up` (Option A, bd-2ovun1) makes the review adopt the PR into
   # ReviewPatrol by opening a review_only engagement after the verdict posts.
-  # When the arg is omitted, ExternalReview engages by default only if the
-  # workspace has a ReviewPatrol running. `automation` / `tracker_context_*`
+  # When the arg is omitted, ExternalReview takes the `review_patrol` `follow_up`
+  # config, defaulting to on for a patrolled repo. `automation` / `tracker_context_*`
   # mirror the task-review path and are carried onto that engagement.
   defp worker_review_external(%Scope{} = scope, args, pr) do
     with :ok <- Tools.ensure_can_dispatch(scope),
