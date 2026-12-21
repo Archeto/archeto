@@ -366,6 +366,22 @@ defmodule Archeto.PreviewTest do
       assert Leases.list() == []
     end
 
+    test "reports :no_repo_path instead of :no_work_to_preview when repo_paths is missing or nonexistent",
+         ctx do
+      ws =
+        Ash.create!(Workspace, %{
+          name: "preview-bad-path-#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => %{"app" => Path.join(ctx.root, "missing")},
+            "worker" => %{"repos" => %{"app" => %{"preview" => preview_cfg(ctx)}}}
+          }
+        })
+
+      issue = ticket!(ws)
+      assert {:error, {:no_repo_path, "app"}} = Preview.start(issue.id)
+      assert Leases.list() == []
+    end
+
     test "no checkout anywhere when a PR exists is a clear error and leaks no lease", ctx do
       ws = workspace!(ctx, preview_cfg(ctx))
       issue = ticket!(ws) |> Ash.update!(%{pr_ref: "123"})

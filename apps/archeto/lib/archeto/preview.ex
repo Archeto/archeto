@@ -89,15 +89,32 @@ defmodule Archeto.Preview do
   end
 
   defp ensure_work_to_preview(issue, workspace, repo) do
-    if Runner.whereis(repo, issue.id) || has_work?(issue, workspace, repo, check_remote: true) do
-      :ok
-    else
-      {:error, :no_work_to_preview}
+    branch = BranchNamer.derive(issue)
+
+    cond do
+      Runner.whereis(repo, issue.id) ->
+        :ok
+
+      has_pr?(issue) or local_checkout?(Worktree.worktree_path(branch)) ->
+        :ok
+
+      true ->
+        with {:ok, path} <- repo_path(workspace, repo) do
+          if pushed_branch_at?(path, branch, check_remote: true) do
+            :ok
+          else
+            {:error, :no_work_to_preview}
+          end
+        end
     end
   end
 
-  defp has_work?(%Issue{} = issue, workspace, repo, opts \\ []) do
-    has_pr?(issue) or has_checkout_or_branch?(issue, workspace, repo, opts)
+  defp has_work?(%Issue{} = issue, workspace, repo) do
+    branch = BranchNamer.derive(issue)
+
+    has_pr?(issue) or
+      local_checkout?(Worktree.worktree_path(branch)) or
+      pushed_branch?(workspace, repo, branch)
   end
 
   defp has_pr?(%Issue{pr_ref: pr_ref, merger_url: merger_url}) do
@@ -107,26 +124,20 @@ defmodule Archeto.Preview do
   defp present?(val) when is_binary(val), do: String.trim(val) != ""
   defp present?(_), do: false
 
-  defp has_checkout_or_branch?(issue, workspace, repo, opts) do
-    branch = BranchNamer.derive(issue)
-    worktree = Worktree.worktree_path(branch)
-
-    local_checkout?(worktree) or pushed_branch?(workspace, repo, branch, opts)
-  end
-
   defp local_checkout?(worktree) do
     File.dir?(worktree) and File.exists?(Path.join(worktree, ".git"))
   end
 
-  defp pushed_branch?(workspace, repo, branch, opts) do
+  defp pushed_branch?(workspace, repo, branch) do
     case repo_path(workspace, repo) do
-      {:ok, path} ->
-        Checkout.remote_ref?(path, branch) or
-          (Keyword.get(opts, :check_remote, false) and Worktree.remote_head(path, branch) != nil)
-
-      _ ->
-        false
+      {:ok, path} -> pushed_branch_at?(path, branch, [])
+      _ -> false
     end
+  end
+
+  defp pushed_branch_at?(path, branch, opts) do
+    Checkout.remote_ref?(path, branch) or
+      (Keyword.get(opts, :check_remote, false) and Worktree.remote_head(path, branch) != nil)
   end
 
   defp lease_and_launch(issue, workspace, repo, cfg) do
