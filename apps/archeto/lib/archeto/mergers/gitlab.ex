@@ -2612,12 +2612,13 @@ defmodule Archeto.Mergers.Gitlab do
     end
   end
 
+  # Refused paths, or commits the guard could not read: nothing is pushed.
   defp push_refused(branch, reason) do
     {:error,
      %Error{
        kind: :git_push_failed,
        status: nil,
-       message: "Refused to push branch #{inspect(branch)}: #{inspect(reason)}",
+       message: "Failed to push branch #{inspect(branch)}: #{inspect(reason)}",
        raw: reason
      }}
   end

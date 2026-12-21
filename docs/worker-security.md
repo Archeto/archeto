@@ -1895,6 +1895,26 @@ unset, is no longer coordinator-equivalent.
 * An `arb` older than this release still works from the operator's shell
   only with `ARB_TOKEN` set. Upgrade it alongside the server.
 
+## Related: the MCP token and the repo's own agent config (GitHub #1448)
+
+A spawn's MCP config carries a bearer scope token, so it must never end up in a
+file the repository owns. `info/exclude` does not help there: it has no effect on
+a tracked file.
+
+* **Never overwritten.** When `.mcp.json` is tracked or symlinked, the Claude
+  adapter writes `.arbiter/mcp.json` instead and passes it with `--mcp-config`,
+  which adds to the project's own `mcpServers` rather than replacing them. The
+  Codex adapter writes no file (the server travels as `-c` overrides) and the
+  Gemini adapter reports itself unsupported (the worker uses the `arb` CLI).
+* **Never pushed.** `Archeto.Worker.PushGuard` installs a `pre-push` hook in each
+  worker spawn (through `core.hooksPath` in the spawn's environment only) that
+  refuses a commit adding an injected path or carrying a worker token. The repo's
+  own hooks still run. The pushes Archeto makes from the host run the same check
+  first.
+
+The hook stops mistakes, not a hostile process: `git push --no-verify`, or
+unsetting the `GIT_CONFIG_*` variables, skips it.
+
 ## Related: the durable log root is secret-bearing
 
 Worker output — including each run's archived session JSONL — lands in
