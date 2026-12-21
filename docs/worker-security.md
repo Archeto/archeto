@@ -1549,7 +1549,12 @@ cgroups; see "On macOS" below for what replaces each.)
    `systemd --user` has adopted, which check 2 alone misses. A dev server
    run from a terminal shares that terminal's scope, so the check is skipped
    there, and a dev server's worker that double-forks gets past checks 2
-   and 3 (see the same-UID limits below);
+   and 3 (see the same-UID limits below). One peer in that cgroup passes: an
+   **ancestor of the server**, i.e. the process that launched it. The desktop
+   app needs this: systemd can run it as a `.service` (XDG autostart, "Start
+   at login") together with the release it starts, and its shell asks for the
+   dashboard sign-in over this socket. Nothing the server spawned, orphaned
+   or not, can be the server's ancestor;
 4. **not inside an Archeto session's scope.** Coordinator, refine and login
    sessions are launched as
    `systemd-run --user --scope --unit=arb-session-<id> … tmux new-session -d`
