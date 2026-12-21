@@ -1164,6 +1164,61 @@ defmodule Archeto.Worker.ReviewFindingsTest do
       refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new()))
     end
 
+    test "approval_gap/3 accepts passing evidence whose command text or counts mention failure",
+         %{open: open} do
+      for note <- [
+            "ran `mix compile --warnings-as-errors` (clean)",
+            "ran mix compile --warnings-as-errors (clean)",
+            "ran `mix test` (27/27 passed), `mix compile --warnings-as-errors` (passed)",
+            "ran `pytest` — 27 passed, 0 failed",
+            "ran `cargo test`: ok. 27 passed; 0 failed",
+            "ran `mix test` (27 tests, 0 failures, 1 skipped)",
+            "ran `mix test test/archeto/errors_test.exs` (3 passed)",
+            "ran `mix test --failed` (2 passed)",
+            "ran `dotnet test` — Failed: 0, Passed: 27",
+            "ran `mix test`: `27 tests, 0 failures`",
+            "ran `mix test -> 27 passed`"
+          ] do
+        approve = """
+        VERDICT: APPROVE
+        DISPOSITIONS:
+        - [VERIFIED] F2.1 — #{note}
+        VERIFICATION: FULL
+        """
+
+        refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new())),
+               "expected #{inspect(note)} to be accepted"
+      end
+    end
+
+    test "approval_gap/3 reads indented continuation lines of a [VERIFIED] disposition",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test test/check_test.exs` with `.env` sourced:
+        27 tests, 0 failures
+      VERIFICATION: FULL
+      """
+
+      refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new()))
+      assert ReviewFindings.carry_over(open, approve) == []
+    end
+
+    test "continuation lines add no file citations to an [ADDRESSED] disposition",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [ADDRESSED] F2.1 — no code change needed
+        see lib/other.ex:1
+      VERIFICATION: FULL
+      """
+
+      gap = ReviewFindings.approval_gap(open, approve, MapSet.new(["lib/other.ex"]))
+      assert ["F2.1"] = Enum.map(gap.unproven, & &1.id)
+    end
+
     test "approval_gap/3 refuses [VERIFIED] when VERIFICATION is PARTIAL", %{open: open} do
       approve = """
       VERDICT: APPROVE
@@ -1194,7 +1249,11 @@ defmodule Archeto.Worker.ReviewFindingsTest do
             "all checks pass",
             "tests pass",
             "confirmed in `test/check_test.exs:1`",
-            "implementer ran the suite and it passed"
+            "implementer ran the suite and it passed",
+            "make sure tests pass",
+            "go through it, ok",
+            "just ran it, passed",
+            "the mix of tests passed"
           ] do
         approve = """
         VERDICT: APPROVE
@@ -1215,7 +1274,11 @@ defmodule Archeto.Worker.ReviewFindingsTest do
             "ran `mix test test/check_test.exs`",
             "ran `mix test` (2 failures)",
             "ran `mix test` (not run)",
-            "ran `mix test` (timed out)"
+            "ran `mix test` (timed out)",
+            "ran `pytest` — 25 passed, 2 failed",
+            "ran `mix test` (27 skipped)",
+            "ran `mix compile --warnings-as-errors`",
+            "ran `mix test` (passed), dialyzer skipped"
           ] do
         approve = """
         VERDICT: APPROVE

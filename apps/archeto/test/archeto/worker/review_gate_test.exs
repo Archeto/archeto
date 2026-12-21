@@ -4761,6 +4761,72 @@ defmodule Archeto.Worker.ReviewGateTest do
       assert escalation.body =~ "Guard-only park"
       assert escalation.body =~ "VERIFICATION: FULL"
     end
+
+    # Round cap 4, so the round-3 APPROVE is refused below the cap and goes to a
+    # fix round.
+    defp run_refused_below_cap(repo, ws, revise_command, outcome) do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 4,
+            worktree_path: repo,
+            review_command: [@verified_finding, "ADDRESSED_UNTOUCHED"],
+            revise_command: revise_command,
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: ^outcome}, Worker.state(pid)) end,
+        10_000
+      )
+
+      task
+    end
+
+    test "a later park after a guard-refused FULL APPROVE is not labelled guard-only",
+         %{repo: repo, ws: ws} do
+      task =
+        run_refused_below_cap(repo, ws, [@revise_verification_once, "DIRTY_AFTER_2"], :failed)
+
+      assert merge_commit_count(repo) == 0
+      assert Ash.get!(Issue, task.id).attention_cause == :commit_gate_uncommitted
+
+      [escalation] =
+        "admiral"
+        |> Message.inbox(workspace_id: ws.id)
+        |> Enum.filter(&(&1.directive_ref == task.id and &1.kind == :escalation))
+
+      refute escalation.body =~ "Guard-only park"
+    end
+
+    test "a guard-refused FULL APPROVE below the cap merges after a no-change fix round",
+         %{repo: repo, ws: ws} do
+      task = run_refused_below_cap(repo, ws, [@revise_verification_once], :succeeded)
+
+      assert merge_commit_count(repo) == 1
+      refute Ash.get!(Issue, task.id) |> ReviewPark.parked?()
+    end
   end
 
   # ---- Stage 2: the revise-and-rediscuss loop (bd-3jm700) ------------------

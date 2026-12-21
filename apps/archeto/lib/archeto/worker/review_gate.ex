@@ -5074,7 +5074,8 @@ defmodule Archeto.Worker.ReviewGate do
   #     Class C parks that: the APPROVE is still NOT accepted (content stays
   #     fail-closed) but the run is not failed either.
   defp terminal_reject_verdict(%{guard_rejected: guard} = state) when not is_nil(guard) do
-    {:parked, :verdict_guard_exhausted, escalation_payload(state)}
+    {:parked, :verdict_guard_exhausted,
+     escalation_payload(state, guard_only: state.guard_only_full_approve)}
   end
 
   defp terminal_reject_verdict(state), do: {:request_changes, escalation_payload(state)}
@@ -5159,7 +5160,13 @@ defmodule Archeto.Worker.ReviewGate do
       # its job: only the terminal arms read it, and from here the next
       # terminal belongs to the round that follows, not to this reject.
       {:revise,
-       %{state | guard_rejected: nil, fix_refusal_retries: 0, reviewer_preempt_retries: 0}}
+       %{
+         state
+         | guard_rejected: nil,
+           guard_only_full_approve: false,
+           fix_refusal_retries: 0,
+           reviewer_preempt_retries: 0
+       }}
     else
       # bd-bg87oz: a `remote_only` workspace with no node free holds the fix round
       # the way a cap of 0 does: nothing is spawned and no round is consumed. The
@@ -8467,9 +8474,11 @@ defmodule Archeto.Worker.ReviewGate do
 
   # Compose the escalation payload Darth Gnosis judges with: the FULL ordered
   # transcript, plus the current diff of the branch under review.
-  defp escalation_payload(state) do
+  # `guard_only: true` is for `terminal_reject_verdict/1` alone: every other park
+  # has a cause besides the guard, so it must not tell the operator otherwise.
+  defp escalation_payload(state, opts \\ []) do
     intro =
-      if Map.get(state, :guard_only_full_approve) do
+      if Keyword.get(opts, :guard_only, false) do
         """
         Guard-only park: the reviewer approved with `VERIFICATION: FULL` (every
         criterion met, no blocking finding marked `[NOT ADDRESSED]`), and only

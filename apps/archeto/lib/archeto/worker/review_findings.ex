@@ -210,14 +210,7 @@ defmodule Archeto.Worker.ReviewFindings do
   def dispositions(nil), do: %{}
 
   def dispositions(text) when is_binary(text) do
-    lines = String.split(text, "\n")
-
-    Enum.reduce(lines, %{}, fn line, acc ->
-      case disposition_line(line) do
-        {id, status} -> Map.put_new(acc, id, %{status: status, line: String.trim(line)})
-        nil -> acc
-      end
-    end)
+    text |> String.split("\n") |> collect_dispositions(%{})
   end
 
   @doc """
@@ -345,7 +338,8 @@ defmodule Archeto.Worker.ReviewFindings do
     - `[VERIFIED]` is for a verification-only finding (e.g. "run the tests / check
       task and record output") satisfied by running the checks with no code
       change. It is accepted ONLY when your verdict ends with `VERIFICATION: FULL`
-      and this line cites the exact command(s) run and their passing outcome.
+      and this line cites the exact command(s) run and their passing outcome
+      (keep it on one line, or indent any continuation lines under it).
       Do NOT use `[OBSOLETE]` for a verification finding that was satisfied by
       running checks, and do NOT use `[VERIFIED]` with `VERIFICATION: PARTIAL`.
     - `[OBSOLETE]` is for a finding a different change invalidated (the code it
@@ -583,6 +577,39 @@ defmodule Archeto.Worker.ReviewFindings do
     end
   end
 
+  defp collect_dispositions([], acc), do: acc
+
+  defp collect_dispositions([line | rest], acc) do
+    acc =
+      case disposition_line(line) do
+        {id, status} ->
+          Map.put_new(acc, id, %{status: status, line: disposition_text(status, line, rest)})
+
+        nil ->
+          acc
+      end
+
+    collect_dispositions(rest, acc)
+  end
+
+  # A `[VERIFIED]` line cites commands and outcomes, which reviewers often wrap,
+  # so its indented continuation lines are part of it. Every other status keeps
+  # the first line only: `unproven?/3` reads file citations out of it.
+  defp disposition_text(:verified, line, rest) do
+    indent = indent_width(line)
+
+    continuation =
+      Enum.take_while(rest, fn next ->
+        String.trim(next) != "" and indent_width(next) > indent and disposition_line(next) == nil
+      end)
+
+    Enum.map_join([line | continuation], " ", &String.trim/1)
+  end
+
+  defp disposition_text(_status, line, _rest), do: String.trim(line)
+
+  defp indent_width(line), do: byte_size(line) - byte_size(String.trim_leading(line))
+
   defp normalize_status(raw) do
     case raw |> String.upcase() |> String.replace(~r/\s+/, " ") do
       "ADDRESSED" -> :addressed
@@ -619,7 +646,23 @@ defmodule Archeto.Worker.ReviewFindings do
   @non_exec_file ~r/^[\w.\/\-*]+(?:\.(?:ex|exs|heex|eex|leex|md|txt|json|ya?ml|toml|lock|css|scss|html|png|jpe?g|gif|svg|webp|pdf|csv|sql|env|log|sqlite3?))(?::\d+(?:-\d+)?)?$/i
   @known_bare_tool ~r/^(?:mix|pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox|credo|sobelow|dialyzer|precommit|cargo|npm|yarn|pnpm|go|make|rake|just)$/i
   @command_runner ~r/^(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:mix|npm|pnpm|yarn|bun|cargo|go|bundle|uv|poetry|pipenv|docker|podman|just|make|rake|arb|gh|glab|pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox|elixir|iex|erl|python3?|node|ruby|sh|bash|zsh|timeout|env|fly|kubectl|curl|psql|sqlite3|git|playwright|cypress|mvn|gradle|dotnet|swift)\b/
-  @unbackticked_command ~r/(?:\b(?:[A-Z_][A-Z0-9_]*=\S+\s+)?mix\s+[a-z_][a-z0-9_.:-]*|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?[a-z_][a-z0-9_.:-]*|\b(?:cargo|go|bundle\s+exec|uv\s+run|poetry\s+run|pipenv\s+run|docker|podman|just|make|rake|arb|gh|glab)\s+[a-zA-Z0-9_.\/:-]+|\b(?:pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox)\b|(?:\.\/|scripts\/|bin\/)[\w.\/-]+|[\w.\/-]+\.sh\b)/
+  # A command written without backticks. Tools whose names are also English words
+  # ("make sure", "go through", "the mix of") count only with a known subcommand;
+  # `just` counts only backticked.
+  @unbackticked_command ~r/
+    \b(?:[A-Z_][A-Z0-9_]*=\S+\s+)?mix\s+
+      (?:(?:test|compile|format|credo|dialyzer|sobelow|precommit|audit|xref|check)\b|[a-z_]+\.[a-z_.]+)
+    | \b(?:npm|pnpm|yarn|bun)\s+(?:run\s+[a-z_][a-z0-9_.:-]*|(?:test|ci|install|build|lint|check|typecheck)\b)
+    | \bcargo\s+(?:test|build|check|clippy|fmt|nextest)\b
+    | \bgo\s+(?:test|vet|build)\b
+    | \b(?:make|rake)\s+(?:test|check|lint|build|spec|ci)\b
+    | \b(?:bundle\s+exec|uv\s+run|poetry\s+run|pipenv\s+run)\s+[a-zA-Z0-9_.\/:-]+
+    | \b(?:docker|podman)\s+(?:compose|run|build)\b
+    | \b(?:arb|gh|glab)\s+(?:pr|run|ci|workflow)\b
+    | \b(?:pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox)\b
+    | (?:\.\/|scripts\/|bin\/)[\w.\/-]+
+    | [\w.\/-]+\.sh\b
+  /x
 
   defp cites_command?(note) do
     backticked_command?(note) or Regex.match?(@unbackticked_command, note)
@@ -640,19 +683,30 @@ defmodule Archeto.Worker.ReviewFindings do
     end)
   end
 
-  @zero_issue_phrase ~r/\b(?:0|no|without)\s+(?:failures?|errors?|warnings?|issues?|violations?|problems?|skipped)\b/i
+  @zero_issue_phrase ~r/\b(?:0|no|zero|without)\s+(?:(?:tests?|checks?)\s+)?(?:failures?|failed|failing|errors?|errored|warnings?|issues?|violations?|problems?|skipped|skips?)\b|\b(?:failures?|failed|errors?|errored)\s*[:=]\s*0\b/i
+  @skip_count ~r/\b\d+\s+(?:tests?\s+)?skip(?:ped|s)?\b|\bskip(?:ped|s)?\s*[:=]\s*\d+/i
   @negative_outcome ~r/\b(?:fail(?:ed|s|ing|ure|ures)?|error(?:ed|s)?|not\s+run|unrun|skip(?:ped|s)?|timed?\s*out|abort(?:ed|s)?|crashed|unable\s+to\s+run|could\s*n['o]?t\s+run|cannot\s+run)\b/i
   @positive_outcome ~r/\b(?:pass(?:ed|es|ing)?|succeed(?:ed|s)?|success(?:ful(?:ly)?)?|green|clean|ok|exit(?:ed|s)?\s*(?:with\s+)?(?:code\s+|status\s+)?0|exit\s*=\s*0)\b/i
   @ratio_outcome ~r/(?<![\/\w.])(\d+)\s*\/\s*(\d+)(?![\/\w.])/
 
-  defp cites_passing_outcome?(note) do
-    without_zero_counts = Regex.replace(@zero_issue_phrase, note, " ")
+  @command_flag ~r/(?<![\w-])--?[A-Za-z][\w-]*(?:=\S+)?/
+  @source_path ~r/(?:\.\/|\b(?:apps|test|tests|lib|src|scripts|bin|spec|assets|config|priv|docs)\/)[\w.\/-]*|[\w.\/-]+\.(?:exs?|sh|py|rs|go|jsx?|tsx?|rb|java)\b(?::\d+)?/
 
-    not Regex.match?(@negative_outcome, without_zero_counts) and
-      (Regex.match?(@positive_outcome, note) or
-         Regex.match?(@zero_issue_phrase, note) or
-         all_passed_ratio?(note))
+  # The outcome is read from what is left after the command itself is removed:
+  # `--warnings-as-errors` or `test/errors_test.exs` say nothing about the result.
+  # A skip count is not a failure, but a run with nothing positive beside it is
+  # still refused.
+  defp cites_passing_outcome?(note) do
+    result = remove_all(note, [@unbackticked_command, @command_flag, @source_path])
+    failures = remove_all(result, [@zero_issue_phrase, @skip_count])
+
+    not Regex.match?(@negative_outcome, failures) and
+      (Regex.match?(@positive_outcome, result) or
+         Regex.match?(@zero_issue_phrase, result) or
+         all_passed_ratio?(result))
   end
+
+  defp remove_all(text, patterns), do: Enum.reduce(patterns, text, &Regex.replace(&1, &2, " "))
 
   defp all_passed_ratio?(note) do
     @ratio_outcome
