@@ -144,7 +144,7 @@ defmodule Archeto.Worker.ReopenAfterReviewGateTest do
     pid = start_worker(task, ws, branch)
 
     {:ok, calls} = Agent.start_link(fn -> %{get: 0, post: 0} end)
-    on_exit(fn -> if Process.alive?(calls), do: Agent.stop(calls) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(calls) end)
 
     stub(fn conn ->
       case {conn.method, conn.request_path} do

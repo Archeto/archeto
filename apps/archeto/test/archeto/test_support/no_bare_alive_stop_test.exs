@@ -38,7 +38,7 @@ defmodule Archeto.Test.NoBareAliveStopTest do
         String.contains?(line, "Process.alive?("),
         window = lines |> Enum.slice(n - 1, 4) |> Enum.map_join("\n", &elem(&1, 0)),
         Regex.match?(
-          ~r/Process\.alive\?\([\w.]+\)\s*(?:,\s*do:|&&)\s*(?:GenServer|Worker)\.stop\(/,
+          ~r/Process\.alive\?\([\w.]+\)\s*(?:,\s*do:|&&)\s*(?:GenServer|Worker|Agent)\.stop\(/,
           window
         ) and
           not String.contains?(window, "catch") do

@@ -137,7 +137,7 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
       head = sha(wt, "HEAD")
 
       {:ok, forge} = Agent.start_link(fn -> :running end)
-      on_exit(fn -> if Process.alive?(forge), do: Agent.stop(forge) end)
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(forge) end)
 
       Archeto.Test.StubMerger.queue_get(@mr, [
         fn ->
