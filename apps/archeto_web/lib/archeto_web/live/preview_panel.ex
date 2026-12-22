@@ -16,7 +16,10 @@ defmodule ArchetoWeb.PreviewPanel do
 
   @doc "The Preview panel of a ticket: button, state, URL, log tail on failure, Stop."
   def preview_panel(assigns) do
-    assigns = assign(assigns, :row, assigns.preview.row)
+    assigns =
+      assigns
+      |> assign(:row, assigns.preview.row)
+      |> assign(:has_work?, Map.get(assigns.preview, :has_work?, false))
 
     ~H"""
     <Core.panel id="panel-preview" title="PREVIEW" meta={@preview.repo} class={@class}>
@@ -96,7 +99,7 @@ defmodule ArchetoWeb.PreviewPanel do
                 </Core.button>
               </div>
             </div>
-          <% @preview.configured? -> %>
+          <% @preview.configured? and @has_work? -> %>
             <div class="flex items-center gap-3">
               <Core.button
                 id="preview-start-btn"
@@ -111,6 +114,10 @@ defmodule ArchetoWeb.PreviewPanel do
                 Run this ticket's checkout as a live app on its own port.
               </span>
             </div>
+          <% @preview.configured? -> %>
+            <p id="preview-no-work" class="text-[12px] text-[var(--text-secondary)]">
+              Preview available once work starts.
+            </p>
           <% true -> %>
             <p id="preview-unconfigured" class="text-[12px] text-[var(--text-secondary)]">
               No preview configured for

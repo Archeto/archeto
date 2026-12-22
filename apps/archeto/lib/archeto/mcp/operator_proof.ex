@@ -29,6 +29,11 @@ defmodule Archeto.MCP.OperatorProof do
        below it, is refused. A dev server run from a terminal shares the
        terminal's scope with the operator's shell, so this check is skipped
        there and only check 2 applies.
+
+       One peer in that cgroup passes: an ancestor of the server, meaning the
+       process that launched it (the desktop shell, which systemd may run as
+       a `.service` together with the release it starts). Nothing the server
+       spawned, orphaned or not, can be its ancestor.
     4. **Not inside an Archeto session's scope.** Interactive sessions
        (coordinator, refine, login) are launched by
        `systemd-run --user --scope --unit=wardmast-session-<id>` running a tmux
@@ -147,8 +152,15 @@ defmodule Archeto.MCP.OperatorProof do
              {:ok, peer_cgroup} <- peer_cgroup(proc, pid),
              :ok <- check_session_scope(peer_cgroup) do
           server_cgroup = Keyword.get_lazy(opts, :server_cgroup, fn -> own_cgroup(proc) end)
-          check_service_cgroup(peer_cgroup, server_cgroup)
+          check_cgroup_or_launcher(proc, pid, server_pid, peer_cgroup, server_cgroup)
         end
+    end
+  end
+
+  # Check 3, with its one exception: `launched_server?/4`.
+  defp check_cgroup_or_launcher(proc, pid, server_pid, peer_cgroup, server_cgroup) do
+    with {:error, _} = refused <- check_service_cgroup(peer_cgroup, server_cgroup) do
+      if launched_server?(proc, pid, server_pid, 0), do: :ok, else: refused
     end
   end
 
@@ -316,6 +328,18 @@ defmodule Archeto.MCP.OperatorProof do
     case ppid(proc, pid) do
       {:ok, parent} -> check_ancestry(proc, parent, server_pid, depth + 1)
       :error -> {:error, :peer_unreadable}
+    end
+  end
+
+  # Check 3's one exception (bd-ifd6fm): the process that launched the server,
+  # or one above it. Nothing the server started is an ancestor of the server,
+  # including an orphan reparented away from it. An unreadable chain is "no".
+  defp launched_server?(proc, pid, child, depth) do
+    case ppid(proc, child) do
+      {:ok, parent} when parent <= 1 -> false
+      {:ok, ^pid} -> true
+      {:ok, parent} when depth < @max_depth -> launched_server?(proc, pid, parent, depth + 1)
+      _ -> false
     end
   end
 

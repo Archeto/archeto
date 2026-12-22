@@ -18,7 +18,7 @@ defmodule ArchetoCli.Cmd.Doctor.SecretsAtRest do
   """
 
   alias ArchetoCli.Cmd.Doctor.Checks.Result
-  alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.LocalServer
   alias ArchetoCli.SecretInventory
 
   @name "secrets at rest"
@@ -30,7 +30,7 @@ defmodule ArchetoCli.Cmd.Doctor.SecretsAtRest do
   def check(:absent), do: na()
 
   def check(:live) do
-    path = Archeto.Footprint.env_file(ReleaseFiles.data_home())
+    path = Archeto.Footprint.env_file(LocalServer.data_home())
     if File.regular?(path), do: check(SecretInventory.env_from_file(path)), else: na()
   end
 

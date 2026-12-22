@@ -157,10 +157,19 @@ defmodule ArchetoWeb.Api.PreviewControllerTest do
     assert conn |> post("/api/previews", %{"task_id" => "bd-nope"}) |> json_response(404)
     assert conn |> post("/api/previews", %{}) |> json_response(400)
 
-    no_checkout = ticket!(ctx, "app", false)
+    no_work = ticket!(ctx, "app", false)
+
+    assert %{"error" => %{"type" => "conflict", "message" => msg}} =
+             conn |> post("/api/previews", %{"task_id" => no_work.id}) |> json_response(409)
+
+    assert msg =~ "no work to preview"
+
+    pr_no_checkout = ticket!(ctx, "app", false) |> Ash.update!(%{pr_ref: "99"})
 
     assert %{"error" => %{"type" => "not_found", "message" => msg}} =
-             conn |> post("/api/previews", %{"task_id" => no_checkout.id}) |> json_response(404)
+             conn
+             |> post("/api/previews", %{"task_id" => pr_no_checkout.id})
+             |> json_response(404)
 
     assert msg =~ "no checkout to preview"
     assert conn |> post("/api/previews/#{other.id}/stop") |> json_response(404)
