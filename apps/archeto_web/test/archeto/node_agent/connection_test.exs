@@ -29,7 +29,7 @@ defmodule Archeto.NodeAgent.ConnectionTest do
     File.mkdir_p!(Path.join(home, "releases/1.0.0/bin"))
     File.write!(Path.join(home, "releases/1.0.0/bin/archeto"), "old")
     File.ln_s!("releases/1.0.0", Path.join(home, "current"))
-    on_exit(fn -> File.rm_rf!(home) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(home) end)
 
     Application.put_env(:archeto_web, :fake_node_token, @credential)
     Application.put_env(:archeto_web, :fake_node_test_pid, self())

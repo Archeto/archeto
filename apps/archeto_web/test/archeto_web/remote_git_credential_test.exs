@@ -53,7 +53,7 @@ defmodule ArchetoWeb.RemoteGitCredentialTest do
     # Short, comma-free: `Container` refuses a mount path with `,` or `:`.
     root = Path.join(System.tmp_dir!(), "rgc-#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf!(root) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(root) end)
     ArchetoWeb.NodeFixtures.use_data_home!(Path.join(tmp_dir, "data"))
     put_env_restoring(:archeto, :node_primary_version, @version)
     put_env_restoring(:archeto_web, :node_session_opts, tick_ms: :infinity)
