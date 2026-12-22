@@ -82,6 +82,8 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
     * If `"review_patrol"` is present, it must be a map. Its optional `"repos"` is a
       map of per-repo maps whose `"doc_paths_are_code"` is a boolean or a non-empty
       list of glob strings (bd-6zlfq6, ReviewPatrol sticky approval).
+      `"follow_up"`, on the block or on a per-repo map, is a boolean or `"auto"`
+      (bd-ahcovo).
     * If `"loop"` is present, it must be a map; if `"loop.evidence_bar"` is
       present, it must be a map whose `"min_incidents"` / `"min_distinct_tasks"`
       are positive integers (the loop-proposal evidence bar, bd-9j2g3x); if
@@ -2081,6 +2083,9 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
   defp validate_review_patrol(changeset, nil), do: changeset
 
   defp validate_review_patrol(changeset, block) when is_map(block) do
+    changeset =
+      validate_follow_up(changeset, "review_patrol.follow_up", Map.get(block, "follow_up"))
+
     case Map.get(block, "repos") do
       nil ->
         changeset
@@ -2103,6 +2108,13 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
   end
 
   defp validate_review_patrol_repo(changeset, repo, repo_cfg) when is_map(repo_cfg) do
+    changeset =
+      validate_follow_up(
+        changeset,
+        "review_patrol.repos.#{repo}.follow_up",
+        Map.get(repo_cfg, "follow_up")
+      )
+
     case Map.get(repo_cfg, "doc_paths_are_code") do
       nil ->
         changeset
@@ -2126,6 +2138,16 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
     Changeset.add_error(changeset,
       field: :config,
       message: "review_patrol.repos.#{repo} must be a map"
+    )
+  end
+
+  defp validate_follow_up(changeset, _key, value) when value in [nil, true, false, "auto"],
+    do: changeset
+
+  defp validate_follow_up(changeset, key, _value) do
+    Changeset.add_error(changeset,
+      field: :config,
+      message: "#{key} must be true, false or \"auto\""
     )
   end
 

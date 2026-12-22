@@ -42,9 +42,9 @@ defmodule Archeto.Reviews.ExternalReview do
   which only acts on **engagements**: an `Issue` with `review_only == true` and a
   `source_pr` set.
 
-  So when `follow_up` is set (default: on when the workspace has a ReviewPatrol
-  running), this module — **after the verdict posts** — creates exactly one such
-  engagement so ReviewPatrol adopts the PR on its next tick. The engagement:
+  So when `follow_up` is on, this module — **after the verdict posts** —
+  creates exactly one such engagement so ReviewPatrol adopts the PR on its next
+  tick. The engagement:
 
     * is `review_only` and `tracker_type: :none` → tracker-inert (no upstream
       lifecycle write-back) and `issue_type: :research` → the non-reviewable type
@@ -55,6 +55,19 @@ defmodule Archeto.Reviews.ExternalReview do
       high-watermark (so only *new* author replies trigger), and the resolved
       `review_automation` mode;
     * carries `tracker_context_ref`/`tracker_context_type` when supplied.
+
+  Whether `follow_up` is on is decided by the first of these that is set:
+
+    1. the `follow_up` argument of the dispatch;
+    2. `review_patrol.repos.<repo>.follow_up` in the workspace config;
+    3. `review_patrol.follow_up`;
+    4. the default: on when the PR's repo is one the workspace patrols and its
+       `review_automation` mode is not `:off`.
+
+  A config value of `"auto"` means (4). The setting is read only here, when a
+  review is dispatched: changing it to `false` does not stop engagements that
+  are already open (they may have been asked for explicitly). Those run to
+  completion; close the engagement ticket to stop one.
 
   Dedup: if an open `review_only` engagement already exists for
   `(source_pr, workspace)`, no second one is created — a repeated `follow_up`
@@ -1314,17 +1327,49 @@ defmodule Archeto.Reviews.ExternalReview do
     end
   end
 
-  # follow_up resolution: an explicit boolean wins; otherwise engage by default
-  # when the repo is eligible (not in :off mode and resolvable from workspace
-  # config). bd-arl0bu: the patrol will lazy-start on engagement creation, so
-  # we check eligibility (same predicate start_patrol/2 uses before the lazy
-  # gate) rather than process presence.
+  # follow_up resolution: an explicit boolean wins; then the configured
+  # `review_patrol.repos.<repo>.follow_up`, then `review_patrol.follow_up`
+  # (bd-ahcovo). Unset or "auto" engages by default when the repo is eligible
+  # (not in :off mode and resolvable from workspace config). bd-arl0bu: the
+  # patrol will lazy-start on engagement creation, so we check eligibility
+  # (same predicate start_patrol/2 uses before the lazy gate) rather than
+  # process presence.
   defp follow_up?(prepared, opts) do
-    case Map.get(opts, :follow_up) do
-      v when is_boolean(v) -> v
-      _ -> follow_up_eligible?(prepared)
+    with nil <- Map.get(opts, :follow_up),
+         setting when not is_boolean(setting) <- configured_follow_up(prepared) do
+      follow_up_eligible?(prepared)
     end
   end
+
+  # The repo's `follow_up` setting, else the workspace's; nil when neither is
+  # set. A repo entry may be keyed by the PR's repo name or by its `repo_paths`
+  # key, which can differ.
+  defp configured_follow_up(%{workspace: %Workspace{} = workspace} = prepared) do
+    patrol = Map.get(workspace_config(workspace) || %{}, "review_patrol") || %{}
+
+    repo_setting =
+      case Map.get(patrol, "repos") do
+        repos when is_map(repos) ->
+          [Map.get(prepared, :repo_name), engagement_repo_key(prepared)]
+          |> Enum.find_value(fn name ->
+            # Wrapped so a configured `false` doesn't read as "not found".
+            case get_in(repos, [name, "follow_up"]) do
+              nil -> nil
+              value -> {:set, value}
+            end
+          end)
+
+        _ ->
+          nil
+      end
+
+    case repo_setting do
+      {:set, value} -> value
+      nil -> Map.get(patrol, "follow_up")
+    end
+  end
+
+  defp configured_follow_up(_prepared), do: nil
 
   # A PR is eligible for follow-up when its repo is resolvable via the
   # workspace config AND the review_automation mode is not :off. Mirrors the

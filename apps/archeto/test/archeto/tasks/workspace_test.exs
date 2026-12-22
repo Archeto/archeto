@@ -1938,6 +1938,40 @@ defmodule Archeto.Tasks.WorkspaceTest do
       end
     end
 
+    test "accepts review_patrol follow_up at workspace and repo level (bd-ahcovo)" do
+      for {value, n} <- Enum.with_index([true, false, "auto"]) do
+        config = %{
+          "review_patrol" => %{
+            "follow_up" => value,
+            "repos" => %{"verus-specs" => %{"follow_up" => value}}
+          }
+        }
+
+        assert {:ok, ws} = Ash.create(Workspace, %{name: "rp-fu-ok#{n}", config: config})
+        assert ws.config["review_patrol"]["follow_up"] == value
+        assert ws.config["review_patrol"]["repos"]["verus-specs"]["follow_up"] == value
+      end
+    end
+
+    test "rejects an invalid review_patrol follow_up (bd-ahcovo)" do
+      bad = [
+        {%{"follow_up" => "false"}, "review_patrol.follow_up must be"},
+        {%{"follow_up" => 0}, "review_patrol.follow_up must be"},
+        {%{"repos" => %{"r" => %{"follow_up" => "off"}}},
+         "review_patrol.repos.r.follow_up must be"}
+      ]
+
+      for {{block, expected}, n} <- Enum.with_index(bad) do
+        assert {:error, err} =
+                 Ash.create(Workspace, %{
+                   name: "rp-fu-bad#{n}",
+                   config: %{"review_patrol" => block}
+                 })
+
+        assert err |> Exception.message() |> String.contains?(expected)
+      end
+    end
+
     test "rejects review_patrol when it is not a map (bd-6zlfq6)" do
       assert {:error, err} =
                Ash.create(Workspace, %{name: "rp-dpc-bad-top", config: %{"review_patrol" => "x"}})

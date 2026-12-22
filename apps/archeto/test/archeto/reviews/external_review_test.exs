@@ -1290,6 +1290,129 @@ defmodule Archeto.Reviews.ExternalReviewTest do
     end
   end
 
+  describe "review/1 — follow_up config (bd-ahcovo)" do
+    setup do
+      System.put_env(@env_var, "test-token")
+      on_exit(fn -> System.delete_env(@env_var) end)
+      :ok
+    end
+
+    test "repo follow_up: false opens no engagement when the arg is omitted" do
+      ws = follow_up_ws("er-cfg-repo-off", %{"repos" => %{"widget" => %{"follow_up" => false}}})
+
+      assert {:ok, result} = review_widget(ws)
+      assert result.verdict == :request_changes
+      assert result.engagement == nil
+      assert engagements_for(ws.id, "octo/widget#42") == []
+    end
+
+    test "workspace follow_up: false applies when the repo sets nothing" do
+      ws = follow_up_ws("er-cfg-ws-off", %{"follow_up" => false})
+
+      assert {:ok, result} = review_widget(ws)
+      assert result.engagement == nil
+      assert engagements_for(ws.id, "octo/widget#42") == []
+    end
+
+    test "repo follow_up: true overrides the workspace false" do
+      ws =
+        follow_up_ws("er-cfg-repo-on", %{
+          "follow_up" => false,
+          "repos" => %{"widget" => %{"follow_up" => true}}
+        })
+
+      assert {:ok, %{engagement_created: true}} = review_widget(ws)
+    end
+
+    test ~s|repo follow_up: "auto" overrides the workspace false with the default| do
+      ws =
+        follow_up_ws("er-cfg-repo-auto", %{
+          "follow_up" => false,
+          "repos" => %{"widget" => %{"follow_up" => "auto"}}
+        })
+
+      assert {:ok, %{engagement_created: true}} = review_widget(ws)
+    end
+
+    test "an explicit follow_up: true beats a configured false" do
+      ws = follow_up_ws("er-cfg-arg-on", %{"repos" => %{"widget" => %{"follow_up" => false}}})
+
+      assert {:ok, %{engagement_created: true}} = review_widget(ws, follow_up: true)
+    end
+
+    test "an explicit follow_up: false beats a configured true" do
+      ws = follow_up_ws("er-cfg-arg-off", %{"repos" => %{"widget" => %{"follow_up" => true}}})
+
+      assert {:ok, result} = review_widget(ws, follow_up: false)
+      assert result.engagement == nil
+    end
+
+    test "follow_up: true opens an engagement where the default would not" do
+      # The workspace patrols octo/other, so octo/widget is not eligible.
+      auto = follow_up_ws("er-cfg-inel-auto", %{}, "other")
+      assert {:ok, %{engagement: nil}} = review_widget(auto)
+
+      forced = follow_up_ws("er-cfg-inel-on", %{"follow_up" => true}, "other")
+      assert {:ok, %{engagement_created: true}} = review_widget(forced)
+    end
+
+    test "the repo setting is found by the repo_paths key when it differs from the forge name" do
+      dir = Path.join(System.tmp_dir!(), "er-cfg-key-#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+      {_, 0} = System.cmd("git", ["init", "-q", dir])
+
+      {_, 0} =
+        System.cmd("git", ["-C", dir, "remote", "add", "origin", "git@github.com:octo/widget.git"])
+
+      ws =
+        follow_up_ws(
+          "er-cfg-key",
+          %{"repos" => %{"specs" => %{"follow_up" => false}}},
+          "widget",
+          %{"repo_paths" => %{"specs" => dir}}
+        )
+
+      assert {:ok, %{engagement: nil}} = review_widget(ws)
+    end
+
+    test "the dispatch ack (what worker_review returns) reflects the configured setting" do
+      ws = follow_up_ws("er-cfg-ack", %{"repos" => %{"widget" => %{"follow_up" => false}}})
+      stub_full_review(head_sha: "sha-ack", author: "coworker", max_comment_id: 1)
+
+      {:ok, args} = Archeto.Reviews.Params.dispatch_opts(%{}, workspace: ws.name)
+
+      assert {:ok, %{follow_up: false}} =
+               ExternalReview.dispatch(Keyword.put(args, :pr, "octo/widget#42"))
+    end
+
+    defp follow_up_ws(name, review_patrol, merge_repo \\ "widget", extra \\ %{}) do
+      config =
+        Map.merge(extra, %{
+          "merge" => %{
+            "strategy" => "github",
+            "config" => %{
+              "owner" => "octo",
+              "repo" => merge_repo,
+              "credentials_ref" => "env:#{@env_var}"
+            }
+          },
+          "review_patrol" => review_patrol
+        })
+
+      {:ok, ws} = Ash.create(Workspace, %{name: name, prefix: uniq_prefix(), config: config})
+      ws
+    end
+
+    defp review_widget(ws, opts \\ []) do
+      stub_full_review(head_sha: "sha-cfg", author: "coworker", max_comment_id: 1)
+
+      [pr: "octo/widget#42", workspace: ws.name, check_runner: one_finding()]
+      |> Keyword.merge(opts)
+      |> ExternalReview.review()
+    end
+  end
+
   describe "review/1 — tracker ticket body + PR metadata in the reviewer prompt (bd-adpwl0)" do
     @jira_env "EXTERNAL_REVIEW_JIRA_TEST_TOKEN"
 
