@@ -1,0 +1,244 @@
+defmodule Archeto.Worker.DispatchReferenceMountsTest do
+  @moduledoc """
+  bd-6hu632 (A1): a ticket's `reference_repos` driven through the real
+  `Dispatch.dispatch/2`: resolved and pinned before anything exists, mounted for
+  the run, reused on resume, removed when the run ends.
+  """
+  use Archeto.DataCase, async: false
+
+  alias Archeto.Tasks.{Dependency, Issue, Workspace}
+  alias Archeto.Test.{GitFixture, ProcessCleanup, ResumeSlotFixture, StubMerger}
+  alias Archeto.Worker
+  alias Archeto.Worker.Dispatch
+  alias Archeto.Worker.ReferenceMounts
+  alias Archeto.Workers.Run
+
+  require Ash.Query
+
+  @repo ResumeSlotFixture.repo()
+
+  setup do
+    sandbox = ResumeSlotFixture.setup_repo!()
+    ResumeSlotFixture.put_local_cap(5)
+    StubMerger.reset()
+
+    %{origin: origin, clone: clone} =
+      GitFixture.origin_and_clone(%{"README.md" => "spec\n", "plans/a.md" => "plan\n"})
+
+    Application.put_env(:archeto, :repo_paths, %{@repo => sandbox.repo, "specs" => clone})
+
+    n = System.unique_integer([:positive])
+
+    {:ok, ws} =
+      Ash.create(Workspace, %{
+        name: "rm-#{n}",
+        prefix: "rm#{n}",
+        config: %{"repo_paths" => %{@repo => sandbox.repo, "specs" => clone}}
+      })
+
+    {:ok, ws: ws, origin: origin, clone: clone}
+  end
+
+  defp issue!(ws, attrs \\ %{}) do
+    Ash.create!(Issue, Map.merge(%{title: "t", workspace_id: ws.id, repo: @repo}, attrs))
+  end
+
+  defp referencing(ws, ref \\ "main"),
+    do: issue!(ws, %{reference_repos: [%{"repo" => "specs", "ref" => ref}]})
+
+  defp spawn_opts(extra) do
+    test = self()
+
+    [
+      force: true,
+      repo: @repo,
+      start_driver: false,
+      start_claude: true,
+      claude_start: fn session_opts ->
+        send(test, {:spawned, session_opts})
+        {:ok, :captured}
+      end
+    ] ++ extra
+  end
+
+  defp dispatch!(task, extra \\ []) do
+    assert {:ok, %{worker_pid: pid}} = Dispatch.dispatch(task.id, spawn_opts(extra))
+    on_exit(fn -> ProcessCleanup.stop(pid) end)
+    assert_receive {:spawned, session_opts}
+    {pid, session_opts}
+  end
+
+  defp runs(task),
+    do: Run |> Ash.Query.filter(task_id == ^task.id) |> Ash.read!()
+
+  defp mount_dir(task), do: Path.join([ReferenceMounts.root(), task.id, "0-specs"])
+
+  defp head(repo), do: GitFixture.git!(repo, ["rev-parse", "HEAD"])
+
+  defp settings(session_opts) do
+    argv = Keyword.fetch!(session_opts, :command)
+    index = Enum.find_index(argv, &(&1 == "--settings"))
+    argv |> Enum.at(index + 1) |> Jason.decode!()
+  end
+
+  describe "a fresh dispatch" do
+    test "mounts the pinned commit and records it on the run and the ticket", ctx do
+      task = referencing(ctx.ws)
+      sha = head(ctx.origin)
+      {_pid, session_opts} = dispatch!(task)
+
+      dir = mount_dir(task)
+      assert File.read!(Path.join(dir, "plans/a.md")) == "plan\n"
+
+      assert [%{reference_refs: [%{"repo" => "specs", "ref" => "main", "sha" => ^sha}]}] =
+               runs(task)
+
+      assert %{review_gate_state: %{"reference_refs" => [%{"sha" => ^sha}]}} =
+               Ash.get!(Issue, task.id)
+
+      assert Keyword.fetch!(session_opts, :prompt) =~ dir
+
+      settings = settings(session_opts)
+      assert dir in settings["permissions"]["additionalDirectories"]
+      assert "Edit(/#{dir}/**)" in settings["permissions"]["deny"]
+      refute "--add-dir" in Keyword.fetch!(session_opts, :command)
+    end
+
+    test "removes the mounts when the run ends", ctx do
+      task = referencing(ctx.ws)
+      {pid, _} = dispatch!(task)
+      assert File.dir?(mount_dir(task))
+
+      :ok = Worker.fail(pid, :test_end)
+      _ = :sys.get_state(pid)
+
+      refute File.exists?(Path.join(ReferenceMounts.root(), task.id))
+    end
+
+    test "a ticket without references is dispatched as today", ctx do
+      task = issue!(ctx.ws)
+      {_pid, session_opts} = dispatch!(task)
+
+      refute File.exists?(ReferenceMounts.root())
+      assert [%{reference_refs: nil}] = runs(task)
+      refute Map.has_key?(Ash.get!(Issue, task.id).review_gate_state || %{}, "reference_refs")
+      refute Keyword.fetch!(session_opts, :prompt) =~ "reference repositories"
+      refute Map.has_key?(settings(session_opts)["permissions"], "additionalDirectories")
+    end
+
+    test "mounts the references inherited from the ticket's epic", ctx do
+      epic =
+        issue!(ctx.ws, %{
+          issue_type: :epic,
+          reference_repos: [%{"repo" => "specs", "ref" => "main"}]
+        })
+
+      task = issue!(ctx.ws)
+      Ash.create!(Dependency, %{type: :parent_of, from_issue_id: epic.id, to_issue_id: task.id})
+
+      dispatch!(task)
+      assert File.dir?(mount_dir(task))
+    end
+  end
+
+  describe "refusals leave nothing behind" do
+    defp assert_untouched(task) do
+      assert runs(task) == []
+      assert Worker.whereis(task.id) == nil
+      assert Ash.get!(Issue, task.id).state == :backlog
+      refute File.exists?(ReferenceMounts.root())
+    end
+
+    test "an unknown repo", ctx do
+      task = referencing(ctx.ws)
+
+      Ash.update!(ctx.ws, %{config: %{"repo_paths" => %{@repo => "/nope"}}})
+      Application.put_env(:archeto, :repo_paths, %{@repo => "/nope"})
+
+      assert {:error, {:reference_repo_unknown, "specs"}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+
+    test "a ref that cannot be fetched", ctx do
+      task = referencing(ctx.ws, "no-such-branch")
+
+      assert {:error, {:reference_fetch_failed, "specs", _}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+
+    test "epics that disagree", ctx do
+      task = issue!(ctx.ws)
+
+      for ref <- ["main", "other"] do
+        epic =
+          issue!(ctx.ws, %{
+            issue_type: :epic,
+            reference_repos: [%{"repo" => "specs", "ref" => ref}]
+          })
+
+        Ash.create!(Dependency, %{type: :parent_of, from_issue_id: epic.id, to_issue_id: task.id})
+      end
+
+      assert {:error, {:ambiguous_reference, "specs", [_, _]}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+
+    test "a workspace that only runs on nodes", ctx do
+      ws =
+        Ash.update!(ctx.ws, %{
+          config: Map.put(ctx.ws.config, "worker", %{"placement" => "remote_only"})
+        })
+
+      task = referencing(ws)
+
+      assert {:error, {:reference_remote_unsupported, _}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+  end
+
+  describe "resume" do
+    test "mounts the first dispatch's commit at the same path after the ref moved", ctx do
+      task = referencing(ctx.ws)
+      pinned = head(ctx.origin)
+      {pid, _} = dispatch!(task)
+      :ok = Worker.fail(pid, :test_stop)
+
+      GitFixture.commit!(ctx.origin, %{"later.md" => "later\n"}, "later")
+
+      assert {:ok, %{worker_pid: resumed}} =
+               Dispatch.resume(task.id, Keyword.delete(spawn_opts([]), :force))
+
+      on_exit(fn -> ProcessCleanup.stop(resumed) end)
+      assert_receive {:spawned, session_opts}
+
+      dir = mount_dir(task)
+      assert Keyword.fetch!(session_opts, :prompt) =~ dir
+      refute File.exists?(Path.join(dir, "later.md"))
+
+      assert [_, _] = runs(task)
+      assert Enum.all?(runs(task), &match?([%{"sha" => ^pinned}], &1.reference_refs))
+    end
+
+    test "a fresh dispatch picks the moved ref up", ctx do
+      task = referencing(ctx.ws)
+      {pid, _} = dispatch!(task)
+      :ok = Worker.fail(pid, :test_stop)
+      moved = GitFixture.commit!(ctx.origin, %{"later.md" => "later\n"}, "later")
+
+      {_pid, _} = dispatch!(task)
+
+      assert %{review_gate_state: %{"reference_refs" => [%{"sha" => ^moved}]}} =
+               Ash.get!(Issue, task.id)
+
+      assert File.exists?(Path.join(mount_dir(task), "later.md"))
+    end
+  end
+end

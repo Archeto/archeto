@@ -96,7 +96,12 @@ defmodule Archeto.Worker.ReferenceMountsTest do
 
       assert Enum.sort_by(mount.report, & &1["path"]) == [
                %{"kind" => "lfs", "path" => "big.bin"},
-               %{"kind" => "symlink", "path" => "docs/link-in", "target" => "a.md", "outside" => false},
+               %{
+                 "kind" => "symlink",
+                 "path" => "docs/link-in",
+                 "target" => "a.md",
+                 "outside" => false
+               },
                %{
                  "kind" => "symlink",
                  "path" => "docs/link-out",

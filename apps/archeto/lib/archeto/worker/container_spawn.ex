@@ -379,7 +379,11 @@ defmodule Archeto.Worker.ContainerSpawn do
          cli_set: set.set8,
          harness_version: cli_version(set, provider),
          podman: Keyword.get(opts, :podman),
-         mounts: with_forge_ca_mount(with_research_mount(mounts, research_dir)),
+         mounts:
+           mounts
+           |> with_research_mount(research_dir)
+           |> with_forge_ca_mount()
+           |> with_reference_mounts(policy),
          home: home,
          config_dir: config_dir,
          writable_paths: Enum.uniq([tmp_dir | Map.get(policy.sandbox, :writable_paths, [])]),
@@ -431,6 +435,16 @@ defmodule Archeto.Worker.ContainerSpawn do
       paths -> Keyword.update(mounts, :readonly_paths, paths, &Enum.uniq(&1 ++ paths))
     end
   end
+
+  # bd-6hu632: the reference mounts, at the same path, `:ro`.
+  defp with_reference_mounts(mounts, %{reference_paths: []}), do: mounts
+
+  defp with_reference_mounts(mounts, %{reference_paths: paths}),
+    do: Keyword.update(mounts, :readonly_paths, paths, &(&1 ++ paths))
+
+  # References reach a node or a pod only with A2 (bd-6hu632).
+  defp no_references(%{reference_paths: []}), do: :ok
+  defp no_references(_policy), do: {:error, {:reference_remote_unsupported, "a node"}}
 
   defp with_research_mount(mounts, nil), do: mounts
 
@@ -1198,6 +1212,7 @@ defmodule Archeto.Worker.ContainerSpawn do
     material = Keyword.get(opts, :git_material)
 
     with :ok <- remote_provider(provider),
+         :ok <- no_references(policy),
          :ok <- container_backend(policy, provider),
          :ok <- no_ssh_agent(Keyword.get(opts, :projection)),
          {:ok, agy_key} <- agy_credential(provider, opts),

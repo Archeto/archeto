@@ -1392,7 +1392,8 @@ defmodule Archeto.Worker.Worktree do
   (`v1` or `refs/tags/v1`). A ref the forge does not have is an error: a stale
   local ref is never used.
   """
-  @spec fetch_reference(path(), String.t()) :: {:ok, String.t()} | {:error, {:fetch_failed, String.t()}}
+  @spec fetch_reference(path(), String.t()) ::
+          {:ok, String.t()} | {:error, {:fetch_failed, String.t()}}
   def fetch_reference(path, ref) when is_binary(path) and is_binary(ref) do
     cond do
       Regex.match?(~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/, ref) -> fetch_commit(path, ref)

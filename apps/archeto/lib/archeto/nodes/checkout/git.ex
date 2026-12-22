@@ -77,7 +77,6 @@ defmodule Archeto.Nodes.Checkout.Git do
     end
   end
 
-
   @doc """
   The streaming sibling of `run/2` for blob contents (bd-6hu632): one
   `git cat-file --batch` against `git_dir`, with the same safety flags and

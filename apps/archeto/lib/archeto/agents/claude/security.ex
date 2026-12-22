@@ -83,14 +83,27 @@ defmodule Archeto.Agents.Claude.Security do
   """
   @spec settings(SecurityPolicy.t()) :: map()
   def settings(%SecurityPolicy{} = policy) do
-    %{
-      "permissions" => %{
-        "defaultMode" => default_mode(policy.permissions.mode),
-        "allow" => policy.permissions.allow,
-        "deny" => deny_rules(policy)
-      }
+    permissions = %{
+      "defaultMode" => default_mode(policy.permissions.mode),
+      "allow" => policy.permissions.allow,
+      "deny" => deny_rules(policy) ++ reference_deny(policy)
     }
+
+    %{"permissions" => with_references(permissions, policy)}
   end
+
+  # bd-6hu632: the run's reference mounts, readable but not editable.
+  # `additionalDirectories` grants file access only; `--add-dir` would also load
+  # the directory's `.claude/` (skills, commands, subagents, plugin settings), so
+  # it is never passed.
+  defp with_references(permissions, %SecurityPolicy{reference_paths: []}), do: permissions
+
+  defp with_references(permissions, %SecurityPolicy{reference_paths: paths}),
+    do: Map.put(permissions, "additionalDirectories", paths)
+
+  # `Edit(//abs/**)` covers every file-editing tool.
+  defp reference_deny(%SecurityPolicy{reference_paths: paths}),
+    do: Enum.map(paths, &"Edit(/#{&1}/**)")
 
   @doc """
   The full, deduped Claude deny-rule list for a policy: expanded

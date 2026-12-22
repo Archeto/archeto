@@ -29,7 +29,14 @@ defmodule Archeto.Worker.PromptBuilder do
   def prompt_for(%Issue{} = task), do: prompt_for_task(task, [])
 
   @doc false
-  def prompt_for_task(%Issue{} = task, opts) do
+  def prompt_for_task(%Issue{} = task, opts),
+    do: body_prompt(task, opts) <> reference_section(opts)
+
+  # bd-6hu632: the run's read-only reference mounts; "" without any.
+  defp reference_section(opts),
+    do: Archeto.Worker.ReferenceMounts.prompt_section(Keyword.get(opts, :reference_mounts, []))
+
+  defp body_prompt(%Issue{} = task, opts) do
     cond do
       Keyword.get(opts, :review, false) == true ->
         orders_prefix(opts) <> review_prompt(task, opts)

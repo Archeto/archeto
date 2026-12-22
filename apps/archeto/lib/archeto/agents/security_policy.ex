@@ -281,7 +281,10 @@ defmodule Archeto.Agents.SecurityPolicy do
   alias Archeto.Worker.Egress.Policy, as: EgressPolicy
 
   @enforce_keys [:permissions, :sandbox]
-  defstruct [:permissions, :sandbox]
+  # `reference_paths` (bd-6hu632) is set per spawn, not by config: the read-only
+  # reference mounts of this run, which every sandbox binds read-only and every
+  # adapter that needs it is told about.
+  defstruct [:permissions, :sandbox, reference_paths: []]
 
   @type mode :: :auto | :strict | :bypass
   @type filesystem :: :worktree | :none
@@ -297,6 +300,7 @@ defmodule Archeto.Agents.SecurityPolicy do
   @type egress_class :: :infra | :toolchain | :extras | :grants
 
   @type t :: %__MODULE__{
+          reference_paths: [String.t()],
           permissions: %{
             mode: mode(),
             allow: [String.t()],

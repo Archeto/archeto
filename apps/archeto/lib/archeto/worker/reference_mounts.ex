@@ -212,8 +212,7 @@ defmodule Archeto.Worker.ReferenceMounts do
            parents = parents(entry.path),
            false <- MapSet.member?(files, entry.path) or MapSet.member?(dirs, entry.path),
            false <- Enum.any?(parents, &MapSet.member?(files, &1)) do
-        {:cont,
-         {[entry | acc], MapSet.put(files, entry.path), Enum.into(parents, dirs)}}
+        {:cont, {[entry | acc], MapSet.put(files, entry.path), Enum.into(parents, dirs)}}
       else
         _ -> {:halt, {:error, {:reference_unsafe_path, repo, printable(record_path(record))}}}
       end
