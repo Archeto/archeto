@@ -65,6 +65,8 @@ keepline	repo-commit-text	^apps/archeto/lib/	{From} merge-train car|user\.name={
 keepline	repo-doc-marker	^apps/archeto/lib/archeto/loop/repo_doc_patch\.ex$	@section_comment|Managed by {From}
 keepline	repo-containerfile	^apps/archeto/lib/archeto/worker/image\.ex$	Added by {From}
 keepline	tracker-comments	^(apps/archeto/(lib|test)/|docs/design/native-tracker-epics\.md$)	{From} opened a pull request for this ticket|{From} rolled back the migration|migrated by {From}|Migrated from story .*{From}
+# The desktop app-support dir spelled as Path.join segments (R7, as data_home.rs writes it).
+keepline	desktop-data-home	^apps/(archeto_release_env/lib|archeto_cli/test)/	"Application Support", "{From}"
 
 # ---- content: the display name -------------------------------------------------
 # `Wardmast` as a word. Not the desktop artefacts (Wardmast.app, Wardmast.AppImage,

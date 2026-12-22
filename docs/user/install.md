@@ -87,12 +87,13 @@ in the menu bar when you close the window. The menu-bar menu has **Open
 dashboard**, **Start at login** and **Quit**. Quitting with workers running
 asks first.
 
-Your data lives in `~/Library/Application Support/Wardmast`. `archeto` in a
-terminal finds that folder, and the port the app is using, by itself. You only
-need to point it there if another install already lives in `~/.archeto`:
+Your data lives in the app's own folder under `~/Library/Application Support`.
+`archeto` in a terminal finds that folder, and the port the app is using, by
+itself. You only need to point it there if another install already lives in
+`~/.archeto`:
 
 ```sh
-export ARCHETO_DATA_HOME="$HOME/Library/Application Support/Wardmast"
+export ARCHETO_DATA_HOME="$HOME/Library/Application Support/<the app's folder>"
 ```
 
 The first launch creates the encryption key and stores it in the macOS

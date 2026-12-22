@@ -27,10 +27,10 @@ log, with secrets redacted. Read it before you attach it anywhere.
   `systemctl --user status archeto.service`, or on macOS
   `launchctl print gui/$(id -u)/com.archeto.server`.
 - Wrong data home or port. The CLI finds the desktop app's data home
-  (`~/Library/Application Support/Wardmast` on macOS) by itself, and the port
-  the app took if 4848 was busy. If another install lives in `~/.archeto`, the
-  CLI stays on that one; point it at the app with
-  `export ARCHETO_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
+  (on macOS, its own folder under `~/Library/Application Support`) by itself,
+  and the port the app took if 4848 was busy. If another install lives in
+  `~/.archeto`, the CLI stays on that one; point it at the app with
+  `export ARCHETO_DATA_HOME="$HOME/Library/Application Support/<the app's folder>"`.
   `ARCHETO_PORT` or `ARCHETO_HOST`, if set, override the discovered port.
   `archeto server doctor` flags a data-home mismatch.
 - `archeto: command not found`: add `~/.local/bin` to `PATH`.
