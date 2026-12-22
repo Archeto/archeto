@@ -30,8 +30,8 @@ defmodule Archeto.Worker.ReviewFindings do
       and is treated as blocking: this is a correctness gate, so an unlabelled
       finding fails closed rather than slipping through.
     * **Disposition parsing** — `dispositions/1` reads the `DISPOSITIONS:` block
-      a round-N+1 reviewer must emit: one `[ADDRESSED]` / `[NOT ADDRESSED]` /
-      `[OBSOLETE]` line per carried-forward finding id.
+      a round-N+1 reviewer must emit: one `[ADDRESSED]` / `[VERIFIED]` /
+      `[NOT ADDRESSED]` / `[OBSOLETE]` line per carried-forward finding id.
     * **The approval gap** — `approval_gap/3` is what makes `VERIFICATION: FULL`
       checkable. It returns the blocking findings that the approving round left
       `missing` (no disposition at all), `unaddressed` (explicitly
@@ -128,7 +128,7 @@ defmodule Archeto.Worker.ReviewFindings do
 
   # A finding id as it appears in a DISPOSITIONS line.
   @id_pattern "F\\d+\\.\\d+"
-  @status_pattern "ADDRESSED|NOT\\s+ADDRESSED|OBSOLETE|NO\\s+LONGER\\s+APPLICABLE"
+  @status_pattern "ADDRESSED|NOT\\s+ADDRESSED|OBSOLETE|NO\\s+LONGER\\s+APPLICABLE|VERIFIED"
 
   # Status-first (`- [ADDRESSED] F1.1 — …`) and id-first (`- F1.1 [ADDRESSED] …`)
   # forms are both accepted; reviewers reach for either. Each anchors the status
@@ -143,6 +143,14 @@ defmodule Archeto.Worker.ReviewFindings do
               "^\\s*(?:[-*]|\\d+[.)])?\\s*(#{@id_pattern})\\s*[:\\-—]*\\s*\\[\\s*(#{@status_pattern})\\s*\\]",
               "im"
             )
+  @status_first_note Regex.compile!(
+                       "^\\s*(?:[-*]|\\d+[.)])?\\s*\\[\\s*(?:#{@status_pattern})\\s*\\]\\s*[:\\-—]?\\s*#{@id_pattern}\\b[\\s:—\\-]*(.*)$",
+                       "i"
+                     )
+  @id_first_note Regex.compile!(
+                   "^\\s*(?:[-*]|\\d+[.)])?\\s*#{@id_pattern}\\s*[:\\-—]*\\s*\\[\\s*(?:#{@status_pattern})\\s*\\][\\s:—\\-]*(.*)$",
+                   "i"
+                 )
 
   @type finding :: %{
           id: String.t(),
@@ -152,7 +160,7 @@ defmodule Archeto.Worker.ReviewFindings do
           text: String.t()
         }
 
-  @type status :: :addressed | :not_addressed | :obsolete
+  @type status :: :addressed | :not_addressed | :obsolete | :verified
   @type disposition :: %{status: status(), line: String.t()}
   @type gap :: %{missing: [finding()], unaddressed: [finding()], unproven: [finding()]}
 
@@ -202,14 +210,7 @@ defmodule Archeto.Worker.ReviewFindings do
   def dispositions(nil), do: %{}
 
   def dispositions(text) when is_binary(text) do
-    lines = String.split(text, "\n")
-
-    Enum.reduce(lines, %{}, fn line, acc ->
-      case disposition_line(line) do
-        {id, status} -> Map.put_new(acc, id, %{status: status, line: String.trim(line)})
-        nil -> acc
-      end
-    end)
+    text |> String.split("\n") |> collect_dispositions(%{})
   end
 
   @doc """
@@ -236,8 +237,11 @@ defmodule Archeto.Worker.ReviewFindings do
 
     unproven =
       Enum.filter(blocking, fn f ->
-        match?(%{status: :addressed}, Map.get(d, f.id)) and
-          unproven?(f, Map.fetch!(d, f.id), touched_files)
+        case Map.get(d, f.id) do
+          %{status: :addressed} = disp -> unproven?(f, disp, touched_files)
+          %{status: :verified} = disp -> not verified_proven?(disp, text)
+          _ -> false
+        end
       end)
 
     %{missing: missing, unaddressed: unaddressed, unproven: unproven}
@@ -258,16 +262,21 @@ defmodule Archeto.Worker.ReviewFindings do
 
   @doc """
   The findings that stay open into the next round: those the round left
-  undispositioned, plus those it explicitly marked `[NOT ADDRESSED]`. An
-  `[ADDRESSED]` or `[OBSOLETE]` finding is closed and drops out, so the carried
-  set converges instead of growing forever.
+  undispositioned, plus those it explicitly marked `[NOT ADDRESSED]` (or a
+  `[VERIFIED]` disposition whose proof requirements were not met). An
+  `[ADDRESSED]`, `[OBSOLETE]`, or valid `[VERIFIED]` finding is closed and
+  drops out, so the carried set converges instead of growing forever.
   """
   @spec carry_over([finding()], String.t() | nil) :: [finding()]
   def carry_over(open, text) when is_list(open) do
     d = dispositions(text)
 
     Enum.reject(open, fn f ->
-      match?(%{status: s} when s in [:addressed, :obsolete], Map.get(d, f.id))
+      case Map.get(d, f.id) do
+        %{status: s} when s in [:addressed, :obsolete] -> true
+        %{status: :verified} = disp -> verified_proven?(disp, text)
+        _ -> false
+      end
     end)
   end
 
@@ -314,6 +323,7 @@ defmodule Archeto.Worker.ReviewFindings do
 
         DISPOSITIONS:
         - [ADDRESSED] #{first} — <the file:line / commit where the fix actually landed>
+        - [VERIFIED] <id> — <exact command(s) run and their passing outcome>
         - [NOT ADDRESSED] <id> — <what is still missing, right now, in the current diff>
         - [OBSOLETE] <id> — <why the finding no longer applies>
 
@@ -325,8 +335,16 @@ defmodule Archeto.Worker.ReviewFindings do
       implementer's diff did not touch the file the finding cited, you must name
       where the fix landed instead — an `[ADDRESSED]` with neither a touched file
       nor a cited location is rejected as unproven.
+    - `[VERIFIED]` is for a verification-only finding (e.g. "run the tests / check
+      task and record output") satisfied by running the checks with no code
+      change. It is accepted ONLY when your verdict ends with `VERIFICATION: FULL`
+      and this line cites the exact command(s) run and their passing outcome
+      (keep it on one line, or indent any continuation lines under it).
+      Do NOT use `[OBSOLETE]` for a verification finding that was satisfied by
+      running checks, and do NOT use `[VERIFIED]` with `VERIFICATION: PARTIAL`.
     - `[OBSOLETE]` is for a finding a different change invalidated (the code it
-      cited is gone, or the concern cannot arise any more). Say why.
+      cited is gone, or the concern cannot arise any more). Say why — never use
+      `[OBSOLETE]` for a verification finding whose checks were run and passed.
     - An APPROVE that leaves any Medium-or-higher id above undispositioned, or
       marks one `[NOT ADDRESSED]`, will NOT be honored — the same way a missing
       `VERDICT:` line is not honored. `VERIFICATION: FULL` on a round that skipped
@@ -373,7 +391,7 @@ defmodule Archeto.Worker.ReviewFindings do
       "establishing that the findings raised against this work were actually addressed. " <>
       "An approval is not a verdict on how the diff reads; it is a claim that every open " <>
       "finding is resolved, and that claim must be made per finding, by id. Unresolved:\n" <>
-      reason_lines(gap, d) <>
+      reason_lines(gap, d, text) <>
       "\nRe-open each cited location in the CURRENT diff and either show where it was fixed, " <>
       "say what is still missing, or explain why the finding no longer applies."
   end
@@ -559,12 +577,144 @@ defmodule Archeto.Worker.ReviewFindings do
     end
   end
 
+  defp collect_dispositions([], acc), do: acc
+
+  defp collect_dispositions([line | rest], acc) do
+    acc =
+      case disposition_line(line) do
+        {id, status} ->
+          Map.put_new(acc, id, %{status: status, line: disposition_text(status, line, rest)})
+
+        nil ->
+          acc
+      end
+
+    collect_dispositions(rest, acc)
+  end
+
+  # A `[VERIFIED]` line cites commands and outcomes, which reviewers often wrap,
+  # so its indented continuation lines are part of it. Every other status keeps
+  # the first line only: `unproven?/3` reads file citations out of it.
+  defp disposition_text(:verified, line, rest) do
+    indent = indent_width(line)
+
+    continuation =
+      Enum.take_while(rest, fn next ->
+        String.trim(next) != "" and indent_width(next) > indent and disposition_line(next) == nil
+      end)
+
+    Enum.map_join([line | continuation], " ", &String.trim/1)
+  end
+
+  defp disposition_text(_status, line, _rest), do: String.trim(line)
+
+  defp indent_width(line), do: byte_size(line) - byte_size(String.trim_leading(line))
+
   defp normalize_status(raw) do
     case raw |> String.upcase() |> String.replace(~r/\s+/, " ") do
       "ADDRESSED" -> :addressed
       "NOT ADDRESSED" -> :not_addressed
+      "VERIFIED" -> :verified
       _ -> :obsolete
     end
+  end
+
+  # A `[VERIFIED]` disposition is accepted ONLY when the reviewer's own
+  # `VERIFICATION:` line is `FULL` (not `PARTIAL` or omitted) AND the
+  # disposition line cites both the command(s) run and a passing outcome.
+  defp verified_proven?(%{line: line}, text) do
+    Archeto.Worker.ReviewVerification.full?(text) and
+      case disposition_note(line) do
+        nil -> false
+        note -> cites_command?(note) and cites_passing_outcome?(note)
+      end
+  end
+
+  defp disposition_note(line) do
+    cond do
+      match = Regex.run(@status_first_note, line, capture: :all_but_first) ->
+        match |> List.first() |> String.trim()
+
+      match = Regex.run(@id_first_note, line, capture: :all_but_first) ->
+        match |> List.first() |> String.trim()
+
+      true ->
+        nil
+    end
+  end
+
+  @non_exec_file ~r/^[\w.\/\-*]+(?:\.(?:ex|exs|heex|eex|leex|md|txt|json|ya?ml|toml|lock|css|scss|html|png|jpe?g|gif|svg|webp|pdf|csv|sql|env|log|sqlite3?))(?::\d+(?:-\d+)?)?$/i
+  @known_bare_tool ~r/^(?:mix|pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox|credo|sobelow|dialyzer|precommit|cargo|npm|yarn|pnpm|go|make|rake|just)$/i
+  @command_runner ~r/^(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:mix|npm|pnpm|yarn|bun|cargo|go|bundle|uv|poetry|pipenv|docker|podman|just|make|rake|arb|gh|glab|pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox|elixir|iex|erl|python3?|node|ruby|sh|bash|zsh|timeout|env|fly|kubectl|curl|psql|sqlite3|git|playwright|cypress|mvn|gradle|dotnet|swift)\b/
+  # A command written without backticks. Tools whose names are also English words
+  # ("make sure", "go through", "the mix of") count only with a known subcommand;
+  # `just` counts only backticked.
+  @unbackticked_command ~r/
+    \b(?:[A-Z_][A-Z0-9_]*=\S+\s+)?mix\s+
+      (?:(?:test|compile|format|credo|dialyzer|sobelow|precommit|audit|xref|check)\b|[a-z_]+\.[a-z_.]+)
+    | \b(?:npm|pnpm|yarn|bun)\s+(?:run\s+[a-z_][a-z0-9_.:-]*|(?:test|ci|install|build|lint|check|typecheck)\b)
+    | \bcargo\s+(?:test|build|check|clippy|fmt|nextest)\b
+    | \bgo\s+(?:test|vet|build)\b
+    | \b(?:make|rake)\s+(?:test|check|lint|build|spec|ci)\b
+    | \b(?:bundle\s+exec|uv\s+run|poetry\s+run|pipenv\s+run)\s+[a-zA-Z0-9_.\/:-]+
+    | \b(?:docker|podman)\s+(?:compose|run|build)\b
+    | \b(?:arb|gh|glab)\s+(?:pr|run|ci|workflow)\b
+    | \b(?:pytest|rspec|vitest|jest|eslint|rubocop|mypy|ruff|flake8|phpunit|ctest|tox)\b
+    | (?:\.\/|scripts\/|bin\/)[\w.\/-]+
+    | [\w.\/-]+\.sh\b
+  /x
+
+  defp cites_command?(note) do
+    backticked_command?(note) or Regex.match?(@unbackticked_command, note)
+  end
+
+  defp backticked_command?(note) do
+    ~r/`([^`]+)`/
+    |> Regex.scan(note, capture: :all_but_first)
+    |> Enum.any?(fn [span] ->
+      inner = String.trim(span)
+
+      inner != "" and
+        not Regex.match?(@non_exec_file, inner) and
+        (Regex.match?(@known_bare_tool, inner) or
+           Regex.match?(~r/^(?:\.\/|\/|scripts\/|bin\/|[\w.\/-]+\.sh\b)/, inner) or
+           Regex.match?(@command_runner, inner) or
+           Regex.match?(~r/(?:^|\s)--?[a-zA-Z]/, inner))
+    end)
+  end
+
+  @zero_issue_phrase ~r/\b(?:0|no|zero|without)\s+(?:(?:tests?|checks?)\s+)?(?:failures?|failed|failing|errors?|errored|warnings?|issues?|violations?|problems?|skipped|skips?)\b|\b(?:failures?|failed|errors?|errored)\s*[:=]\s*0\b/i
+  @skip_count ~r/\b\d+\s+(?:tests?\s+)?skip(?:ped|s)?\b|\bskip(?:ped|s)?\s*[:=]\s*\d+/i
+  @negative_outcome ~r/\b(?:fail(?:ed|s|ing|ure|ures)?|error(?:ed|s)?|not\s+run|unrun|skip(?:ped|s)?|timed?\s*out|abort(?:ed|s)?|crashed|unable\s+to\s+run|could\s*n['o]?t\s+run|cannot\s+run)\b/i
+  @positive_outcome ~r/\b(?:pass(?:ed|es|ing)?|succeed(?:ed|s)?|success(?:ful(?:ly)?)?|green|clean|ok|exit(?:ed|s)?\s*(?:with\s+)?(?:code\s+|status\s+)?0|exit\s*=\s*0)\b/i
+  @ratio_outcome ~r/(?<![\/\w.])(\d+)\s*\/\s*(\d+)(?![\/\w.])/
+
+  @command_flag ~r/(?<![\w-])--?[A-Za-z][\w-]*(?:=\S+)?/
+  @source_path ~r/(?:\.\/|\b(?:apps|test|tests|lib|src|scripts|bin|spec|assets|config|priv|docs)\/)[\w.\/-]*|[\w.\/-]+\.(?:exs?|sh|py|rs|go|jsx?|tsx?|rb|java)\b(?::\d+)?/
+
+  # The outcome is read from what is left after the command itself is removed:
+  # `--warnings-as-errors` or `test/errors_test.exs` say nothing about the result.
+  # A skip count is not a failure, but a run with nothing positive beside it is
+  # still refused.
+  defp cites_passing_outcome?(note) do
+    result = remove_all(note, [@unbackticked_command, @command_flag, @source_path])
+    failures = remove_all(result, [@zero_issue_phrase, @skip_count])
+
+    not Regex.match?(@negative_outcome, failures) and
+      (Regex.match?(@positive_outcome, result) or
+         Regex.match?(@zero_issue_phrase, result) or
+         all_passed_ratio?(result))
+  end
+
+  defp remove_all(text, patterns), do: Enum.reduce(patterns, text, &Regex.replace(&1, &2, " "))
+
+  defp all_passed_ratio?(note) do
+    @ratio_outcome
+    |> Regex.scan(note, capture: :all_but_first)
+    |> Enum.any?(fn [a, b] ->
+      n = String.to_integer(a)
+      n > 0 and a == b
+    end)
   end
 
   # The mechanical backstop: an `[ADDRESSED]` claim is unproven when nothing the
@@ -642,13 +792,33 @@ defmodule Archeto.Worker.ReviewFindings do
     |> Enum.map_join("\n", &("      " <> String.trim_leading(&1)))
   end
 
-  defp reason_lines(%{missing: missing, unaddressed: unaddressed, unproven: unproven}, d) do
+  defp reason_lines(%{missing: missing, unaddressed: unaddressed, unproven: unproven}, d, text) do
+    {unproven_verified, unproven_addressed} =
+      Enum.split_with(unproven, &match?(%{status: :verified}, Map.get(d, &1.id)))
+
+    {unproven_verified_partial, unproven_verified_no_cmd} =
+      if Archeto.Worker.ReviewVerification.full?(text) do
+        {[], unproven_verified}
+      else
+        {unproven_verified, []}
+      end
+
     [
       label_lines(missing, "no disposition at all — the round never mentioned it", d),
       label_lines(unaddressed, "marked [NOT ADDRESSED] — admitted still open", d),
       label_lines(
-        unproven,
+        unproven_addressed,
         "claimed [ADDRESSED], but no revision touched a file it cited and the disposition names no other location",
+        d
+      ),
+      label_lines(
+        unproven_verified_partial,
+        "claimed [VERIFIED], which requires VERIFICATION: FULL (not PARTIAL or omitted)",
+        d
+      ),
+      label_lines(
+        unproven_verified_no_cmd,
+        "claimed [VERIFIED], but the disposition must cite both the command(s) run and their passing outcome",
         d
       )
     ]

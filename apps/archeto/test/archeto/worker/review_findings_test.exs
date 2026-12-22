@@ -1112,4 +1112,251 @@ defmodule Archeto.Worker.ReviewFindingsTest do
       refute banner_text =~ "[ADDRESSED]"
     end
   end
+
+  describe "[VERIFIED] disposition (bd-wnmi62 / #1601)" do
+    setup do
+      open =
+        ReviewFindings.extract(
+          """
+          VERDICT: REQUEST_CHANGES
+          - **Medium**: verification finding: run `mix test test/check_test.exs` with `.env` sourced and record the output.
+          """,
+          2
+        )
+
+      {:ok, open: open}
+    end
+
+    test "dispositions/1 parses [VERIFIED] in both status-first and id-first forms" do
+      text = """
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test` (27/27 passed)
+      - F2.2 [VERIFIED] — `mix credo` passed (0 issues)
+      """
+
+      d = ReviewFindings.dispositions(text)
+      assert %{status: :verified} = d["F2.1"]
+      assert %{status: :verified} = d["F2.2"]
+    end
+
+    test "approval_gap/3 accepts [VERIFIED] when VERIFICATION is FULL and commands + outcome are cited",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test test/check_test.exs` (27/27 passed), `mix format --check-formatted` (passed), `mix credo` (0 issues)
+      VERIFICATION: FULL
+      """
+
+      # Neither empty touched_files nor nil touched_files blocks [VERIFIED].
+      refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new()))
+      refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, nil))
+    end
+
+    test "approval_gap/3 accepts unbackticked commands with numeric pass counts", %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran mix test (14 tests, 0 failures) and mix credo (clean)
+      VERIFICATION: FULL
+      """
+
+      refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new()))
+    end
+
+    test "approval_gap/3 accepts passing evidence whose command text or counts mention failure",
+         %{open: open} do
+      for note <- [
+            "ran `mix compile --warnings-as-errors` (clean)",
+            "ran mix compile --warnings-as-errors (clean)",
+            "ran `mix test` (27/27 passed), `mix compile --warnings-as-errors` (passed)",
+            "ran `pytest` — 27 passed, 0 failed",
+            "ran `cargo test`: ok. 27 passed; 0 failed",
+            "ran `mix test` (27 tests, 0 failures, 1 skipped)",
+            "ran `mix test test/archeto/errors_test.exs` (3 passed)",
+            "ran `mix test --failed` (2 passed)",
+            "ran `dotnet test` — Failed: 0, Passed: 27",
+            "ran `mix test`: `27 tests, 0 failures`",
+            "ran `mix test -> 27 passed`"
+          ] do
+        approve = """
+        VERDICT: APPROVE
+        DISPOSITIONS:
+        - [VERIFIED] F2.1 — #{note}
+        VERIFICATION: FULL
+        """
+
+        refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new())),
+               "expected #{inspect(note)} to be accepted"
+      end
+    end
+
+    test "approval_gap/3 reads indented continuation lines of a [VERIFIED] disposition",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test test/check_test.exs` with `.env` sourced:
+        27 tests, 0 failures
+      VERIFICATION: FULL
+      """
+
+      refute ReviewFindings.gap?(ReviewFindings.approval_gap(open, approve, MapSet.new()))
+      assert ReviewFindings.carry_over(open, approve) == []
+    end
+
+    test "continuation lines add no file citations to an [ADDRESSED] disposition",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [ADDRESSED] F2.1 — no code change needed
+        see lib/other.ex:1
+      VERIFICATION: FULL
+      """
+
+      gap = ReviewFindings.approval_gap(open, approve, MapSet.new(["lib/other.ex"]))
+      assert ["F2.1"] = Enum.map(gap.unproven, & &1.id)
+    end
+
+    test "approval_gap/3 refuses [VERIFIED] when VERIFICATION is PARTIAL", %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test test/check_test.exs` (27/27 passed)
+      VERIFICATION: PARTIAL — dialyzer not run
+      """
+
+      gap = ReviewFindings.approval_gap(open, approve, MapSet.new())
+      assert ["F2.1"] = Enum.map(gap.unproven, & &1.id)
+      assert ReviewFindings.gap?(gap)
+    end
+
+    test "approval_gap/3 refuses [VERIFIED] when VERIFICATION line is omitted", %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test test/check_test.exs` (27/27 passed)
+      """
+
+      gap = ReviewFindings.approval_gap(open, approve, nil)
+      assert ["F2.1"] = Enum.map(gap.unproven, & &1.id)
+    end
+
+    test "approval_gap/3 refuses [VERIFIED] when no command is cited", %{open: open} do
+      for note <- [
+            "verified",
+            "all checks pass",
+            "tests pass",
+            "confirmed in `test/check_test.exs:1`",
+            "implementer ran the suite and it passed",
+            "make sure tests pass",
+            "go through it, ok",
+            "just ran it, passed",
+            "the mix of tests passed"
+          ] do
+        approve = """
+        VERDICT: APPROVE
+        DISPOSITIONS:
+        - [VERIFIED] F2.1 — #{note}
+        VERIFICATION: FULL
+        """
+
+        gap = ReviewFindings.approval_gap(open, approve, MapSet.new())
+
+        assert ["F2.1"] = Enum.map(gap.unproven, & &1.id),
+               "expected #{inspect(note)} to be refused for citing no command"
+      end
+    end
+
+    test "approval_gap/3 refuses [VERIFIED] when command has no passing outcome", %{open: open} do
+      for note <- [
+            "ran `mix test test/check_test.exs`",
+            "ran `mix test` (2 failures)",
+            "ran `mix test` (not run)",
+            "ran `mix test` (timed out)",
+            "ran `pytest` — 25 passed, 2 failed",
+            "ran `mix test` (27 skipped)",
+            "ran `mix compile --warnings-as-errors`",
+            "ran `mix test` (passed), dialyzer skipped"
+          ] do
+        approve = """
+        VERDICT: APPROVE
+        DISPOSITIONS:
+        - [VERIFIED] F2.1 — #{note}
+        VERIFICATION: FULL
+        """
+
+        gap = ReviewFindings.approval_gap(open, approve, MapSet.new())
+
+        assert ["F2.1"] = Enum.map(gap.unproven, & &1.id),
+               "expected #{inspect(note)} to be refused"
+      end
+    end
+
+    test "[ADDRESSED] on a finding with no touched file is still refused even with VERIFICATION: FULL",
+         %{open: open} do
+      approve = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [ADDRESSED] F2.1 — ran `mix test` (27/27 passed); no code change needed
+      VERIFICATION: FULL
+      """
+
+      gap = ReviewFindings.approval_gap(open, approve, MapSet.new())
+      assert ["F2.1"] = Enum.map(gap.unproven, & &1.id)
+    end
+
+    test "carry_over/2 drops [VERIFIED] only when VERIFICATION is FULL and commands+outcome are cited",
+         %{open: open} do
+      valid = """
+      VERDICT: REQUEST_CHANGES
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test` (27/27 passed)
+      VERIFICATION: FULL
+      """
+
+      assert ReviewFindings.carry_over(open, valid) == []
+
+      partial = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test` (27/27 passed)
+      VERIFICATION: PARTIAL — missing dialyzer
+      """
+
+      assert ["F2.1"] = open |> ReviewFindings.carry_over(partial) |> Enum.map(& &1.id)
+    end
+
+    test "encode_dispositions/2 encodes :verified as \"verified\"", %{open: open} do
+      text = "DISPOSITIONS:\n- [VERIFIED] F2.1 — ran `mix test` (27/27 passed)"
+      assert ReviewFindings.encode_dispositions(open, text) == ~s({"F2.1":"verified"})
+    end
+
+    test "disposition_block/1 explains [VERIFIED] and warns against [OBSOLETE] for verification findings",
+         %{open: open} do
+      block = ReviewFindings.disposition_block(open)
+      assert block =~ "[VERIFIED]"
+      assert block =~ "VERIFICATION: FULL"
+      assert block =~ "[OBSOLETE]"
+    end
+
+    test "disposition_banner_text/2 gives a specific reason when [VERIFIED] is refused", %{
+      open: open
+    } do
+      partial = """
+      VERDICT: APPROVE
+      DISPOSITIONS:
+      - [VERIFIED] F2.1 — ran `mix test` (27/27 passed)
+      VERIFICATION: PARTIAL — missing dialyzer
+      """
+
+      gap = ReviewFindings.approval_gap(open, partial, MapSet.new())
+      banner = ReviewFindings.disposition_banner_text(gap, partial)
+
+      assert banner =~ "[VERIFIED]"
+      assert banner =~ "VERIFICATION: FULL"
+      refute banner =~ "claimed [ADDRESSED]"
+    end
+  end
 end
