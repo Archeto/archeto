@@ -610,7 +610,7 @@ defmodule Archeto.Worker.Dispatch do
          :ok <- ensure_not_active(task_id),
          {:ok, repo} <- resolve_resume_repo(task, opts),
          {:ok, worktree_path} <- resume_worktree(task, repo),
-         :ok <- ensure_no_covering_ruling(task_id, worktree_path),
+         :ok <- ensure_no_covering_baseline(task, repo, worktree_path, opts),
          target_branch <- resolve_target_branch(task, Keyword.put(opts, :repo, repo)),
          {:ok, context} <- ResumeContext.build(task, worktree_path, target_branch),
          {:ok, opts} <- ensure_collected(task, :resume, opts),
@@ -661,8 +661,8 @@ defmodule Archeto.Worker.Dispatch do
       {:deferred, result} ->
         {:ok, result}
 
-      # A merge-permitting ruling covers the worktree's head: the ticket went
-      # back on the merge path and no agent is dispatched. Not a deferral:
+      # A ruling or APPROVE covers the PR's head: the ticket went back on the
+      # merge path and no agent is dispatched. Not a deferral:
       # nothing is held, so the held-resume marker clears like any success.
       {:ruling_resumed, how} ->
         {:ok, %{task_id: task_id, ruling_resumed: how}}
@@ -672,21 +672,27 @@ defmodule Archeto.Worker.Dispatch do
     end
   end
 
-  # A standing `accept_as_is` / `amend` ruling on the head being resumed is
-  # honoured (CI wait, merge) rather than re-reviewed as a fresh round 1. A
-  # ruling on an older head, or a `send_back`, falls through to a normal resume.
-  defp ensure_no_covering_ruling(task_id, worktree_path) do
-    # An unreadable head cannot be matched to a ruling (`covers?/2` treats a
-    # nil head as covered), so resume normally rather than skip the re-review.
-    case Worktree.head_sha(worktree_path) do
-      head when is_binary(head) and head != "" ->
-        case Archeto.ReviewGate.RulingResume.resume_covering(task_id, head) do
-          {:ok, how} -> {:ruling_resumed, how}
-          :none -> :ok
-        end
+  # A standing baseline on the head being resumed is honoured (CI wait, merge)
+  # rather than re-reviewed as a fresh round 1, including one a forge sync moved
+  # the PR off (`Archeto.ReviewGate.CarriedBaseline`, bd-bbep5l). A ruling on
+  # other content, or a `send_back`, falls through to a normal resume. An APPROVE
+  # only stands in for an automatic resume of a Merging ticket with nothing to
+  # tell the agent; any other resume of approved work was asked to change it.
+  defp ensure_no_covering_baseline(%Issue{} = task, repo, worktree_path, opts) do
+    ref = %{
+      worktree_path: worktree_path,
+      branch: BranchNamer.derive(task),
+      base: resolve_target_branch(task, Keyword.put(opts, :repo, repo)),
+      workspace_id: task.workspace_id
+    }
 
-      _ ->
-        :ok
+    approvals? =
+      task.state == :merging and Keyword.get(opts, :resume_origin) == :automatic and
+        Keyword.get(opts, :revise_feedback) in [nil, ""]
+
+    case Archeto.ReviewGate.CarriedBaseline.resume_merge(task.id, ref, approvals?: approvals?) do
+      {:ok, how} -> {:ruling_resumed, how}
+      :none -> :ok
     end
   end
 
@@ -989,7 +995,7 @@ defmodule Archeto.Worker.Dispatch do
          :ok <- ensure_not_active(task_id),
          {:ok, repo} <- resolve_resume_repo(task, opts),
          {:ok, worktree_path} <- resume_worktree(task, repo),
-         :ok <- ensure_no_covering_ruling(task_id, worktree_path),
+         :ok <- ensure_no_covering_baseline(task, repo, worktree_path, opts),
          {:ok, session_id, session_provider} <- latest_session_id(task_id),
          {:ok, opts} <- ensure_collected(task, :resume_session, opts),
          {:ok, opts} <- resume_slot(task, :resume_session, opts),
@@ -6355,7 +6361,8 @@ defmodule Archeto.Worker.Dispatch do
   Mint a worker scope token for `task`, write the provider's MCP config into
   `worktree_path`, and return the agent opts that point the spawn at it.
 
-  Returns `[mcp_config: path]` when a Claude `.mcp.json` was written — callers
+  Returns `[mcp_config: path]` when a Claude config was written (`.mcp.json`, or
+  `.arbiter/mcp.json` for a repo that tracks its own, GH #1448) — callers
   merge that into the adapter opts so `Archeto.Agents.Claude.default_argv/2`
   passes it with `--mcp-config` — and no `:mcp_config` otherwise (injection
   disabled, no isolated worktree, another provider, a failed write).
@@ -6404,7 +6411,7 @@ defmodule Archeto.Worker.Dispatch do
   defp mcp_config_opts(task, worktree_path, opts, token) do
     case maybe_write_mcp_config(task, worktree_path, opts, token) do
       {:claude, :ok} ->
-        [mcp_config: Path.join(worktree_path, Archeto.MCP.AgentConfig.Claude.filename())]
+        [mcp_config: Archeto.MCP.AgentConfig.Claude.config_path(worktree_path)]
 
       # A write was attempted and failed (agy with no isolated `$HOME` →
       # `{:error, :unsupported}`): the session has no Archeto MCP tools, so the
@@ -6436,8 +6443,9 @@ defmodule Archeto.Worker.Dispatch do
 
     Logger.error(
       "Archeto.Worker.Dispatch: MCP config injection is UNSUPPORTED for provider=#{inspect(provider)} " <>
-        "task=#{task_id} (cli=#{inspect(mcp_cli_flavour(provider))}) — this agent's CLI reads MCP " <>
-        "config only from $HOME, so no per-spawn scope token can be injected into the worktree. " <>
+        "task=#{task_id} (cli=#{inspect(mcp_cli_flavour(provider))}) — there is nowhere to put " <>
+        "the per-spawn scope token: this CLI reads MCP config only from $HOME and has no " <>
+        "isolated one, or the repo tracks the project config file itself (GH #1448). " <>
         "The worker will fall back to the `arb` CLI and will have NO typed Archeto MCP tools. " <>
         "See Archeto.MCP.AgentConfig.Gemini's moduledoc."
     )

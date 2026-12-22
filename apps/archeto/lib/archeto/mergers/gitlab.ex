@@ -2598,28 +2598,47 @@ defmodule Archeto.Mergers.Gitlab do
 
   # ---- Internals: git operations ------------------------------------------
 
+  # GH #1448: a commit carrying a token or injected config is never published.
   defp maybe_push_branch(branch, opts) do
     case Map.get(opts, :repo_path) do
       path when is_binary(path) ->
-        case System.cmd("git", ["push", "--set-upstream", "origin", branch],
-               stderr_to_stdout: true,
-               cd: path
-             ) do
-          {_output, 0} ->
-            :ok
-
-          {output, _nonzero} ->
-            {:error,
-             %Error{
-               kind: :git_push_failed,
-               status: nil,
-               message: "Failed to push branch #{inspect(branch)}: #{String.trim(output)}",
-               raw: output
-             }}
+        case Archeto.Worker.PushGuard.check(path, branch) do
+          :ok -> push_branch(path, branch)
+          {:error, reason} -> push_refused(branch, reason)
         end
 
       _ ->
         :ok
+    end
+  end
+
+  # Refused paths, or commits the guard could not read: nothing is pushed.
+  defp push_refused(branch, reason) do
+    {:error,
+     %Error{
+       kind: :git_push_failed,
+       status: nil,
+       message: "Failed to push branch #{inspect(branch)}: #{inspect(reason)}",
+       raw: reason
+     }}
+  end
+
+  defp push_branch(path, branch) do
+    case System.cmd("git", ["push", "--set-upstream", "origin", branch],
+           stderr_to_stdout: true,
+           cd: path
+         ) do
+      {_output, 0} ->
+        :ok
+
+      {output, _nonzero} ->
+        {:error,
+         %Error{
+           kind: :git_push_failed,
+           status: nil,
+           message: "Failed to push branch #{inspect(branch)}: #{String.trim(output)}",
+           raw: output
+         }}
     end
   rescue
     e in ErlangError ->

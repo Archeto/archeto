@@ -80,6 +80,8 @@ as much as a restart does. See `charts/archeto/README.md` for the chart side and
    `CLI and server match`. A failing CLI update does not fail the deploy (the
    server is already healthy): it is reported, and `arb self-update` finishes the
    job. `--no-self-update` skips it; `--local` deploys never touch the CLI.
+   A CLI that Homebrew or the desktop app owns is left alone, with a note naming
+   its updater, so no second copy appears on `PATH`.
 7. **Prune** to the current release plus 3 prior ones, and to the newest 5
    database backups.
 

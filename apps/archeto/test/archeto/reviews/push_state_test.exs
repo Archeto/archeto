@@ -201,6 +201,17 @@ defmodule Archeto.Reviews.PushStateTest do
   # ---- ensure_pushed/3 -----------------------------------------------------
 
   describe "ensure_pushed/3" do
+    test "refuses to publish a commit that adds injected agent config (#1448)", %{tmp: tmp} do
+      repo = init_repo(tmp)
+      b = branch(repo, "feature/x")
+      git!(["push", "-q", "-u", "origin", b], repo)
+      remote = sha(repo, "origin/" <> b)
+      commit(repo, ".mcp.json")
+
+      assert {:error, {:refused_paths, [".mcp.json"]}, _state} = PushState.ensure_pushed(repo, b)
+      assert sha(repo, "origin/" <> b) == remote
+    end
+
     test "pushes a local commit that origin does not have", %{tmp: tmp} do
       repo = init_repo(tmp)
       b = branch(repo, "feature/x")

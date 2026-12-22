@@ -172,7 +172,8 @@ defmodule Archeto.Sessions.Provisioning do
          :ok <- write_auth_env(session, paths, opts),
          {:ok, mcp_config} <- write_mcp_config(session, cwd, paths, opts),
          :ok <- write_watchdog_script(session, paths, opts),
-         :ok <- write_launch_script(session, paths, config_dir, opts) do
+         :ok <-
+           write_launch_script(session, paths, config_dir, name_mcp_config(opts, cwd, mcp_config)) do
       {:ok,
        %{
          root: paths.root,
@@ -696,8 +697,10 @@ defmodule Archeto.Sessions.Provisioning do
     end
   end
 
+  # GH #1448: a pair session's cwd is a real checkout, whose `.mcp.json` may be
+  # the repo's own — `config_path/1` then names `.arbiter/mcp.json` instead.
   defp write_mcp_config(session, cwd, paths, opts) do
-    path = Path.join(cwd, ClaudeMCP.filename())
+    path = ClaudeMCP.config_path(cwd)
 
     if Keyword.get(opts, :mcp, MCP.enabled?()) and session.kind != :login do
       token = mint_session_token(session, opts)
@@ -706,7 +709,9 @@ defmodule Archeto.Sessions.Provisioning do
       # the adapter writes a live bearer token into it, so it is never briefly
       # readable at the default umask. `File.write/2` truncates an existing file
       # without touching its mode, so the adapter's own write inherits 0600.
-      with :ok <- touch_secret(path),
+      with :ok <- check_config_path(cwd, path),
+           :ok <- File.mkdir_p(Path.dirname(path)),
+           :ok <- touch_secret(path),
            :ok <- exclude_from_git(session, cwd),
            :ok <-
              ClaudeMCP.write_mcp_config(cwd,
@@ -722,11 +727,27 @@ defmodule Archeto.Sessions.Provisioning do
         {:error, reason} -> {:error, {:write_failed, path, reason}}
       end
     else
-      _ = File.rm(path)
+      if check_config_path(cwd, path) == :ok, do: File.rm(path)
       remove_token_files(paths)
       {:ok, nil}
     end
   end
+
+  # Never touch (let alone write a token into) a file the repo owns.
+  defp check_config_path(cwd, path) do
+    if Archeto.MCP.AgentConfig.project_owned?(cwd, Path.relative_to(path, cwd)),
+      do: {:error, :tracked_config},
+      else: :ok
+  end
+
+  # Claude Code auto-loads only `<cwd>/.mcp.json`; anywhere else it is named.
+  defp name_mcp_config(opts, cwd, path) when is_binary(path) do
+    if path == Path.join(cwd, ClaudeMCP.filename()),
+      do: opts,
+      else: Keyword.put(opts, :mcp_config, path)
+  end
+
+  defp name_mcp_config(opts, _cwd, nil), do: opts
 
   # Narrowed on purpose: `opts` here is the whole `launch/1` keyword list
   # (`:runner`, `:cwd`, `:cols`, an OAuth token…), and `MCP.mint/2` forwards
@@ -1006,12 +1027,22 @@ defmodule Archeto.Sessions.Provisioning do
 
   defp default_agent_command(%Session{} = session, opts) do
     ["claude"]
+    |> append_mcp_config(opts)
     |> append_resume(opts)
     |> append_name(session)
     |> append_model(opts)
     |> append_effort(opts)
     |> append_remote_control(session)
     |> Enum.join(" ")
+  end
+
+  # `--mcp-config` takes several values, so it goes first, where only a flag (or
+  # nothing) can follow it.
+  defp append_mcp_config(parts, opts) do
+    case Keyword.get(opts, :mcp_config) do
+      path when is_binary(path) -> parts ++ ["--mcp-config", shell_quote(path)]
+      nil -> parts
+    end
   end
 
   # `:model` / `:thinking` are how a *caller* pins a session's model tier and

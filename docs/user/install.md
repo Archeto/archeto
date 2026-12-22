@@ -88,7 +88,9 @@ dashboard**, **Start at login** and **Quit**. Quitting with workers running
 asks first.
 
 Your data lives in the app's own folder under `~/Library/Application Support`.
-To use `archeto` in a terminal against the app's data, point it there:
+`archeto` in a terminal finds that folder, and the port the app is using, by
+itself. You only need to point it there if another install already lives in
+`~/.archeto`:
 
 ```sh
 export ARCHETO_DATA_HOME="$HOME/Library/Application Support/<the app's folder>"

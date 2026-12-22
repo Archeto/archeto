@@ -895,4 +895,184 @@ defmodule Archeto.Workflows.ReviewPatrolSupervisorTest do
       assert ReviewPatrol.state(new_pid).repo == "serious-alchemy/arbiter"
     end
   end
+
+  describe "external-repo engagements (not in repo_paths)" do
+    test "start_patrol starts a patrol for an external engagement in a multi-repo workspace" do
+      repo_a = git_repo_with_origin("git@github.com:acme/alpha.git")
+      repo_b = git_repo_with_origin("git@github.com:acme/beta.git")
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-multi-#{System.unique_integer([:positive])}",
+          prefix: "rem#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "acme"}},
+            "repo_paths" => %{"alpha" => repo_a, "beta" => repo_b}
+          }
+        })
+
+      {:ok, _eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "acme/infra#42",
+          repo: "acme/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      start(ws)
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/infra"]
+      [{_, pid}] = ReviewPatrolSupervisor.whereis_all(ws.id)
+      assert Process.alive?(pid)
+      assert ReviewPatrol.state(pid).repo == "acme/infra"
+    end
+
+    test "start_patrol starts an external engagement even when workspace has no repo_paths or merge.config.repo" do
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-bare-#{System.unique_integer([:positive])}",
+          prefix: "reb#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "acme"}}
+          }
+        })
+
+      {:ok, _eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "acme/infra#42",
+          repo: "acme/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      assert {:ok, pid} = start(ws)
+      assert Process.alive?(pid)
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/infra"]
+      assert ReviewPatrol.state(pid).repo == "acme/infra"
+    end
+
+    test "external engagement in a single-repo workspace preserves the configured repo's ws.id key" do
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-single-#{System.unique_integer([:positive])}",
+          prefix: "res#{System.unique_integer([:positive])}",
+          config: %{
+            "merge" => %{
+              "strategy" => "github",
+              "config" => %{"owner" => "octo", "repo" => "widget"}
+            }
+          }
+        })
+
+      open_engagement!(ws, "#1")
+
+      {:ok, _ext} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "other/infra#99",
+          repo: "other/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      assert {:ok, _pid} = start(ws)
+      assert keys_for_workspace(ws.id) == Enum.sort([ws.id, "#{ws.id}:other/infra"])
+      assert is_pid(ReviewPatrolSupervisor.whereis(ws.id))
+    end
+  end
+
+  describe "qualified refs and repo ownership (bd-qvjum0)" do
+    defp gitlab_numeric_ws(repo_paths) do
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-gl-num-#{System.unique_integer([:positive])}",
+          prefix: "rgn#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => repo_paths,
+            "merge" => %{
+              "strategy" => "gitlab",
+              "config" => %{"host" => "gitlab.com", "project_id" => 123}
+            }
+          }
+        })
+
+      ws
+    end
+
+    test "a numeric project_id patrols a qualified ref of its own checkout" do
+      repo = git_repo_with_origin("git@gitlab.com:group/proj.git")
+      ws = gitlab_numeric_ws(%{"proj" => repo})
+      open_engagement!(ws, "group/proj!42")
+
+      assert ReviewPatrol.has_open_engagement?(ws.id, "123")
+      assert {:ok, pid} = start(ws)
+      assert ReviewPatrol.state(pid).repo == "123"
+      assert keys_for_workspace(ws.id) == [ws.id]
+
+      assert {:error, {:already_started, ^pid}} =
+               ReviewPatrolSupervisor.ensure_started(ws, "group/proj!42", issue_repo: "proj")
+    end
+
+    test "a numeric project_id with no readable origin still patrols a qualified ref" do
+      ws = gitlab_numeric_ws(%{"proj" => "/nonexistent/proj"})
+      open_engagement!(ws, "group/proj!42")
+
+      assert ReviewPatrol.has_open_engagement?(ws.id, "123")
+      assert {:ok, pid} = start(ws)
+      assert ReviewPatrol.state(pid).repo == "123"
+    end
+
+    test "a GitLab path no configured project owns gets its own patrol" do
+      repo = git_repo_with_origin("git@gitlab.com:group/proj.git")
+      ws = gitlab_numeric_ws(%{"proj" => repo})
+
+      {:ok, _eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "other/proj!7",
+          repo: "other/proj",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      refute ReviewPatrol.has_open_engagement?(ws.id, "123")
+      assert {:ok, _pid} = ReviewPatrolSupervisor.ensure_started(ws, "other/proj!7")
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:other/proj"]
+    end
+
+    test "a same-named repo under another owner is keyed by its slug and patrolled" do
+      infra = git_repo_with_origin("git@github.com:octo/infra.git")
+      beta = git_repo_with_origin("git@github.com:octo/beta.git")
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "rp-same-name-#{System.unique_integer([:positive])}",
+          prefix: "rsn#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => %{"infra" => infra, "beta" => beta},
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "octo"}}
+          }
+        })
+
+      {:ok, eng} =
+        Ash.create(Archeto.Tasks.Issue, %{
+          title: "ext eng",
+          tracker_type: :none,
+          source_pr: "otherteam/infra#42",
+          repo: "otherteam/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      assert eng.repo == "otherteam/infra"
+      # The return value is the first (engagement-less) configured repo's.
+      start(ws)
+      assert keys_for_workspace(ws.id) == ["#{ws.id}:otherteam/infra"]
+    end
+  end
 end

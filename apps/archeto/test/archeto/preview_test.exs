@@ -356,11 +356,76 @@ defmodule Archeto.PreviewTest do
       assert GitFixture.git!(row.checkout_path, ["remote"]) == ""
     end
 
-    test "no checkout anywhere is a clear error and leaks no lease", ctx do
+    test "refuses a ticket with no work to preview (no worktree, pushed branch, or PR) and leaks no lease",
+         ctx do
       ws = workspace!(ctx, preview_cfg(ctx))
       issue = ticket!(ws)
+      assert {:error, :no_work_to_preview} = Preview.start(issue.id)
+      assert {:conflict, msg} = Preview.error(:no_work_to_preview)
+      assert msg =~ "no work to preview"
+      assert Leases.list() == []
+    end
+
+    test "reports :no_repo_path instead of :no_work_to_preview when repo_paths is missing or nonexistent",
+         ctx do
+      ws =
+        Ash.create!(Workspace, %{
+          name: "preview-bad-path-#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => %{"app" => Path.join(ctx.root, "missing")},
+            "worker" => %{"repos" => %{"app" => %{"preview" => preview_cfg(ctx)}}}
+          }
+        })
+
+      issue = ticket!(ws)
+      assert {:error, {:no_repo_path, "app"}} = Preview.start(issue.id)
+      assert Leases.list() == []
+    end
+
+    test "no checkout anywhere when a PR exists is a clear error and leaks no lease", ctx do
+      ws = workspace!(ctx, preview_cfg(ctx))
+      issue = ticket!(ws) |> Ash.update!(%{pr_ref: "123"})
       assert {:error, {:no_checkout, _}} = Preview.start(issue.id)
       assert Leases.list() == []
+    end
+  end
+
+  describe "overview/1" do
+    test "has_work? reflects worktree, pushed branch, and PR", ctx do
+      ws = workspace!(ctx, preview_cfg(ctx))
+      bare_issue = ticket!(ws)
+      assert %{configured?: true, has_work?: false, row: nil} = Preview.overview(bare_issue.id)
+
+      wt_issue = ticket!(ws)
+      worktree!(ctx, wt_issue)
+      assert %{configured?: true, has_work?: true} = Preview.overview(wt_issue.id)
+
+      pr_issue = ticket!(ws) |> Ash.update!(%{pr_ref: "456"})
+      assert %{configured?: true, has_work?: true} = Preview.overview(pr_issue.id)
+
+      pushed_issue = ticket!(ws)
+      branch = BranchNamer.derive(pushed_issue)
+      GitFixture.git!(ctx.clone, ["checkout", "-q", "-b", branch])
+      GitFixture.commit!(ctx.clone, %{"pushed.txt" => "yes\n"}, "pushed")
+      GitFixture.git!(ctx.clone, ["push", "-q", "origin", branch])
+      GitFixture.git!(ctx.clone, ["checkout", "-q", "main"])
+      GitFixture.git!(ctx.clone, ["branch", "-q", "-D", branch])
+
+      assert %{configured?: true, has_work?: true} = Preview.overview(pushed_issue.id)
+    end
+
+    test "overview/1 stays local-only without running ls-remote while start/2 still checks origin",
+         ctx do
+      ws = workspace!(ctx, preview_cfg(ctx))
+      unfetched_issue = ticket!(ws)
+      branch = BranchNamer.derive(unfetched_issue)
+      GitFixture.git!(ctx.origin, ["branch", branch])
+
+      assert %{configured?: true, has_work?: false, row: nil} =
+               Preview.overview(unfetched_issue.id)
+
+      assert {:ok, %{status: "running", checkout_kind: "remote_head"}} =
+               Preview.start(unfetched_issue.id, wait: true, timeout: 30_000)
     end
   end
 

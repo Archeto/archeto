@@ -542,13 +542,18 @@ defmodule Archeto.NodeAgent.Run do
       dest = Path.join(host, name)
 
       with :ok <- File.mkdir_p(Path.dirname(dest)),
-           :ok <- File.write(dest, bytes) do
+           :ok <- File.write(dest, bytes),
+           :ok <- make_hook_executable(dest, name) do
         {:cont, :ok}
       else
         {:error, reason} -> {:halt, {:error, {:unschedulable, {tag, reason}}}}
       end
     end)
   end
+
+  # GH #1448: git runs a hook only if it is executable.
+  defp make_hook_executable(dest, ".arbiter/git-hooks/" <> _), do: File.chmod(dest, 0o755)
+  defp make_hook_executable(_dest, _name), do: :ok
 
   defp exclude_files(host, names) do
     info = Path.join(host, ".git/info")

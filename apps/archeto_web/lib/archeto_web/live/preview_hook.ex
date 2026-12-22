@@ -15,7 +15,8 @@ defmodule ArchetoWeb.PreviewHook do
       Render with `ArchetoWeb.PreviewPanel.preview_list/1`.
 
   The state is read once the socket is connected (the first, static render
-  shows nothing), and re-read on every preview change.
+  shows nothing), and re-read asynchronously on every preview change and on
+  lifecycle events for the ticket.
 
   Starting runs off the LiveView process (a checkout can take seconds), then
   reports back; the row's own transitions (starting → running / failed) arrive
@@ -26,6 +27,7 @@ defmodule ArchetoWeb.PreviewHook do
   import Phoenix.LiveView, only: [attach_hook: 4, connected?: 1, start_async: 3]
 
   alias Archeto.Preview
+  alias Archeto.Worker.ReviewGate
 
   def on_mount(:ticket, params, _session, socket) do
     task_id = params["task_id"] || params["id"]
@@ -57,27 +59,31 @@ defmodule ArchetoWeb.PreviewHook do
     {:cont, socket}
   end
 
-  # The preview panel is an add-on to pages that have their own data to load;
-  # a failed read here (DB busy, a crashed lookup) must leave the page up and
-  # the panel at its previous state rather than take the LiveView down.
-  defp load(nil, _fallback), do: nil
-
-  defp load(task_id, fallback) do
-    Preview.overview(task_id)
-  rescue
-    _ -> fallback
-  catch
-    :exit, _ -> fallback
-  end
-
-  # First read, off the LiveView process: the page decides when it is ready, a
-  # preview lookup must not hold up (or break) its mount.
+  # Read and reload off the LiveView process: the page decides when it is ready,
+  # and a preview lookup must never block mount or event handling on git/DB.
+  # Trapping exits lets an in-flight DB query finish cleanly if the view closes
+  # mid-read (avoiding a broken sandbox checkout in tests); matching ^view
+  # ensures normal exits from Port/System.cmd inside overview/1 are ignored.
   defp load_async(socket, nil), do: socket
 
   defp load_async(socket, task_id) do
-    if connected?(socket),
-      do: start_async(socket, :preview_load, fn -> Preview.overview(task_id) end),
-      else: socket
+    if connected?(socket) do
+      view = self()
+      start_async(socket, :preview_load, fn -> load_overview_task(view, task_id) end)
+    else
+      socket
+    end
+  end
+
+  defp load_overview_task(view, task_id) do
+    Process.flag(:trap_exit, true)
+    result = Preview.overview(task_id)
+
+    receive do
+      {:EXIT, ^view, _reason} -> exit(:shutdown)
+    after
+      0 -> result
+    end
   end
 
   defp ticket_async(:preview_load, {:ok, overview}, socket),
@@ -120,8 +126,8 @@ defmodule ArchetoWeb.PreviewHook do
   defp ticket_info(:previews_changed, socket) do
     {:halt,
      socket
-     |> assign(:preview, load(socket.assigns.preview_task_id, socket.assigns.preview))
-     |> assign(:preview_busy, false)}
+     |> assign(:preview_busy, false)
+     |> load_async(socket.assigns.preview_task_id)}
   end
 
   defp ticket_info({:preview_start_result, result}, socket) do
@@ -135,7 +141,35 @@ defmodule ArchetoWeb.PreviewHook do
      socket
      |> assign(:preview_busy, false)
      |> assign(:preview_error, error)
-     |> assign(:preview, load(socket.assigns.preview_task_id, socket.assigns.preview))}
+     |> load_async(socket.assigns.preview_task_id)}
+  end
+
+  defp ticket_info(
+         {:task_lifecycle, _event, %{id: id}},
+         %{assigns: %{preview_task_id: id}} = socket
+       )
+       when is_binary(id) do
+    {:cont, load_async(socket, id)}
+  end
+
+  defp ticket_info(
+         {:worker_lifecycle, _event, %{task_id: worker_task_id}},
+         %{assigns: %{preview_task_id: id}} = socket
+       )
+       when is_binary(worker_task_id) and is_binary(id) do
+    if ReviewGate.base_task_id(worker_task_id) == id do
+      {:cont, load_async(socket, id)}
+    else
+      {:cont, socket}
+    end
+  end
+
+  defp ticket_info(
+         {:pull_request, _event, id},
+         %{assigns: %{preview_task_id: id}} = socket
+       )
+       when is_binary(id) do
+    {:cont, load_async(socket, id)}
   end
 
   defp ticket_info(_msg, socket), do: {:cont, socket}

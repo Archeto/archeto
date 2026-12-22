@@ -49,7 +49,8 @@ defmodule ArchetoCli.Cmd.Doctor do
     * core — Phoenix reachable, a workspace exists, the active workspace
       resolves, repos resolve, CLI and server versions match, the last deploy,
       migrations are applied, safe to restart (the scheduler drain state), merge
-      routing, nodes.
+      routing, nodes, and whether a second `archeto` on PATH shadows the
+      installed one (`ArchetoCli.InstallKind`).
     * auth & providers — Claude worker credentials, grok auth, provider
       accounts, tmux (the dashboard login relay), account/workspace quota policy.
     * sandboxes — the agy jail (write jail, escape vectors, hidden reads,
