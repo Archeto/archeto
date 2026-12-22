@@ -1549,7 +1549,12 @@ cgroups; see "On macOS" below for what replaces each.)
    `systemd --user` has adopted, which check 2 alone misses. A dev server
    run from a terminal shares that terminal's scope, so the check is skipped
    there, and a dev server's worker that double-forks gets past checks 2
-   and 3 (see the same-UID limits below);
+   and 3 (see the same-UID limits below). One peer in that cgroup passes: an
+   **ancestor of the server**, i.e. the process that launched it. The desktop
+   app needs this: systemd can run it as a `.service` (XDG autostart, "Start
+   at login") together with the release it starts, and its shell asks for the
+   dashboard sign-in over this socket. Nothing the server spawned, orphaned
+   or not, can be the server's ancestor;
 4. **not inside an Archeto session's scope.** Coordinator, refine and login
    sessions are launched as
    `systemd-run --user --scope --unit=arb-session-<id> … tmux new-session -d`
@@ -1639,12 +1644,16 @@ Linux. The policy, with every check and failure, runs against an injected
 process table in `apps/archeto/test/archeto/mcp/operator_proof_darwin_test.exs`.
 The darwin socket read runs against a stand-in `getopts` in
 `operator_socket_peercred_test.exs`, and the `ps` walk runs against real
-processes and the host's own `ps`. Those real-process cases, and a real
-connection to the socket, are not tagged `:linux`, so the macOS CI job
-(`.github/workflows/macos.yml`) runs them against BSD `ps` and the macOS
-kernel after merge. **Not yet seen on a real Mac:** `arb mcp token mint`
-succeeding from the operator's shell, and the same command refused from
-inside a worker and from a session pane.
+processes and the host's own `ps`. `arb mcp token mint` runs against the real
+listener in
+`apps/archeto_cli/test/archeto_cli/cmd/mcp_operator_socket_test.exs`: a token
+is minted, and a uid that is not the server's is refused. The test VM is both
+ends of that connection, so it names a stand-in server pid. Those real-process
+cases, and the real connections to the socket, are not tagged `:linux`, so the
+macOS CI job (`.github/workflows/macos.yml`) runs them against BSD `ps` and the
+macOS kernel after merge. **Not yet seen on a real Mac:** `arb mcp token mint`
+succeeding from the operator's shell against a launchd-started server, and the
+same command refused from inside a worker and from a session pane.
 
 ### Who mints what, now
 
@@ -1894,6 +1903,30 @@ unset, is no longer coordinator-equivalent.
   the server host.
 * An `arb` older than this release still works from the operator's shell
   only with `ARB_TOKEN` set. Upgrade it alongside the server.
+
+## Related: the MCP token and the repo's own agent config (GitHub #1448)
+
+A spawn's MCP config carries a bearer scope token, so it must never end up in a
+file the repository owns. `info/exclude` does not help there: it has no effect on
+a tracked file.
+
+* **Never overwritten.** When `.mcp.json` is tracked or symlinked, the Claude
+  adapter writes `.arbiter/mcp.json` instead and passes it with `--mcp-config`,
+  which adds to the project's own `mcpServers` rather than replacing them. The
+  Codex adapter writes no file (the server travels as `-c` overrides) and the
+  Gemini adapter reports itself unsupported (the worker uses the `arb` CLI).
+* **Never pushed.** `Archeto.Worker.PushGuard` installs a `pre-push` hook in each
+  worker spawn (through `core.hooksPath` in the spawn's environment only) that
+  refuses a commit adding an injected path or carrying a worker token. The repo's
+  own hooks still run. Where Archeto pushes a worker's commits from the host
+  (`Worktree.push/2`, `PushState`, `BranchSync`, the GitLab adapter's push before
+  opening an MR, the direct merger) it runs the same check first. Two pushes are
+  exempt because they carry no unpublished worker commit: a merge-train car (a
+  `merge-tree` commit of commits already on `origin`) and a visual-baseline
+  refresh (CI's images, committed on a throwaway checkout of the `origin` tip).
+
+The hook stops mistakes, not a hostile process: `git push --no-verify`, or
+unsetting the `GIT_CONFIG_*` variables, skips it.
 
 ## Related: the durable log root is secret-bearing
 

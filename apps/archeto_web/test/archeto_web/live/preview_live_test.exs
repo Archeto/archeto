@@ -8,6 +8,7 @@ defmodule ArchetoWeb.PreviewLiveTest do
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
   alias Archeto.Test.GitFixture
+  alias Archeto.Worker
   alias Archeto.Worker.BranchNamer
   alias Archeto.Worker.Worktree
 
@@ -46,7 +47,7 @@ defmodule ArchetoWeb.PreviewLiveTest do
     {:ok, Map.merge(fx, %{script: script, base: base})}
   end
 
-  defp setup_ticket(ctx, command, preview_extra \\ %{}) do
+  defp setup_ticket(ctx, command, preview_extra \\ %{}, opts \\ []) do
     preview =
       Map.merge(
         %{
@@ -67,10 +68,14 @@ defmodule ArchetoWeb.PreviewLiveTest do
       })
 
     issue = Ash.create!(Issue, %{title: "live preview", workspace_id: ws.id, repo: "app"})
-    branch = BranchNamer.derive(issue)
-    path = Worktree.worktree_path(branch)
-    File.mkdir_p!(Path.dirname(path))
-    GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+
+    if Keyword.get(opts, :worktree, true) do
+      branch = BranchNamer.derive(issue)
+      path = Worktree.worktree_path(branch)
+      File.mkdir_p!(Path.dirname(path))
+      GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+    end
+
     {ws, issue}
   end
 
@@ -86,6 +91,7 @@ defmodule ArchetoWeb.PreviewLiveTest do
   defp settle(view) do
     Enum.each(Preview.list(), &Preview.stop(&1.task_id))
     _ = render(view)
+    render_async(view, ArchetoWeb.Test.Timing.scale(15_000))
     :ok
   end
 
@@ -143,15 +149,174 @@ defmodule ArchetoWeb.PreviewLiveTest do
     refute has_element?(view, "#preview-start-btn")
   end
 
-  test "a start refused by the server says why on the page", %{conn: conn} = ctx do
+  test "backlog and queued tickets with no branch, worktree, or PR show no Preview start button",
+       %{conn: conn} = ctx do
+    {ws, backlog} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    view = mount_task(conn, backlog)
+
+    refute has_element?(view, "#preview-start-btn")
+    assert has_element?(view, "#preview-no-work")
+
+    queued =
+      Ash.create!(Issue, %{
+        title: "queued no work",
+        workspace_id: ws.id,
+        repo: "app",
+        acceptance: "- works"
+      })
+      |> Ash.update!(action: :promote_to_ready)
+
+    assert queued.state == :queued
+    q_view = mount_task(conn, queued)
+    refute has_element?(q_view, "#preview-start-btn")
+    assert has_element?(q_view, "#preview-no-work")
+  end
+
+  test "a ticket with a pushed branch or PR shows the Preview start button",
+       %{conn: conn} = ctx do
+    {ws, pushed} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    branch = BranchNamer.derive(pushed)
+    GitFixture.git!(ctx.clone, ["checkout", "-q", "-b", branch])
+    GitFixture.commit!(ctx.clone, %{"pushed.txt" => "yes\n"}, "pushed")
+    GitFixture.git!(ctx.clone, ["push", "-q", "origin", branch])
+    GitFixture.git!(ctx.clone, ["checkout", "-q", "main"])
+    GitFixture.git!(ctx.clone, ["branch", "-q", "-D", branch])
+
+    view = mount_task(conn, pushed)
+    assert has_element?(view, "#panel-preview #preview-start-btn")
+
+    with_pr =
+      Ash.create!(Issue, %{title: "with pr", workspace_id: ws.id, repo: "app"})
+      |> Ash.update!(%{pr_ref: "77"})
+
+    pr_view = mount_task(conn, with_pr)
+    assert has_element?(pr_view, "#panel-preview #preview-start-btn")
+  end
+
+  test "an existing running or failed preview row still renders with its controls in any ticket state",
+       %{conn: conn} = ctx do
     {_ws, issue} = setup_ticket(ctx, "perl #{ctx.script}")
+    assert {:ok, %{status: "running"}} = Preview.start(issue.id, wait: true, timeout: 30_000)
+
+    # Even if the worktree is gone and the ticket is back in backlog, the running row still renders.
     File.rm_rf!(issue |> BranchNamer.derive() |> Worktree.worktree_path())
     GitFixture.git!(ctx.clone, ["worktree", "prune"])
+    assert issue.state == :backlog
+
     view = mount_task(conn, issue)
+    assert has_element?(view, "#preview-url")
+    assert has_element?(view, "#preview-stop-btn")
+    settle(view)
+
+    # Failed preview row on a ticket with no remaining worktree/branch/PR still renders Retry + Dismiss.
+    {_ws2, failed_issue} = setup_ticket(ctx, "echo fail-log; exit 2")
+
+    assert {:ok, %{status: "failed"}} =
+             Preview.start(failed_issue.id, wait: true, timeout: 30_000)
+
+    File.rm_rf!(failed_issue |> BranchNamer.derive() |> Worktree.worktree_path())
+    GitFixture.git!(ctx.clone, ["worktree", "prune"])
+
+    f_view = mount_task(conn, failed_issue)
+    assert has_element?(f_view, "#preview-error")
+    assert has_element?(f_view, "#preview-log-tail", "fail-log")
+    assert has_element?(f_view, "#preview-start-btn")
+    assert has_element?(f_view, "#preview-dismiss-btn")
+
+    f_view |> element("#preview-dismiss-btn") |> render_click()
+    eventually(f_view, "#preview-no-work")
+    refute has_element?(f_view, "#preview-start-btn")
+    settle(f_view)
+  end
+
+  test "a start refused by the server says why on the page", %{conn: conn} = ctx do
+    {_ws, issue} = setup_ticket(ctx, "perl #{ctx.script}")
+    view = mount_task(conn, issue)
+
+    # Worktree disappears after mount before the user clicks Start.
+    File.rm_rf!(issue |> BranchNamer.derive() |> Worktree.worktree_path())
+    GitFixture.git!(ctx.clone, ["worktree", "prune"])
 
     view |> element("#preview-start-btn") |> render_click()
     eventually(view, "#preview-start-error")
-    assert render(view) =~ "no checkout to preview"
+    assert render(view) =~ "no work to preview"
+    settle(view)
+  end
+
+  test "the worker page hides the preview strip when there is no work, and keeps it for work or an existing row",
+       %{conn: conn} = ctx do
+    {_ws, bare} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    {:ok, _} = Worker.start(task_id: bare.id, repo: "app")
+
+    {:ok, bare_view, _html} = live(conn, ~p"/workers/#{bare.id}")
+    render_async(bare_view, ArchetoWeb.Test.Timing.scale(15_000))
+    refute has_element?(bare_view, "#worker-preview-strip")
+
+    {_ws2, wt_issue} = setup_ticket(ctx, "perl #{ctx.script}")
+    {:ok, _} = Worker.start(task_id: wt_issue.id, repo: "app")
+
+    {:ok, wt_view, _html} = live(conn, ~p"/workers/#{wt_issue.id}")
+    render_async(wt_view, ArchetoWeb.Test.Timing.scale(15_000))
+    assert has_element?(wt_view, "#worker-preview-strip #preview-start-btn")
+
+    assert {:ok, %{status: "running"}} = Preview.start(wt_issue.id, wait: true, timeout: 30_000)
+    File.rm_rf!(wt_issue |> BranchNamer.derive() |> Worktree.worktree_path())
+    GitFixture.git!(ctx.clone, ["worktree", "prune"])
+
+    {:ok, row_view, _html} = live(conn, ~p"/workers/#{wt_issue.id}")
+    render_async(row_view, ArchetoWeb.Test.Timing.scale(15_000))
+    assert has_element?(row_view, "#worker-preview-strip #preview-url")
+    assert has_element?(row_view, "#worker-preview-strip #preview-stop-btn")
+
+    Worker.stop(bare.id)
+    Worker.stop(wt_issue.id)
+    settle(row_view)
+  end
+
+  test "an open ticket page shows #preview-start-btn once work starts via worker or task lifecycle",
+       %{conn: conn} = ctx do
+    {ws, issue} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    view = mount_task(conn, issue)
+
+    assert has_element?(view, "#preview-no-work")
+    refute has_element?(view, "#preview-start-btn")
+
+    branch = BranchNamer.derive(issue)
+    path = Worktree.worktree_path(branch)
+    File.mkdir_p!(Path.dirname(path))
+    GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+
+    send(view.pid, {:worker_lifecycle, :started, %{task_id: "#{issue.id}#impl"}})
+    eventually(view, "#panel-preview #preview-start-btn")
+
+    other = Ash.create!(Issue, %{title: "open pr later", workspace_id: ws.id, repo: "app"})
+    other_view = mount_task(conn, other)
+    assert has_element?(other_view, "#preview-no-work")
+    refute has_element?(other_view, "#preview-start-btn")
+
+    updated = Ash.update!(other, %{pr_ref: "88"})
+    send(other_view.pid, {:task_lifecycle, :updated, updated})
+    eventually(other_view, "#panel-preview #preview-start-btn")
+  end
+
+  test "an open worker page reveals #worker-preview-strip once work starts",
+       %{conn: conn} = ctx do
+    {_ws, bare} = setup_ticket(ctx, "perl #{ctx.script}", %{}, worktree: false)
+    {:ok, _} = Worker.start(task_id: bare.id, repo: "app")
+
+    {:ok, view, _html} = live(conn, ~p"/workers/#{bare.id}")
+    render_async(view, ArchetoWeb.Test.Timing.scale(15_000))
+    refute has_element?(view, "#worker-preview-strip")
+
+    branch = BranchNamer.derive(bare)
+    path = Worktree.worktree_path(branch)
+    File.mkdir_p!(Path.dirname(path))
+    GitFixture.git!(ctx.clone, ["worktree", "add", "-q", "-b", branch, path])
+
+    send(view.pid, {:worker_lifecycle, :started, %{task_id: bare.id}})
+    eventually(view, "#worker-preview-strip #preview-start-btn")
+
+    Worker.stop(bare.id)
     settle(view)
   end
 

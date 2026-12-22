@@ -14,6 +14,7 @@ pub mod port;
 pub mod quit;
 pub mod release_lock;
 pub mod shell;
+pub mod sign_in;
 pub mod single_instance;
 pub mod status_page;
 pub mod supervisor;

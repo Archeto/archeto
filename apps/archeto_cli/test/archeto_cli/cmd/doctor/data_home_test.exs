@@ -47,7 +47,8 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
     )
   end
 
-  defp run(opts), do: DataHome.check(Keyword.put_new(opts, :current_target, nil))
+  defp run(opts),
+    do: DataHome.check(Keyword.merge([current_target: nil, desktop: nil], opts))
 
   test "CLI, plist, systemd unit and server all agree: green", %{tmp_dir: dir} do
     home = Path.join(dir, ".wardmast")
@@ -126,7 +127,8 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
         cli_home: home,
         unit_file: unit!(dir, home),
         server: server(home),
-        current_target: "/other/releases/1.0"
+        current_target: "/other/releases/1.0",
+        desktop: nil
       )
 
     assert r.status == :fail
@@ -256,6 +258,53 @@ defmodule ArchetoCli.Cmd.Doctor.DataHomeTest do
       r = run(cli_home: home, unit_file: unit, server: server(via_link))
       assert r.status == :warn
       refute r.detail =~ "split-brain"
+    end
+  end
+
+  describe "a desktop app release running on this machine (bd-pc2vz2)" do
+    defp release(home), do: %{home: home, pid: 4242, port: 57282}
+
+    test "a CLI that resolved a different home is red, naming both and the variable", %{
+      tmp_dir: dir
+    } do
+      cli = Path.join(dir, ".archeto")
+      app = Path.join(dir, "Application Support/Wardmast")
+
+      r = run(cli_home: cli, unit_file: nil, server: nil, desktop: release(app))
+
+      assert r.status == :fail
+      assert r.detail =~ cli
+      assert r.detail =~ app
+      assert r.detail =~ "57282"
+      assert r.hint =~ "WARDMAST_DATA_HOME"
+      assert r.hint =~ app
+      refute r.hint =~ "install service"
+    end
+
+    test "in the home the CLI resolved: green", %{tmp_dir: dir} do
+      assert %Result{status: :ok} =
+               run(cli_home: dir, unit_file: nil, server: nil, desktop: release(dir))
+    end
+
+    test "reached through a symlink: still one home", %{tmp_dir: dir} do
+      home = Path.join(dir, ".archeto")
+      File.mkdir_p!(home)
+      link = Path.join(dir, "link")
+      File.ln_s!(".archeto", link)
+
+      assert %Result{status: :ok} =
+               run(cli_home: home, unit_file: nil, server: nil, desktop: release(link))
+    end
+
+    test "beside a server that uses the CLI's home: two installs, a warning", %{tmp_dir: dir} do
+      cli = Path.join(dir, ".archeto")
+      app = Path.join(dir, "app")
+
+      r = run(cli_home: cli, unit_file: nil, server: server(cli), desktop: release(app))
+
+      assert r.status == :warn
+      assert r.detail =~ app
+      assert r.hint =~ "WARDMAST_DATA_HOME"
     end
   end
 end

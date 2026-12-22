@@ -450,6 +450,9 @@ classify_runs() {
           # shellcheck disable=SC2086
           set -- $np
           setf "$i" new_pod "$1"; setf "$i" new_run "$6"; setf "$i" class collected_resumed
+          # Tick of the restored checkpoint, sampled as soon as the new pod is seen: the loop carries on
+          # from the restored tail, so the counter file never shows the rewind later.
+          setf "$i" restored_tick "$(read_marker "$1")"
           break
         fi
       fi
@@ -500,6 +503,7 @@ diff_or_empty() {
 # resume point known, fall back to pre-kill - current tick (clamped at 0).
 lost_for() {
   mb=$(fld "$1" marker_before); rp=$(fld "$1" resume_point)
+  is_uint "$rp" || rp=$(fld "$1" restored_tick)
   if is_uint "$rp"; then diff_or_empty "$mb" "$rp"; else diff_or_empty "$mb" "$(fld "$1" marker_after)"; fi
 }
 

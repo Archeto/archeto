@@ -31,7 +31,10 @@ primary:
   # at /etc/arb/ca and ARB_PRIMARY_CA_FILE points at `key`. It applies to the connection to
   # the primary only.
   #   kubectl -n NS create configmap primary-ca --from-file=ca.crt=./ca.pem
+  # `pem` is the bundle inline (`arb node add --cacert FILE` writes it); the chart makes the
+  # ConfigMap itself. Exclusive with secretName/configMapName.
   caBundle:
+    pem: ""
     secretName: ""
     configMapName: ""
     key: ca.crt

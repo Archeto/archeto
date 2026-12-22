@@ -163,6 +163,37 @@ defmodule Archeto.ReviewGate.MergeAuthorization do
   def approved?(_task_id), do: false
 
   @doc """
+  `approved?/1`, and no later `send_back` / `reject` asked for that work to be
+  redone or dropped.
+  """
+  @spec approval_standing?(String.t() | nil) :: boolean()
+  def approval_standing?(task_id) when is_binary(task_id) do
+    case latest_review(task_id) do
+      %{verdict: :approve} = latest ->
+        case latest_answer(task_id, latest) do
+          %{decision: decision} when decision in [:send_back, :reject] -> false
+          _ -> true
+        end
+
+      _ ->
+        false
+    end
+  rescue
+    _ -> false
+  end
+
+  def approval_standing?(_task_id), do: false
+
+  @doc "The head the standing merge-permitting ruling was recorded against, or nil."
+  @spec ruled_head(String.t() | nil) :: String.t() | nil
+  def ruled_head(task_id) do
+    case standing_ruling(task_id) do
+      %{head_sha: sha} when is_binary(sha) and sha != "" -> sha
+      _ -> nil
+    end
+  end
+
+  @doc """
   The ticket's latest reviewer round when it did not approve (REQUEST_CHANGES, a
   timed-out pass), else nil: the round whose findings a merge-permitting ruling
   would leave standing. Fails to nil on a read error.

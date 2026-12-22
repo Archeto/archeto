@@ -8,6 +8,7 @@ defmodule Archeto.Worker.ReviewVerification do
   by `Archeto.Worker.route_reviewer_completion/1`) did not.
   """
 
+  @verification_full ~r/^\s*VERIFICATION:\s*FULL\b/im
   @verification_partial ~r/^\s*VERIFICATION:\s*PARTIAL\b/im
 
   # A single per-criterion line of the CRITERIA breakdown (bd-4yhv4x): a list
@@ -17,6 +18,13 @@ defmodule Archeto.Worker.ReviewVerification do
   # `[MET]` (the `M`-first branch fails on the leading `N`).
   @criteria_line ~r/^\s*(?:[-*]|\d+[.)])\s*\[\s*(MET|NOT\s+MET|N\/?A|DEFERRED)\s*\]/im
   @criteria_unmet ~r/^\s*(?:[-*]|\d+[.)])\s*\[\s*NOT\s+MET\s*\]/im
+
+  @doc "Whether a verdict's findings text explicitly declares `VERIFICATION: FULL` (and not `PARTIAL`)."
+  @spec full?(String.t() | nil) :: boolean()
+  def full?(findings) when is_binary(findings),
+    do: Regex.match?(@verification_full, findings) and not partial?(findings)
+
+  def full?(_), do: false
 
   @doc "Whether a verdict's findings text discloses `VERIFICATION: PARTIAL`."
   @spec partial?(String.t() | nil) :: boolean()

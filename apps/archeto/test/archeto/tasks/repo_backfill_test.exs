@@ -98,6 +98,26 @@ defmodule Archeto.Tasks.RepoBackfillTest do
       assert report.null_repo_count == 0
       assert report.issue_ids == []
     end
+
+    test "ignores review_only engagements with repo unset" do
+      ws = ws!("ext-eng", %{"repo_paths" => %{"tonic" => "/srv/tonic"}})
+
+      {:ok, eng} =
+        Ash.create(Issue, %{
+          title: "Review engagement",
+          tracker_type: :none,
+          review_only: true,
+          source_pr: "octo/infra#42",
+          workspace_id: ws.id
+        })
+
+      assert eng.repo == nil
+
+      report = report_for(RepoBackfill.plan(), ws)
+
+      assert report.null_repo_count == 0
+      assert report.issue_ids == []
+    end
   end
 
   describe "apply!/1" do

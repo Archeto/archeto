@@ -28,6 +28,7 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
       schema = Jason.decode!(File.read!(Path.join(@chart, "values.schema.json")))
 
       assert values["primary"]["caBundle"] == %{
+               "pem" => "",
                "secretName" => "",
                "configMapName" => "",
                "key" => "ca.crt"
@@ -465,6 +466,28 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
                )
 
       assert out =~ "not both"
+    end
+
+    test "primary.caBundle.pem renders a ConfigMap, mounts it, and excludes secretName/configMapName" do
+      sets = @direct ++ ["primary.caBundle.pem=-----BEGIN CERTIFICATE-----"]
+      docs = render!(sets)
+
+      cm = find!(docs, "ConfigMap", "wardmast-primary-ca")
+      assert cm["data"]["ca.crt"] =~ "BEGIN CERTIFICATE"
+
+      spec =
+        find!(docs, "Deployment", "wardmast-controller") |> get_in(["spec", "template", "spec"])
+
+      assert %{"configMap" => %{"name" => "wardmast-primary-ca"}} =
+               Enum.find(spec["volumes"], &(&1["name"] == "primary-ca"))
+
+      controller = Enum.find(spec["containers"], &(&1["name"] == "controller"))
+      assert Enum.any?(controller["env"], &(&1["value"] == "/etc/arb/ca/ca.crt"))
+
+      for other <- ["primary.caBundle.secretName=a", "primary.caBundle.configMapName=b"] do
+        assert {:error, out} = helm_template(sets ++ [other])
+        assert out =~ "exclusive"
+      end
     end
 
     test "controller egress: API-server ports and the primary port are configurable" do

@@ -14,7 +14,7 @@ The full core, on one machine, for one person, self-hosted. It includes:
 - **Dashboard and desktop app**: in your browser, or the app for macOS and Linux.
 - **CLI**: the `archeto` command line.
 - **MCP tools**: for a coordinator agent that drives Archeto.
-- **Trackers**: GitHub and GitLab, plus one enterprise tracker workspace (Jira, Linear or Shortcut).
+- **Trackers**: one active tracker of any kind (GitHub, GitLab, Jira, Linear or Shortcut).
 
 ## Pro (coming soon)
 
@@ -22,7 +22,7 @@ For one developer who goes beyond one box:
 
 - **Remote execution**: workers on other machines or Kubernetes. Included in current releases as a preview; becomes Pro when the paid tier ships.
 - **Account pools**: pool several provider accounts for one set of workers.
-- **More tracker workspaces**: beyond the free enterprise tracker workspace.
+- **More than one active tracker**: the free tier includes one active tracker of any kind.
 
 ## Team (coming soon)
 

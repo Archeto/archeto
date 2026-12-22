@@ -145,7 +145,7 @@ defmodule Archeto.GitHub.IdleFloorTest do
   # observable without sleeping through real minutes.
   defp start_clocked_poller(opts) do
     {:ok, clock} = Agent.start_link(fn -> DateTime.utc_now() end)
-    on_exit(fn -> if Process.alive?(clock), do: Agent.stop(clock) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(clock) end)
 
     poller = start_poller(Keyword.merge([clock_fun: fn -> Agent.get(clock, & &1) end], opts))
     advance = fn ms -> Agent.update(clock, &DateTime.add(&1, ms, :millisecond)) end

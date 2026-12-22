@@ -54,7 +54,7 @@ defmodule Archeto.Worker.Image.BuilderTest do
   # records the Containerfile it was given and (optionally) waits for the test.
   defp start_fake(test_pid, opts \\ []) do
     {:ok, agent} = Agent.start_link(fn -> %{tags: MapSet.new(opts[:tags] || []), builds: []} end)
-    on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
     gate? = Keyword.get(opts, :gate, false)
     fail? = Keyword.get(opts, :fail, false)
 

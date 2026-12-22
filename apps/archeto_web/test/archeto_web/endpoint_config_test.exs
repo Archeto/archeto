@@ -135,4 +135,51 @@ defmodule ArchetoWeb.EndpointConfigTest do
       assert read_dev_http_ip() == {0, 0, 0, 0, 0, 0, 0, 1}
     end
   end
+
+  describe "pro waitlist config and ARCHETO_PRO_WAITLIST_URL override" do
+    setup do
+      previous = System.get_env("ARCHETO_PRO_WAITLIST_URL")
+      secret = System.get_env("SECRET_KEY_BASE")
+      System.put_env("SECRET_KEY_BASE", secret || "test-secret-key-base")
+
+      on_exit(fn ->
+        if previous,
+          do: System.put_env("ARCHETO_PRO_WAITLIST_URL", previous),
+          else: System.delete_env("ARCHETO_PRO_WAITLIST_URL")
+
+        if secret,
+          do: System.put_env("SECRET_KEY_BASE", secret),
+          else: System.delete_env("SECRET_KEY_BASE")
+      end)
+
+      :ok
+    end
+
+    test "config/config.exs ships the published Tally waitlist URL by default" do
+      config = Config.Reader.read!("../../config/config.exs", env: :prod)
+      assert get_in(config, [:archeto, :pro_waitlist_url]) == "https://tally.so/r/0VMg0B"
+    end
+
+    test "runtime.exs leaves :pro_waitlist_url untouched when ARCHETO_PRO_WAITLIST_URL is unset" do
+      System.delete_env("ARCHETO_PRO_WAITLIST_URL")
+      config = Config.Reader.read!("../../config/runtime.exs", env: :prod)
+      refute Keyword.has_key?(Keyword.get(config, :archeto, []), :pro_waitlist_url)
+    end
+
+    test "runtime.exs overrides :pro_waitlist_url when ARCHETO_PRO_WAITLIST_URL is set" do
+      System.put_env("ARCHETO_PRO_WAITLIST_URL", "https://example.org/custom-waitlist")
+      config = Config.Reader.read!("../../config/runtime.exs", env: :prod)
+
+      assert get_in(config, [:archeto, :pro_waitlist_url]) ==
+               "https://example.org/custom-waitlist"
+    end
+
+    test "runtime.exs clears :pro_waitlist_url to nil when ARCHETO_PRO_WAITLIST_URL is blank" do
+      for blank <- ["", "   "] do
+        System.put_env("ARCHETO_PRO_WAITLIST_URL", blank)
+        config = Config.Reader.read!("../../config/runtime.exs", env: :prod)
+        assert Keyword.fetch!(Keyword.fetch!(config, :archeto), :pro_waitlist_url) == nil
+      end
+    end
+  end
 end
