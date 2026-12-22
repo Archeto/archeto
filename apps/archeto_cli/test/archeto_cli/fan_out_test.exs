@@ -71,9 +71,10 @@ defmodule ArchetoCli.FanOutTest do
       assert FanOut.check(16, warn: 16, max: 64) == :ok
     end
 
-    test "warns above the soft threshold, pointing at arb batch" do
+    test "warns above the soft threshold, pointing at batch without a binary name" do
       assert {:warn, msg} = FanOut.check(17, warn: 16, max: 64)
-      assert msg =~ "arb batch"
+      assert msg =~ "`batch` command"
+      refute msg =~ "arb batch"
     end
 
     test "refuses above the hard ceiling" do
@@ -110,11 +111,11 @@ defmodule ArchetoCli.FanOutTest do
       Process.put(:bd2_fanout_count, 100)
       {_out, err, code} = capture(fn -> ArchetoCli.Main.main(["where"]) end)
       assert code == 1
-      assert err =~ "arb batch"
+      assert err =~ "`batch` command"
 
       {_out, err, code} = capture(fn -> ArchetoCli.Main.main(["where", "--allow-fanout"]) end)
       assert code == 0
-      assert err =~ "arb batch"
+      assert err =~ "`batch` command"
     end
 
     test "leading --force and repeated --allow-fanout lift the refusal" do

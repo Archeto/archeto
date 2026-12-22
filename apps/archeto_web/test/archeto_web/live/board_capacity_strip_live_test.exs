@@ -260,7 +260,7 @@ defmodule ArchetoWeb.BoardCapacityStripLiveTest do
 
       panel = lv |> element("#node-chip-box-panel") |> render()
       assert panel =~ "4 of 4"
-      assert panel =~ "arb node set"
+      assert panel =~ "archeto node set"
     end
 
     test "a self-derated machine shows offered vs cap, its reading and why (bd-6w7usy)", %{

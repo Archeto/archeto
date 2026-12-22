@@ -202,8 +202,8 @@ defmodule ArchetoCli.Cmd.SessionTest do
       {out, _err, code} = capture(fn -> Session.run(["--help"]) end)
 
       assert code == 0
-      assert out =~ "arb session list"
-      assert out =~ "arb session attach"
+      assert out =~ "archeto session list"
+      assert out =~ "archeto session attach"
     end
   end
 end

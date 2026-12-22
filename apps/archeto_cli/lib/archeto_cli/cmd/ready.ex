@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Ready do
   @moduledoc """
-  `arb ready [--all] [--json]` — list issues ready to work on
+  `archeto ready [--all] [--json]` — list issues ready to work on
   (`GET /api/issues/ready`).
 
   By default filters to the selected workspace (`-w` or `ARB_WORKSPACE`, id or

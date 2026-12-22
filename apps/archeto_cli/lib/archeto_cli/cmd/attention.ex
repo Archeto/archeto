@@ -1,15 +1,15 @@
 defmodule ArchetoCli.Cmd.Attention do
   @moduledoc """
-  `arb attention` — the attention queue: every open ticket that needs someone,
+  `archeto attention` — the attention queue: every open ticket that needs someone,
   oldest first, from `GET /api/attention` (`Archeto.Tasks.Attention.items/1`,
   the same list the `coordinator_inbox` MCP tool carries).
 
   Usage:
 
-      arb attention [--owner coordinator|operator] [--workspace <id|name>] [--json]
+      archeto attention [--owner coordinator|operator] [--workspace <id|name>] [--json]
 
   With no `--owner`, both owners' items are listed. With no workspace
-  (`--workspace`, `-w`, `ARB_WORKSPACE`) every workspace is listed. `arb prime`'s
+  (`--workspace`, `-w`, `ARB_WORKSPACE`) every workspace is listed. `archeto prime`'s
   Needs-attention section reads the same route.
 
   Line format:
@@ -30,7 +30,7 @@ defmodule ArchetoCli.Cmd.Attention do
         )
 
       if rest != [],
-        do: Output.die("arb attention takes no arguments (got #{Enum.join(rest, " ")})")
+        do: Output.die("archeto attention takes no arguments (got #{Enum.join(rest, " ")})")
 
       params =
         []

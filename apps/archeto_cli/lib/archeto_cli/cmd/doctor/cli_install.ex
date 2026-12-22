@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.CliInstall do
   @moduledoc """
-  `arb doctor`'s "cli on PATH" check: how the `archeto` the shell runs was
+  `archeto doctor`'s "cli on PATH" check: how the `archeto` the shell runs was
   installed, and whether another copy shadows it or is shadowed by it
   (`ArchetoCli.InstallKind`). Two copies mean updating one (`brew upgrade`,
   say) may change nothing that runs, so that is a `:warn`.

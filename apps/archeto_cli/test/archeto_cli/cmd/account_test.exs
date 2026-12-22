@@ -1270,7 +1270,7 @@ defmodule ArchetoCli.Cmd.AccountTest do
   test "--help prints the moduledoc" do
     {out, _err, exit_code} = capture(fn -> Account.run(["--help"]) end)
     assert exit_code == 0
-    assert out =~ "arb account"
+    assert out =~ "archeto account"
     assert out =~ "merge"
   end
 

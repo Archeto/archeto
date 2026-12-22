@@ -2,16 +2,16 @@ defmodule ArchetoCli.Cmd.Breaker do
   @moduledoc """
   Shared circuit-breaker subcommands (bd-5jr49o):
 
-      arb breaker list [--workspace W] [--kind K] [--open]
+      archeto breaker list [--workspace W] [--kind K] [--open]
                                         — show live breaker state plus the
                                           registry of every gated call site
-      arb breaker reset <signature>     — close one tripped breaker
-      arb breaker reset --all [--workspace W] [--kind K] [--confirm-all]
+      archeto breaker reset <signature>     — close one tripped breaker
+      archeto breaker reset --all [--workspace W] [--kind K] [--confirm-all]
                                         — close every breaker in a scope;
                                           with neither --workspace nor --kind
                                           it is installation-wide and needs
                                           --confirm-all
-      arb breaker reset --auth-hold <provider>
+      archeto breaker reset --auth-hold <provider>
                                         — clear a provider's auth hold
                                           (claude / codex / gemini)
 
@@ -62,8 +62,8 @@ defmodule ArchetoCli.Cmd.Breaker do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "arb: unknown breaker subcommand")
-    IO.puts(:stderr, "Run `arb breaker --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown breaker subcommand")
+    IO.puts(:stderr, "Run `archeto breaker --help` for usage.")
     Output.halt(2)
   end
 
@@ -84,7 +84,7 @@ defmodule ArchetoCli.Cmd.Breaker do
   end
 
   defp all_body(args, opts) do
-    if args != [], do: Output.die("arb breaker reset: pass a signature or --all, not both")
+    if args != [], do: Output.die("archeto breaker reset: pass a signature or --all, not both")
 
     %{all: true}
     |> put_workspace(opts)
@@ -108,8 +108,8 @@ defmodule ArchetoCli.Cmd.Breaker do
 
         true ->
           Output.die(
-            "arb breaker reset needs a signature, or --all",
-            "Run `arb breaker list` to see the signatures currently tripped."
+            "archeto breaker reset needs a signature, or --all",
+            "Run `archeto breaker list` to see the signatures currently tripped."
           )
       end
 
@@ -186,7 +186,7 @@ defmodule ArchetoCli.Cmd.Breaker do
         IO.puts("      #{s["source"]}: #{s["summary"]}")
       end)
 
-      IO.puts("      arb breaker reset --auth-hold #{e["provider"]}")
+      IO.puts("      archeto breaker reset --auth-hold #{e["provider"]}")
     end)
   end
 
@@ -205,7 +205,7 @@ defmodule ArchetoCli.Cmd.Breaker do
         end
 
       IO.puts("  [#{state}] #{h["provider"]}  #{h["deaths"]}/#{h["threshold"]} auth deaths")
-      if h["open"], do: IO.puts("      arb breaker reset --auth-hold #{h["provider"]}")
+      if h["open"], do: IO.puts("      archeto breaker reset --auth-hold #{h["provider"]}")
     end)
   end
 

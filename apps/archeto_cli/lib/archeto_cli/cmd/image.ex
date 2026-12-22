@@ -2,18 +2,18 @@ defmodule ArchetoCli.Cmd.Image do
   @moduledoc """
   Worker images for the podman sandbox backend (bd-9r5jdt):
 
-      arb image list [--json]
+      archeto image list [--json]
                                   Archeto's local dev images (one shared base
                                   plus a toolchain layer per distinct Erlang /
                                   Elixir / Node tuple) and the base-image
                                   digest pins
-      arb image build <repo> [--workspace W] [--json]
+      archeto image build <repo> [--workspace W] [--json]
                                   plan <repo>'s image from its DEFAULT BRANCH
                                   and build whatever is missing (single-flight;
                                   returns once the tag exists)
-      arb image refresh [--json]  re-resolve every base-image pin now (the
+      archeto image refresh [--json]  re-resolve every base-image pin now (the
                                   weekly refresh does this on its own) and prune
-      arb image prune [--json]    remove stale tags (the newest two per image
+      archeto image prune [--json]    remove stale tags (the newest two per image
                                   name stay)
 
   Tags are content hashes (`localhost/arbiter-dev/<name>:<hash12>`): a changed
@@ -47,8 +47,8 @@ defmodule ArchetoCli.Cmd.Image do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "arb: unknown image subcommand")
-    IO.puts(:stderr, "Run `arb image --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown image subcommand")
+    IO.puts(:stderr, "Run `archeto image --help` for usage.")
     Output.halt(2)
   end
 
@@ -62,8 +62,11 @@ defmodule ArchetoCli.Cmd.Image do
   defp build(args, opts, mode) do
     repo =
       case List.first(args) do
-        nil -> Output.die("arb image build needs a repo", "Run `arb repo list` for the names.")
-        repo -> repo
+        nil ->
+          Output.die("archeto image build needs a repo", "Run `archeto repo list` for the names.")
+
+        repo ->
+          repo
       end
 
     body =
@@ -92,11 +95,11 @@ defmodule ArchetoCli.Cmd.Image do
 
   defp print_list(body) do
     unless body["podman"],
-      do: IO.puts("podman is not installed on this host (`arb server doctor`).")
+      do: IO.puts("podman is not installed on this host (`archeto server doctor`).")
 
     case body["images"] || [] do
       [] ->
-        IO.puts("No worker images built yet. Build one with `arb image build <repo>`.")
+        IO.puts("No worker images built yet. Build one with `archeto image build <repo>`.")
 
       images ->
         IO.puts("WORKER IMAGES")
@@ -128,7 +131,7 @@ defmodule ArchetoCli.Cmd.Image do
     end)
 
     refreshed = body["refreshed_at"] || "never"
-    due = if body["refresh_due"], do: "  — refresh is DUE (`arb image refresh`)", else: ""
+    due = if body["refresh_due"], do: "  — refresh is DUE (`archeto image refresh`)", else: ""
     IO.puts("  last refresh: #{refreshed}#{due}")
   end
 

@@ -3281,7 +3281,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                 <ArchetoWeb.CoreComponents.Feedback.empty_state
                   :if={@load_state.runs == :ok and @visible_runs == []}
                   icon="hero-cpu-chip"
-                  detail={"arb dispatch #{@task_id}"}
+                  detail={"#{Archeto.Brand.cli()} dispatch #{@task_id}"}
                 >
                   No runs of this kind on this ticket yet.
                 </ArchetoWeb.CoreComponents.Feedback.empty_state>
@@ -3489,7 +3489,7 @@ defmodule ArchetoWeb.TaskDetailLive do
                       No {@worker_label} running for this {@issue_label}.
                     </p>
                     <code class="text-[11px] text-[var(--text-label)]">
-                      arb dispatch {@task_id}
+                      {Archeto.Brand.cli()} dispatch {@task_id}
                     </code>
                   </div>
                 </div>
@@ -3529,11 +3529,11 @@ defmodule ArchetoWeb.TaskDetailLive do
                     Merged, but nothing has run the new code yet. Restart the server, observe
                     the new path once, then record what you saw:
                   </p>
-                  <code class="block text-[11px] text-[var(--text-label)]" phx-no-curly-interpolation>
-                    arb ticket verify {@task_id} --observed "&lt;evidence&gt;"
+                  <code class="block text-[11px] text-[var(--text-label)]">
+                    {Archeto.Brand.cli()} ticket verify {@task_id} --observed "&lt;evidence&gt;"
                   </code>
-                  <code class="block text-[11px] text-[var(--text-label)]" phx-no-curly-interpolation>
-                    arb ticket verify {@task_id} --failed "&lt;evidence&gt;"
+                  <code class="block text-[11px] text-[var(--text-label)]">
+                    {Archeto.Brand.cli()} ticket verify {@task_id} --failed "&lt;evidence&gt;"
                   </code>
                 </div>
               </.panel>
@@ -4718,7 +4718,7 @@ defmodule ArchetoWeb.TaskDetailLive do
         class="pl-6 text-[11px] text-[var(--text-secondary)]"
       >
         merged; waiting on someone to verify it — it no longer blocks this ticket.
-        <code class="ml-1 text-[10.5px]">arb ticket verify {@entry.issue_id}</code>
+        <code class="ml-1 text-[10.5px]">{Archeto.Brand.cli()} ticket verify {@entry.issue_id}</code>
       </p>
       <details
         :if={present?(@entry.edge.notes) || present?(@entry.edge.created_by)}

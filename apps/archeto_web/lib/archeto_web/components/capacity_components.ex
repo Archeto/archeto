@@ -177,7 +177,7 @@ defmodule ArchetoWeb.CapacityComponents do
         {sensed_line(@machine)}
       </p>
       <p class="m-0 text-[10.5px] text-[var(--text-label)] font-[family-name:var(--font-mono)]">
-        Change its cap with `arb node set {@machine.name} --max-workers N`.
+        Change its cap with `{Archeto.Brand.cli()} node set {@machine.name} --max-workers N`.
       </p>
     </.info_popup>
     """

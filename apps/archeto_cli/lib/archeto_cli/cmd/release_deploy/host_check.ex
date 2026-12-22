@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.HostCheck do
   @moduledoc """
-  Pre-download guard for `arb server deploy`: is *this* machine somewhere the
+  Pre-download guard for `archeto server deploy`: is *this* machine somewhere the
   server can be deployed?
 
   The deploy installs under the local data home and restarts whatever serves the
@@ -40,7 +40,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.HostCheck do
       :ok
     else
       {:error, "this host (#{os}/#{arch}) cannot run the published server release",
-       "Only Linux and macOS (arm64, x86_64) releases are published. Run `arb server deploy` on the machine that " <>
+       "Only Linux and macOS (arm64, x86_64) releases are published. Run `archeto server deploy` on the machine that " <>
          "hosts the server (e.g. over ssh), not on a workstation that merely talks to it."}
     end
   end

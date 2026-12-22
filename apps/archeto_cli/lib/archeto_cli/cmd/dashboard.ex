@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Dashboard do
   @moduledoc """
-  `arb dashboard login [--json]` — sign the browser in to the dashboard.
+  `archeto dashboard login [--json]` — sign the browser in to the dashboard.
 
   The dashboard has no address bypass (a request proxied by `tailscale serve`
   arrives from 127.0.0.1), so every browser needs a login. This mints a
@@ -33,7 +33,7 @@ defmodule ArchetoCli.Cmd.Dashboard do
 
       case rest do
         ["login" | _] -> login(mode)
-        _ -> Output.die("usage: arb dashboard login [--json]")
+        _ -> Output.die("usage: archeto dashboard login [--json]")
       end
     end
   end

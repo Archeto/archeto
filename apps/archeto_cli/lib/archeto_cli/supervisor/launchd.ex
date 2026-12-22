@@ -29,7 +29,7 @@ defmodule ArchetoCli.Supervisor.Launchd do
 
   Not available, reported rather than faked: logrotate timers and
   `arb-session-*` scopes (a systemd concept). A LaunchAgent starts at login;
-  for start-at-boot use the LaunchDaemon (`arb install service --system`).
+  for start-at-boot use the LaunchDaemon (`archeto install service --system`).
   """
 
   @behaviour ArchetoCli.Supervisor
@@ -278,7 +278,7 @@ defmodule ArchetoCli.Supervisor.Launchd do
       end
     else
       {:error, "#{Plist.label()} is not loaded and #{plist_path()} does not exist",
-       "Run `arb install service` to install it."}
+       "Run `archeto install service` to install it."}
     end
   end
 

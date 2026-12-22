@@ -81,7 +81,7 @@ defmodule ArchetoWeb.UpdatePodModeTest do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#update-deploy-button", "Update to v99.0.0")
-    assert has_element?(view, "#update-deploy-command", "arb server deploy")
+    assert has_element?(view, "#update-deploy-command", "archeto server deploy")
     refute has_element?(view, "#update-helm-command")
     refute has_element?(view, "#update-helm-copy")
   end

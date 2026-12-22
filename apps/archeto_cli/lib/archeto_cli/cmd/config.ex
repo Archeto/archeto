@@ -1,12 +1,12 @@
 defmodule ArchetoCli.Cmd.Config do
   @moduledoc """
-  `arb config` — safe, field-level access to a workspace's `config` JSON.
+  `archeto config` — safe, field-level access to a workspace's `config` JSON.
 
-      arb config get      [dotted.key] [--workspace W] [--json]
-      arb config set      <dotted.key> <value> [--workspace W] [--force]
-      arb config unset    <dotted.key>         [--workspace W] [--force]
-      arb config overview                       [--workspace W] [--json]
-      arb config schema                         full config key reference
+      archeto config get      [dotted.key] [--workspace W] [--json]
+      archeto config set      <dotted.key> <value> [--workspace W] [--force]
+      archeto config unset    <dotted.key>         [--workspace W] [--force]
+      archeto config overview                       [--workspace W] [--json]
+      archeto config schema                         full config key reference
 
   `schema` prints a comprehensive reference of every top-level config key
   (tracker, merge, agent/review_agent, security, routing, review/review_gate,
@@ -24,26 +24,26 @@ defmodule ArchetoCli.Cmd.Config do
 
   Until this command, the only ways to change config were `PATCH /api/workspaces/:id`
   (replace-the-whole-map semantics — a partial patch silently clobbered sibling
-  keys) or raw SQL. `arb config set` and `arb config unset` go through
+  keys) or raw SQL. `archeto config set` and `archeto config unset` go through
   `PATCH /api/workspaces/:id/config`, which **deep-merges** into the existing
   config so siblings are preserved.
 
   ## Value parsing
 
-  `arb config set <key> <value>` decodes the value as JSON (the rule `arb
+  `archeto config set <key> <value>` decodes the value as JSON (the rule `arb
   settings set` uses too) and falls back to the raw string when it is not JSON:
 
     * `true` / `false` / `null`       → boolean / JSON null (use `unset` to remove)
     * a number                        → integer / float
     * `{...}` / `[...]`               → JSON object / array
     * a *quoted* string `'"true"'`    → that string, so `true`, `5` etc. can be
-      stored as text: `arb config set feature.flag '"true"'`
+      stored as text: `archeto config set feature.flag '"true"'`
     * anything else                   → the string as typed
 
   ## Key syntax
 
   Keys are dotted. A literal dot in a segment (a repo name) is written `\\.`:
-  `arb config set 'repo_paths.my\\.repo' /srv/my.repo`.
+  `archeto config set 'repo_paths.my\\.repo' /srv/my.repo`.
 
   ## Guardrails
 
@@ -51,7 +51,7 @@ defmodule ArchetoCli.Cmd.Config do
   too); the CLI only forwards `--force`:
 
     * top-level `secret*` / `credentials*` keys are refused — use
-      `arb workspace secret` (secrets are stored encrypted, never in config)
+      `archeto workspace secret` (secrets are stored encrypted, never in config)
     * a write that newly empties `repo_paths`, or sets `tracker.type != "none"`
       with `tracker.config` missing/empty, is refused unless `--force`
     * `unset` of an absent key is a no-op success
@@ -149,7 +149,7 @@ defmodule ArchetoCli.Cmd.Config do
       case args do
         [k, v] -> {canonical_key(k), v}
         [k | rest] when rest != [] -> {canonical_key(k), Enum.join(rest, " ")}
-        [_] -> Output.die("config set requires a value: arb config set <key> <value>")
+        [_] -> Output.die("config set requires a value: archeto config set <key> <value>")
         [] -> Output.die("config set requires <key> <value>")
       end
 
@@ -179,7 +179,7 @@ defmodule ArchetoCli.Cmd.Config do
     key =
       case args do
         [k] -> canonical_key(k)
-        [] -> Output.die("config unset requires a key: arb config unset <key>")
+        [] -> Output.die("config unset requires a key: archeto config unset <key>")
         _ -> Output.die("config unset takes exactly one argument: the dotted key")
       end
 
@@ -280,7 +280,7 @@ defmodule ArchetoCli.Cmd.Config do
   # The safety rails live on the server; this is only the overwrite prompt.
   defp confirm_or_die!(before, after_, force, label) do
     if destructive?(before, after_) and not force do
-      IO.puts(:stderr, "arb config #{label}:")
+      IO.puts(:stderr, "archeto config #{label}:")
       IO.puts(:stderr, Formatter.diff(before, after_))
       IO.puts(:stderr, "")
       IO.puts(:stderr, "this overwrites an existing value. Re-run with --force to apply.")

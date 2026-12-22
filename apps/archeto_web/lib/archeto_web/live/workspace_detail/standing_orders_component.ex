@@ -76,7 +76,7 @@ defmodule ArchetoWeb.WorkspaceDetail.StandingOrdersComponent do
       <.rows>
         <.setting_row
           name="Standing orders"
-          consequence="surfaced in arb prime, the coordinator's briefing — never injected into any worker prompt"
+          consequence={"surfaced in #{Archeto.Brand.cli()} prime, the coordinator's briefing — never injected into any worker prompt"}
         >
           <:below>
             <ul :if={@orders != []} id="standing-orders" class={list_class()}>
@@ -98,7 +98,7 @@ defmodule ArchetoWeb.WorkspaceDetail.StandingOrdersComponent do
               icon="hero-clipboard-document-check"
               detail="standing_orders is empty"
             >
-              No standing orders — arb prime shows the default briefing only.
+              No standing orders — {Archeto.Brand.cli()} prime shows the default briefing only.
             </Feedback.empty_state>
 
             <.form

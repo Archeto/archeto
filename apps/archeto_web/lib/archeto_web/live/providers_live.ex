@@ -957,7 +957,7 @@ defmodule ArchetoWeb.ProvidersLive do
           <div :if={@providers_loaded? and @rows == []} id="providers-empty">
             <ArchetoWeb.CoreComponents.Feedback.empty_state
               icon="hero-key"
-              detail="arb account create <provider> <slug>, or New account above"
+              detail={"#{Archeto.Brand.cli()} account create <provider> <slug>, or New account above"}
             >
               No provider accounts yet.
             </ArchetoWeb.CoreComponents.Feedback.empty_state>

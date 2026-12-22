@@ -375,7 +375,7 @@ defmodule ArchetoWeb.Api.WorkerController do
     do:
       {"no repos configured — add at least one repo to your workspace config " <>
          "(repo_paths) or application env (:archeto, :repo_paths), " <>
-         "or pass a repo explicitly: `arb ticket dispatch #{task_id} <repo>`",
+         "or pass a repo explicitly: `#{Archeto.Brand.cli()} ticket dispatch #{task_id} <repo>`",
        %{task_id: task_id}}
 
   defp refusal_text({:repo_not_found, repo}, task_id, _verb),
@@ -386,7 +386,8 @@ defmodule ArchetoWeb.Api.WorkerController do
   defp refusal_text({:ambiguous_repo, repos}, task_id, _verb),
     do:
       {"multiple repos available (#{Enum.join(repos, ", ")}) — specify one: " <>
-         "`arb ticket dispatch #{task_id} <repo>`", %{task_id: task_id, available_repos: repos}}
+         "`#{Archeto.Brand.cli()} ticket dispatch #{task_id} <repo>`",
+       %{task_id: task_id, available_repos: repos}}
 
   # The server is applying schema changes: transient, so a 503 `busy`.
   defp refusal_text({:pending_migrations, count}, task_id, _verb),
@@ -405,16 +406,17 @@ defmodule ArchetoWeb.Api.WorkerController do
   defp refusal_text(:no_outpost, task_id, _verb),
     do:
       {"no preserved worktree for this task — nothing to resume; start fresh with " <>
-         "`arb dispatch #{task_id}`", %{task_id: task_id}}
+         "`#{Archeto.Brand.cli()} dispatch #{task_id}`", %{task_id: task_id}}
 
   defp refusal_text(:no_session, task_id, _verb),
     do:
       {"no prior Claude session recorded for this task — nothing to resume at the " <>
-         "session level; start fresh with `arb dispatch #{task_id}`", %{task_id: task_id}}
+         "session level; start fresh with `#{Archeto.Brand.cli()} dispatch #{task_id}`",
+       %{task_id: task_id}}
 
   defp refusal_text(:repo_unknown, task_id, _verb),
     do:
-      {"could not resolve the repo for this task; pass it explicitly: `arb worker resume <task> <repo>`",
+      {"could not resolve the repo for this task; pass it explicitly: `#{Archeto.Brand.cli()} worker resume <task> <repo>`",
        %{task_id: task_id}}
 
   defp refusal_text({:worker_active, status}, task_id, _verb),

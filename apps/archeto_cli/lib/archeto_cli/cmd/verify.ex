@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Verify do
   @moduledoc """
-  `arb ticket verify <id> --observed "<evidence>" | --failed "<evidence>"`
+  `archeto ticket verify <id> --observed "<evidence>" | --failed "<evidence>"`
 
   Records the post-merge restart-and-observe result for a task in state
   `verifying` (bd-9so315).
@@ -10,8 +10,8 @@ defmodule ArchetoCli.Cmd.Verify do
   until someone restarts and looks. The task waits here until you say what you
   saw.
 
-      arb ticket verify bd-9so315 --observed "restarted 14:02; GET /api/doctor now reports 3 repos"
-      arb ticket verify bd-9so315 --failed   "after restart capture_source still reads headers"
+      archeto ticket verify bd-9so315 --observed "restarted 14:02; GET /api/doctor now reports 3 repos"
+      archeto ticket verify bd-9so315 --failed   "after restart capture_source still reads headers"
 
   `--observed` closes the task. `--failed` reopens it for another attempt, with
   a fresh PR. Either way the evidence text is persisted on the task, so "this
@@ -86,6 +86,6 @@ defmodule ArchetoCli.Cmd.Verify do
   end
 
   defp usage_hint do
-    ~s(e.g. `arb ticket verify bd-9so315 --observed "restarted; the new path fires"`)
+    ~s(e.g. `archeto ticket verify bd-9so315 --observed "restarted; the new path fires"`)
   end
 end

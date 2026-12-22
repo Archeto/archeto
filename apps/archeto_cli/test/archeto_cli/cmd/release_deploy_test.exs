@@ -866,7 +866,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert ReleaseDeploy.preflight_warning(["at least one workspace exists"], @vsn) =~
                "warning: 1 readiness-blocking health check(s) already failing before this " <>
-                 "deploy started (at least one workspace exists). Run `arb doctor` to " <>
+                 "deploy started (at least one workspace exists). Run `archeto doctor` to " <>
                  "investigate — if this deploy times out waiting for green, that " <>
                  "pre-existing condition, not release #{@vsn}, may be why."
     end

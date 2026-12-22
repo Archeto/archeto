@@ -2,34 +2,34 @@ defmodule ArchetoCli.Cmd.Worker do
   @moduledoc """
   Worker subcommand router:
 
-      arb worker list             — each ticket with a live run: its current run's kind + state
-      arb worker show <task-id>   — the ticket's current run (incl. recent output) + its recent runs
+      archeto worker list             — each ticket with a live run: its current run's kind + state
+      archeto worker show <task-id>   — the ticket's current run (incl. recent output) + its recent runs
                       + the pre-push check steps the commit gate ran for it (bd-8wdrql)
-      arb worker runs [<task-id>] [--kind K] [--state S] [--outcome O] [--before <iso8601>]
+      archeto worker runs [<task-id>] [--kind K] [--state S] [--outcome O] [--before <iso8601>]
                       [--limit N] — run history; with no task id, fleet-wide
-      arb worker runs --run <run-id> — one run by id (metadata + output tail)
-      arb worker runs <task-id> --corpus [--limit N] — every run of the task AND its
+      archeto worker runs --run <run-id> — one run by id (metadata + output tail)
+      archeto worker runs <task-id> --corpus [--limit N] — every run of the task AND its
                       ReviewGate synthetic children, with transcript presence
-      arb worker log <task-id> [--run <run-id>] [--tail N] — durable transcript (audit)
-      arb worker prompt <task-id> [--run <run-id>] — the composed prompt a run was spawned with
-      arb worker stop <task-id>   — terminate a running worker cleanly
-      arb worker resume <task-id> [<repo> | --repo <repo>] [--model <name>] [--force] [--force-quota
+      archeto worker log <task-id> [--run <run-id>] [--tail N] — durable transcript (audit)
+      archeto worker prompt <task-id> [--run <run-id>] — the composed prompt a run was spawned with
+      archeto worker stop <task-id>   — terminate a running worker cleanly
+      archeto worker resume <task-id> [<repo> | --repo <repo>] [--model <name>] [--force] [--force-quota
                       [--force-quota-reason <why>]] [--mode session|briefing] — resume the prior session
-      arb worker review <task-id> [--repo <repo>] [--model <name>] [--force] [--force-quota]
+      archeto worker review <task-id> [--repo <repo>] [--model <name>] [--force] [--force-quota]
                       [--force-quota-reason <why>]
                       [--automation <mode>] [--pr-author <login>]
                       [--tracker-context-ref <ref>] [--tracker-context-type <type>] — spawn a review worker
 
-  Use `arb dispatch` to start a worker in the first place.
+  Use `archeto dispatch` to start a worker in the first place.
 
   `resume` continues the task's PRIOR Claude session — it re-spawns the worker
   with `claude --print --resume <session_id>` in the SAME preserved worktree, so
   the original mind picks up where it left off (token exhaustion, kill, mid-task
-  exit). This is distinct from `arb dispatch`, which starts a fresh session in a
+  exit). This is distinct from `archeto dispatch`, which starts a fresh session in a
   fresh worktree. When there is no resumable prior session/worktree, `resume`
   fails with a clear message rather than silently starting fresh. The repo is
   optional — it's inherited from the task's most recent run when omitted. The
-  top-level `arb resume <task-id>` alias behaves identically.
+  top-level `archeto resume <task-id>` alias behaves identically.
 
   A task that released its worker slot — parked for you, stopped, completed —
   must re-acquire one to resume (bd-92mx1m). When the concurrency cap is full

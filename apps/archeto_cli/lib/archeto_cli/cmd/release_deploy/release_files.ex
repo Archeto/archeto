@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles do
   @moduledoc """
-  Filesystem side of `arb server deploy`: unpacking the release tarball,
+  Filesystem side of `archeto server deploy`: unpacking the release tarball,
   running migrations, the atomic `current` symlink swap, and pruning old
   releases under the deploy data home.
   """
