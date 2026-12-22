@@ -139,4 +139,28 @@ defmodule Archeto.MCP.ReferenceReposToolsTest do
 
     assert message =~ "reference_repos"
   end
+
+  # History and corpus rows are loaded with a column list; a column left out of
+  # it reaches the serializer as `Ash.NotLoaded`, which no JSON encoder takes.
+  test "run list rows carry reference_refs and encode", ctx do
+    task = issue!(ctx.ws)
+    pinned = [%{"repo" => "specs", "ref" => "main", "sha" => String.duplicate("a", 40)}]
+
+    Ash.create!(Archeto.Workers.Run, %{
+      task_id: task.id,
+      workspace_id: ctx.ws.id,
+      repo: "app",
+      reference_refs: pinned,
+      started_at: DateTime.utc_now()
+    })
+
+    for runs <- [
+          Archeto.Workers.Runs.history(%{task_id: task.id}, workspace_id: ctx.ws.id, limit: 5),
+          Archeto.Workers.Runs.corpus(task.id, 5)
+        ] do
+      assert [row] = Enum.map(runs, &Archeto.Workers.Serializer.run_summary/1)
+      assert row.reference_refs == pinned
+      assert {:ok, _} = Jason.encode(row)
+    end
+  end
 end
