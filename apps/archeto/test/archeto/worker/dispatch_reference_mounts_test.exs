@@ -170,6 +170,38 @@ defmodule Archeto.Worker.DispatchReferenceMountsTest do
       assert_untouched(task)
     end
 
+    test "a tree with an unsafe path", ctx do
+      blob = GitFixture.git!(ctx.origin, ["rev-parse", "HEAD:README.md"])
+      listing = Path.join(Path.dirname(ctx.origin), "mktree-input")
+      File.write!(listing, "100644 blob #{blob}\t.git\n")
+      mktree = ~s(git -C "$1" mktree < "$2")
+      {tree, 0} = System.cmd("sh", ["-c", mktree, "sh", ctx.origin, listing])
+      commit = GitFixture.git!(ctx.origin, ["commit-tree", String.trim(tree), "-m", "unsafe"])
+      GitFixture.git!(ctx.origin, ["update-ref", "refs/heads/unsafe", commit])
+
+      task = referencing(ctx.ws, "unsafe")
+
+      assert {:error, {:reference_unsafe_path, "specs", ".git"}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+
+    test "more mounts than a run may have", ctx do
+      refs =
+        for i <- 1..17 do
+          GitFixture.git!(ctx.origin, ["branch", "b#{i}"])
+          %{"repo" => "specs", "ref" => "b#{i}"}
+        end
+
+      task = issue!(ctx.ws, %{reference_repos: refs})
+
+      assert {:error, {:reference_too_large, "specs", _}} =
+               Dispatch.dispatch(task.id, spawn_opts([]))
+
+      assert_untouched(task)
+    end
+
     test "epics that disagree", ctx do
       task = issue!(ctx.ws)
 
