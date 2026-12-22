@@ -189,7 +189,8 @@ defmodule Archeto.Tasks.Issue do
         :last_verdict_sha,
         :skills,
         :provider_constraint,
-        :permissions
+        :permissions,
+        :reference_repos
       ]
 
       # `review_count` / `review_cap_escalated` / `circuit_breaker_tripped` /
@@ -227,6 +228,7 @@ defmodule Archeto.Tasks.Issue do
       change {Archeto.Tasks.Issue.Changes.AssignRank, []}
       change {Archeto.Tasks.Issue.Changes.InheritTrackerType, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeProviderConstraint, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
 
       # bd-9dwbvt: bind a repo at creation time — explicit, else the
       # workspace's only repo, else its `default_repo`, else a validation
@@ -291,13 +293,15 @@ defmodule Archeto.Tasks.Issue do
         :circuit_breaker_sha,
         :skills,
         :provider_constraint,
-        :permissions
+        :permissions,
+        :reference_repos
       ]
 
       require_atomic? false
 
       # bd-7u1b6n: a changed `repo` must be a configured `repo_paths` key.
       change {Archeto.Tasks.Issue.Changes.ResolveRepo, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
 
       # bd-54m4vv (G12): a change to `permissions` is authority-checked and
       # audited in `permission_events`; an update that leaves it alone is not.
@@ -2109,6 +2113,19 @@ defmodule Archeto.Tasks.Issue do
     #
     # An empty map (the default) means "inherit the workspace + repo layers
     # unchanged". Resolved at dispatch by `Archeto.Skills.Selection`.
+    attribute :reference_repos, {:array, :map} do
+      allow_nil? false
+      public? true
+      default []
+
+      description """
+      Other repositories this ticket reads, as `{"repo", "ref"}` pairs (bd-6hu632,
+      `docs/design/story-planning-support.md` §3.1). `repo` is a `repo_paths` key;
+      `ref` a branch, tag or full commit SHA. A dispatch mounts them read-only at
+      a pinned commit, with the entries inherited from the ticket's epics.
+      """
+    end
+
     attribute :skills, :map do
       allow_nil? true
       public? true
