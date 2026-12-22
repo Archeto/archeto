@@ -106,6 +106,16 @@ defmodule ArchetoCli.InstallKindTest do
       refute message =~ "brew"
     end
 
+    test "the pre-rename app bundle and package prefix are the desktop app too",
+         %{tmp: tmp, install_path: install_path} do
+      name = Archeto.Footprint.title(:legacy)
+
+      for dir <- ["Applications/#{name}.app/Contents/Resources", "usr/lib/#{name}"] do
+        script = executable!(Path.join([tmp, dir, "release/bin/archeto.escript"]))
+        assert %{kind: :desktop} = detect(script, install_path)
+      end
+    end
+
     test "a release under the data home is `server deploy`'s",
          %{tmp: tmp, install_path: install_path} do
       release = Path.join(tmp, "data/releases/v0.6.74")

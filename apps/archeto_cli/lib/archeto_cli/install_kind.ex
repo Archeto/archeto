@@ -25,8 +25,9 @@ defmodule ArchetoCli.InstallKind do
   @cli_name "archeto"
   @install_names ~w(archeto ato ward wm arb)
   @formulae ~w(archeto ward wardmast arbiter)
-  @app_bundles ~w(Archeto.app Wardmast.app)
-  @package_dirs ~w(Archeto Wardmast)
+  # Both product names: an install from before the rename keeps the old one.
+  @package_dirs Enum.map(Archeto.Footprint.generations(), &Archeto.Footprint.title/1)
+  @app_bundles Enum.map(@package_dirs, &(&1 <> ".app"))
   @launchers ~w(archeto-cli ward)
   @release_escript "archeto.escript"
   @max_link_hops 40
