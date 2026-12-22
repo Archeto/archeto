@@ -73,6 +73,24 @@ defmodule Archeto.Worker.WorktreeLinkedConversionTest do
       assert git!(path, ["status", "--porcelain"]) == ""
     end
 
+    test "a tracked .mcp.json stays clean and the fallback config is carried (#1448)", ctx do
+      project = ~s({"mcpServers": {"project": {"command": "p"}}}\n)
+      commit!(ctx.linked, %{".mcp.json" => project}, "project mcp config")
+      git!(ctx.linked, ["push", "-q", "origin", @branch])
+
+      :ok =
+        Archeto.MCP.AgentConfig.write(:claude, ctx.linked,
+          mcp_url: "http://127.0.0.1:4848/mcp",
+          scope_token: "tok-carried"
+        )
+
+      assert {:ok, path} = Worktree.convert_linked_to_clone(ctx.linked, base: "main")
+
+      assert File.read!(Path.join(path, ".mcp.json")) == project
+      assert File.read!(Path.join(path, ".arbiter/mcp.json")) =~ "tok-carried"
+      assert git!(path, ["status", "--porcelain"]) == ""
+    end
+
     test "is a no-op for a path that already is a private clone", ctx do
       assert {:ok, path} = Worktree.convert_linked_to_clone(ctx.linked, base: "main")
       before = snapshot(path)

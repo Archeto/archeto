@@ -170,6 +170,9 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-4sx1tl: the server-side mirror of that probe (`kill -0`, `ps -o lstart=`).
     "apps/archeto/lib/archeto/release/install_kind.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/private_clone.ex" => :pure_tool,
+    # GitHub #1448: `git log` over the commits a push would publish; external
+    # diff, textconv and fsmonitor programs are disabled.
+    "apps/archeto/lib/archeto/worker/push_guard.ex" => :pure_tool,
     # K8S-11 (bd-2oszus): git clone / fetch of the registered repos at boot.
     "apps/archeto/lib/archeto/repos/provisioner.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/prepush_check/touched.ex" => :pure_tool,
