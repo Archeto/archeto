@@ -73,6 +73,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "pem": {"type": "string"},
             "secretName": {"type": "string"},
             "configMapName": {"type": "string"},
             "key": {"type": "string", "pattern": "^[-._a-zA-Z0-9]+$"}

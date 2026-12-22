@@ -395,4 +395,104 @@ defmodule ArchetoWeb.SettingsLiveTest do
       assert body =~ "appsignal-endpoint.net"
     end
   end
+
+  describe "pro waitlist" do
+    test "shows a plain external anchor to the default waitlist URL with no query string", %{
+      conn: conn
+    } do
+      view = live_settings(conn)
+      assert has_element?(view, "#settings-pro-waitlist")
+
+      [link] =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#settings-pro-waitlist-link")
+        |> Enum.to_list()
+
+      assert LazyHTML.attribute(link, "href") == ["https://tally.so/r/0VMg0B"]
+      assert LazyHTML.attribute(link, "target") == ["_blank"]
+      assert LazyHTML.attribute(link, "rel") == ["noopener"]
+      assert LazyHTML.attribute(link, "phx-click") == []
+      assert LazyHTML.attribute(link, "phx-hook") == []
+      assert LazyHTML.attribute(link, "data-phx-link") == []
+      assert URI.parse("https://tally.so/r/0VMg0B").query == nil
+    end
+
+    test "follows the configured :pro_waitlist_url and hides when nil, blank or unset", %{
+      conn: conn
+    } do
+      put_app_env(:archeto, :pro_waitlist_url, "https://example.org/waitlist")
+      view = live_settings(conn)
+
+      assert has_element?(
+               view,
+               ~s(#settings-pro-waitlist-link[href="https://example.org/waitlist"])
+             )
+
+      for hidden <- [nil, "", "   ", "javascript:alert(1)"] do
+        put_app_env(:archeto, :pro_waitlist_url, hidden)
+        view = live_settings(conn)
+        refute has_element?(view, "#settings-pro-waitlist")
+        refute has_element?(view, "#settings-pro-waitlist-link")
+      end
+
+      prior = Application.fetch_env(:archeto, :pro_waitlist_url)
+      Application.delete_env(:archeto, :pro_waitlist_url)
+
+      on_exit(fn ->
+        case prior do
+          {:ok, v} -> Application.put_env(:archeto, :pro_waitlist_url, v)
+          :error -> Application.delete_env(:archeto, :pro_waitlist_url)
+        end
+      end)
+
+      view = live_settings(conn)
+      refute has_element?(view, "#settings-pro-waitlist")
+      refute has_element?(view, "#settings-pro-waitlist-link")
+    end
+
+    test "rendering or having the waitlist link triggers no server-side HTTP call", %{conn: conn} do
+      test_pid = self()
+
+      plug = fn req_conn, _opts ->
+        send(test_pid, {:http_hit, req_conn.request_path})
+        Plug.Conn.send_resp(req_conn, 200, "ok")
+      end
+
+      listener =
+        start_supervised!(
+          Supervisor.child_spec(
+            {Bandit, plug: plug, scheme: :http, ip: {127, 0, 0, 1}, port: 0, startup_log: false},
+            id: :waitlist_probe_listener
+          )
+        )
+
+      {:ok, {_addr, port}} = ThousandIsland.listener_info(listener)
+      waitlist_url = "http://127.0.0.1:#{port}/waitlist"
+      put_app_env(:archeto, :pro_waitlist_url, waitlist_url)
+
+      handler_id = {:waitlist_no_http_test, System.unique_integer([:positive])}
+
+      :telemetry.attach_many(
+        handler_id,
+        [[:finch, :request, :start], [:req, :request, :start]],
+        fn event, _measurements, metadata, _config ->
+          send(test_pid, {:outbound_telemetry, event, metadata})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      view = live_settings(conn)
+      assert has_element?(view, ~s(#settings-pro-waitlist-link[href="#{waitlist_url}"]))
+
+      assert {:error, {:redirect, %{to: ^waitlist_url}}} =
+               view |> element("#settings-pro-waitlist-link") |> render_click()
+
+      refute_receive {:http_hit, _}, 50
+      refute_receive {:outbound_telemetry, _, _}, 50
+    end
+  end
 end

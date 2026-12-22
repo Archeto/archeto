@@ -66,7 +66,7 @@ The CLA grants the maintainer the rights to relicense and to use contributions i
 
 The free core is **the full core on one machine, for one person, self-hosted**.
 
-The free tier includes the GitHub and GitLab integrations, plus **one** enterprise tracker workspace (Jira, Linear or Shortcut). Beyond that is Pro.
+The free tier includes one active tracker, of any kind: GitHub, GitLab, Jira, Linear or Shortcut. More than one active tracker is Pro.
 
 ### Paid-tier features
 
@@ -74,7 +74,7 @@ The free tier includes the GitHub and GitLab integrations, plus **one** enterpri
 
 * remote execution;
 * account pools;
-* tracker workspaces past the free limit.
+* more than one active tracker.
 
 **Team** is priced per seat and is for groups:
 
@@ -83,7 +83,7 @@ The free tier includes the GitHub and GitLab integrations, plus **one** enterpri
 * audit export;
 * review engagements.
 
-This list names the features. It states no prices, and no limits other than the single enterprise tracker workspace above; the rest are published with the tiers, not here.
+This list names the features. It states no prices, and no limits other than the single active tracker above; the rest are published with the tiers, not here.
 
 ### Moving a capability from core to a paid tier
 

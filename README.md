@@ -17,7 +17,7 @@ No Homebrew, or on Linux? Download the release's `install.sh`, read it, then run
 ## Where next
 
 - [Quick start](docs/user/quick-start.md): from install to your first merged ticket, about 15 minutes.
-- [Free and Pro](docs/user/free-and-pro.md): what the free core includes, and what the paid tiers will add.
+- [Free and Pro](docs/user/free-and-pro.md): what the free core includes, and what the paid tiers will add ([join the waitlist](https://tally.so/r/0VMg0B)).
 - [User guide](docs/user/index.md): every page for people using Archeto.
 
 **Licence:** source-available under the [Functional Source License (FSL-1.1-ALv2)](LICENSE). Free to use, modify and self-host; each release becomes Apache-2.0 after two years. See [Licensing Model](docs/licensing-model.md).
