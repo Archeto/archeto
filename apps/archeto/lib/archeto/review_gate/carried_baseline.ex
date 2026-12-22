@@ -18,7 +18,11 @@ defmodule Archeto.ReviewGate.CarriedBaseline do
     * every resume (`Archeto.Worker.Dispatch`, `resume_merge/3`), which is what
       the timeout auto-resume and the restart resume sweeps call;
     * the gate re-arms at boot (`Archeto.Worker.ReviewGate.rearm_pass/2`,
-      `rearm_ci_wait/2`, `resume_merge/3`).
+      `rearm_ci_wait/2`, `resume_merge/3`);
+    * a ReviewGate that has started, before it pays for a reviewer (`settle/1`,
+      bd-f4zkbs). It asks only when the baseline names a head
+      (`BaselineCarry.standing_head/1`): a ruling recorded with no head covers
+      any head here, and the gate reviews such a head instead of skipping it.
 
   Nothing here widens what a baseline covers: the head is the baseline's own, or
   one `BaselineCarry` proves and records. Anything else answers `:none` and the
@@ -27,7 +31,6 @@ defmodule Archeto.ReviewGate.CarriedBaseline do
 
   alias Archeto.Mergers.SyncProof
   alias Archeto.ReviewGate.{BaselineCarry, MergeAuthorization, RulingResume}
-  alias Archeto.Tasks.Issue
   alias Archeto.Worker.{ReleaseEnv, Worktree}
 
   @type baseline :: :ruling | :approval
@@ -127,7 +130,7 @@ defmodule Archeto.ReviewGate.CarriedBaseline do
   defp on_head(task_id, head) do
     cond do
       MergeAuthorization.ruling_covering(task_id, head) -> {:covered, :ruling}
-      approved_head(task_id) == head -> {:covered, :approval}
+      BaselineCarry.approved_head(task_id) == head -> {:covered, :approval}
       true -> :none
     end
   end
@@ -155,17 +158,6 @@ defmodule Archeto.ReviewGate.CarriedBaseline do
   defp baselined?(task_id) do
     MergeAuthorization.standing_ruling(task_id) != nil or
       MergeAuthorization.approval_standing?(task_id)
-  end
-
-  # The head a standing APPROVE names, or nil.
-  defp approved_head(task_id) do
-    with true <- MergeAuthorization.approval_standing?(task_id),
-         {:ok, %Issue{last_reviewed_sha: sha}} when is_binary(sha) and sha != "" <-
-           Ash.get(Issue, task_id) do
-      sha
-    else
-      _ -> nil
-    end
   end
 
   defp pr_head(%{worktree_path: path, branch: branch, base: base}, local) do

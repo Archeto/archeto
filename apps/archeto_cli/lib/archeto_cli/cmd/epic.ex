@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Epic do
   @moduledoc """
   Epic subcommand router (ES2, bd-3e7inj):
 
-      arb epic floor <id> P1|P2|P3|none [--json]
+      archeto epic floor <id> P1|P2|P3|none [--json]
 
   `floor` sets or clears an epic's priority floor
   (`docs/design/epic-aware-scheduling.md` §6.2): a ticket under the epic is

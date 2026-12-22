@@ -572,7 +572,7 @@ defmodule ArchetoWeb.FirstRunLive do
   defp provider_error(:forbidden, _socket),
     do:
       "Signing in to a provider is for the operator at this machine. " <>
-        "Open the dashboard on the machine running Archeto, or log in with `arb account login`."
+        "Open the dashboard on the machine running Archeto, or log in with `#{Archeto.Brand.cli()} account login`."
 
   defp provider_error(:no_provider, _socket), do: "Pick a provider first."
 

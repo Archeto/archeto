@@ -1,6 +1,6 @@
 defmodule ArchetoCli.ReleaseRepo do
   @moduledoc """
-  Which GitHub `owner/repo` `arb server deploy` and `arb self-update` pull
+  Which GitHub `owner/repo` `archeto server deploy` and `archeto self-update` pull
   releases from.
 
   An operator should not have to export `ARB_RELEASE_REPO` in every shell for
@@ -37,7 +37,7 @@ defmodule ArchetoCli.ReleaseRepo do
   @spec describe(source()) :: String.t()
   def describe(:env), do: "from ARCHETO_RELEASE_REPO (or WARDMAST_/ARB_RELEASE_REPO)"
   def describe(:server), do: "from the running server's release metadata"
-  def describe(:build), do: "from the repo this arb was built from"
+  def describe(:build), do: "from the repo this archeto was built from"
 
   defp from_env do
     case Archeto.Env.get("WARDMAST_RELEASE_REPO") do

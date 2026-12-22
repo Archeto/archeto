@@ -669,7 +669,7 @@ defmodule ArchetoWeb.Layouts do
             Release notes
           </a>
           <span :if={is_nil(@install_instructions) and is_nil(@helm_command)}>
-            · deploy with <code id="update-deploy-command">arb server deploy</code>
+            · deploy with <code id="update-deploy-command">{Archeto.Brand.cli()} server deploy</code>
           </span>
         </p>
         <div :if={@helm_command} id="update-helm" class="mt-1">
@@ -887,7 +887,7 @@ defmodule ArchetoWeb.Layouts do
 
   defp deploy_detail(deploy, "refused") do
     "The release added migrations and could not be rolled back automatically; " <>
-      "see `arb server deploy` output." <> backup_note(deploy)
+      "see `#{Archeto.Brand.cli()} server deploy` output." <> backup_note(deploy)
   end
 
   defp deploy_detail(deploy, state) do

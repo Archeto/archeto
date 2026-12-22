@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Promote do
   @moduledoc """
-  `arb ticket promote <id> [<id> ...] [--stdin] [--waive REASON]` — promote tasks from Backlog to Ready.
+  `archeto ticket promote <id> [<id> ...] [--stdin] [--waive REASON]` — promote tasks from Backlog to Ready.
 
   Wraps `POST /api/issues/:id/promote`, which runs the `:promote_to_ready` action:
   the `promote` transition (state `backlog` → `queued`), moving the task from

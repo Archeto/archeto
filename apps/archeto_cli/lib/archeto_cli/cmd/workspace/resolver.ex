@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Workspace.Resolver do
   @moduledoc """
   Resolves a `--workspace` option (or the default) to a full workspace map,
   and locates a repo's entry under `config.repo_paths` — shared by the
-  `standing-order` and `secret` verb groups of `arb workspace`.
+  `standing-order` and `secret` verb groups of `archeto workspace`.
   """
 
   alias ArchetoCli.{Output, Workspace}

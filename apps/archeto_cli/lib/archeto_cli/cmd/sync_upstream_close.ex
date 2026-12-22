@@ -1,8 +1,8 @@
 defmodule ArchetoCli.Cmd.SyncUpstreamClose do
   @moduledoc """
-  `arb ticket sync-upstream-close <id>` — push a close to the linked tracker
+  `archeto ticket sync-upstream-close <id>` — push a close to the linked tracker
   issue for a ticket that is already closed locally but whose close never
-  propagated upstream. This is the remedy `arb sync` names for each `drift`
+  propagated upstream. This is the remedy `archeto sync` names for each `drift`
   entry.
 
   Wraps `POST /api/issues/:id/sync_upstream_close`. Makes no local state change:

@@ -146,7 +146,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
 
       {:ok, _view, html} = live_task(conn, ~p"/tasks/#{task.id}")
       assert html =~ "No worker running"
-      assert html =~ "arb dispatch"
+      assert html =~ "archeto dispatch"
     end
 
     test "404-ish state when task doesn't exist", %{conn: conn} do
@@ -206,7 +206,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
       {:ok, view, html} = live_task(conn, ~p"/tasks/#{task.id}")
 
       assert has_element?(view, ~s(#task-state-chip[data-state="verifying"]))
-      assert html =~ "arb ticket verify"
+      assert html =~ "archeto ticket verify"
     end
 
     test "a recorded verdict shows the outcome and the evidence", %{conn: conn, ws: ws} do
@@ -229,7 +229,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
 
       {:ok, _view, html} = live_task(conn, ~p"/tasks/#{task.id}")
 
-      refute html =~ "arb ticket verify"
+      refute html =~ "archeto ticket verify"
     end
   end
 
@@ -2071,7 +2071,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
       assert has_element?(view, "#rel-blocked-by [data-role=awaiting-verification-chip]")
       assert blocked_by =~ "awaiting verification"
       assert blocked_by =~ "waiting on someone to verify"
-      assert blocked_by =~ "arb ticket verify #{blocker.id}"
+      assert blocked_by =~ "archeto ticket verify #{blocker.id}"
       # bd-6zapbl: verifying unblocks dependents, so the hint must not say
       # the edge still holds this ticket back.
       refute blocked_by =~ "blocks until verified"

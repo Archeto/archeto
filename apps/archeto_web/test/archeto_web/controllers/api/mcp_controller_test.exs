@@ -37,7 +37,7 @@ defmodule ArchetoWeb.Api.McpControllerTest do
           conn |> post("/api/mcp/tokens", unquote(Macro.escape(params))) |> json_response(401)
 
         refute Map.has_key?(body, "token")
-        assert body["error"]["message"] =~ "arb mcp token mint"
+        assert body["error"]["message"] =~ "archeto mcp token mint"
       end
     end
 

@@ -393,7 +393,7 @@ defmodule ArchetoWeb.FirstRunLiveTest do
       view |> element("#provider-claude input") |> render_click()
       view |> element("#provider-connect") |> render_click()
 
-      assert has_element?(view, "#provider-error", "arb account login")
+      assert has_element?(view, "#provider-error", "archeto account login")
       refute has_element?(view, "#login-panel")
     end
 

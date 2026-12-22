@@ -781,7 +781,7 @@ defmodule ArchetoCli.Cmd.NodeTest do
       {out, _err, 0} = capture(fn -> Node.run(["list"]) end)
       assert out =~ "local"
       assert out =~ "No remote nodes"
-      assert out =~ "arb node add"
+      assert out =~ "archeto node add"
     end
 
     test "an older server's list (no local row) still renders" do
@@ -796,7 +796,7 @@ defmodule ArchetoCli.Cmd.NodeTest do
       stub_get("/api/nodes", %{"nodes" => []})
       {out, _err, 0} = capture(fn -> Node.run(["list"]) end)
       assert out =~ "No nodes"
-      assert out =~ "arb node add"
+      assert out =~ "archeto node add"
     end
 
     test "--json" do
@@ -1199,7 +1199,7 @@ defmodule ArchetoCli.Cmd.NodeTest do
       for code <- ["ZZZZ-ZZZZ", "nope"] do
         {_out, err, status} = capture(fn -> Node.run(["approve", code, "--yes"]) end)
         assert status != 0
-        assert err =~ "arb node pending"
+        assert err =~ "archeto node pending"
       end
 
       refute_received {:request, "POST", _, _}
@@ -1225,9 +1225,9 @@ defmodule ArchetoCli.Cmd.NodeTest do
 
     test "the help documents pairing" do
       {out, _err, 0} = capture(fn -> Node.run(["--help"]) end)
-      assert out =~ "arb node approve"
-      assert out =~ "arb node pending"
-      assert out =~ "arb node deny"
+      assert out =~ "archeto node approve"
+      assert out =~ "archeto node pending"
+      assert out =~ "archeto node deny"
     end
   end
 
@@ -1239,6 +1239,6 @@ defmodule ArchetoCli.Cmd.NodeTest do
 
   test "--help prints usage" do
     {out, _err, 0} = capture(fn -> Node.run(["--help"]) end)
-    assert out =~ "arb node add"
+    assert out =~ "archeto node add"
   end
 end

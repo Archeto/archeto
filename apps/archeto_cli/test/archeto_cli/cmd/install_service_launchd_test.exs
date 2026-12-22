@@ -254,7 +254,7 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
 
       assert {_, err, 1} = capture(fn -> InstallService.run([]) end)
       assert err =~ "installs into #{desktop} (the desktop app is running from it)"
-      assert err =~ ~s(WARDMAST_DATA_HOME="#{home}" arb server deploy)
+      assert err =~ ~s(WARDMAST_DATA_HOME="#{home}" archeto server deploy)
     end
 
     test "a release install honours ARB_HOME's .archeto data home", %{

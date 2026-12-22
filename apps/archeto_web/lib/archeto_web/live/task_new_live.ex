@@ -160,7 +160,7 @@ defmodule ArchetoWeb.TaskNewLive do
      |> put_flash(
        :error,
        "Created #{task.id} locally, but the tracker mirror failed: " <>
-         "#{upstream_error_text(err)}. Re-link with `arb ticket update #{task.id} --tracker-ref REF`."
+         "#{upstream_error_text(err)}. Re-link with `#{Archeto.Brand.cli()} ticket update #{task.id} --tracker-ref REF`."
      )
      |> push_navigate(to: ~p"/tasks/#{task.id}")}
   end
@@ -329,7 +329,7 @@ defmodule ArchetoWeb.TaskNewLive do
     title = TaskForm.trimmed(params["title"]) || ""
     workspace_name = workspace_name_for(TaskForm.trimmed(params["workspace_id"]), workspaces)
 
-    ["arb ticket create", shell_quote(title)]
+    ["#{Archeto.Brand.cli()} ticket create", shell_quote(title)]
     |> maybe_flag("--type", TaskForm.trimmed(params["issue_type"]), "feature")
     |> maybe_flag("--priority", TaskForm.trimmed(params["priority"]), "2")
     |> maybe_flag("--difficulty", TaskForm.trimmed(params["difficulty"]), nil)
@@ -627,7 +627,7 @@ defmodule ArchetoWeb.TaskNewLive do
           :if={TaskForm.trimmed(@form_params["acceptance"])}
           class="font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-label)]"
         >
-          Acceptance isn't set by `arb ticket create` — there's no CLI flag for it.
+          Acceptance isn't set by `{Archeto.Brand.cli()} ticket create` — there's no CLI flag for it.
         </p>
 
         <ArchetoWeb.CoreComponents.Navigation.back_link />

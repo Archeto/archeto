@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Sync do
   @moduledoc """
-  `arb sync [--dry] [--json]` — reconcile GitHub issues assigned to the
+  `archeto sync [--dry] [--json]` — reconcile GitHub issues assigned to the
   workspace user against tasks linked by `tracker_ref`. Two directions:
 
     * issue assigned + open + no task → create a linked task (as `claim`).
@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.Sync do
     --json   Emit JSON instead of human-readable text.
 
     * closed task whose close never reached the tracker → reported as `drift`
-      (report-only); each names its remedy, `arb ticket sync-upstream-close <id>`.
+      (report-only); each names its remedy, `archeto ticket sync-upstream-close <id>`.
 
   No-ops cleanly when the workspace's tracker isn't GitHub.
   """
@@ -22,7 +22,7 @@ defmodule ArchetoCli.Cmd.Sync do
 
   @switches [dry: :boolean, json: :boolean]
 
-  @drift_remedy "arb ticket sync-upstream-close"
+  @drift_remedy "archeto ticket sync-upstream-close"
 
   def run(argv) do
     if Output.help?(argv) do

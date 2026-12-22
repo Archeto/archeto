@@ -215,7 +215,7 @@ defmodule ArchetoWeb.TrustLive do
   end
 
   defp promote_command(subject, to),
-    do: ~s(arb trust promote #{subject} --to #{to} --reason "...")
+    do: ~s(#{Archeto.Brand.cli()} trust promote #{subject} --to #{to} --reason "...")
 
   @impl true
   def render(assigns) do
@@ -242,7 +242,7 @@ defmodule ArchetoWeb.TrustLive do
           icon="hero-shield-check"
           title="Trust"
           count={if(@loaded?, do: length(@subjects))}
-          subtitle="Earned trust per subject (provider/model): its tier, its record over the promotion window, recent guardrail events and any promotion the Loop proposes. Suspensions and demotions are automatic; a promotion is the operator's, from arb trust promote."
+          subtitle={"Earned trust per subject (provider/model): its tier, its record over the promotion window, recent guardrail events and any promotion the Loop proposes. Suspensions and demotions are automatic; a promotion is the operator's, from #{Archeto.Brand.cli()} trust promote."}
         >
           <:actions>
             <ArchetoWeb.CoreComponents.Feedback.live_badge live={@live} />
@@ -533,7 +533,7 @@ defmodule ArchetoWeb.TrustLive do
               <p class="text-[11.5px] text-[var(--text-secondary)]">
                 It is treated as {@open.effective_tier} and takes no work in any role until the coordinator decides:
               </p>
-              <pre class="text-[11.5px] bg-[var(--arb-canvas-sunken)] rounded-[var(--radius-field)] px-3 py-2 overflow-x-auto"><code>arb trust confirm {@open.subject}{"\n"}arb trust dismiss {@open.subject} --reason "..."</code></pre>
+              <pre class="text-[11.5px] bg-[var(--arb-canvas-sunken)] rounded-[var(--radius-field)] px-3 py-2 overflow-x-auto"><code>{Archeto.Brand.cli()} trust confirm {@open.subject}{"\n"}{Archeto.Brand.cli()} trust dismiss {@open.subject} --reason "..."</code></pre>
               <p class="text-[11px] text-[var(--text-label)]">
                 Confirm lets the demotion to quarantine stand; dismiss records a false positive and the {@open.suspended.prior_tier ||
                   @open.tier} tier returns.
@@ -562,7 +562,7 @@ defmodule ArchetoWeb.TrustLive do
                   proposal {p.id} · {p.state} · {when_text(p.created_at)}
                 </p>
                 <p class="text-[11.5px] text-[var(--text-secondary)]">
-                  Operator-only: a promotion loosens this subject's guardrails, so the coordinator cannot apply it, and nor can arb loop apply or this page. The operator applies it from their own shell:
+                  Operator-only: a promotion loosens this subject's guardrails, so the coordinator cannot apply it, and nor can {Archeto.Brand.cli()} loop apply or this page. The operator applies it from their own shell:
                 </p>
                 <pre class="text-[11.5px] bg-[var(--arb-canvas-sunken)] rounded-[var(--radius-field)] px-3 py-2 overflow-x-auto"><code>{promote_command(@open.subject, p.to)}</code></pre>
               </div>

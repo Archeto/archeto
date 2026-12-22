@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Version do
   @moduledoc """
-  Compile-time version stamp embedded into the arb escript.
+  Compile-time version stamp embedded into the archeto escript.
 
   All fields are captured when `mix escript.build` runs, so an installed
   `arb` binary carries an exact record of what it was built from.

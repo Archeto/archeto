@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Show do
   @moduledoc """
-  `arb show <id> [<id> ...]` — display issue details.
+  `archeto show <id> [<id> ...]` — display issue details.
 
   With several ids the tickets are read in one request (the list-row shape plus
   `parent_id`, `depends_on` and `blocks`); ids that don't exist are reported
@@ -20,7 +20,7 @@ defmodule ArchetoCli.Cmd.Show do
 
       case rest do
         [id] -> show(id, mode)
-        [] -> Output.die("show requires a ticket id (e.g. `arb show bd-abc123`)")
+        [] -> Output.die("show requires a ticket id (e.g. `archeto show bd-abc123`)")
         ids -> show_many(ids, mode)
       end
     end
@@ -65,7 +65,7 @@ defmodule ArchetoCli.Cmd.Show do
     end
 
     case body["not_found"] do
-      [_ | _] = missing -> IO.puts(:stderr, "arb: not found: " <> Enum.join(missing, ", "))
+      [_ | _] = missing -> IO.puts(:stderr, "archeto: not found: " <> Enum.join(missing, ", "))
       _ -> :ok
     end
   end

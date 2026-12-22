@@ -19,7 +19,7 @@ defmodule ArchetoCli.Cmd.BatchTest do
 
   describe "split_line/1" do
     test "shell-like quoting, comments and optional arb prefix" do
-      assert Batch.split_line(~s(arb ticket show "bd 1" 'a b' c\\ d)) ==
+      assert Batch.split_line(~s(archeto ticket show "bd 1" 'a b' c\\ d)) ==
                {:ok, ["ticket", "show", "bd 1", "a b", "c d"]}
 
       assert Batch.split_line("  # a comment") == :skip
@@ -52,7 +52,7 @@ defmodule ArchetoCli.Cmd.BatchTest do
       assert length(lines) == 7
       assert Enum.all?(lines, &(&1["exit"] == 1))
       assert Enum.at(lines, 0)["error"] =~ "nested"
-      assert Enum.all?(Enum.drop(lines, 1), &(&1["error"] =~ "not allowed in arb batch"))
+      assert Enum.all?(Enum.drop(lines, 1), &(&1["error"] =~ "not allowed in archeto batch"))
     end
   end
 

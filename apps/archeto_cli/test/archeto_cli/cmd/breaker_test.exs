@@ -162,7 +162,7 @@ defmodule ArchetoCli.Cmd.BreakerTest do
       assert code == 0
       assert out =~ "AUTH HOLDS"
       assert out =~ "[OPEN] claude"
-      assert out =~ "arb breaker reset --auth-hold claude"
+      assert out =~ "archeto breaker reset --auth-hold claude"
     end
   end
 

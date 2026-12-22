@@ -1,8 +1,8 @@
 defmodule ArchetoCli.Cmd.Mcp do
   @moduledoc """
-  `arb mcp <verb>` — manage MCP scope tokens.
+  `archeto mcp <verb>` — manage MCP scope tokens.
 
-      arb mcp token mint --tier coordinator [--ttl <seconds>] [--json]
+      archeto mcp token mint --tier coordinator [--ttl <seconds>] [--json]
           Mint a coordinator-tier scope token. Coordinator tokens are
           workspace-agnostic: one token operates across every workspace on the
           installation (pass `--workspace` / a `workspace` param per call to
@@ -13,9 +13,9 @@ defmodule ArchetoCli.Cmd.Mcp do
           which refuses any process Archeto itself started (workers,
           sessions). With ARB_TOKEN set it mints over HTTP, capped at that
           token's own authority. From another machine:
-          `ssh <host> arb mcp token mint`.
+          `ssh HOST archeto mcp token mint`.
 
-      arb mcp token verify (- | --file PATH | <token>) [--json]   # <token> on argv warns
+      archeto mcp token verify (- | --file PATH | <token>) [--json]   # <token> on argv warns
           Decode and display the claims from a scope token (expiry, tier, workspace).
   """
 
@@ -117,7 +117,7 @@ defmodule ArchetoCli.Cmd.Mcp do
              kind: :no_token,
              message: "minting against a remote server (#{Client.base_url()}) needs a token",
              hint:
-               "run `ssh <host> arb mcp token mint` on the server host, " <>
+               "run `ssh HOST archeto mcp token mint` on the server host, " <>
                  "or set ARB_TOKEN to a coordinator token you already hold"
            }}
         end
@@ -143,7 +143,7 @@ defmodule ArchetoCli.Cmd.Mcp do
             SecretInput.from_stdin!()
 
           {[t], nil} ->
-            SecretInput.warn_argv("`arb mcp token verify -` (stdin) or `--file <path>`")
+            SecretInput.warn_argv("`archeto mcp token verify -` (stdin) or `--file <path>`")
             t
 
           {[], nil} ->
@@ -181,7 +181,7 @@ defmodule ArchetoCli.Cmd.Mcp do
   end
 
   defp emit_verify(%{"valid" => false, "reason" => reason}, :text) do
-    IO.puts(:stderr, "arb: token is #{reason}")
+    IO.puts(:stderr, "archeto: token is #{reason}")
     Output.halt(1)
   end
 

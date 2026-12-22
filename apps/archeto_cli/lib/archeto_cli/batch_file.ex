@@ -1,8 +1,8 @@
 defmodule ArchetoCli.BatchFile do
   @moduledoc """
-  Reading the documents the bulk-filing verbs take: `arb ticket create
+  Reading the documents the bulk-filing verbs take: `archeto ticket create
   --from-file <path|->` / `--stdin` (a ticket graph, JSON or YAML) and
-  `arb dep add --stdin` (a list of edges, JSON or `<from> <type> <to>` lines).
+  `archeto dep add --stdin` (a list of edges, JSON or `<from> <type> <to>` lines).
 
   A path of `-` (or `--stdin`) reads standard input. Parsing is JSON first, then
   YAML (every JSON document is also YAML, so a `.json` file with a trailing comma

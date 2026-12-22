@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallService.Formatter do
   @moduledoc """
-  Text/JSON rendering for `arb install-service` install/uninstall results.
+  Text/JSON rendering for `archeto install-service` install/uninstall results.
   """
 
   alias ArchetoCli.Client
@@ -81,7 +81,7 @@ defmodule ArchetoCli.Cmd.InstallService.Formatter do
     IO.puts("")
 
     IO.puts(
-      "Remove it with `arb install-service#{if scope == :system, do: " --system", else: ""} --uninstall`."
+      "Remove it with `archeto install-service#{if scope == :system, do: " --system", else: ""} --uninstall`."
     )
   end
 
@@ -121,7 +121,7 @@ defmodule ArchetoCli.Cmd.InstallService.Formatter do
     IO.puts("  #{Supervisor.impl().status_cmd(:user)}")
     IO.puts("  #{Supervisor.impl().logs_cmd(:user)}")
     IO.puts("")
-    IO.puts("Remove it with `arb install service --uninstall`.")
+    IO.puts("Remove it with `archeto install service --uninstall`.")
   end
 
   def emit_installed_launchd_daemon(:json, info, secrets) do
@@ -171,9 +171,9 @@ defmodule ArchetoCli.Cmd.InstallService.Formatter do
     IO.puts("  #{Supervisor.impl().logs_cmd(:system)}")
     IO.puts("")
     IO.puts("A release is deployed into the data home above, as the service account:")
-    IO.puts("  sudo -H -u #{info.account.user} arb server deploy")
+    IO.puts("  sudo -H -u #{info.account.user} archeto server deploy")
     IO.puts("")
-    IO.puts("Remove it with `sudo arb install service --system --uninstall`.")
+    IO.puts("Remove it with `sudo archeto install service --system --uninstall`.")
   end
 
   def emit_uninstalled_launchd_daemon(:json, path, disabled?, removed?) do

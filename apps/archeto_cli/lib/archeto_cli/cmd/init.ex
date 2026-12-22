@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Init do
   @moduledoc """
-  `arb init [path] [--force] [--dev] [--diff]` — scaffold a coordinator home base.
+  `archeto init [path] [--force] [--dev] [--diff]` — scaffold a coordinator home base.
 
   A fresh Archeto adopter has no coordinator working folder. This command
   pre-seeds one — pre-filled for *this* install — so a new session has role
@@ -9,8 +9,8 @@ defmodule ArchetoCli.Cmd.Init do
   Creates, in the target directory (default: cwd):
 
     * `AGENTS.md`              — the coordinator role doc: session-start
-                                 checklist (`arb doctor` / `arb prime`), the
-                                 arb command reference, core concepts, the
+                                 checklist (`archeto doctor` / `archeto prime`), the
+                                 archeto command reference, core concepts, the
                                  filing conventions, and memory discipline —
                                  the latter four are the server's bundled
                                  doctrine (`apps/archeto/priv/doctrine`),
@@ -67,7 +67,7 @@ defmodule ArchetoCli.Cmd.Init do
 
   By default the generated "Starting the server" section assumes a
   **production install**: a systemd user service running a prebuilt OTP
-  release (`arb install-service` / `systemctl --user`). Pass `--dev` when
+  release (`archeto install-service` / `systemctl --user`). Pass `--dev` when
   this install is a source checkout dogfooding Archeto itself — that
   renders `mix phx.server` instructions instead.
 
@@ -353,7 +353,7 @@ defmodule ArchetoCli.Cmd.Init do
         File.rm_rf(scratch_dir)
 
         if e.original == :enoent do
-          Output.die("`diff` is required for `arb init --diff` but was not found on PATH.")
+          Output.die("`diff` is required for `archeto init --diff` but was not found on PATH.")
         else
           Output.die("Failed to run `diff`: #{Exception.message(e)}")
         end
@@ -458,7 +458,7 @@ defmodule ArchetoCli.Cmd.Init do
   # ---- output ------------------------------------------------------------
 
   defp emit_text(dir, assigns, results) do
-    IO.puts("arb init — coordinator home base in #{dir}")
+    IO.puts("archeto init — coordinator home base in #{dir}")
     IO.puts("")
 
     Enum.each(results, fn {rel, status} ->
@@ -476,7 +476,7 @@ defmodule ArchetoCli.Cmd.Init do
       IO.puts("re-run with --force to overwrite skipped files.")
     end
 
-    IO.puts("next: cd #{dir} && arb doctor && arb prime")
+    IO.puts("next: cd #{dir} && archeto doctor && archeto prime")
   end
 
   defp emit_json(dir, assigns, results) do
@@ -497,7 +497,7 @@ defmodule ArchetoCli.Cmd.Init do
   end
 
   defp emit_diff_text(dir, results) do
-    IO.puts("arb init --diff — comparing current templates against #{dir}")
+    IO.puts("archeto init --diff — comparing current templates against #{dir}")
     IO.puts("")
 
     Enum.each(results, fn

@@ -1,10 +1,10 @@
 defmodule ArchetoCli.Cmd.Repo do
   @moduledoc """
-  `arb repo <verb>` — the repo resource. A repo is a named repository
+  `archeto repo <verb>` — the repo resource. A repo is a named repository
   checkout that workers operate on.
 
-      arb repo list             registered repos with source + path
-      arb repo show <name>      one repo's detail (active workers, worktrees)
+      archeto repo list             registered repos with source + path
+      archeto repo show <name>      one repo's detail (active workers, worktrees)
 
   `list` reads from `GET /api/repos`; `show` reads from `GET /api/repos/:name`.
   """
@@ -64,7 +64,7 @@ defmodule ArchetoCli.Cmd.Repo do
     name =
       case rest do
         [name] -> name
-        [] -> Output.die("repo show requires a repo name: `arb repo show <name>`")
+        [] -> Output.die("repo show requires a repo name: `archeto repo show <name>`")
         _ -> Output.die("repo show takes exactly one argument: the repo name")
       end
 
@@ -77,7 +77,7 @@ defmodule ArchetoCli.Cmd.Repo do
         Output.halt(1)
 
       {:error, %Client.Error{status: 404}} ->
-        Output.die("no repo named #{inspect(name)} (try `arb repo list`)")
+        Output.die("no repo named #{inspect(name)} (try `archeto repo list`)")
 
       {:error, err} ->
         Output.die(err)

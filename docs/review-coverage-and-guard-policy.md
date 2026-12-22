@@ -370,7 +370,9 @@ that could start a review, not only on the merge guards. The Watchdog tries the
 proof before refusing an uncovered head, and at its poll ceiling keeps watching a
 covered one (bounded by the auto-resume count, then one page) in place of an
 auto-resume. A resume and the boot-time gate re-arms ask about the PR's head, not
-the worktree's, through `Archeto.ReviewGate.CarriedBaseline`.
+the worktree's, through `Archeto.ReviewGate.CarriedBaseline`. A ReviewGate that
+has already started applies the same rule to the head it is about to review
+(§4.9, bd-f4zkbs).
 
 `{:unknown, _}` is not a decision. It is a *pause*, bounded by the guard class
 policy (§5, class A: N = 5 polls), after which it resolves to the class's
@@ -708,6 +710,20 @@ latch (`last_reviewed_sha`) is re-stamped; both emit a `carried` event listed
 under `carries` by `review_gate_rounds_list`. Anything else — a conflict
 resolution, an extra commit, an amended hunk, a merge of a non-target branch, a
 repo git cannot read — is not proven and is judged exactly as before.
+
+**The ReviewGate asks the same baseline (bd-f4zkbs).** This is the "Syncs
+(bd-bbep5l)" rule of §3.2 applied inside a gate: that one covers the resume,
+re-arm and poll-ceiling paths before a gate starts, this one a gate that has
+started. A carry writes no coverage row, so a gate reading only the ledger
+measured a synced head against an earlier row and re-reviewed it in full. At
+review start it now takes the head the standing baseline names
+(`BaselineCarry.standing_head/1`: the ruling's head, or a standing APPROVE's
+latch, so not after a `send_back` or `reject`). A head that
+`CarriedBaseline.settle/1` answers for is covered with no round; any other head
+is classified against that commit (`Archeto.Reviews.ConflictResolution`) ahead
+of the ledger's heads. One difference is deliberate: a ruling recorded with no
+head covers any head on the merge and resume paths, but names no commit, so the
+gate reviews in that case.
 
 ## 5. One failure policy
 

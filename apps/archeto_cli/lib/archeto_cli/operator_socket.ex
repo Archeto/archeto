@@ -1,7 +1,7 @@
 defmodule ArchetoCli.OperatorSocket do
   @moduledoc """
   Client for the server's operator socket (`Archeto.MCP.OperatorSocket`,
-  bd-8381tk), the way `arb mcp token mint` and `arb init` get a coordinator
+  bd-8381tk), the way `archeto mcp token mint` and `archeto init` get a coordinator
   token without already holding one.
 
   The server refuses to mint for an anonymous HTTP caller. On this socket it
@@ -93,7 +93,7 @@ defmodule ArchetoCli.OperatorSocket do
       hint:
         "run this on the server host, in your own shell, while the server is running " <>
           "(it opens the socket beside its HTTP listener). From another machine use " <>
-          "`ssh <host> arb mcp token mint`, or set ARB_TOKEN to a coordinator token you already hold."
+          "`ssh HOST archeto mcp token mint`, or set ARB_TOKEN to a coordinator token you already hold."
     }
   end
 
