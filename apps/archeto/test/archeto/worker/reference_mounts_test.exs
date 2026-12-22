@@ -323,4 +323,42 @@ defmodule Archeto.Worker.ReferenceMountsTest do
       assert Enum.sort(File.ls!(root)) == ["live", "young"]
     end
   end
+
+  describe "error_message/1 and refusal kinds" do
+    alias Archeto.Worker.Dispatch
+
+    @refusals [
+      {{:reference_repo_unknown, "specs"}, :invalid, "specs"},
+      {{:reference_fetch_failed, "specs", "couldn't find remote ref x"}, :bad_gateway,
+       "couldn't find remote ref x"},
+      {{:reference_path_missing, "specs", "docs/x"}, :invalid, "docs/x"},
+      {{:reference_unsafe_path, "specs", "a/.git/b"}, :invalid, "a/.git/b"},
+      {{:reference_too_large, "specs", 268_435_457}, :invalid, "268435457"},
+      {{:reference_too_large, "specs", {:mounts, 17}}, :invalid, "17"},
+      {{:ambiguous_reference, "specs", ["bd-a", "bd-b"]}, :conflict, "bd-a, bd-b"},
+      {{:reference_remote_unsupported, "node-a"}, :conflict, "node-a"},
+      {{:reference_build_failed, "specs", :enospc}, :internal, "enospc"}
+    ]
+
+    test "every typed error names what it is about and has a refusal kind" do
+      for {reason, kind, detail} <- @refusals do
+        message = ReferenceMounts.error_message(reason)
+        assert message =~ detail, "#{inspect(reason)}: #{message}"
+        assert message =~ "reference"
+        assert Dispatch.refusal_kind(reason) == kind, inspect(reason)
+      end
+    end
+
+    test "a git message never carries a credential" do
+      url = "https://x-access-token:ghp_#{String.duplicate("a", 36)}@github.com/o/r"
+
+      refute ReferenceMounts.error_message(
+               {:reference_fetch_failed, "specs", "unable to access '#{url}'"}
+             ) =~ "ghp_"
+    end
+
+    test "any other error is not one of its own" do
+      assert ReferenceMounts.error_message(:no_repo_configured) == nil
+    end
+  end
 end

@@ -361,6 +361,21 @@ defmodule ArchetoWeb.Api.WorkerController do
       {"#{phrase} — #{noun(verb)} refused",
        %{task_id: task_id, provider: provider && to_string(provider)}}
 
+  # bd-6hu632: the ticket's reference repos could not be resolved, pinned or mounted.
+  defp refusal_text(reason, task_id, _verb)
+       when is_tuple(reason) and
+              elem(reason, 0) in [
+                :reference_repo_unknown,
+                :reference_fetch_failed,
+                :reference_path_missing,
+                :reference_unsafe_path,
+                :reference_too_large,
+                :reference_build_failed,
+                :ambiguous_reference,
+                :reference_remote_unsupported
+              ],
+       do: {Archeto.Worker.ReferenceMounts.error_message(reason), %{task_id: task_id}}
+
   # bd-2aslx6 (#1428): a second agent-spawning dispatch onto a task whose worker
   # is mid-session is refused, naming the live session so a retrying caller can
   # tell "still busy" from a bad request.

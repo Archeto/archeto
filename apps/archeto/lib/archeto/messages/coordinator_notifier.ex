@@ -75,6 +75,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   alias Archeto.Quota.GrantStore
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.StopReason
 
   @config_key "coordinator_notifications"
@@ -1914,7 +1915,8 @@ defmodule Archeto.Messages.CoordinatorNotifier do
   defp dispatch_stuck_label({:repo_not_found, repo}),
     do: "configured repo #{inspect(repo)} not found"
 
-  defp dispatch_stuck_label(reason), do: describe_reason(reason)
+  defp dispatch_stuck_label(reason),
+    do: ReferenceMounts.error_message(reason) || describe_reason(reason)
 
   defp dispatch_stuck_action({:ambiguous_repo, _repos}) do
     "set a default repo for this workspace, or the issue's own repo attribute, and the " <>
@@ -1927,6 +1929,24 @@ defmodule Archeto.Messages.CoordinatorNotifier do
 
   defp dispatch_stuck_action({:repo_not_found, _repo}) do
     "fix the workspace's repo config so it resolves and the next tick will dispatch it."
+  end
+
+  defp dispatch_stuck_action({:reference_fetch_failed, _repo, _message}) do
+    "the board retries it; if it recurs, check the repo's `origin` and the server's git access."
+  end
+
+  defp dispatch_stuck_action(reason)
+       when is_tuple(reason) and
+              elem(reason, 0) in [
+                :reference_repo_unknown,
+                :reference_path_missing,
+                :reference_unsafe_path,
+                :reference_too_large,
+                :ambiguous_reference,
+                :reference_remote_unsupported
+              ] do
+    "fix the ticket's (or its epic's) `reference_repos` or the config it names, and the " <>
+      "next tick will dispatch it."
   end
 
   defp dispatch_stuck_action(_reason) do

@@ -344,6 +344,54 @@ defmodule Archeto.Worker.ReferenceMounts do
 
   # ---- build ---------------------------------------------------------------
 
+  @doc """
+  The operator-facing text of one of this module's typed errors (and of
+  `{:ambiguous_reference, _, _}` / `{:reference_remote_unsupported, _}`), or
+  `nil` for any other reason. A git message is redacted.
+  """
+  @spec error_message(term()) :: String.t() | nil
+  def error_message({:reference_repo_unknown, repo}),
+    do:
+      "reference repo #{inspect(repo)} is not configured: add it to the workspace's " <>
+        "`repo_paths`, or take it off the ticket's `reference_repos`"
+
+  def error_message({:reference_fetch_failed, repo, message}),
+    do:
+      "could not fetch the reference repo #{inspect(repo)}: " <>
+        Archeto.Redaction.redact_patterns(message)
+
+  def error_message({:reference_path_missing, repo, path}),
+    do: "reference path #{inspect(path)} does not exist in #{inspect(repo)} at the pinned commit"
+
+  def error_message({:reference_unsafe_path, repo, path}),
+    do:
+      "reference repo #{inspect(repo)} cannot be mounted: unsafe path #{inspect(path)} in its tree"
+
+  def error_message({:reference_too_large, repo, {:mounts, count}}),
+    do:
+      "too many reference mounts (#{count}), from #{inspect(repo)} on: " <>
+        "trim the ticket's `reference_repos`"
+
+  def error_message({:reference_too_large, repo, bytes}),
+    do:
+      "reference repo #{inspect(repo)} is too large to mount (#{bytes} bytes): " <>
+        "name a `subpath` of it"
+
+  def error_message({:reference_build_failed, repo, reason}),
+    do: "could not build the reference mount of #{inspect(repo)}: #{inspect(reason)}"
+
+  def error_message({:ambiguous_reference, repo, epic_ids}),
+    do:
+      "the reference #{inspect(repo)} is ambiguous: epics #{Enum.join(epic_ids, ", ")} name " <>
+        "different refs; set one on the ticket's own `reference_repos`"
+
+  def error_message({:reference_remote_unsupported, node}),
+    do:
+      "the run would be placed off the primary (#{node}), where reference mounts are not " <>
+        "carried yet: run it on the primary, or take `reference_repos` off the ticket"
+
+  def error_message(_reason), do: nil
+
   @doc "`<worktree_root>/_refs`, where every mount of this host lives."
   @spec root() :: String.t()
   def root, do: Path.join(Paths.worktree_root(), "_refs")

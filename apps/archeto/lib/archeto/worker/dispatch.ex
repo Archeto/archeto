@@ -2203,7 +2203,16 @@ defmodule Archeto.Worker.Dispatch do
     do: :busy
 
   def refusal_kind(reason)
-      when reason in [:no_repo_configured, :repo_not_found, :ambiguous_repo, :repo_unknown],
+      when reason in [
+             :no_repo_configured,
+             :repo_not_found,
+             :ambiguous_repo,
+             :repo_unknown,
+             :reference_repo_unknown,
+             :reference_path_missing,
+             :reference_unsafe_path,
+             :reference_too_large
+           ],
       do: :invalid
 
   def refusal_kind(reason)
@@ -2225,12 +2234,15 @@ defmodule Archeto.Worker.Dispatch do
              :cli_version,
              :capability_missing,
              :below_floor,
-             :slot_cap_full
+             :slot_cap_full,
+             :ambiguous_reference,
+             :reference_remote_unsupported
            ],
       do: :conflict
 
   # The registry or the repo's origin failed the image publish: an upstream failure.
   def refusal_kind(:image_publish_failed), do: :bad_gateway
+  def refusal_kind(:reference_fetch_failed), do: :bad_gateway
 
   def refusal_kind(_reason), do: :internal
 
