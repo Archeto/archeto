@@ -477,7 +477,12 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
 
       {:ok, _} =
         Resolutions.record(
-          %{task_id: task.id, decision: :accept_as_is, reasoning: "ship it", actor: "coordinator"},
+          %{
+            task_id: task.id,
+            decision: :accept_as_is,
+            reasoning: "ship it",
+            actor: "coordinator"
+          },
           resume: false
         )
 
