@@ -34,19 +34,7 @@ defmodule Archeto.Nodes.Checkout.Git do
       @safety ++
         dir_flag("--git-dir", opts[:git_dir]) ++ dir_flag("--work-tree", opts[:work_tree])
 
-    env =
-      [
-        {"GIT_CONFIG_GLOBAL", "/dev/null"},
-        {"GIT_CONFIG_SYSTEM", "/dev/null"},
-        {"GIT_CONFIG_NOSYSTEM", "1"},
-        {"GIT_TERMINAL_PROMPT", "0"},
-        {"GIT_OPTIONAL_LOCKS", "0"},
-        {"GIT_LITERAL_PATHSPECS", "1"},
-        {"GIT_AUTHOR_NAME", "arbiter"},
-        {"GIT_AUTHOR_EMAIL", "arbiter@localhost"},
-        {"GIT_COMMITTER_NAME", "arbiter"},
-        {"GIT_COMMITTER_EMAIL", "arbiter@localhost"}
-      ] ++ Keyword.get(opts, :env, [])
+    env = safety_env(Keyword.get(opts, :env, []))
 
     cd = Keyword.get(opts, :cd) || System.tmp_dir!()
 
@@ -87,6 +75,114 @@ defmodule Archeto.Nodes.Checkout.Git do
       {:ok, dir} -> {:ok, dir}
       {:error, {:git, _, out}} -> {:error, {:not_a_repo, path, out}}
     end
+  end
+
+
+  @doc """
+  The streaming sibling of `run/2` for blob contents (bd-6hu632): one
+  `git cat-file --batch` against `git_dir`, with the same safety flags and
+  environment. `fun` is given a reader, `read.(sha, acc, chunk_fun)`, that
+  feeds the blob's raw bytes (no filters, no replace objects, nothing trimmed)
+  to `chunk_fun.(chunk, acc)` and returns `{:ok, acc}`, or `{:error, reason}`
+  for an object that is missing or not a blob. Returns what `fun` returns.
+  """
+  @spec with_blobs(Path.t(), (function() -> result)) :: result when result: term()
+  def with_blobs(git_dir, fun) when is_function(fun, 1) do
+    # In a task, so the port's messages and exit signal never reach the caller's
+    # mailbox (which may be a GenServer's).
+    fn -> stream_blobs(git_dir, fun) end
+    |> Task.async()
+    |> Task.await(:infinity)
+  end
+
+  defp stream_blobs(git_dir, fun) do
+    env =
+      for {name, value} <- safety_env([{"GIT_NO_REPLACE_OBJECTS", "1"}]),
+          do: {String.to_charlist(name), String.to_charlist(value)}
+
+    port =
+      Port.open({:spawn_executable, System.find_executable("git")}, [
+        :binary,
+        :use_stdio,
+        :exit_status,
+        args: @safety ++ ["--git-dir", to_string(git_dir), "cat-file", "--batch"],
+        env: env,
+        cd: System.tmp_dir!()
+      ])
+
+    try do
+      fun.(fn sha, acc, chunk_fun -> read_blob(port, sha, acc, chunk_fun) end)
+    after
+      if Port.info(port), do: Port.close(port)
+    end
+  end
+
+  @blob_timeout_ms 60_000
+
+  defp read_blob(port, sha, acc, chunk_fun) do
+    true = Port.command(port, [sha, ?\n])
+
+    with {:ok, header, rest} <- read_header(port, ""),
+         {:ok, size} <- blob_size(header) do
+      read_body(port, rest, size, acc, chunk_fun)
+    end
+  end
+
+  defp read_header(port, buffer) do
+    case :binary.split(buffer, "\n") do
+      [header, rest] ->
+        {:ok, header, rest}
+
+      [_] ->
+        with {:ok, data} <- recv(port), do: read_header(port, buffer <> data)
+    end
+  end
+
+  defp blob_size(header) do
+    case String.split(header, " ") do
+      [_sha, "blob", size] -> {:ok, String.to_integer(size)}
+      _ -> {:error, {:not_a_blob, header}}
+    end
+  end
+
+  # The blob is followed by one newline, which belongs to the protocol.
+  defp read_body(_port, "\n", 0, acc, _fun), do: {:ok, acc}
+  defp read_body(_port, extra, 0, _acc, _fun) when extra != "", do: {:error, :protocol}
+
+  defp read_body(port, "", remaining, acc, fun) do
+    with {:ok, data} <- recv(port), do: read_body(port, data, remaining, acc, fun)
+  end
+
+  defp read_body(port, buffer, remaining, acc, fun) when byte_size(buffer) > remaining do
+    <<chunk::binary-size(^remaining), rest::binary>> = buffer
+    read_body(port, rest, 0, fun.(chunk, acc), fun)
+  end
+
+  defp read_body(port, buffer, remaining, acc, fun),
+    do: read_body(port, "", remaining - byte_size(buffer), fun.(buffer, acc), fun)
+
+  defp recv(port) do
+    receive do
+      {^port, {:data, data}} -> {:ok, data}
+      {^port, {:exit_status, code}} -> {:error, {:git_exited, code}}
+    after
+      @blob_timeout_ms -> {:error, :timeout}
+    end
+  end
+
+  defp safety_env(extra) do
+    [
+      {"GIT_CONFIG_GLOBAL", "/dev/null"},
+      {"GIT_CONFIG_SYSTEM", "/dev/null"},
+      {"GIT_CONFIG_NOSYSTEM", "1"},
+      {"GIT_TERMINAL_PROMPT", "0"},
+      {"GIT_OPTIONAL_LOCKS", "0"},
+      {"GIT_LITERAL_PATHSPECS", "1"},
+      {"GIT_AUTHOR_NAME", "arbiter"},
+      {"GIT_AUTHOR_EMAIL", "arbiter@localhost"},
+      {"GIT_COMMITTER_NAME", "arbiter"},
+      {"GIT_COMMITTER_EMAIL", "arbiter@localhost"}
+    ] ++ extra
   end
 
   defp dir_flag(_flag, nil), do: []
