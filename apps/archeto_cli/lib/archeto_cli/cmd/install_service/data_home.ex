@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.InstallService.DataHome do
     4. `:default` — `ArchetoCli.LocalServer.default_install_home/0`, which is
        `Archeto.Env.data_home/0` (`$HOME/.archeto`, or the existing
        `~/.wardmast` of an install not yet migrated). Never a closed desktop
-       app's home: `arb server deploy` follows the same rule.
+       app's home: `archeto server deploy` follows the same rule.
 
   A **dev** (source checkout) install keeps `ARB_HOME` meaning the checkout and
   never copies it into the data home: the data home is `Archeto.Env.data_home/0`

@@ -199,16 +199,16 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     :ok
   end
 
-  # `arb server deploy` fills a running desktop app's home, not this one: saying
+  # `archeto server deploy` fills a running desktop app's home, not this one: saying
   # "deploy first" there would send the operator round in a loop.
   defp missing_release_hint(arbiter_home) do
     deploy_home = LocalServer.install_home()
 
     if Path.expand(deploy_home) == Path.expand(arbiter_home) do
-      "Install a release into #{arbiter_home} first (`arb server deploy`), or set ARB_HOME " <>
-        "to the home that holds `current/`, then re-run `arb install service`."
+      "Install a release into #{arbiter_home} first (`archeto server deploy`), or set ARB_HOME " <>
+        "to the home that holds `current/`, then re-run `archeto install service`."
     else
-      "A plain `arb server deploy` installs into #{deploy_home}#{desktop_note(deploy_home)}, " <>
+      "A plain `archeto server deploy` installs into #{deploy_home}#{desktop_note(deploy_home)}, " <>
         "not here. Run `WARDMAST_DATA_HOME=\"#{arbiter_home}\" archeto server deploy`, or set " <>
         "ARB_HOME to the home that holds `current/`, then re-run `archeto install service`."
     end
