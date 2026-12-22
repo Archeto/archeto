@@ -517,7 +517,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- ci_wait_round(issue),
          branch when is_binary(branch) <- round["branch"],
          worktree when is_binary(worktree) <- round["worktree_path"],
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       marker = round["ci_wait"]
 
       base =
@@ -539,8 +540,15 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_ci_wait}
+      {:ok, how} ->
+        ReviewCi.put_marker(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_ci_wait}
     end
   end
 
@@ -575,7 +583,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- issue.review_gate_state,
          branch when is_binary(branch) <- round["branch"] || {:error, :no_branch},
          worktree when is_binary(worktree) <- round["worktree_path"] || {:error, :no_worktree},
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       pass = ReviewPass.restore(marker)
 
       base =
@@ -596,9 +605,27 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_review_pass}
+      {:ok, how} ->
+        ReviewPass.put(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_review_pass}
     end
+  end
+
+  # bd-bbep5l: a ruling or APPROVE already answers for the head (a forge sync
+  # included), so the ticket takes the merge path and no round is re-run.
+  defp resume_covered_head(issue, branch, worktree, round) do
+    Archeto.ReviewGate.CarriedBaseline.resume_merge(issue.id, %{
+      worktree_path: worktree,
+      branch: branch,
+      base: round["target_branch"] || "main",
+      workspace_id: issue.workspace_id
+    })
   end
 
   defp ci_wait_round(%{state: :active, review_gate_state: %{"ci_wait" => %{"sha" => _}} = round}),

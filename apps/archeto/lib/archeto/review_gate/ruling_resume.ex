@@ -154,6 +154,40 @@ defmodule Archeto.ReviewGate.RulingResume do
     end
   end
 
+  @doc """
+  `resume/2`'s sibling for a head a ReviewGate APPROVE covers
+  (`Archeto.ReviewGate.CarriedBaseline`): a Merging ticket gets its Watchdog, an
+  Active one parked on the gate takes the APPROVE it already has. `:none` when the
+  ticket cannot re-enter the merge path.
+  """
+  @spec resume_approval(String.t()) :: {:ok, atom()} | :none
+  def resume_approval(task_id) do
+    with {:ok, task} <- fetch(task_id),
+         {:ok, path} <- path_for(task),
+         {:ok, how} <- do_resume_approval(task, path) do
+      {:ok, how}
+    else
+      _ -> :none
+    end
+  rescue
+    e ->
+      Logger.warning("RulingResume: resuming task=#{task_id} raised: #{Exception.message(e)}")
+      :none
+  catch
+    :exit, _ -> :none
+  end
+
+  defp do_resume_approval(task, :merging), do: resume_merging(task, nil, [])
+
+  defp do_resume_approval(task, :parked) do
+    note = "The APPROVE on #{short(task.last_reviewed_sha)} still covers the head."
+
+    case Worker.apply_review_gate_verdict_to_ticket(task.id, {:approve, note}) do
+      :ok -> {:ok, :applied_to_ticket}
+      {:error, reason} -> {:skipped, reason}
+    end
+  end
+
   # ---- revoking a ruling ------------------------------------------------------
 
   @revoking [:send_back, :reject]
