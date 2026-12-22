@@ -12,6 +12,11 @@
 //!  * the dashboard on `http://127.0.0.1:<port>/`, while the release is running.
 //!    The dashboard is a remote origin and deliberately gets no IPC.
 //!
+//! The dashboard needs a login: whenever the webview lands on its login page the
+//! shell signs the window in itself (`arbiter_shell_core::sign_in`). The page's
+//! "Sign in" button, shown if that fails, is a navigation the shell intercepts,
+//! so it needs no IPC either.
+//!
 //! `sync_window` moves it to wherever the current supervisor state says. It
 //! runs on every state change and after every page load, so a state that
 //! changes while a navigation is in flight is never lost.
@@ -20,6 +25,7 @@ use arbiter_shell_core::credentials;
 use arbiter_shell_core::login_item::LoginItem;
 use arbiter_shell_core::quit::{self, LiveWork, QuitPrompt};
 use arbiter_shell_core::shell::{CloseAction, ExitAction, QuitOutcome, Shell};
+use arbiter_shell_core::sign_in::{self, Outcome, SignIn};
 use arbiter_shell_core::single_instance::{self, Acquired};
 use arbiter_shell_core::status_page;
 use arbiter_shell_core::supervisor::{Config, CredentialCheck, ReleaseSpec, State};
@@ -29,7 +35,7 @@ use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, RunEvent, Url, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 /// Where the bundled status page lives; captured once the window exists.
@@ -83,6 +89,42 @@ fn same_origin(a: &Url, b: &Url) -> bool {
     a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
 
+/// The dashboard window, as `sign_in` drives it.
+struct MainWindow(WebviewWindow);
+
+impl sign_in::Window for MainWindow {
+    fn load(&self, url: &str) {
+        if let Ok(url) = Url::parse(url) {
+            let _ = self.0.navigate(url);
+        }
+    }
+
+    fn eval(&self, script: &str) {
+        let _ = self.0.eval(script);
+    }
+}
+
+/// Run a sign-in step off the event loop (minting blocks) and log what happened.
+/// The link and its token are never part of an `Outcome`.
+fn sign_in_step(
+    app: &AppHandle,
+    step: impl FnOnce(&SignIn, &MainWindow) -> Outcome + Send + 'static,
+) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let sign_in = Arc::clone(app.state::<Arc<SignIn>>().inner());
+    std::thread::spawn(move || match step(&sign_in, &MainWindow(window)) {
+        // A stable, greppable line: the CI smoke test waits for it.
+        Outcome::SignedIn => eprintln!("archeto-desktop: signed in"),
+        Outcome::Failed(why) => eprintln!("archeto-desktop: sign-in failed: {why}"),
+        Outcome::Offered => {
+            eprintln!("archeto-desktop: sign-in did not take; offering the Sign in button")
+        }
+        Outcome::Ignored | Outcome::LinkLoaded | Outcome::Submitted => {}
+    });
+}
+
 /// Put the window where the supervisor state says it should be.
 fn sync_window(app: &AppHandle, shell: &Shell) {
     let Some(w) = app.get_webview_window("main") else {
@@ -99,6 +141,7 @@ fn sync_window(app: &AppHandle, shell: &Shell) {
             }
         }
         other => {
+            app.state::<Arc<SignIn>>().reset();
             let home = app.state::<Home>().0.lock().unwrap().clone();
             match (current, home) {
                 // Not on the bundled page (the dashboard, after a crash): go
@@ -264,13 +307,36 @@ fn main() {
             e.to_string()
         })
     })));
+    let sign_in = SignIn::new(config.data_home.clone());
     let shell = Arc::new(Shell::start(config, None));
     *shell_slot.lock().unwrap() = Some(Arc::clone(&shell));
 
+    // The "Sign in" button on the desktop login page navigates to a path the
+    // shell cancels and acts on.
+    let sign_in_button = tauri::plugin::Builder::<tauri::Wry>::new("sign-in")
+        .on_navigation({
+            let shell = Arc::clone(&shell);
+            move |webview, url| {
+                let Some(port) = shell.supervisor().port() else {
+                    return true;
+                };
+                if !sign_in::is_button_press(url.as_str(), port) {
+                    return true;
+                }
+                sign_in_step(webview.app_handle(), move |sign_in, window| {
+                    sign_in.button_pressed(port, window)
+                });
+                false
+            }
+        })
+        .build();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(sign_in_button)
         .manage(Arc::clone(&shell))
         .manage(Home(Mutex::new(None)))
+        .manage(Arc::new(sign_in))
         .invoke_handler(tauri::generate_handler![retry])
         .on_page_load({
             let shell = Arc::clone(&shell);
@@ -278,8 +344,14 @@ fn main() {
                 if payload.event() == PageLoadEvent::Finished {
                     // A stable, greppable line: the CI smoke test waits for the
                     // dashboard URL here to know the webview really loaded it.
-                    eprintln!("archeto-desktop: page loaded {}", payload.url());
+                    let url = payload.url().to_string();
+                    eprintln!("archeto-desktop: page loaded {}", sign_in::redact(&url));
                     sync_window(webview.app_handle(), &shell);
+                    if let Some(port) = shell.supervisor().port() {
+                        sign_in_step(webview.app_handle(), move |sign_in, window| {
+                            sign_in.page_loaded(&url, port, window)
+                        });
+                    }
                 }
             }
         })

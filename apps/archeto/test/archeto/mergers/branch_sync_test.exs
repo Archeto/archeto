@@ -147,6 +147,37 @@ defmodule Archeto.Mergers.BranchSyncTest do
       assert remote_head(ctx.origin, "feature/x") == remote
     end
 
+    test "never publishes a local commit carrying a token (GH #1448)", ctx do
+      scope = %{id: "bd-sync", workspace_id: "ws-sync"}
+      token = Archeto.MCP.Scope.mint_worker(scope, "widget")
+      File.write!(Path.join(ctx.wt, "notes.txt"), "TOKEN=#{token}\n")
+      git!(ctx.wt, ["add", "."])
+      git!(ctx.wt, ["commit", "-m", "fix round"])
+      local = git!(ctx.wt, ["rev-parse", "HEAD"])
+      advance_main(ctx.seed, "b.txt", "main change\n")
+      remote = remote_head(ctx.origin, "feature/x")
+
+      assert {:error, {:refused_paths, ["notes.txt"]}} =
+               BranchSync.merge_in(ctx.wt, "feature/x", "main")
+
+      assert remote_head(ctx.origin, "feature/x") == remote
+      # No merge commit is left on top of the refused one.
+      assert git!(ctx.wt, ["rev-parse", "HEAD"]) == local
+    end
+
+    test "never publishes a local commit adding injected agent config (GH #1448)", ctx do
+      File.write!(Path.join(ctx.wt, ".mcp.json"), "{}\n")
+      git!(ctx.wt, ["add", "-f", ".mcp.json"])
+      git!(ctx.wt, ["commit", "-m", "fix round"])
+      advance_main(ctx.seed, "b.txt", "main change\n")
+      remote = remote_head(ctx.origin, "feature/x")
+
+      assert {:error, {:refused_paths, [".mcp.json"]}} =
+               BranchSync.merge_in(ctx.wt, "feature/x", "main")
+
+      assert remote_head(ctx.origin, "feature/x") == remote
+    end
+
     test "refuses a worktree with uncommitted changes", ctx do
       advance_main(ctx.seed, "b.txt", "main change\n")
       File.write!(Path.join(ctx.wt, "f.txt"), "dirty\n")

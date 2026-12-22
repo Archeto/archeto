@@ -46,6 +46,7 @@ defmodule Archeto.Sessions.Instructions do
   alias Archeto.Config.Paths
   alias Archeto.Doctrine
   alias Archeto.Doctrine.Overlay
+  alias Archeto.MCP.AgentConfig.Claude, as: ClaudeMCP
   alias Archeto.MCP.RefinePolicy
   alias Archeto.Sessions.Layout
   alias Archeto.Sessions.RefineDoctrine
@@ -132,7 +133,7 @@ defmodule Archeto.Sessions.Instructions do
     * **worktree** — `#{worktree}` (your working directory)
     * **branch** — #{format_code(branch)}
     * **base** — #{format_code(target)} — the branch the PR merges into
-    * **MCP** — the `.mcp.json` in the worktree carries this ticket's own
+    * **MCP** — the `#{pair_mcp_config(session, worktree)}` in the worktree carries this ticket's own
       token (git never sees the file). It reads and writes this ticket only,
       and it stops working when this session ends.
     #{pair_checkout_line(primary_checkout)}
@@ -167,6 +168,10 @@ defmodule Archeto.Sessions.Instructions do
     "* **primary checkout** — `#{checkout}` is the live source tree; never edit it, " <>
       "never run git in it."
   end
+
+  # Named from the worktree root: `.mcp.json`, or the adapter's fallback.
+  defp pair_mcp_config(session, worktree),
+    do: session |> mcp_config_path(worktree) |> Path.relative_to(worktree)
 
   defp format_code(nil), do: "_(unknown)_"
   defp format_code(value), do: "`#{value}`"
@@ -276,7 +281,8 @@ defmodule Archeto.Sessions.Instructions do
   defp mcp_config_path(%Session{provider: :agy, id: id}, _cwd),
     do: Path.join(Layout.home_dir(id), AgyConfigDir.mcp_config_path())
 
-  defp mcp_config_path(%Session{}, cwd), do: Path.join(cwd, ".mcp.json")
+  # GH #1448: a repo may own `.mcp.json`; the adapter then names another file.
+  defp mcp_config_path(%Session{}, cwd), do: ClaudeMCP.config_path(cwd)
 
   defp cwd_contents(%Session{provider: :agy}), do: "this `GEMINI.md`"
   defp cwd_contents(%Session{}), do: "the `.mcp.json` below"

@@ -110,7 +110,7 @@ defmodule Archeto.Workflows.PatrolLifecycle do
        when event in [:created, :updated, :reopened] and
               state not in [:closed, :verifying] do
     case load_workspace(issue.workspace_id) do
-      %Workspace{} = ws -> ensure_started(kind, ws, ref_for(kind, issue))
+      %Workspace{} = ws -> ensure_started(kind, ws, ref_for(kind, issue), issue)
       nil -> :ok
     end
   end
@@ -123,9 +123,13 @@ defmodule Archeto.Workflows.PatrolLifecycle do
 
   defp apply_event(_kind, _event, _issue), do: :ok
 
-  defp ensure_started(_kind, _ws, nil), do: :ok
-  defp ensure_started(:fleet_pr, ws, ref), do: PRPatrolSupervisor.ensure_started(ws, ref)
-  defp ensure_started(:engagement, ws, ref), do: ReviewPatrolSupervisor.ensure_started(ws, ref)
+  defp ensure_started(_kind, _ws, nil, _issue), do: :ok
+
+  defp ensure_started(:fleet_pr, ws, ref, _issue),
+    do: PRPatrolSupervisor.ensure_started(ws, ref)
+
+  defp ensure_started(:engagement, ws, ref, issue),
+    do: ReviewPatrolSupervisor.ensure_started(ws, ref, issue_repo: issue.repo)
 
   defp ref_for(:fleet_pr, %Issue{pr_ref: ref}), do: ref
   defp ref_for(:engagement, %Issue{source_pr: ref}), do: ref

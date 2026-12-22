@@ -56,6 +56,53 @@ defmodule Archeto.Mergers.ForgeRepos do
     for %{slug: ^slug, repo_key: key} when is_binary(key) <- entries(workspace, opts), do: key
   end
 
+  @doc """
+  Which configured GitLab project owns the project `path` of a qualified ref:
+
+    * `{:ok, slug}` — the patrol identity (`list/2`'s slug, which may be a
+      numeric `project_id`) of the project whose slug or checkout `origin` is
+      `path`.
+    * `:unknown` — none matched, but a project pinned by numeric id has no
+      readable `origin`, so it can't be ruled out.
+    * `:external` — no configured project is at `path`.
+  """
+  @spec owner(Workspace.t(), String.t(), opts()) :: {:ok, String.t()} | :unknown | :external
+  def owner(%Workspace{} = workspace, path, opts \\ []) when is_binary(path) do
+    target = String.downcase(path)
+
+    identities =
+      for %{strategy: :gitlab} = entry <- entries(workspace, opts),
+          do: {entry.slug, known_paths(workspace, entry)}
+
+    cond do
+      match = Enum.find(identities, fn {_slug, paths} -> target in paths end) ->
+        {:ok, elem(match, 0)}
+
+      Enum.any?(identities, fn {_slug, paths} -> paths == [] end) ->
+        :unknown
+
+      true ->
+        :external
+    end
+  end
+
+  # The downcased project paths an entry is known by: its slug unless that is a
+  # numeric id, and its checkout's `origin`.
+  defp known_paths(workspace, %{slug: slug, repo_key: key}) do
+    pinned = if String.contains?(slug, "/"), do: [slug], else: []
+
+    origin =
+      with key when is_binary(key) <- key,
+           path <- RepoConfig.repo_path_from_config(Map.get(repo_paths(workspace), key)),
+           {:ok, {owner, name}} <- RepoResolver.from_remote(path, nested: true) do
+        ["#{owner}/#{name}"]
+      else
+        _ -> []
+      end
+
+    Enum.map(pinned ++ origin, &String.downcase/1)
+  end
+
   defp entries(workspace, opts) do
     case repo_paths(workspace) do
       paths when map_size(paths) == 0 -> workspace_level(workspace)

@@ -841,6 +841,25 @@ defmodule Archeto.Worker.DispatchTest do
       assert result.claude_port == nil
     end
 
+    test "inject_mcp_config/3 keeps a tracked .mcp.json and names the fallback config (#1448)",
+         %{ws: ws, tmp: tmp} do
+      enable_mcp_injection!()
+      repo = seed_repo!(tmp, "tracked-mcp")
+      project = ~s({"mcpServers":{"project":{"command":"p"}}}\n)
+      File.write!(Path.join(repo, ".mcp.json"), project)
+      {_, 0} = System.cmd("git", ["-C", repo, "add", ".mcp.json"])
+      {_, 0} = System.cmd("git", ["-C", repo, "commit", "-q", "-m", "mcp"])
+      {:ok, task} = Ash.create(Issue, %{title: "tracked mcp", workspace_id: ws.id})
+
+      opts = Dispatch.inject_mcp_config(task, repo, agent_type: :claude)
+
+      assert opts[:mcp_config] == Path.join(repo, ".arbiter/mcp.json")
+      assert File.read!(opts[:mcp_config]) =~ "Bearer " <> opts[:arb_token]
+      assert File.read!(Path.join(repo, ".mcp.json")) == project
+      {status, 0} = System.cmd("git", ["-C", repo, "status", "--porcelain"])
+      assert status == ""
+    end
+
     test "start_claude: true with claude_command spawns a subprocess in the worktree",
          %{ws: ws, tmp: tmp} do
       {:ok, task} = Ash.create(Issue, %{title: "do work", workspace_id: ws.id})

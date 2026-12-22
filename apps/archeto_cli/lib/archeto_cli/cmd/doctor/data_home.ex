@@ -6,7 +6,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   A wrong data home means a wrong (empty) database, and nothing else says so.
   Four views of the home are compared:
 
-    * the CLI's `Archeto.Env.data_home/0`;
+    * the CLI's `ArchetoCli.LocalServer.data_home/0`;
     * the home the installed plist / unit pins: `ARCHETO_DATA_HOME`, else
       `WARDMAST_DATA_HOME`, else the legacy `ARB_DATA_HOME` /
       `ARBITER_DATA_HOME` (the server's own order, an empty value unset;
@@ -24,14 +24,20 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
   retired), not a split brain. A live database outside the home (an explicit
   `DATABASE_PATH`) is allowed but `:warn`ed.
 
+  A desktop app release running with a home other than the CLI's (bd-pc2vz2)
+  is `:fail`: the CLI is not looking at the server that is running. Beside a
+  reachable server with another home it is only a `:warn` (two installs).
+
   Options (all optional; tests pass fixtures): `:cli_home`, `:unit_file`
   (path or `nil`), `:server` (map or `nil` when unreachable), `:current_target`,
-  `:user_home` (what a unit's `%h` stands for).
+  `:user_home` (what a unit's `%h` stands for), `:desktop` (the running desktop
+  release, `ArchetoCli.LocalServer.release()`, or `nil`).
   """
 
   alias ArchetoCli.Client
   alias ArchetoCli.Cmd.Doctor.Checks.Result
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.LocalServer
 
   @name "data home"
   @fix "Re-run `archeto install service` from the shell whose ARCHETO_DATA_HOME " <>
@@ -45,7 +51,7 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
 
   @spec check(keyword()) :: Result.t()
   def check(opts \\ []) do
-    cli_home = Keyword.get_lazy(opts, :cli_home, &Archeto.Env.data_home/0) |> norm()
+    cli_home = Keyword.get_lazy(opts, :cli_home, &LocalServer.data_home/0) |> norm()
     unit_file = Keyword.get_lazy(opts, :unit_file, &installed_unit_file/0)
     server = Keyword.get_lazy(opts, :server, &fetch_server/0)
     user_home = Keyword.get_lazy(opts, :user_home, &System.user_home!/0)
@@ -60,37 +66,74 @@ defmodule ArchetoCli.Cmd.Doctor.DataHome do
     {pin_fail, pin_link} = pin_findings(pin, cli_home)
     {srv_fail, srv_link} = server_findings(server, pin, cli_home)
 
+    desktop = Keyword.get_lazy(opts, :desktop, &LocalServer.running_release/0)
+    {app_fail, app_warn} = desktop_findings(desktop, server, cli_home)
+
     failures = pin_fail ++ srv_fail ++ current_failures(current, cli_home)
     warnings = pin_link ++ srv_link ++ pin_warnings(pin) ++ db_warnings(server, pin, cli_home)
 
-    build(failures, warnings, cli_home, pin, server)
+    build(
+      failures ++ app_fail,
+      warnings ++ app_warn,
+      hint(failures ++ warnings, app_fail ++ app_warn, desktop),
+      cli_home,
+      server
+    )
   end
 
-  defp build([_ | _] = failures, warnings, _cli, _pin, _server) do
+  defp build([_ | _] = failures, warnings, hint, _cli_home, _server) do
     %Result{
       name: @name,
       status: :fail,
       detail: "data-home split-brain: " <> Enum.join(failures ++ warnings, "; "),
-      hint: @fix
+      hint: hint
     }
   end
 
-  defp build([], [_ | _] = warnings, _cli, _pin, _server) do
-    %Result{
-      name: @name,
-      status: :warn,
-      detail: Enum.join(warnings, "; "),
-      hint: @fix
-    }
+  defp build([], [_ | _] = warnings, hint, _cli_home, _server) do
+    %Result{name: @name, status: :warn, detail: Enum.join(warnings, "; "), hint: hint}
   end
 
-  defp build([], [], cli_home, _pin, server) do
+  defp build([], [], _hint, cli_home, server) do
     %Result{
       name: @name,
       status: :ok,
       detail: "#{cli_home} (CLI, unit and server agree)" <> postgres_note(server)
     }
   end
+
+  # The service fix for service findings, the variable for the desktop one.
+  defp hint(service, app, desktop) do
+    [
+      service != [] && @fix,
+      app != [] &&
+        "To use the desktop app's server, set WARDMAST_DATA_HOME=\"#{desktop.home}\" " <>
+          "(or unset the variable pointing elsewhere)."
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" ")
+  end
+
+  # `{failures, warnings}` for a desktop release running in another home.
+  defp desktop_findings(nil, _server, _cli_home), do: {[], []}
+
+  defp desktop_findings(%{home: home, pid: pid, port: port}, server, cli_home) do
+    message =
+      "the desktop app's server is running (pid #{pid}, port #{port}) with data home " <>
+        "#{home} but the CLI resolves #{cli_home}"
+
+    cond do
+      real(home) == real(cli_home) -> {[], []}
+      serves_another_home?(server, home) -> {[], [message]}
+      true -> {[message], []}
+    end
+  end
+
+  # The CLI reached a server that is not the desktop app's: two installs.
+  defp serves_another_home?(%{"data_home" => srv}, home) when is_binary(srv),
+    do: real(srv) != real(home)
+
+  defp serves_another_home?(_server, _home), do: false
 
   # `{failures, same-through-a-symlink warnings}` for the unit's pin vs the CLI.
   defp pin_findings({:pinned, var, pin}, cli_home) do
