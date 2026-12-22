@@ -6828,7 +6828,9 @@ defmodule Archeto.Worker.ReviewGateTest do
       pid = start_live_gate(repo, ws)
       review_gate = wait_until_review_gate()
 
-      # Kill the gate before it can deliver a verdict.
+      # Kill the gate before it can deliver a verdict. Suspended first, so the
+      # kill cannot land mid-query and take the sandbox connection with it.
+      :ok = :sys.suspend(review_gate)
       Process.exit(review_gate, :kill)
 
       # The author must finish :failed (no_verdict) — NOT hang waiting on the
