@@ -589,10 +589,10 @@ Under the difficulty rubric in `apps/archeto/priv/coordinator_skills/triage-and-
 
 | Ticket | GitHub | Disposition | Why |
 |---|---|---|---|
-| `bd-6hu632` | #1788 | **Rewrite as A1**, move under the epic | Keeps the model, resolving, building, local placements, adapters and reviewer parity. Node and pod transport moves to A2 |
-| `bd-2jtoqw` | #1789 | **Rewrite as A3**, move under the epic, D4 → D3, blocked by A1 and A2 | Reuses the mounts. The reminder becomes a derived cause with its own table. Drops the worker-proposed `where_it_stands.md` (§8.3) |
-| `bd-mag0uy` | #1790 | **Rewrite as B1**, move under the epic, stays D3, now blocked by B0 | The sandbox moves to B0 and human items to B2. The flag is `--acceptance-checks`, because `--acceptance-file` is taken |
-| `bd-3u5jb2` | #1791 | **Keep and update as A4**, move under the epic, stays D3, blocked by A3 | Adds the token tier, the credential and protection rules, and the exact order of Done |
+| `bd-6hu632` | #1788 | **Rewrite as A1**, move under the epic, D3 | Keeps the model, resolving, building, local placements, adapters and reviewer parity. Node and pod transport moves to A2 |
+| `bd-2jtoqw` | #1789 | **Rewrite as A3**, move under the epic, D3, blocked by A1 and A2 | Reuses the mounts. The reminder becomes a derived cause with its own table. Drops the worker-proposed `where_it_stands.md` (§8.3) |
+| `bd-mag0uy` | #1790 | **Rewrite as B1**, move under the epic, D3, blocked by B0 | The sandbox moves to B0 and human items to B2. The flag is `--acceptance-checks`, because `--acceptance-file` is taken |
+| `bd-3u5jb2` | #1791 | **Keep and update as A4**, move under the epic, D3, blocked by A3 | Adds the token tier, the credential and protection rules, and the exact order of Done |
 
 A2, B0 and B2 are new.
 
