@@ -116,9 +116,10 @@ defmodule Archeto.ReviewGate.Round do
                           answer.
     * `dispositions`    — JSON object mapping every finding carried INTO this
                           `:review` round to what the round said about it:
-                          `"addressed"` / `"not_addressed"` / `"obsolete"`, or
-                          `"none"` when the round never mentioned it. Nil when
-                          nothing was carried in (round 1) or for `:impl` rows.
+                          `"addressed"` / `"not_addressed"` / `"obsolete"` /
+                          `"verified"`, or `"none"` when the round never
+                          mentioned it. Nil when nothing was carried in (round 1)
+                          or for `:impl` rows.
     * `undispositioned_count`
                         — how many Medium-or-higher carried findings the round
                           left with no disposition. A `:review` APPROVE row with
@@ -366,7 +367,7 @@ defmodule Archeto.ReviewGate.Round do
     attribute :dispositions, :string do
       public? true
 
-      description "JSON object of carried-in finding id => addressed/not_addressed/obsolete/none."
+      description "JSON object of carried-in finding id => addressed/not_addressed/obsolete/verified/none."
     end
 
     attribute :undispositioned_count, :integer do

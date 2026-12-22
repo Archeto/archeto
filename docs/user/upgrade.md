@@ -41,7 +41,12 @@ older ones. `archeto server doctor` reports the last deploy: tag, time, outcome
 and snapshot path. On a Mac, use the same command in a terminal for a
 service-managed install (the dashboard button is Linux-only there).
 
-If `archeto` itself is stale: `archeto self-update`.
+If `archeto` itself is stale: `archeto self-update`. That updates the
+`~/.local/bin` install. For any other install it writes nothing and names the
+updater to use instead: `brew upgrade archeto` for Homebrew, the app's updater or
+`brew upgrade --cask archeto-desktop` for the desktop app, and `archeto server
+deploy` for a server release. `--force` downloads anyway and warns when two
+copies end up installed; `archeto server doctor` warns about that too.
 
 ## Rolling back
 
