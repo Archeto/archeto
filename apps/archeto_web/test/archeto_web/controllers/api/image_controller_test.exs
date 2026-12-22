@@ -90,7 +90,7 @@ defmodule ArchetoWeb.Api.ImageControllerTest do
       )
 
     File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(dir) end)
     dir
   end
 
