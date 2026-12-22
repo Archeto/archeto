@@ -45,7 +45,7 @@ defmodule ArchetoWeb.NodeBridgeTest do
 
     {:ok, _, socket} = subscribe_and_join(socket, "node:" <> node.id, %{})
     push(socket, "hello", %{"agent_version" => @version, "proto" => 1, "runs" => []})
-    assert_push "hello_ok", _
+    assert_push "hello_ok", _, ArchetoWeb.Test.Timing.scale(1_000)
     Process.unlink(socket.channel_pid)
 
     # Short, comma-free: a unix socket path is limited to ~100 bytes.
@@ -53,7 +53,7 @@ defmodule ArchetoWeb.NodeBridgeTest do
       Path.join(Archeto.Config.Paths.socket_root(), "nb-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(dir) end)
 
     %{node: node, socket: socket, session: Registry.lookup(node.id), dir: dir}
   end

@@ -73,7 +73,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
 
     home = Path.join(System.tmp_dir!(), "rc-#{System.unique_integer([:positive])}")
     File.mkdir_p!(home)
-    on_exit(fn -> File.rm_rf!(home) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(home) end)
     token_file = Path.join(home, "token")
     File.write!(token_file, join <> "\n")
     config_path = Path.join(home, "controller.yaml")
