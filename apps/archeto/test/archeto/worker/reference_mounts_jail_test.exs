@@ -62,6 +62,27 @@ defmodule Archeto.Worker.ReferenceMountsJailTest do
     assert readonly > writable
   end
 
+  # agy's `hide_reads` masks the whole worktree root, which is where `_refs` lives:
+  # other runs' mounts disappear, and this run's are bound back on top.
+  test "under hide_reads the run's own mount is bound back over the masked root", ctx do
+    root = Archeto.Config.Paths.worktree_root()
+    scope = Path.join([root, "_refs", "jail-hide-#{System.unique_integer([:positive])}"])
+    mount = Path.join(scope, "0-specs")
+    File.mkdir_p!(mount)
+    on_exit(fn -> File.rm_rf!(scope) end)
+    policy = %{ctx.policy | reference_paths: [mount]}
+
+    assert {:ok, argv} =
+             Sandbox.wrap(policy, ["true"], worktree: ctx.wt, hide_reads: true, hide_repos: [])
+
+    masked = index_of(argv, ["--tmpfs", root])
+    readonly = index_of(argv, ["--ro-bind", mount, mount])
+
+    assert masked, inspect(argv)
+    assert readonly, inspect(argv)
+    assert readonly > masked
+  end
+
   if @bwrap_skip, do: @tag(skip: @bwrap_skip)
   @tag :bwrap
   test "a write into the mount fails under a real bwrap", ctx do
