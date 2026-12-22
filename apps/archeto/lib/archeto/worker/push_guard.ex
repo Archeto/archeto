@@ -79,7 +79,7 @@ defmodule Archeto.Worker.PushGuard do
   `pairs` (a spawn's env) with `core.hooksPath` = `hooks_dir` added in git's
   command-line config scope, after any `GIT_CONFIG_*` entries already there.
   """
-  @spec env([{String.t(), term()}], String.t()) :: [{String.t(), term()}]
+  @spec env(String.t(), [{String.t(), term()}]) :: [{String.t(), term()}]
   def env(hooks_dir, pairs) when is_binary(hooks_dir) and is_list(pairs) do
     count = config_count(pairs)
 
