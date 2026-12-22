@@ -187,7 +187,8 @@ defmodule Archeto.Worker.PushGuardPlacementTest do
             {"HOME", dirs["scratch"]}
           ]
 
-      assert {_, 0} = System.cmd(H.shell(), [H.script("seed")], env: pod_env, stderr_to_stdout: true)
+      assert {_, 0} =
+               System.cmd(H.shell(), [H.script("seed")], env: pod_env, stderr_to_stdout: true)
 
       # A pod mounts the seeded tree at the primary's own path, with none of the
       # primary's files behind it.
