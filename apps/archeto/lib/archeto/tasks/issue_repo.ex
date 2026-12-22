@@ -38,6 +38,7 @@ defmodule Archeto.Tasks.IssueRepo do
   it, change nothing else.
   """
 
+  alias Archeto.Mergers
   alias Archeto.Mergers.Github.RepoResolver
   alias Archeto.Tasks.RepoConfig
   alias Archeto.Tasks.Workspace
@@ -82,6 +83,31 @@ defmodule Archeto.Tasks.IssueRepo do
     else
       _ -> nil
     end
+  end
+
+  @doc """
+  The configured key whose forge repo is `slug` (the `owner/repo` of a PR), or
+  `nil` when the PR's repo is not one of this workspace's.
+
+  Unlike `configured_key/2`, a matching *name* is not enough: `otherteam/infra`
+  must not resolve to a key `infra` whose checkout is `octo/infra`. A key
+  matched by `name` or by the slug's trailing segment is accepted only when its
+  `origin` or pinned merge config is `slug`, or when neither can be read.
+  """
+  @spec key_for_slug(String.t() | nil, String.t() | nil, String.t()) :: String.t() | nil
+  def key_for_slug(workspace_id, name, slug) when is_binary(slug) do
+    config = workspace_config(workspace_id)
+    maps = repo_maps(config)
+
+    named =
+      for candidate <- [blank_to_nil(name), slug],
+          candidate != nil,
+          key = canonical_key(maps, candidate),
+          key != nil,
+          do: key
+
+    Enum.find(named, &(&1 == slug or serves_slug?(config, maps, &1, slug))) ||
+      slug_key(maps, slug)
   end
 
   @doc """
@@ -203,6 +229,40 @@ defmodule Archeto.Tasks.IssueRepo do
         _ -> nil
       end
     end)
+  end
+
+  defp serves_slug?(config, maps, key, slug) do
+    case forge_identities(config, maps, key) do
+      [] -> true
+      identities -> RepoConfig.normalize_slug(slug) in identities
+    end
+  end
+
+  # The normalized forge slugs `key` is known by. A numeric GitLab `project_id`
+  # is not a slug and says nothing either way.
+  defp forge_identities(config, maps, key) do
+    origins =
+      for map <- maps,
+          path = RepoConfig.repo_path_from_config(Map.get(map, key)),
+          path != nil,
+          {:ok, {owner, name}} <- [RepoResolver.from_remote(path, nested: true)],
+          do: "#{owner}/#{name}"
+
+    Enum.map(pinned_slugs(config, key) ++ origins, &RepoConfig.normalize_slug/1)
+  end
+
+  defp pinned_slugs(config, key) do
+    case Mergers.merge_config(%Workspace{config: config}, key) do
+      %{"config" => %{"owner" => owner, "repo" => repo}}
+      when is_binary(owner) and owner != "" and is_binary(repo) and repo != "" ->
+        ["#{owner}/#{repo}"]
+
+      %{"config" => %{"project_id" => id}} when is_binary(id) ->
+        if String.contains?(id, "/"), do: [id], else: []
+
+      _ ->
+        []
+    end
   end
 
   defp usable_default(config, repos) do
