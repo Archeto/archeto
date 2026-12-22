@@ -317,6 +317,18 @@ defmodule Archeto.ReviewGate.CarriedBaselineTest do
       assert Ash.get!(Issue, ctx.task.id).review_gate_state["ci_wait"] == nil
     end
 
+    test "the restart resume sweep keeps the ruling on a pure-sync head", %{fx: fx, ws: ws} do
+      ctx = ws |> pushed_ticket() |> ruled() |> merging_lane()
+      h1 = forge_sync!(fx, ctx.branch, "lib/one.ex")
+
+      assert {:ok, %{ruling_resumed: _}} =
+               Archeto.Workers.Reconciler.default_resume(Ash.get!(Issue, ctx.task.id))
+
+      assert_no_reviewer(ctx.task.id)
+      assert reviewed_sha(ctx) == h1
+      assert [%{baseline: "ruling"}] = RoundsReport.build(ctx.task.id).carries
+    end
+
     test "rearm_pass still re-reviews a head with a new commit", %{fx: fx, ws: ws} do
       ctx = ws |> pushed_ticket() |> ruled() |> interrupted(@pass_marker)
       forge_commit!(fx, ctx.branch)

@@ -6144,10 +6144,11 @@ defmodule Archeto.Worker.Watchdog do
   defp do_guarded_merge_decision(state) do
     legacy = legacy_merge_decision(state)
     {old, head, state} = coverage_shadow_inputs(legacy)
+    {carry, state} = carry_before_coverage(state, old, head)
 
     decision =
       if Workspace.coverage_enabled?(state.workspace) do
-        coverage_merge_decision(state, old, head, legacy)
+        coverage_merge_decision(state, old, head, legacy, carry)
       else
         observe_coverage(state, old, head, nil)
         legacy
@@ -7731,13 +7732,13 @@ defmodule Archeto.Worker.Watchdog do
   # `decide/3` decides; the legacy answer is recorded beside it and acted on
   # only if the coverage table itself could not be read, which is a fault in
   # the new path rather than a verdict from it.
-  defp coverage_merge_decision(state, old, head, legacy) do
+  defp coverage_merge_decision(state, old, head, legacy, carry) do
     case safe_coverage(state) do
       {:ok, coverage} ->
         {new, mechanical} =
           Coverage.decide_with_record(coverage, head, coverage_ctx(state))
 
-        {new, state} = cover_carried_sync(state, new, head)
+        new = carried_answer(new, carry, head)
         observe_coverage(state, old, head, new)
         # §3.4's adopter obligation, which P3 deliberately left unmet: persist
         # the row a rule-3 match implies, so the NEXT poll answers at rule 1
@@ -7751,22 +7752,24 @@ defmodule Archeto.Worker.Watchdog do
     end
   end
 
-  # bd-bbep5l: an uncovered head that is only the baselined one synced with the
-  # target is covered by that baseline. The `:behind_base` path suspends the
-  # reviewed latch across its own `update_branch`, so nothing else would see it.
-  defp cover_carried_sync(state, {:uncovered, _} = answer, head) do
-    case carry_baseline(state, head) do
-      {:carried, state} -> {{:covered, head}, state}
-      {:void, state} -> {answer, state}
-    end
-  end
+  # bd-bbep5l: an authorised head may still sit off the ticket's baseline (the
+  # `:behind_base` path floats the reviewed latch across its own
+  # `update_branch`). Carry the baseline there before the coverage predicate is
+  # asked, so it judges the ruled head as ruled. A head the legacy guard refused
+  # has already been put to the proof (`resolve_against_live_head/3`).
+  defp carry_before_coverage(state, {:covered, _}, head), do: carry_baseline(state, head)
+  defp carry_before_coverage(state, _old, _head), do: {:void, state}
 
-  defp cover_carried_sync(state, answer, _head), do: {answer, state}
+  # A proven sync covers an APPROVEd head too, which may have no coverage row to
+  # derive one from.
+  defp carried_answer({:uncovered, _}, :carried, head), do: {:covered, head}
+  defp carried_answer(answer, _carry, _head), do: answer
 
   # Carry the ticket's ruling / APPROVE to `head` when it sits on another one and
   # `head` is a proven clean sync of it.
   defp carry_baseline(state, head) do
-    with from when is_binary(from) <- BaselineCarry.baseline_head(state.task_id, head),
+    with true <- is_binary(head),
+         from when is_binary(from) <- BaselineCarry.baseline_head(state.task_id, head),
          :carried <- carry_clean_sync(state, from, head) do
       {:carried, refresh_recorded_reviewed_sha(%{state | reviewed_sha: head})}
     else

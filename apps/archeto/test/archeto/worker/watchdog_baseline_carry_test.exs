@@ -136,11 +136,16 @@ defmodule Archeto.Worker.WatchdogBaselineCarryTest do
     synced = git!(fx.origin, ["rev-parse", "HEAD"])
     {ws, task} = ruled_task(fx)
     sync_timeline(fx, synced)
-
-    start_watchdog(ws, task)
-
     task_id = task.id
-    assert_receive {:watchdog, ^task_id, {:merged, _}}, Archeto.Test.Timing.scale(5_000)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        start_watchdog(ws, task)
+        assert_receive {:watchdog, ^task_id, {:merged, _}}, Archeto.Test.Timing.scale(5_000)
+      end)
+
+    # Shadow mode: the predicate is asked after the ruling is carried.
+    refute log =~ "CoverageShadow: DISAGREEMENT"
     assert StubMerger.update_branch_count(@ref) >= 1
     assert StubMerger.last_merge() == {@ref, synced}
     assert Ash.get!(Issue, task.id).state == :closed
