@@ -75,7 +75,7 @@ defmodule ArchetoWeb.NodeAgent.RemoteWorkersE2ETest do
       Path.join(Archeto.Config.Paths.socket_root(), "na-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf!(root) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(root) end)
 
     NodeFixtures.install_release!(Path.join(tmp_dir, "data"))
     NodeFixtures.use_data_home!(Path.join(tmp_dir, "data"))

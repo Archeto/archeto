@@ -120,7 +120,7 @@ defmodule Archeto.Worker.FinalizePRAlreadyExistsTest do
     pid = start_worker(task, ws, branch)
 
     {:ok, get_calls} = Agent.start_link(fn -> 0 end)
-    on_exit(fn -> if Process.alive?(get_calls), do: Agent.stop(get_calls) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(get_calls) end)
 
     stub(fn conn ->
       case {conn.method, conn.request_path} do

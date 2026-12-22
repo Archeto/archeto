@@ -6355,7 +6355,8 @@ defmodule Archeto.Worker.Dispatch do
   Mint a worker scope token for `task`, write the provider's MCP config into
   `worktree_path`, and return the agent opts that point the spawn at it.
 
-  Returns `[mcp_config: path]` when a Claude `.mcp.json` was written — callers
+  Returns `[mcp_config: path]` when a Claude config was written (`.mcp.json`, or
+  `.arbiter/mcp.json` for a repo that tracks its own, GH #1448) — callers
   merge that into the adapter opts so `Archeto.Agents.Claude.default_argv/2`
   passes it with `--mcp-config` — and no `:mcp_config` otherwise (injection
   disabled, no isolated worktree, another provider, a failed write).
@@ -6404,7 +6405,7 @@ defmodule Archeto.Worker.Dispatch do
   defp mcp_config_opts(task, worktree_path, opts, token) do
     case maybe_write_mcp_config(task, worktree_path, opts, token) do
       {:claude, :ok} ->
-        [mcp_config: Path.join(worktree_path, Archeto.MCP.AgentConfig.Claude.filename())]
+        [mcp_config: Archeto.MCP.AgentConfig.Claude.config_path(worktree_path)]
 
       # A write was attempted and failed (agy with no isolated `$HOME` →
       # `{:error, :unsupported}`): the session has no Archeto MCP tools, so the
@@ -6436,8 +6437,9 @@ defmodule Archeto.Worker.Dispatch do
 
     Logger.error(
       "Archeto.Worker.Dispatch: MCP config injection is UNSUPPORTED for provider=#{inspect(provider)} " <>
-        "task=#{task_id} (cli=#{inspect(mcp_cli_flavour(provider))}) — this agent's CLI reads MCP " <>
-        "config only from $HOME, so no per-spawn scope token can be injected into the worktree. " <>
+        "task=#{task_id} (cli=#{inspect(mcp_cli_flavour(provider))}) — there is nowhere to put " <>
+        "the per-spawn scope token: this CLI reads MCP config only from $HOME and has no " <>
+        "isolated one, or the repo tracks the project config file itself (GH #1448). " <>
         "The worker will fall back to the `arb` CLI and will have NO typed Archeto MCP tools. " <>
         "See Archeto.MCP.AgentConfig.Gemini's moduledoc."
     )

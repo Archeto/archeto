@@ -100,7 +100,9 @@ defmodule Archeto.Tasks.RepoBackfill do
 
   defp null_repo_issue_ids(ws_id) do
     Issue
-    |> Ash.Query.filter(workspace_id == ^ws_id and is_nil(repo))
+    |> Ash.Query.filter(
+      workspace_id == ^ws_id and is_nil(repo) and (is_nil(review_only) or review_only == false)
+    )
     |> Ash.Query.select([:id])
     |> Ash.read!()
     |> Enum.map(& &1.id)

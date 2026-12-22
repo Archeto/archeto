@@ -94,6 +94,48 @@ defmodule Archeto.Workflows.PatrolLifecycleTest do
 
       assert await(fn -> if ReviewPatrolSupervisor.whereis(ws.id) == nil, do: :gone end) == :gone
     end
+
+    test "creating an external-repo engagement in a multi-repo workspace starts and closes its ReviewPatrol" do
+      {_pid, _name} = start_subscriber()
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "plc-multi-#{System.unique_integer([:positive])}",
+          prefix: "pm#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => %{"alpha" => "/srv/alpha", "beta" => "/srv/beta"},
+            "merge" => %{"strategy" => "github", "config" => %{"owner" => "octo"}}
+          }
+        })
+
+      {:ok, eng} =
+        Ash.create(Issue, %{
+          title: "external eng",
+          tracker_type: :none,
+          source_pr: "octo/infra#42",
+          repo: "octo/infra",
+          review_only: true,
+          workspace_id: ws.id
+        })
+
+      expected_key = "#{ws.id}:octo/infra"
+
+      pid =
+        await(fn ->
+          case ReviewPatrolSupervisor.whereis_all(ws.id) do
+            [{^expected_key, pid}] -> pid
+            _ -> nil
+          end
+        end)
+
+      assert is_pid(pid) and Process.alive?(pid)
+
+      {:ok, _} = Ash.update(eng, %{}, action: :close)
+
+      assert await(fn ->
+               if ReviewPatrolSupervisor.whereis_all(ws.id) == [], do: :gone
+             end) == :gone
+    end
   end
 
   describe "does not resurrect patrols for closed items" do

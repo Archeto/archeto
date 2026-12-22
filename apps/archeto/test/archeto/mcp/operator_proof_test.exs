@@ -45,13 +45,7 @@ defmodule Archeto.MCP.OperatorProofTest do
 
     on_exit(fn -> File.rm_rf!(root) end)
 
-    for {pid, {ppid, cgroup}} <- @tree do
-      dir = Path.join(root, Integer.to_string(pid))
-      File.mkdir_p!(dir)
-      # comm with a space and a ")" to exercise the parser
-      File.write!(Path.join(dir, "stat"), "#{pid} (we)ird name) S #{ppid} #{pid} #{pid} 0 -1\n")
-      File.write!(Path.join(dir, "cgroup"), "0::#{cgroup}\n")
-    end
+    for {pid, {ppid, cgroup}} <- @tree, do: write_proc(root, pid, ppid, cgroup)
 
     {:ok, opts: [proc_root: root, server_uid: @uid, server_pid: @server, server_cgroup: @service]}
   end
@@ -73,6 +67,50 @@ defmodule Archeto.MCP.OperatorProofTest do
 
   test "an orphan that escaped the ancestry but not the service cgroup is refused", %{opts: opts} do
     assert {:error, :in_arbiter_cgroup} = OperatorProof.authorize(peer(503), opts)
+  end
+
+  # The desktop app under systemd (XDG autostart): the shell starts the release,
+  # so both sit in the app's `.service` cgroup (bd-ifd6fm).
+  describe "the process that launched the server" do
+    setup %{opts: opts} do
+      root = opts[:proc_root]
+      # 450 is the launcher; the server is its child. 451 is another process in
+      # the same cgroup that did not launch the server.
+      write_proc(root, 450, 400, @service)
+      write_proc(root, 451, 450, @service)
+      write_proc(root, @server, 450, @service)
+      :ok
+    end
+
+    test "passes though it shares the server's service cgroup", %{opts: opts} do
+      assert :ok = OperatorProof.authorize(peer(450), opts)
+    end
+
+    test "is the only such exception in that cgroup", %{opts: opts} do
+      assert {:error, :in_arbiter_cgroup} = OperatorProof.authorize(peer(451), opts)
+      assert {:error, :in_arbiter_cgroup} = OperatorProof.authorize(peer(503), opts)
+      assert {:error, :spawned_by_arbiter} = OperatorProof.authorize(peer(501), opts)
+    end
+
+    test "is still refused inside an Archeto session's scope", %{opts: opts} do
+      write_proc(opts[:proc_root], 450, 400, @session)
+
+      assert {:error, :in_session_scope} = OperatorProof.authorize(peer(450), opts)
+    end
+
+    test "is not assumed when the server's parent chain is unreadable", %{opts: opts} do
+      File.rm!(Path.join([opts[:proc_root], Integer.to_string(@server), "stat"]))
+
+      assert {:error, :in_arbiter_cgroup} = OperatorProof.authorize(peer(450), opts)
+    end
+  end
+
+  defp write_proc(root, pid, ppid, cgroup) do
+    dir = Path.join(root, Integer.to_string(pid))
+    File.mkdir_p!(dir)
+    # comm with a space and a ")" to exercise the parser
+    File.write!(Path.join(dir, "stat"), "#{pid} (we)ird name) S #{ppid} #{pid} #{pid} 0 -1\n")
+    File.write!(Path.join(dir, "cgroup"), "0::#{cgroup}\n")
   end
 
   test "without a dedicated service cgroup the service-cgroup check is skipped", %{opts: opts} do
