@@ -43,6 +43,17 @@ defmodule Archeto.Worker.PushGuardPlacementTest do
 
     dir = Path.join(ctx.root, "scratch")
     File.mkdir_p!(dir)
+
+    # `ClaudeSession.start` resolves `claude` on this host whatever the placement;
+    # CI has no such binary.
+    bin = Path.join(dir, "bin")
+    File.mkdir_p!(bin)
+    File.write!(Path.join(bin, "claude"), "#!/bin/sh\nexit 0\n")
+    File.chmod!(Path.join(bin, "claude"), 0o755)
+    path = System.get_env("PATH")
+    System.put_env("PATH", bin <> ":" <> path)
+    on_exit(fn -> System.put_env("PATH", path) end)
+
     proxy = Path.join(dir, "proxy.sock")
     bridge = Path.join(dir, "arb.sock")
     File.write!(proxy, "")
