@@ -152,6 +152,39 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
     end
   end
 
+  # bd-614852: the prompt a cluster-placed pass is spawned with depends on the node.
+  describe "a dialyzer failure's briefing" do
+    defp spawned_prompt(ctx, caps) do
+      test = self()
+
+      session_start = fn opts ->
+        send(test, {:spawn_prompt, Keyword.fetch!(opts, :prompt)})
+        {:ok, make_ref()}
+      end
+
+      pass!(ctx,
+        nodes: [node_row(caps: Map.put(caps, "image", "registry"))],
+        extra: %{
+          start_claude: true,
+          claude_command: ["true"],
+          session_start: session_start,
+          checks: [%{name: "mix audit", summary: "lib/foo.ex:12:invalid_contract"}]
+        }
+      )
+
+      assert_received {:spawn_prompt, prompt}
+      prompt
+    end
+
+    test "on a cluster node says not to run dialyzer", ctx do
+      assert spawned_prompt(ctx, %{"backend" => "k8s"}) =~ "Do NOT run `mix dialyzer`"
+    end
+
+    test "on a machine node carries no such note", ctx do
+      refute spawned_prompt(ctx, %{}) =~ "Do NOT run `mix dialyzer`"
+    end
+  end
+
   test "a visual hand-off is staged in the pass's checkout, and nothing is committed", ctx do
     stage = fn path ->
       # Delivery is finished before the pass has a worker, let alone an agent.

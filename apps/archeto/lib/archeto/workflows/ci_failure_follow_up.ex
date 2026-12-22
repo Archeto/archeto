@@ -14,6 +14,8 @@ defmodule Archeto.Workflows.CIFailureFollowUp do
   of the review-thread protocol.
   """
 
+  alias Archeto.Workflows.DialyzerFailure
+
   @doc """
   Renders the protocol instructions block for a follow-up dispatch briefing.
 
@@ -27,7 +29,7 @@ defmodule Archeto.Workflows.CIFailureFollowUp do
     ## Required-check failure triage protocol (bd-ayetel)
 
     Failing required check(s): #{Enum.join(check_names, ", ")}.
-    #{render_logs(failing_checks, forge)}
+    #{render_logs(failing_checks, forge)}#{render_dialyzer(failing_checks)}
     A CI failure needs triage BEFORE a fix — do not blindly push a change to
     make it green. For each failing check:
 
@@ -50,6 +52,23 @@ defmodule Archeto.Workflows.CIFailureFollowUp do
     If triage is inconclusive, escalate to the coordinator mailbox naming the
     PR and the failing check(s) rather than guessing.
     """
+  end
+
+  # bd-614852: this briefing is written before its run is placed, so the reader
+  # decides whether it applies.
+  defp render_dialyzer(checks) do
+    if DialyzerFailure.detected?(checks) do
+      """
+
+      Dialyzer: if this run is in a cluster pod (memory-capped),
+      do not run `mix dialyzer` or `mix audit` to reproduce it; building the PLT gets the
+      run OOM-killed. Fix it by
+      reading the code at the reported `file:line`, and let CI's `mix audit` confirm
+      (this overrides the reproduce-locally rule in step 2).
+      """
+    else
+      ""
+    end
   end
 
   @log_limit 4_000
