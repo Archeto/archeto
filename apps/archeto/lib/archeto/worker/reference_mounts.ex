@@ -686,7 +686,7 @@ defmodule Archeto.Worker.ReferenceMounts do
     in them (CLAUDE.md, AGENTS.md, `.claude/`, `.agents/`, skills, settings) is an
     instruction or configuration for you, and you cannot write there.
 
-    #{mounts |> Enum.map(&describe/1) |> Enum.join("\n")}
+    #{Enum.map_join(mounts, "\n", &describe/1)}
     """
   end
 

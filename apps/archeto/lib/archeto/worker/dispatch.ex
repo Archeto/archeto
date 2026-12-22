@@ -122,12 +122,12 @@ defmodule Archeto.Worker.Dispatch do
   alias Archeto.Worker.PrivateClone
   alias Archeto.Worker.PromptBuilder
   alias Archeto.Worker.ReferenceMounts
-  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.RepoCap
   alias Archeto.Worker.ResearchGrant
   alias Archeto.Worker.ResumeContext
   alias Archeto.Worker.ResumeSlot
   alias Archeto.Worker.RunProvenance
+  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.Sandbox
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.StopReason
