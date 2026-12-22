@@ -321,6 +321,7 @@ defmodule Archeto.Worker.Watchdog do
   alias Archeto.Mergers.PendingMerge
   alias Archeto.Mergers.TrainCar
   alias Archeto.ReviewGate.BaselineCarry
+  alias Archeto.ReviewGate.CarriedBaseline
   alias Archeto.ReviewGate.MergeAuthorization
   alias Archeto.ReviewGate.RulingResume
   alias Archeto.Reviews.ConflictReview
@@ -1774,6 +1775,7 @@ defmodule Archeto.Worker.Watchdog do
       #                            invalidates the pending tick, so the two
       #                            paths can never run the chain twice.
       resume_deferred: false,
+      covered_holds: 0,
       resume_blocker_key: nil,
       resume_blocker_pid: nil,
       resume_blocker_ref: nil,
@@ -2160,6 +2162,9 @@ defmodule Archeto.Worker.Watchdog do
     case attempt_auto_resume(state) do
       {:defer, state} ->
         {:noreply, schedule_resume_retry(state)}
+
+      {:watch, state} ->
+        keep_watching(state)
 
       {:stop, state} ->
         {:stop, :normal, state}
@@ -5377,9 +5382,26 @@ defmodule Archeto.Worker.Watchdog do
         state = schedule_resume_retry(state)
         {:noreply, %{state | poll_count: count + 1}}
 
+      {:watch, state} ->
+        keep_watching(state)
+
       {:stop, state} ->
         {:stop, :normal, %{state | poll_count: count + 1}}
     end
+  end
+
+  # A fresh poll budget on the same PR: what the timeout buys for a head that
+  # needs no new work.
+  defp keep_watching(state) do
+    state = forget_resume_blocker(state)
+
+    reschedule_poll(%{
+      state
+      | poll_count: 0,
+        pass_polls: 0,
+        resume_deferred: false,
+        resume_retry_token: state.resume_retry_token + 1
+    })
   end
 
   # bd-c0nhqs. A pending pipeline is queued, not stuck: hold the poll out of the
@@ -5433,7 +5455,82 @@ defmodule Archeto.Worker.Watchdog do
   # bd-741sid), which is authoritative across Watchdogs, into
   # `resume_attempts_seen`; `snapshot/1` reports it back, so the cap binds
   # across a deferred retry and both escalation paths report honest attempts.
+  #
+  # bd-bbep5l: first ask whether the head needs any work at all. A head a ruling
+  # or APPROVE covers (a sync of it included) is only waiting on CI or the merge
+  # queue: it keeps being watched, and no review round is started. That wait is
+  # bounded by the same number as the auto-resumes, counted apart from them so a
+  # slow queue never spends the budget a real review round needs.
   defp attempt_auto_resume(state) do
+    case hold_covered_head(state) do
+      {:none, state} -> attempt_resume(state)
+      held -> held
+    end
+  end
+
+  defp hold_covered_head(%{max_auto_resumes: max} = state) when max > 0 do
+    state = refresh_live_head(state)
+    head = state.last_head_sha
+    {_, state} = carry_baseline(state, head)
+
+    case settle_head(state, head) do
+      {:covered, kind} ->
+        cond do
+          # A red pipeline on an approved head is work an agent can do.
+          kind == :approval and pipeline_failed?(state) ->
+            {:none, state}
+
+          state.covered_holds < max ->
+            holds = state.covered_holds + 1
+
+            Logger.warning(
+              "Worker.Watchdog: task=#{state.task_id} mr=#{state.mr_ref} timed out at its " <>
+                "poll ceiling, but head #{head} is covered by its #{kind}; watching on with " <>
+                "no new review (#{holds}/#{max})"
+            )
+
+            {:watch, %{state | covered_holds: holds}}
+
+          true ->
+            snap = snapshot(state)
+
+            escalate_auto_resume_give_up(
+              state,
+              snap,
+              state.resume_attempts_seen,
+              {:covered_head_timeout, head, state.covered_holds}
+            )
+
+            {:stop, state}
+        end
+
+      :none ->
+        {:none, state}
+    end
+  end
+
+  defp hold_covered_head(state), do: {:none, state}
+
+  defp settle_head(state, head) do
+    request = %{
+      task_id: state.task_id,
+      workspace_id: workspace_id(state),
+      head: head,
+      repo_path: local_repo(state),
+      base: state.mr_base_ref
+    }
+
+    case safe_value(fn -> CarriedBaseline.settle(request) end) do
+      {:covered, _} = covered -> covered
+      _ -> :none
+    end
+  end
+
+  defp pipeline_failed?(%{last_pipeline: {_id, :failed}}), do: true
+  defp pipeline_failed?(%{last_pipeline: :failed}), do: true
+  defp pipeline_failed?(_state), do: false
+
+  defp attempt_resume(state) do
     snap = snapshot(state)
     attempts = max(awaiting_review_resume_attempts(snap), state.resume_attempts_seen)
     state = %{state | resume_attempts_seen: attempts}
@@ -5462,6 +5559,11 @@ defmodule Archeto.Worker.Watchdog do
       |> put_resume_briefing(state.resume_reason)
 
     case safe_resume(state, args) do
+      # The resume found the head covered and started nothing, naming this
+      # Watchdog as the one on the merge path: stopping would leave no one.
+      {:ok, %{ruling_resumed: :already_watching}} ->
+        {:watch, state}
+
       {:ok, _} ->
         log_resumed(state, attempt)
         # bd-741sid: the budget rides the ticket's lane across Watchdogs.
@@ -7620,6 +7722,7 @@ defmodule Archeto.Worker.Watchdog do
         {new, mechanical} =
           Coverage.decide_with_record(coverage, head, coverage_ctx(state))
 
+        {new, state} = cover_carried_sync(state, new, head)
         observe_coverage(state, old, head, new)
         # §3.4's adopter obligation, which P3 deliberately left unmet: persist
         # the row a rule-3 match implies, so the NEXT poll answers at rule 1
@@ -7630,6 +7733,29 @@ defmodule Archeto.Worker.Watchdog do
       :error ->
         observe_coverage(state, old, head, nil)
         legacy
+    end
+  end
+
+  # bd-bbep5l: an uncovered head that is only the baselined one synced with the
+  # target is covered by that baseline. The `:behind_base` path suspends the
+  # reviewed latch across its own `update_branch`, so nothing else would see it.
+  defp cover_carried_sync(state, {:uncovered, _} = answer, head) do
+    case carry_baseline(state, head) do
+      {:carried, state} -> {{:covered, head}, state}
+      {:void, state} -> {answer, state}
+    end
+  end
+
+  defp cover_carried_sync(state, answer, _head), do: {answer, state}
+
+  # Carry the ticket's ruling / APPROVE to `head` when it sits on another one and
+  # `head` is a proven clean sync of it.
+  defp carry_baseline(state, head) do
+    with from when is_binary(from) <- BaselineCarry.baseline_head(state.task_id, head),
+         :carried <- carry_clean_sync(state, from, head) do
+      {:carried, refresh_recorded_reviewed_sha(%{state | reviewed_sha: head})}
+    else
+      _ -> {:void, state}
     end
   end
 
@@ -8001,6 +8127,7 @@ defmodule Archeto.Worker.Watchdog do
   # never widens rule 2's reach: an adapter with no probe still gets none.
   defp coverage_ctx(state) do
     ctx = %{
+      ruled_head: MergeAuthorization.ruled_head(state.task_id),
       local_head_sha: state.local_head_sha,
       base_ref: state.mr_base_ref,
       fetch_diff: fn base, head -> coverage_diff(state, base, head) end,
@@ -8170,7 +8297,7 @@ defmodule Archeto.Worker.Watchdog do
             "(proven by SyncProof) — the baseline is carried; merging pinned to #{live}"
         )
 
-        {:merge, live, %{state | reviewed_sha: live}}
+        {:merge, live, refresh_recorded_reviewed_sha(%{state | reviewed_sha: live})}
 
       base_merge_only?(state, reviewed, live) ->
         Logger.info(
@@ -8250,9 +8377,35 @@ defmodule Archeto.Worker.Watchdog do
       end)
 
     case carried do
-      {:carried, _baseline, _proof} -> :carried
-      _ -> :void
+      {:carried, _baseline, _proof} ->
+        record_synced_coverage(state, from, live)
+        :carried
+
+      _ ->
+        :void
     end
+  end
+
+  # The `:mechanical` row a proven sync implies, when the head it came from has
+  # one: rule 1 then answers for `head` on every later poll and Watchdog.
+  defp record_synced_coverage(%{mr_base_ref: base} = state, from, head) do
+    with {:ok, coverage} <- safe_coverage(state),
+         %{id: parent} <- Enum.find(coverage, &(&1.head_sha == from)),
+         {:ok, [diff], _source} <- compare_diffs(state, base, [head]),
+         fingerprint when is_binary(fingerprint) <- Mergers.NetDiff.fingerprint(diff) do
+      record_mechanical(state, %{
+        task_id: state.task_id,
+        mr_ref: state.mr_ref,
+        head_sha: head,
+        base_ref: base,
+        net_diff_id: fingerprint,
+        kind: :mechanical,
+        source: :watchdog,
+        derived_from: parent
+      })
+    end
+
+    :ok
   end
 
   # Re-read the PR head from the forge. Keeps the previous reading on any
@@ -8448,6 +8601,7 @@ defmodule Archeto.Worker.Watchdog do
 
       case auto_resume(state, attempts + 1) do
         {:defer, state} -> {:noreply, schedule_resume_retry(state)}
+        {:watch, state} -> keep_watching(state)
         {:stop, state} -> {:stop, :normal, state}
       end
     else
@@ -8489,6 +8643,7 @@ defmodule Archeto.Worker.Watchdog do
 
       case auto_resume(state, attempts + 1) do
         {:defer, state} -> {:noreply, schedule_resume_retry(state)}
+        {:watch, state} -> keep_watching(state)
         {:stop, state} -> {:stop, :normal, state}
       end
     else

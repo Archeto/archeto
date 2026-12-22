@@ -110,6 +110,10 @@ defmodule Archeto.Reviews.Coverage do
   @typedoc """
   Everything `decide/3` needs to know about the world, injected.
 
+    * `:ruled_head` — the head a standing `accept_as_is` / `amend` ruling is
+      recorded against (`Archeto.ReviewGate.MergeAuthorization.ruled_head/1`).
+      A ruled ticket has no coverage row: the gate never approved it, and the
+      ruling is what covers that exact head (bd-bbep5l).
     * `:local_head_sha` — the head *we* last pushed, for rule 2. `nil` when
       we have not pushed (or do not know), which makes rule 2 unreachable.
     * `:base_ref` — what the net diff is taken against. Missing or blank
@@ -130,6 +134,7 @@ defmodule Archeto.Reviews.Coverage do
       Defaults to `:watchdog`.
   """
   @type ctx :: %{
+          optional(:ruled_head) => String.t() | nil,
           optional(:local_head_sha) => String.t() | nil,
           optional(:base_ref) => String.t() | nil,
           optional(:ancestor?) => (String.t(), String.t() -> boolean() | {:ok, boolean()}),
@@ -163,7 +168,7 @@ defmodule Archeto.Reviews.Coverage do
   the merge would use, i.e. what the *forge* currently reports.
 
     0. No `head` at all → `{:unknown, :no_head}`.
-    1. `head` is in `coverage` → `{:covered, head}`.
+    1. `head` is in `coverage`, or is `ctx.ruled_head` → `{:covered, head}`.
     2. `ctx.local_head_sha` is covered, `head != ctx.local_head_sha`, **and**
        `head` is an ancestor of `ctx.local_head_sha` →
        `{:unknown, :forge_lagging}`. The forge is behind our own push.
@@ -211,7 +216,7 @@ defmodule Archeto.Reviews.Coverage do
     coverage = List.wrap(coverage)
     ctx = Map.new(ctx || %{})
 
-    if covered_head?(coverage, head) do
+    if covered_head?(coverage, head) or Map.get(ctx, :ruled_head) == head do
       # Rule 1.
       {{:covered, head}, nil}
     else
