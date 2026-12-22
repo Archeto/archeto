@@ -49,7 +49,9 @@ defmodule ArchetoWeb.DashboardAuthTest do
     end
 
     test "the login page itself is reachable" do
-      assert anonymous() |> get("/login") |> html_response(200) =~ "arb dashboard login"
+      html = anonymous() |> get("/login") |> html_response(200)
+      assert html =~ "#{Archeto.Brand.cli()} dashboard login"
+      refute html =~ "arb dashboard"
     end
 
     test "the LiveView mount hook refuses a session with no grant" do
@@ -84,6 +86,36 @@ defmodule ArchetoWeb.DashboardAuthTest do
     test "an expired grant is refused" do
       session = ArchetoWeb.DashboardAuth.Default.grant_session("token", "operator", 1)
       assert :error = ArchetoWeb.DashboardAuth.Default.authenticate_session(session)
+    end
+  end
+
+  # The desktop shell signs its own window in by driving these pages
+  # (desktop/shell-core/src/sign_in.rs), so these ids and shapes are a contract.
+  describe "the desktop shell's sign-in contract" do
+    test "the login page wraps the browser instructions the shell replaces" do
+      html = anonymous() |> get("/login") |> html_response(200) |> LazyHTML.from_document()
+
+      box = LazyHTML.query(html, "#dashboard-login > #login-browser-instructions")
+      assert LazyHTML.text(box) =~ "#{Archeto.Brand.cli()} dashboard login"
+    end
+
+    test "the confirm page has the form the shell submits" do
+      token = LoginTokens.mint()
+
+      html =
+        anonymous()
+        |> get("/login", %{"token" => token})
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      assert html |> LazyHTML.query("form#login-confirm-form[action='/login']") |> Enum.any?()
+      refute html |> LazyHTML.query("#login-browser-instructions") |> Enum.any?()
+    end
+
+    test "a minted link path is a bare url-safe token" do
+      body = operator_conn() |> post("/api/dashboard/login_tokens") |> json_response(200)
+
+      assert body["path"] =~ ~r|\A/login\?token=[A-Za-z0-9_-]+\z|
     end
   end
 

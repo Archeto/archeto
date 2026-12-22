@@ -267,7 +267,8 @@ defmodule ArchetoCli.Main do
 
   ## Env
 
-      WARDMAST_HOST       Phoenix base URL (default http://127.0.0.1:4848; falls back to ARB_HOST)
+      WARDMAST_HOST       Phoenix base URL (default http://127.0.0.1:4848, or the port a
+                          running desktop app chose; falls back to ARB_HOST)
       ARB_FANOUT_WARN / ARB_FANOUT_MAX
                           Fan-out guard thresholds (default 16 / 64 other running `archeto` VMs);
                           ARB_ALLOW_FANOUT=1 lifts the refusal

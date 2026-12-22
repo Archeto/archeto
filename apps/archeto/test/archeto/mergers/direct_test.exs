@@ -134,6 +134,26 @@ defmodule Archeto.Mergers.DirectTest do
   # per-repo `merge.repos.<repo>.strategy = "direct"` override. There is
   # nowhere to push, so the push is skipped rather than failing a merge that
   # already landed locally.
+  describe "open/4 on a branch carrying a token (#1448)" do
+    @tag :tmp_dir
+    test "merges and pushes nothing", %{tmp_dir: dir} do
+      build_repo(dir)
+      token = Archeto.MCP.mint(%{tier: :worker})
+      {_, 0} = git(dir, ["checkout", "-q", "feature/x"])
+      File.write!(Path.join(dir, "notes.txt"), "Bearer #{token}\n")
+      {_, 0} = git(dir, ["add", "notes.txt"])
+      {_, 0} = git(dir, ["commit", "-q", "-m", "leak"])
+      {_, 0} = git(dir, ["checkout", "-q", "main"])
+      {before, 0} = git(dir, ["rev-parse", "main"])
+
+      assert {:error, {:refused_paths, ["notes.txt"]}} =
+               Direct.open("feature/x", "", "", %{repo_path: dir, target_branch: "main"})
+
+      assert {^before, 0} = git(dir, ["rev-parse", "main"])
+      assert {^before, 0} = git(dir, ["rev-parse", "origin/main"])
+    end
+  end
+
   describe "open/4 on a repo with no git remote (bd-73zv62)" do
     @tag :tmp_dir
     test "merges locally and succeeds, skipping the push", %{tmp_dir: dir} do

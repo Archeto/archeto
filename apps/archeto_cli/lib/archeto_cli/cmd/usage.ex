@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Usage do
   @moduledoc """
-  `arb usage` — surface the structured token / cost ledger.
+  `archeto usage` — surface the structured token / cost ledger.
 
   Every Claude session (work worker or ReviewGate reviewer) writes a usage row
   with tokens (in/out/cache), cost in USD, duration, model, and provider. This
@@ -10,18 +10,18 @@ defmodule ArchetoCli.Cmd.Usage do
 
   Usage:
 
-      arb usage [--by day|task|epic|workspace|provider_account|repo|model|step|provider|source|session]
+      archeto usage [--by day|task|epic|workspace|provider_account|repo|model|step|provider|source|session]
                 (`--by account` also accepted, an alias for `--by provider_account`)
                 [--since YYYY-MM-DD | <iso8601> | Nd | Nh | Nm]
                 [--workspace <id>]
                 [--account <id|provider:slug|slug>]
                 [--limit N]
                 [--json]
-      arb usage events [--task <task-id>] [--workspace <id>] [--account <ref>] [--step work|review|impl]
+      archeto usage events [--task <task-id>] [--workspace <id>] [--account <ref>] [--step work|review|impl]
                        [--source task|probe|preflight|coordinator_session|terminal_session|maintenance]
                        [--since ...] [--limit N] [--json]
-      arb usage --session <id> [--since ...] [--limit N] [--json]
-      arb usage --calibration [--workspace <id>] [--window-days N] [--json]
+      archeto usage --session <id> [--since ...] [--limit N] [--json]
+      archeto usage --calibration [--workspace <id>] [--window-days N] [--json]
 
   `--by campaign` is still accepted as a deprecated alias for `--by epic`.
 
@@ -34,7 +34,7 @@ defmodule ArchetoCli.Cmd.Usage do
   "How much of *this plan* have I spent?" is an account question, not a
   workspace one — three workspaces can share one Claude plan. `--by
   provider_account` (or `--by account`, accepted as an alias) rolls spend up
-  by the provider account (`arb account list` for slugs); `--account <ref>`
+  by the provider account (`archeto account list` for slugs); `--account <ref>`
   (a UUID, a `provider:slug` ref, or a bare unambiguous slug) narrows any
   rollup or `events` to one account.
 
@@ -51,7 +51,7 @@ defmodule ArchetoCli.Cmd.Usage do
   than inventing a phantom task id. `--by day`, `--by workspace` and `--by
   source` all count them, so:
 
-      arb usage --by source --since 7d
+      archeto usage --by source --since 7d
 
   is the one rollup that shows the whole bill.
 

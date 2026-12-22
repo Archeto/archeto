@@ -1096,10 +1096,10 @@ defmodule Archeto.Reviews.ExternalReviewTest do
       assert Ash.get!(Issue, result.engagement).repo == "widget"
     end
 
-    test "an unresolvable repo surfaces engagement_error and a coordinator message" do
+    test "multi-repo workspace, no default_repo: PR repo not in repo_paths creates engagement keyed by forge slug" do
       a = tmp_git_repo("git@github.com:octo/alpha.git")
       b = tmp_git_repo("git@github.com:octo/beta.git")
-      ws = multi_repo_ws("er-multi-fail", %{"alpha" => a, "beta" => b})
+      ws = multi_repo_ws("er-multi-ext", %{"alpha" => a, "beta" => b})
       stub_full_review(head_sha: "sha-m3", author: "coworker", max_comment_id: 1)
 
       assert {:ok, result} =
@@ -1107,6 +1107,110 @@ defmodule Archeto.Reviews.ExternalReviewTest do
                  pr: "octo/widget#42",
                  workspace: ws.name,
                  follow_up: true,
+                 check_runner: one_finding()
+               )
+
+      assert result.engagement_created == true
+      assert is_binary(result.engagement)
+      refute Map.get(result, :engagement_error)
+      assert Ash.get!(Issue, result.engagement).repo == "octo/widget"
+
+      msgs =
+        Archeto.Messages.Message
+        |> Ash.Query.filter(to_ref == "coordinator" and workspace_id == ^ws.id)
+        |> Ash.read!()
+
+      refute Enum.any?(msgs, &(&1.subject =~ "engagement"))
+    end
+
+    test "PR repo sharing a configured key's name under another owner is keyed by its slug" do
+      a = tmp_git_repo("git@github.com:otherteam/widget.git")
+      b = tmp_git_repo("git@github.com:octo/beta.git")
+      ws = multi_repo_ws("er-multi-same-name", %{"widget" => a, "beta" => b})
+      stub_full_review(head_sha: "sha-same", author: "coworker", max_comment_id: 1)
+
+      assert {:ok, result} =
+               ExternalReview.review(
+                 pr: "octo/widget#42",
+                 workspace: ws.name,
+                 follow_up: true,
+                 check_runner: one_finding()
+               )
+
+      assert Ash.get!(Issue, result.engagement).repo == "octo/widget"
+    end
+
+    test "dispatch/1 with follow_up: true and PR repo not in repo_paths reports follow_up: true and opens the engagement" do
+      a = tmp_git_repo("git@github.com:octo/alpha.git")
+      b = tmp_git_repo("git@github.com:octo/beta.git")
+      ws = multi_repo_ws("er-multi-disp", %{"alpha" => a, "beta" => b})
+      stub_full_review(head_sha: "sha-m-disp", author: "coworker", max_comment_id: 1)
+
+      # Allow the async TaskSupervisor task to read the Req.Test stub.
+      Req.Test.set_req_test_to_shared()
+      on_exit(fn -> Req.Test.set_req_test_to_private() end)
+
+      assert {:ok, ack} =
+               ExternalReview.dispatch(
+                 pr: "octo/widget#42",
+                 workspace: ws.name,
+                 follow_up: true,
+                 check_runner: one_finding()
+               )
+
+      assert ack.follow_up == true
+
+      # Wait for the background task to create the engagement.
+      assert Enum.any?(1..50, fn _ ->
+               engagements_for(ws.id, "octo/widget#42") != [] or (Process.sleep(20) && false)
+             end)
+
+      [eng] = engagements_for(ws.id, "octo/widget#42")
+      assert eng.repo == "octo/widget"
+    end
+
+    test "multi-repo workspace WITH default_repo: PR repo not in repo_paths does not attach to default_repo" do
+      a = tmp_git_repo("git@github.com:octo/alpha.git")
+      b = tmp_git_repo("git@github.com:octo/beta.git")
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "er-multi-default-#{System.unique_integer([:positive])}",
+          prefix: uniq_prefix(),
+          config: %{
+            "repo_paths" => %{"alpha" => a, "beta" => b},
+            "default_repo" => "alpha",
+            "merge" => %{
+              "strategy" => "github",
+              "config" => %{"owner" => "octo", "credentials_ref" => "env:#{@env_var}"}
+            }
+          }
+        })
+
+      stub_full_review(head_sha: "sha-m4", author: "coworker", max_comment_id: 1)
+
+      assert {:ok, result} =
+               ExternalReview.review(
+                 pr: "octo/widget#42",
+                 workspace: ws.name,
+                 follow_up: true,
+                 check_runner: one_finding()
+               )
+
+      assert result.engagement_created == true
+      assert Ash.get!(Issue, result.engagement).repo == "octo/widget"
+    end
+
+    test "engagement creation failure surfaces engagement_error and a coordinator message" do
+      ws = github_ws("er-eng-fail")
+      stub_full_review(head_sha: "sha-m5", author: "coworker", max_comment_id: 1)
+
+      assert {:ok, result} =
+               ExternalReview.review(
+                 pr: "octo/widget#42",
+                 workspace: ws.name,
+                 follow_up: true,
+                 tracker_context_ref: String.duplicate("X", 300),
                  check_runner: one_finding()
                )
 

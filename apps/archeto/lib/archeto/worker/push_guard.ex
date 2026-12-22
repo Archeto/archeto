@@ -1,0 +1,380 @@
+defmodule Archeto.Worker.PushGuard do
+  @moduledoc """
+  Keeps a commit that carries a scope token, or adds an injected agent-config
+  file, off the remote (GH #1448).
+
+  The commit gate runs when a worker reports done, which is too late for a
+  worker that runs `git push` itself (a ReviewGate fix round). So the same
+  refusal is made where a push happens:
+
+    * **the worker's own `git push`** — a `pre-push` hook (`install/2`) reached
+      through `core.hooksPath` in the spawn's environment only (`env/2`);
+    * **a push Archeto makes of a worker's commits** — `check/2`, run by
+      `Archeto.Worker.Worktree.push/2`, `Archeto.Reviews.PushState`,
+      `Archeto.Mergers.BranchSync` and `Archeto.Mergers.Gitlab` (opening an MR);
+      `Archeto.Mergers.Direct` runs `check_revs/2` before it merges.
+
+  Two branch pushes carry no worker's unpublished commit and are not checked:
+  `Archeto.Mergers.TrainCar.push/4` (a `merge-tree` commit of commits already
+  on `origin`) and `Archeto.Worker.VisualBaselines` (one commit of CI's
+  baseline images on a throwaway checkout of the `origin` tip; it stops if
+  anything else is staged).
+
+  Every commit being pushed is read, not the net diff: a token removed by a
+  later commit is still in the history that would be published.
+
+  | refused                                                       | hook | host |
+  | ------------------------------------------------------------- | ---- | ---- |
+  | a commit adding an injected config path (`Worktree.injected_config_path?/1`) | yes | yes |
+  | a token Archeto signed, in any added line                     | the spawn's own (`ARB_TOKEN`), and any bearer in an agent-config file | yes |
+
+  The path rule and the config-file rule apply to the guarded checkout only; the
+  spawn's own token is refused from any repo. Setting `core.hooksPath` replaces
+  a repo's hooks, so the hooks written here run the pushing repo's own after
+  the check. `git push --no-verify`, or a worker that rewrites its environment,
+  gets past the hook: it stops mistakes, not a hostile process.
+  """
+
+  alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.Worktree
+
+  # Client-side hooks git fires at most once per command: always wrapped.
+  @wrapped_hooks ~w(
+    applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit
+    prepare-commit-msg commit-msg post-commit pre-rebase post-checkout
+    post-merge post-rewrite pre-auto-gc sendemail-validate
+  )
+
+  # Hooks git fires on every ref or index update: wrapped only if present.
+  @hot_hooks ~w(reference-transaction post-index-change)
+
+  @config_paths ~w(.mcp.json .gemini .codex .arbiter)
+
+  # `Plug.Crypto.sign/4`'s wire form: header, payload, signature.
+  @token_re ~r/SFMyNTY\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/
+
+  # ---- the hook ------------------------------------------------------------
+
+  @doc """
+  Write the hooks into `hooks_dir`, guarding pushes from the checkout at
+  `worktree`. Idempotent. `{:error, reason}` when a file cannot be written: a
+  spawn must not launch believing a guard is there.
+  """
+  @spec install(String.t(), String.t()) :: :ok | {:error, term()}
+  def install(hooks_dir, worktree) when is_binary(hooks_dir) and is_binary(worktree) do
+    with :ok <- File.mkdir_p(hooks_dir),
+         :ok <- write_hook(hooks_dir, "pre-push", pre_push(worktree)) do
+      worktree
+      |> wrapped_hooks()
+      |> Enum.reduce_while(:ok, fn name, :ok ->
+        case write_hook(hooks_dir, name, delegate(name)) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  @doc """
+  `pairs` (a spawn's env) with `core.hooksPath` = `hooks_dir` added in git's
+  command-line config scope, after any `GIT_CONFIG_*` entries already there.
+  """
+  @spec env(String.t(), [{String.t(), term()}]) :: [{String.t(), term()}]
+  def env(hooks_dir, pairs) when is_binary(hooks_dir) and is_list(pairs) do
+    count = config_count(pairs)
+
+    Enum.reject(pairs, &match?({"GIT_CONFIG_COUNT", _}, &1)) ++
+      [
+        {"GIT_CONFIG_COUNT", Integer.to_string(count + 1)},
+        {"GIT_CONFIG_KEY_#{count}", "core.hooksPath"},
+        {"GIT_CONFIG_VALUE_#{count}", hooks_dir}
+      ]
+  end
+
+  # The last pair wins, as it does in the spawn; `nil`/`false` unsets.
+  defp config_count(pairs) do
+    with {_, value} when is_binary(value) <-
+           pairs |> Enum.reverse() |> List.keyfind("GIT_CONFIG_COUNT", 0),
+         {count, ""} when count >= 0 <- Integer.parse(value) do
+      count
+    else
+      _ -> 0
+    end
+  end
+
+  defp wrapped_hooks(worktree) do
+    case Worktree.hooks_dir(worktree) do
+      nil ->
+        @wrapped_hooks
+
+      dir ->
+        @wrapped_hooks ++ Enum.filter(@hot_hooks, &File.regular?(Path.join(dir, &1)))
+    end
+  end
+
+  # The pushing repo's own hooks dir, looked up without this override.
+  @own_hooks ~S|own=$(env -u GIT_CONFIG_COUNT git rev-parse --git-path hooks 2>/dev/null)|
+
+  defp delegate(name) do
+    """
+    #!/bin/sh
+    # Generated by Archeto.Worker.PushGuard: core.hooksPath replaces the repo's
+    # hooks, so this runs the repo's own.
+    #{@own_hooks} || exit 0
+    [ -n "$own" ] && [ -x "$own/#{name}" ] || exit 0
+    exec "$own/#{name}" "$@"
+    """
+  end
+
+  defp pre_push(worktree) do
+    """
+    #!/bin/sh
+    # Generated by Archeto.Worker.PushGuard (GH #1448); rewritten on every spawn.
+    input=$(cat)
+    #{scan_script(worktree)}
+    #{@own_hooks}
+    if [ -n "$own" ] && [ -x "$own/pre-push" ]; then
+      if [ -n "$input" ]; then printf '%s\\n' "$input"; fi | "$own/pre-push" "$@"
+      exit $?
+    fi
+    exit 0
+    """
+  end
+
+  @doc """
+  The shell fragment of a `pre-push` hook that reads git's ref lines from
+  `$input` and exits 1 when a commit being pushed is refused. Also used by
+  `Archeto.Sessions.PairGuard`'s hook.
+  """
+  @spec scan_script(String.t()) :: String.t()
+  def scan_script(worktree) when is_binary(worktree) do
+    """
+    guarded_top=#{sh_quote(worktree)}
+    #{shell_functions()}
+    arb_scan
+    """
+  end
+
+  defp shell_functions do
+    """
+    arb_real() { (cd "$1" 2>/dev/null && pwd -P); }
+
+    arb_refuse() {
+      echo "arbiter: push refused: $1" >&2
+      echo "arbiter: every commit being pushed must be clean. Rewrite the branch so none of them" >&2
+      echo "arbiter: carries it (git reset --soft <base>, unstage the file, commit again)." >&2
+      echo "arbiter: do not use --no-verify; if you cannot fix it, tell the coordinator." >&2
+      exit 1
+    }
+
+    # Whether this push comes from the guarded checkout or a worktree of its repo.
+    arb_guarded() {
+      top=$(git rev-parse --show-toplevel 2>/dev/null) || top=
+      [ -n "$top" ] && [ "$(arb_real "$top")" = "$(arb_real "$guarded_top")" ] && return 0
+      mine=$(git rev-parse --git-common-dir 2>/dev/null) || return 1
+      # git exports GIT_DIR to hooks; it must not answer for the guarded checkout.
+      theirs=$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \\
+        git -C "$guarded_top" rev-parse --git-common-dir 2>/dev/null) || return 1
+      mine=$(arb_real "$mine")
+      theirs=$(cd "$guarded_top" 2>/dev/null && arb_real "$theirs")
+      [ -n "$mine" ] && [ "$mine" = "$theirs" ]
+    }
+
+    arb_check_paths() {
+      names=$(git -c core.quotePath=false --no-replace-objects diff-tree --root -r -c \\
+        --no-commit-id --name-status "$1") || arb_refuse "cannot read commit $1"
+      tab=$(printf '\\t')
+      while IFS="$tab" read -r status path; do
+        case "$status" in ''|*[!A]*) continue ;; esac
+        case "$path" in
+          #{path_case_patterns()}) arb_refuse "commit $1 adds $path" ;;
+        esac
+      done <<ARBITER_NAMES
+    $names
+    ARBITER_NAMES
+    }
+
+    # The token itself is never printed.
+    arb_check_content() {
+      patch=$(git --no-replace-objects diff-tree --root -r -p --cc --text --no-textconv \\
+        --no-ext-diff --no-commit-id "$1") || arb_refuse "cannot read commit $1"
+      added=$(printf '%s\\n' "$patch" | grep -a '^[+ -]*+')
+      for token in "$ARB_TOKEN" "$ARBITER_MCP_TOKEN"; do
+        [ -n "$token" ] || continue
+        case "$added" in *"$token"*) arb_refuse "commit $1 contains this worker's token" ;; esac
+      done
+      [ "$guarded" = 1 ] || return 0
+      files=$(git -c core.quotePath=false --no-replace-objects diff-tree --root -r -c \\
+        --no-commit-id --name-only "$1" -- #{Enum.join(@config_paths, " ")}) ||
+        arb_refuse "cannot read commit $1"
+      while IFS= read -r file; do
+        [ -n "$file" ] || continue
+        config=$(git --no-replace-objects diff-tree --root -r -p --cc --text --no-textconv \\
+          --no-ext-diff --no-commit-id "$1" -- "$file") || arb_refuse "cannot read commit $1"
+        printf '%s\\n' "$config" | grep -a -q '^[+ -]*+.*Bearer SFMyNTY\\.' &&
+          arb_refuse "commit $1 puts an Archeto bearer token in $file"
+      done <<ARBITER_FILES
+    $files
+    ARBITER_FILES
+    }
+
+    arb_scan() {
+      guarded=0
+      arb_guarded && guarded=1
+      while read -r _local_ref local_sha _remote_ref _remote_sha; do
+        case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+        commits=$(git rev-list "$local_sha" --not --remotes) ||
+          arb_refuse "cannot list the commits being pushed"
+        for commit in $commits; do
+          [ "$guarded" = 1 ] && arb_check_paths "$commit"
+          arb_check_content "$commit"
+        done
+      done <<ARBITER_REFS
+    $input
+    ARBITER_REFS
+    }
+    """
+  end
+
+  # `Worktree`'s injected patterns as `case` alternatives (a `*` there spans `/`).
+  defp path_case_patterns do
+    Worktree.injected_config_patterns()
+    |> Enum.flat_map(fn pattern ->
+      if String.ends_with?(pattern, "/"),
+        do: [pattern <> "*", String.trim_trailing(pattern, "/")],
+        else: [pattern]
+    end)
+    |> Enum.join("|")
+  end
+
+  # ---- host-side pushes ----------------------------------------------------
+
+  @doc """
+  Check the commits a push of `ref` from the checkout at `path` would publish
+  (those on no remote-tracking ref). `:ok`, `{:error, {:refused_paths, paths}}`,
+  or `{:error, reason}` when they cannot be read — refuse then too.
+  """
+  @spec check(String.t(), String.t()) :: :ok | {:error, term()}
+  def check(path, ref) when is_binary(path) and is_binary(ref),
+    do: check_revs(path, [ref, "--not", "--remotes"])
+
+  @doc "`check/2` over an explicit revision range, e.g. `[\"main..feature\"]`."
+  @spec check_revs(String.t(), [String.t()]) :: :ok | {:error, term()}
+  def check_revs(path, revs) when is_binary(path) and is_list(revs) do
+    with {:ok, added} <- added_config_paths(path, revs),
+         {:ok, leaked} <- token_paths(path, revs) do
+      case Enum.sort(Enum.uniq(added ++ leaked)) do
+        [] -> :ok
+        paths -> {:error, {:refused_paths, paths}}
+      end
+    end
+  end
+
+  defp added_config_paths(path, revs) do
+    args = ["log", "--format=", "--diff-merges=cc", "--name-status", "--no-renames"]
+
+    with {:ok, out} <- git(path, args ++ revs ++ ["--"]) do
+      paths =
+        for line <- String.split(out, "\n", trim: true),
+            [status, file] <- [String.split(line, "\t", parts: 2)],
+            status =~ ~r/\AA+\z/,
+            Worktree.injected_config_path?(file),
+            do: file
+
+      {:ok, paths}
+    end
+  end
+
+  @doc """
+  The files to which a commit in `revs` adds a token this Archeto signed
+  (expired ones included: it is still a leak, and the TTL is not a revoke).
+  """
+  @spec token_paths(String.t(), [String.t()]) :: {:ok, [String.t()]} | {:error, term()}
+  def token_paths(path, revs) when is_binary(path) and is_list(revs) do
+    args = [
+      "log",
+      "--format=",
+      "--diff-merges=cc",
+      "-p",
+      "-GSFMyNTY\\.",
+      "--text",
+      "--no-textconv",
+      "--no-ext-diff",
+      "--no-color",
+      "--no-renames",
+      "--src-prefix=a/",
+      "--dst-prefix=b/"
+    ]
+
+    with {:ok, patch} <- git(path, args ++ revs ++ ["--"]) do
+      {:ok, leaked_files(patch)}
+    end
+  end
+
+  defp leaked_files(patch) do
+    patch
+    |> String.split("\n")
+    |> Enum.reduce({nil, false, MapSet.new()}, &scan_line/2)
+    |> elem(2)
+    |> Enum.sort()
+  end
+
+  # `{file, in_hunk?, found}`. Headers are only read outside a hunk, so an added
+  # line that looks like one is still content.
+  defp scan_line("diff --" <> _, {_file, _in_hunk?, found}), do: {nil, false, found}
+  defp scan_line("@@" <> _, {file, _, found}), do: {file, true, found}
+  defp scan_line("+++ b/" <> file, {_, false, found}), do: {file, false, found}
+
+  defp scan_line(line, {file, true, found} = acc) do
+    if added_line?(line) and signed_token?(line),
+      do: {file, true, MapSet.put(found, file || "(unknown)")},
+      else: acc
+  end
+
+  defp scan_line(_line, acc), do: acc
+
+  # A combined diff has one marker column per parent.
+  defp added_line?(line), do: line =~ ~r/\A[ -]*\+/
+
+  defp signed_token?(line) do
+    @token_re
+    |> Regex.scan(line)
+    |> Enum.any?(fn [token] ->
+      match?({:ok, _}, Archeto.MCP.verify(token)) or
+        Archeto.MCP.verify(token) == {:error, :expired}
+    end)
+  end
+
+  defp git(path, args) do
+    case PrivateClone.guard(path) do
+      {:error, _} ->
+        {:error, {:git_failed, ".git of #{path} is not the one it was created with"}}
+
+      _ ->
+        flags = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"]
+
+        case System.cmd("git", flags ++ ["--no-replace-objects" | args],
+               cd: path,
+               stderr_to_stdout: true
+             ) do
+          {out, 0} -> {:ok, out}
+          {out, _} -> {:error, {:git_failed, String.trim(out)}}
+        end
+    end
+  rescue
+    e in ErlangError -> {:error, {:git_failed, Exception.message(e)}}
+  end
+
+  defp write_hook(dir, name, content) do
+    path = Path.join(dir, name)
+
+    with :ok <- File.write(path, content),
+         :ok <- File.chmod(path, 0o755) do
+      :ok
+    else
+      {:error, reason} -> {:error, {:hook_write_failed, path, reason}}
+    end
+  end
+
+  defp sh_quote(value), do: "'" <> String.replace(value, "'", ~S('\'')) <> "'"
+end

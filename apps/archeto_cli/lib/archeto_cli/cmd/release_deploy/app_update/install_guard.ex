@@ -12,17 +12,18 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   launch in `<data-home>/desktop-install.json` (`{"kind": "deb"|"appimage"|
   "macos-app"|…, "exe": …}`), because only the shell knows its own path and
   `$APPIMAGE`. No record means the server was not started by the desktop shell,
-  so `arb server deploy` is the way to update it.
+  so `archeto server deploy` is the way to update it.
 
   | Install | Result |
   | --- | --- |
-  | `wardmast.service` (systemd user unit) or launchd job manages the server | refused, `arb server deploy` |
+  | `wardmast.service` (systemd user unit) or launchd job manages the server | refused, `archeto server deploy` |
   | `.deb` (or another package) | refused, `sudo apt install ./Archeto-<tag>-linux-x86_64.deb` |
-  | no desktop record | refused, `arb server deploy` |
+  | no desktop record | refused, `archeto server deploy` |
   | `appimage`, `macos-app` | allowed |
   """
 
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.ProcessProbe
   alias ArchetoCli.Supervisor
 
   @updatable ["appimage", "macos-app"]
@@ -34,7 +35,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
         {:refused, :service,
          "This server is managed by #{Supervisor.impl().unit_file_name()} " <>
            "(#{Supervisor.impl().manager_name()}), so the desktop updater will not replace it. " <>
-           "Update it with `arb server deploy` (or the dashboard's Update button), which restarts the service."}
+           "Update it with `archeto server deploy` (or the dashboard's Update button), which restarts the service."}
 
       _ ->
         check_kind(install_kind(), tag)
@@ -64,7 +65,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   defp check_kind(nil, _tag) do
     {:refused, :not_desktop,
      "This server was not started by the Archeto desktop app, so the desktop updater does not apply. " <>
-       "Update it with `arb server deploy`."}
+       "Update it with `archeto server deploy`."}
   end
 
   defp check_kind(kind, _tag) do
@@ -124,44 +125,11 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   defp same_process?(_pid, nil), do: true
 
   defp same_process?(pid, recorded) when is_binary(recorded) do
-    case start_time(pid) do
+    case ProcessProbe.start_time(pid) do
       nil -> true
       now -> now == recorded
     end
   end
 
   defp same_process?(_pid, _other), do: true
-
-  # Mirrors the shell's `release_lock::start_time`: field 22 of /proc/<pid>/stat
-  # on Linux, `ps -o lstart=` elsewhere.
-  defp start_time(pid) do
-    case File.read("/proc/#{pid}/stat") do
-      {:ok, stat} -> proc_start_time(stat)
-      {:error, _} -> ps_start_time(pid)
-    end
-  end
-
-  # `pid (comm) state ppid …`: comm may contain ')', so split on the last one;
-  # what follows starts at field 3 (state), so starttime is its 20th word.
-  defp proc_start_time(stat) do
-    case stat |> String.reverse() |> String.split(")", parts: 2) do
-      [rest_rev, _] -> rest_rev |> String.reverse() |> String.split() |> Enum.at(19)
-      _ -> nil
-    end
-  end
-
-  defp ps_start_time(pid) do
-    case System.cmd("ps", ["-o", "lstart=", "-p", Integer.to_string(pid)],
-           env: [{"LC_ALL", "C"}],
-           stderr_to_stdout: true
-         ) do
-      {out, 0} -> out |> String.trim() |> presence()
-      _ -> nil
-    end
-  rescue
-    _ -> nil
-  end
-
-  defp presence(""), do: nil
-  defp presence(s), do: s
 end

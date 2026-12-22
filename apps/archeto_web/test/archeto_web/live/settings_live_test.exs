@@ -19,10 +19,8 @@ defmodule ArchetoWeb.SettingsLiveTest do
     Autopilot.resume(Autopilot)
     reset_settings()
 
-    on_exit(fn ->
-      reset_settings()
-      Autopilot.pause(Autopilot)
-    end)
+    # Settings writes live in the test's sandbox transaction and roll back.
+    on_exit(fn -> Autopilot.pause(Autopilot) end)
 
     :ok
   end
@@ -321,7 +319,7 @@ defmodule ArchetoWeb.SettingsLiveTest do
       File.mkdir_p!(tmp_dir)
       reports_dir = Path.join(tmp_dir, "crash-reports")
       state_path = Path.join(tmp_dir, "crash-reporting.json")
-      on_exit(fn -> File.rm_rf!(tmp_dir) end)
+      on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(tmp_dir) end)
 
       put_app_env(:archeto, :crash_reporting,
         endpoint: "https://appsignal-endpoint.net/errors",

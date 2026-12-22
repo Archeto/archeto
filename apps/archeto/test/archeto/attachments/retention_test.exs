@@ -4,9 +4,9 @@ defmodule Archeto.Attachments.RetentionTest do
   alias Archeto.AttachmentFixture, as: Fixture
   alias Archeto.Attachments
   alias Archeto.Attachments.Retention
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
 
   @moduletag :tmp_dir
 
@@ -30,10 +30,9 @@ defmodule Archeto.Attachments.RetentionTest do
 
     closed_at = ~U[2026-01-01 00:00:00.000000Z]
 
-    Ecto.Adapters.SQL.query!(
-      Repo,
+    FlavourSql.query!(
       "UPDATE issues SET state = 'closed', closed_at = ? WHERE id = ?",
-      [DateTime.to_iso8601(closed_at), issue.id]
+      [closed_at, issue.id]
     )
 
     assert %{pruned: 1, purged: 0} = Retention.sweep(now: DateTime.add(closed_at, 91 * 86_400))

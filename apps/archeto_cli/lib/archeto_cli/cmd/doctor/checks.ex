@@ -1,7 +1,7 @@
 defmodule ArchetoCli.Cmd.Doctor.Checks do
   @moduledoc """
-  The individual `arb doctor` health checks. Shared by `ArchetoCli.Cmd.Doctor`
-  and `arb start`/`arb server deploy`/`arb server restart`/`arb update` so
+  The individual `archeto doctor` health checks. Shared by `ArchetoCli.Cmd.Doctor`
+  and `archeto start`/`archeto server deploy`/`archeto server restart`/`archeto update` so
   "green" has one definition everywhere.
   """
 
@@ -9,6 +9,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
 
   alias ArchetoCli.Cmd.Doctor.{
     CaptureRunner,
+    CliInstall,
     Darwin,
     DataHome,
     DbEncryption,
@@ -29,7 +30,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     One check's verdict.
 
     `status` is the severity: `:ok`, `:warn` (should be fixed, nothing is
-    broken), `:fail` (broken now; the only severity that makes `arb server
+    broken), `:fail` (broken now; the only severity that makes `archeto server
     doctor` exit non-zero) or `:na` (the check does not apply to this install;
     `detail` says why). `id` and `group` are stable keys for `--json`; `parent`
     names the composite a sub-check collapses into (`agy_jail`); `meta` carries
@@ -125,6 +126,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       {"secrets_at_rest", :security, nil, :always, plain(&SecretsAtRest.check/0)},
       {"data_home", :core, nil, :always, plain(&DataHome.check/0)},
       {"legacy_names", :core, nil, :always, plain(&LegacyNames.check/0)},
+      {"cli_install", :core, nil, :always, plain(&CliInstall.check/0)},
       {"key_backup", :security, nil, :always, plain(&KeyBackup.check/0)},
       {"safe_default_categories", :security, nil, :always, plain(&check_security_defaults/0)},
       {"guardrails", :security, nil, :always, plain(&check_guardrails/0)}

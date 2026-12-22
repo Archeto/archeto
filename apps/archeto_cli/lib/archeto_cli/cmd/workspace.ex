@@ -1,21 +1,21 @@
 defmodule ArchetoCli.Cmd.Workspace do
   @moduledoc """
-  `arb workspace <verb>` — create and inspect workspaces, manage secrets, and
+  `archeto workspace <verb>` — create and inspect workspaces, manage secrets, and
   edit standing orders.
 
-      arb workspace list                       all workspaces (name, prefix, id)
-      arb workspace show <id>                  one workspace's detail incl. config
+      archeto workspace list                       all workspaces (name, prefix, id)
+      archeto workspace show <id>                  one workspace's detail incl. config
       archeto workspace create <name>              create a new workspace
         [--prefix bd] [--tracker-type none] [--merger-strategy direct]
         [--description "..."]
 
-      arb workspace update <ws> [--name N] [--description D] [--prefix P]
+      archeto workspace update <ws> [--name N] [--description D] [--prefix P]
                                                rename / re-describe / re-prefix a
                                                workspace (`--description ""` clears)
 
-      arb workspace standing-order ls          list this workspace's standing orders
-      arb workspace standing-order add <text>  append one standing order
-      arb workspace standing-order rm <index|text>
+      archeto workspace standing-order ls          list this workspace's standing orders
+      archeto workspace standing-order add <text>  append one standing order
+      archeto workspace standing-order rm <index|text>
                                                remove one standing order (1-based
                                                index, or exact text match)
 
@@ -23,18 +23,18 @@ defmodule ArchetoCli.Cmd.Workspace do
       (stored under `repo_paths.<repo>.standing_orders`) instead of the
       workspace-global list. The repo must already be registered in
       `repo_paths` (add its path first with
-      `arb config set repo_paths.<repo>.path <path>`).
+      `archeto config set repo_paths.<repo>.path <path>`).
       `--rig <name>` is accepted as a deprecated alias for `--repo <name>`;
       if both are given, `--repo` wins.
 
-      arb workspace secret ls                  names of the configured secrets
-      arb workspace secret set <key> <value>   store/overwrite an encrypted secret
-      arb workspace secret rm <key>            remove an encrypted secret
+      archeto workspace secret ls                  names of the configured secrets
+      archeto workspace secret set <key> <value>   store/overwrite an encrypted secret
+      archeto workspace secret rm <key>            remove an encrypted secret
 
-      arb workspace env ls                     names + secret flags of the worker env vars
-      arb workspace env set <NAME> [<value>|-] [--file PATH] [--secret|--no-secret]
+      archeto workspace env ls                     names + secret flags of the worker env vars
+      archeto workspace env set <NAME> [<value>|-] [--file PATH] [--secret|--no-secret]
                                                set a var, or just flip its flag
-      arb workspace env rm <NAME>              remove a var
+      archeto workspace env rm <NAME>              remove a var
 
   Worker env vars are injected into every worker's subprocess. Values are
   write-only on every machine surface (CLI, REST, MCP); reveal is the
@@ -44,11 +44,11 @@ defmodule ArchetoCli.Cmd.Workspace do
   plaintext — only their key names are shown. Reference one from workspace
   config with `credentials_ref: "secret:<key>"`, e.g.
 
-      arb config set tracker.config.credentials_ref secret:tracker_token
-      arb workspace secret set tracker_token sct_rw_...
+      archeto config set tracker.config.credentials_ref secret:tracker_token
+      archeto workspace secret set tracker_token sct_rw_...
 
   Standing orders live in `config.standing_orders` — a list of short imperative
-  strings surfaced in `arb prime`, the **coordinator's** briefing. They are
+  strings surfaced in `archeto prime`, the **coordinator's** briefing. They are
   never injected into any worker prompt — put worker-facing instructions in
   the repo's `CLAUDE.md` instead. The `add`/`rm` verbs edit ONE entry
   atomically on the server (`POST /api/workspaces/:id/standing_orders`), so
@@ -60,7 +60,7 @@ defmodule ArchetoCli.Cmd.Workspace do
   For the full reference of every `workspace.config` key (tracker, merge,
   agent/review_agent, security, routing, review/review_gate, review_automation,
   quota, standing_orders, repo_paths, pr_patrol, review_patrol) with
-  valid values and defaults, see `arb config schema` (served by the running server).
+  valid values and defaults, see `archeto config schema` (served by the running server).
   """
 
   alias ArchetoCli.ArgParser

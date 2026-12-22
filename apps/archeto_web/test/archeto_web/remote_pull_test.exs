@@ -58,7 +58,7 @@ defmodule ArchetoWeb.RemotePullTest do
       Path.join(Archeto.Config.Paths.socket_root(), "rpl-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf!(root) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(root) end)
 
     ArchetoWeb.NodeFixtures.use_data_home!(Path.join(tmp_dir, "data"))
     put_env_restoring(:archeto, :node_primary_version, @version)

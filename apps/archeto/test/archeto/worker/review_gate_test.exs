@@ -50,12 +50,14 @@ defmodule Archeto.Worker.ReviewGateTest do
   @rounds_empty_last Path.expand("../../fixtures/review_rounds_empty_last.sh", __DIR__)
   @retry_reset Path.expand("../../fixtures/review_retry_reset.sh", __DIR__)
   @unaddressed Path.expand("../../fixtures/review_unaddressed_finding.sh", __DIR__)
+  @verified_finding Path.expand("../../fixtures/review_verified_finding.sh", __DIR__)
   @disposition_check Path.expand("../../fixtures/review_disposition_check.sh", __DIR__)
   @revise Path.expand("../../fixtures/revise.sh", __DIR__)
   @revise_merge_target Path.expand("../../fixtures/revise_merge_target.sh", __DIR__)
   @revise_commit Path.expand("../../fixtures/revise_commit.sh", __DIR__)
   @revise_commit_dotfile Path.expand("../../fixtures/revise_commit_dotfile.sh", __DIR__)
   @revise_commit_once Path.expand("../../fixtures/revise_commit_once.sh", __DIR__)
+  @revise_verification_once Path.expand("../../fixtures/revise_verification_once.sh", __DIR__)
   @revise_huge Path.expand("../../fixtures/revise_huge.sh", __DIR__)
   @revise_dirty Path.expand("../../fixtures/revise_dirty.sh", __DIR__)
   @revise_commit_then_hang Path.expand("../../fixtures/revise_commit_then_hang.sh", __DIR__)
@@ -4527,6 +4529,303 @@ defmodule Archeto.Worker.ReviewGateTest do
       # An absent key (every ordinary round) keeps the original framing.
       assert ReviewGate.rereview_prompt(base) =~
                "The implementer has addressed your prior findings"
+    end
+
+    test "re-review and verdict re-prompt text explain [VERIFIED] and warn against [OBSOLETE] for verification findings",
+         %{ws: ws} do
+      task = new_task(ws)
+
+      open =
+        Archeto.Worker.ReviewFindings.extract(
+          "VERDICT: REQUEST_CHANGES\n- **Medium**: run mix test (test/check_test.exs:1)",
+          2
+        )
+
+      state = %{
+        task_id: task.id,
+        workspace_id: ws.id,
+        review_id: ReviewGate.reviewer_task_id(task.id),
+        branch: "feature/rev",
+        target_branch: "main",
+        round: 3,
+        thread: [],
+        open_findings: open,
+        revise_touched_files: MapSet.new(),
+        partial_findings: "VERDICT: REQUEST_CHANGES\n- **Medium**: run mix test",
+        head_sha: nil,
+        base_sha: nil,
+        worktree_path: nil,
+        pr_ref: nil
+      }
+
+      rereview = ReviewGate.rereview_prompt(state)
+      assert rereview =~ "[VERIFIED]"
+      assert rereview =~ "VERIFICATION: FULL"
+      assert rereview =~ "Do NOT use `[OBSOLETE]` for a verification finding"
+
+      reprompt = ReviewGate.verdict_reprompt_prompt(state, :unaddressed_findings)
+      assert reprompt =~ "[VERIFIED]"
+      assert reprompt =~ "VERIFICATION: FULL"
+      assert reprompt =~ "do NOT use `[OBSOLETE]` for a verification finding"
+
+      unverified_reprompt = ReviewGate.verdict_reprompt_prompt(state, :unverified)
+      assert unverified_reprompt =~ "[VERIFIED]"
+      assert unverified_reprompt =~ "do not use `[OBSOLETE]`"
+    end
+
+    # bd-wnmi62 / #1601: round-2 PARTIAL verification-only finding resolved
+    # without a code change; round-3 FULL APPROVE dispositions it with
+    # [VERIFIED] citing the commands run and their passing outcome -> merges.
+    test "#1601 shape: round-2 PARTIAL verification finding -> round-3 FULL APPROVE with [VERIFIED] merges",
+         %{repo: repo, ws: ws} do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 3,
+            worktree_path: repo,
+            review_command: [@verified_finding, "VERIFIED"],
+            revise_command: [@revise_verification_once],
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: :succeeded}, Worker.state(pid)) end,
+        10_000
+      )
+
+      assert merge_commit_count(repo) == 1
+      refute Ash.get!(Issue, task.id) |> ReviewPark.parked?()
+
+      approve =
+        Archeto.ReviewGate.Round
+        |> Ash.Query.filter(task_id == ^task.id and role == :review and verdict == :approve)
+        |> Ash.read!()
+        |> List.last()
+
+      assert approve.round == 3
+      assert approve.converged == true
+      assert Jason.decode!(approve.dispositions) == %{"F2.1" => "verified", "F2.2" => "verified"}
+    end
+
+    test "#1601 shape: [VERIFIED] with VERIFICATION: PARTIAL is still refused and parks",
+         %{repo: repo, ws: ws} do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 3,
+            worktree_path: repo,
+            review_command: [@verified_finding, "VERIFIED_PARTIAL"],
+            revise_command: [@revise_verification_once],
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: :failed}, Worker.state(pid)) end,
+        10_000
+      )
+
+      assert merge_commit_count(repo) == 0
+      assert Ash.get!(Issue, task.id).attention_cause == :verdict_guard_exhausted
+    end
+
+    test "#1601 shape: [VERIFIED] without cited commands is still refused and parks",
+         %{repo: repo, ws: ws} do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 3,
+            worktree_path: repo,
+            review_command: [@verified_finding, "VERIFIED_NO_COMMANDS"],
+            revise_command: [@revise_verification_once],
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: :failed}, Worker.state(pid)) end,
+        10_000
+      )
+
+      assert merge_commit_count(repo) == 0
+      assert Ash.get!(Issue, task.id).attention_cause == :verdict_guard_exhausted
+    end
+
+    test "a guard-only park of a FULL-verification APPROVE says so plainly in the escalation",
+         %{repo: repo, ws: ws} do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 3,
+            worktree_path: repo,
+            review_command: [@verified_finding, "ADDRESSED_UNTOUCHED"],
+            revise_command: [@revise_verification_once],
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: :failed}, Worker.state(pid)) end,
+        10_000
+      )
+
+      assert merge_commit_count(repo) == 0
+      assert Ash.get!(Issue, task.id).attention_cause == :verdict_guard_exhausted
+
+      [escalation] =
+        "admiral"
+        |> Message.inbox(workspace_id: ws.id)
+        |> Enum.filter(&(&1.directive_ref == task.id and &1.kind == :escalation))
+
+      assert escalation.body =~ "Guard-only park"
+      assert escalation.body =~ "VERIFICATION: FULL"
+    end
+
+    # Round cap 4, so the round-3 APPROVE is refused below the cap and goes to a
+    # fix round.
+    defp run_refused_below_cap(repo, ws, revise_command, outcome) do
+      task =
+        new_task(ws, %{
+          acceptance: "- [ ] over-match guard is implemented\n- [ ] format and checks pass"
+        })
+
+      branch = "feature/rev"
+      :ok = seed_feature_branch(repo, branch)
+
+      {:ok, pid} =
+        Worker.start(
+          task_id: task.id,
+          repo: "trib/repo",
+          workspace_id: ws.id,
+          meta: %{
+            branch: branch,
+            repo_path: repo,
+            target_branch: "main",
+            merge_title: "Merge #{task.id}",
+            review_required: true,
+            review_rounds: 4,
+            worktree_path: repo,
+            review_command: [@verified_finding, "ADDRESSED_UNTOUCHED"],
+            revise_command: revise_command,
+            review_timeout_ms: 5_000
+          }
+        )
+
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(pid, :normal) end)
+      :ok = Worker.advance(pid, :claude)
+      send(pid, {:__claude_session_done__, "arb done"})
+
+      wait_until(
+        fn -> match?(%{state: :finished, outcome: ^outcome}, Worker.state(pid)) end,
+        10_000
+      )
+
+      task
+    end
+
+    test "a later park after a guard-refused FULL APPROVE is not labelled guard-only",
+         %{repo: repo, ws: ws} do
+      task =
+        run_refused_below_cap(repo, ws, [@revise_verification_once, "DIRTY_AFTER_2"], :failed)
+
+      assert merge_commit_count(repo) == 0
+      assert Ash.get!(Issue, task.id).attention_cause == :commit_gate_uncommitted
+
+      [escalation] =
+        "admiral"
+        |> Message.inbox(workspace_id: ws.id)
+        |> Enum.filter(&(&1.directive_ref == task.id and &1.kind == :escalation))
+
+      refute escalation.body =~ "Guard-only park"
+    end
+
+    test "a guard-refused FULL APPROVE below the cap merges after a no-change fix round",
+         %{repo: repo, ws: ws} do
+      task = run_refused_below_cap(repo, ws, [@revise_verification_once], :succeeded)
+
+      assert merge_commit_count(repo) == 1
+      refute Ash.get!(Issue, task.id) |> ReviewPark.parked?()
     end
   end
 

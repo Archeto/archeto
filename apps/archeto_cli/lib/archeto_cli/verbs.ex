@@ -11,7 +11,7 @@ defmodule ArchetoCli.Verbs do
 
     * `:name` — the token the user types (`"ticket"`, `"list"`, `"upgrade"`)
     * `:kind` — `:resource` (canonical resource or meta command), `:shortcut`
-      (top-level alias that prepends a subcommand, e.g. `arb dispatch`),
+      (top-level alias that prepends a subcommand, e.g. `archeto dispatch`),
       `:legacy` (pre-`<resource> <verb>` flat command, redirected with a note),
       or `:orphan` (a handler module no verb reaches any more)
     * `:handler` — the `ArchetoCli.Cmd.*` module whose `run/1` is invoked
@@ -24,7 +24,7 @@ defmodule ArchetoCli.Verbs do
     * `:probes` — argv prefixes (subcommand plus dummy positionals) that each
       reach a flag parser; `strictness_test.exs` appends an unknown flag to
       every one and asserts the verb exits 1 with
-      `unknown option --x for arb <verb>`. Every verb must declare them (`nil`
+      `unknown option --x for archeto <verb>`. Every verb must declare them (`nil`
       fails the test), so a new verb cannot ship with a lenient parse.
       `[]` is only for a verb with no flag surface at all (`help`).
   """

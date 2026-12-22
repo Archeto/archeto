@@ -2,10 +2,10 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Status do
   @moduledoc """
   The deploy's own record of itself: `<data-home>/deploy-status.json`.
 
-  `arb server deploy` restarts the server it is deploying, so nothing that lives
+  `archeto server deploy` restarts the server it is deploying, so nothing that lives
   in the server can narrate the deploy. The CLI writes this file instead —
   `start/2` when the deploy begins, `phase/1` as it moves, `finish/2` once with
-  the outcome — and everything that wants to know reads it: `arb doctor`'s
+  the outcome — and everything that wants to know reads it: `archeto doctor`'s
   "last deploy" line, and the dashboard's update banner (which reads it after the
   server is back, `Archeto.Release.DeployStatus`).
 
@@ -104,7 +104,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Status do
   def describe(%{"state" => "running"} = s) do
     if interrupted?(s) do
       "deploy of #{s["tag"]} was interrupted (started #{s["started_at"]}; no live process) — " <>
-        "check `arb doctor` and re-run `arb server deploy`"
+        "check `archeto doctor` and re-run `archeto server deploy`"
     else
       "deploy of #{s["tag"]} in progress (#{s["phase"] || "starting"})"
     end

@@ -1,7 +1,7 @@
 defmodule ArchetoCli.Cmd.Config.Value do
   @moduledoc """
-  Value parsing and dotted-path map manipulation for `arb config set`/`unset`
-  — the parts of `arb config` that are pure data transforms with no I/O. (The
+  Value parsing and dotted-path map manipulation for `archeto config set`/`unset`
+  — the parts of `archeto config` that are pure data transforms with no I/O. (The
   safety rails — `repo_paths` emptied, tracker misconfig, `secret*` keys — are
   enforced by the server, P-20.)
   """

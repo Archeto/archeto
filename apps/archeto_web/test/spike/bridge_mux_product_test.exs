@@ -55,7 +55,7 @@ defmodule ArchetoWeb.Spike.BridgeMuxProductTest do
       Path.join(Archeto.Config.Paths.socket_root(), "bp-#{System.unique_integer([:positive])}")
 
     File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf!(root) end)
+    on_exit(fn -> ArchetoWeb.TmpCleanup.rm_rf_settled(root) end)
 
     ArchetoWeb.NodeFixtures.use_data_home!(Path.join(tmp_dir, "data"))
     Application.put_env(:archeto, :node_primary_version, @version)

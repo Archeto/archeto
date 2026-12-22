@@ -1,17 +1,17 @@
 defmodule ArchetoCli.Cmd.Permit do
   @moduledoc """
-  `arb ticket permit <id> <permission>` — grant a permission a worker asked for
+  `archeto ticket permit <id> <permission>` — grant a permission a worker asked for
   (or one you decide to give), or deny it:
 
-      arb ticket permit  <id> <permission> [--reason "<why>"]
-      arb ticket permit  <id> <permission> --deny --reason "<why the worker reads>"
+      archeto ticket permit  <id> <permission> [--reason "<why>"]
+      archeto ticket permit  <id> <permission> --deny --reason "<why the worker reads>"
 
   Wraps `POST /api/issues/:id/permission` (G15b, bd-lozakf). The server checks the
   binding's `grant_by` against the token's authority: a permission whose binding
   says `grant_by: operator` needs operator proof, so run this from the operator's
   own shell (a coordinator token is refused). A `network:` grant is live: the
   running worker's next connection to that host succeeds. An env, mount, tunnel
-  or ssh grant reaches the worker at its next spawn (`arb worker resume`). A
+  or ssh grant reaches the worker at its next spawn (`archeto worker resume`). A
   denial, with its `--reason`, is delivered to the worker's inbox. Both are
   recorded in `permission_events` with you as the actor.
   """

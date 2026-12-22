@@ -190,7 +190,7 @@ defmodule Archeto.TestSandbox do
       [] ->
         File.rm_rf(root)
         File.rm_rf(origin)
-        if Process.alive?(owners), do: Agent.stop(owners)
+        Archeto.Test.ProcessCleanup.stop(owners)
         :ok
 
       alive ->

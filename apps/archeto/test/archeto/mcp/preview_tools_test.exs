@@ -123,4 +123,17 @@ defmodule Archeto.MCP.PreviewToolsTest do
     foreign = %Scope{tier: :coordinator, workspace_id: other.id}
     assert {:error, {:not_found, _}} = Tools.preview_start(foreign, %{"task_id" => issue.id})
   end
+
+  test "preview_start refuses a ticket with no work to preview", %{
+    coordinator: scope,
+    ws: ws
+  } do
+    bare = Ash.create!(Issue, %{title: "backlog only", workspace_id: ws.id, repo: "app"})
+
+    assert {:error, {:conflict, msg}} =
+             Tools.preview_start(scope, %{"task_id" => bare.id})
+
+    assert msg =~ "no work to preview"
+    assert Preview.list() == []
+  end
 end

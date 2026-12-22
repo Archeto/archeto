@@ -1,6 +1,9 @@
 defmodule ArchetoWeb.Api.MessageUtf8Test do
   use ArchetoWeb.ConnCase, async: false
 
+  # SQLite only (bd-3twmnv): Postgres text columns refuse invalid UTF-8, so no legacy row can exist there.
+  @moduletag :sqlite_flavour
+
   alias Archeto.Messages.Message
   alias Archeto.Repo
   alias Archeto.Tasks.Workspace

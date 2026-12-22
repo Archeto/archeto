@@ -2,10 +2,10 @@ defmodule ArchetoCli.Cmd.Scheduler do
   @moduledoc """
   Board scheduler (autopilot) subcommand router:
 
-      arb scheduler pause       — pause the autopilot (stop promoting Ready → Running)
-      arb scheduler resume      — resume the autopilot
-      arb scheduler status      — show the drain state and what is still in flight
-      arb scheduler wait        — block until paused AND quiescent, then exit 0
+      archeto scheduler pause       — pause the autopilot (stop promoting Ready → Running)
+      archeto scheduler resume      — resume the autopilot
+      archeto scheduler status      — show the drain state and what is still in flight
+      archeto scheduler wait        — block until paused AND quiescent, then exit 0
           [--timeout SECS]      give up after SECS (default 3600) — exit 124
           [--interval SECS]     poll every SECS (default 10)
 
@@ -18,7 +18,7 @@ defmodule ArchetoCli.Cmd.Scheduler do
       draining   — paused, but work is still in flight (listed)
       quiescent  — paused and nothing in flight; safe to restart
 
-  The restart workflow is `arb scheduler pause && arb scheduler wait`, then
+  The restart workflow is `archeto scheduler pause && archeto scheduler wait`, then
   restart promptly: quiescence is a point in time, and a MergeQueue tick can
   start a resolver a moment later.
 
@@ -53,8 +53,8 @@ defmodule ArchetoCli.Cmd.Scheduler do
           wait(wait_argv, Output.mode(argv))
 
         _ ->
-          IO.puts(:stderr, "arb: unknown scheduler subcommand")
-          IO.puts(:stderr, "Run `arb scheduler --help` for usage.")
+          IO.puts(:stderr, "archeto: unknown scheduler subcommand")
+          IO.puts(:stderr, "Run `archeto scheduler --help` for usage.")
           Output.halt(2)
       end
     end
@@ -141,8 +141,12 @@ defmodule ArchetoCli.Cmd.Scheduler do
     if ctx.mode == :json do
       IO.puts(Jason.encode!(body))
     else
-      IO.puts(:stderr, "arb: error: the board scheduler is running — nothing to wait for")
-      IO.puts(:stderr, "       hint: pause it first: `arb scheduler pause && arb scheduler wait`")
+      IO.puts(:stderr, "archeto: error: the board scheduler is running — nothing to wait for")
+
+      IO.puts(
+        :stderr,
+        "       hint: pause it first: `archeto scheduler pause && archeto scheduler wait`"
+      )
     end
 
     Output.halt(2)
@@ -152,8 +156,8 @@ defmodule ArchetoCli.Cmd.Scheduler do
     if ctx.mode == :json do
       IO.puts(Jason.encode!(body))
     else
-      IO.puts(:stderr, "arb: error: #{SchedulerState.headline(body)}")
-      IO.puts(:stderr, "       hint: upgrade the server, or check `arb worker list` by hand")
+      IO.puts(:stderr, "archeto: error: #{SchedulerState.headline(body)}")
+      IO.puts(:stderr, "       hint: upgrade the server, or check `archeto worker list` by hand")
     end
 
     Output.halt(1)

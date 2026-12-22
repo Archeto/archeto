@@ -550,7 +550,7 @@ defmodule Archeto.MCP.Tools do
   @spec usage_summarize(Scope.t(), map()) :: {:ok, map()} | {:error, {atom(), String.t()}}
   def usage_summarize(%Scope{} = scope, args) do
     with {:ok, ws_id} <- authorized_workspace(scope, args),
-         {:ok, by} <- require_enum(args, "by", Usage.acceptable_groupings()),
+         {:ok, by} <- require_usage_by(args),
          {:ok, since} <- optional_datetime(args, "since"),
          {:ok, limit} <- optional_bounded_limit(args, "limit", 1000),
          {:ok, account_id} <- Usage.Params.account_id(fetch_string(args, "account")) do
@@ -578,6 +578,25 @@ defmodule Archeto.MCP.Tools do
       else
         {:error, reason} -> {:error, {:invalid, "usage_summarize failed: #{inspect(reason)}"}}
       end
+    end
+  end
+
+  # Not `require_enum/3`, which converts with `String.to_existing_atom/1`; `by`
+  # goes through `Usage.parse_by/1`. The error messages match `require_enum/3`.
+  defp require_usage_by(args) do
+    case fetch_string(args, "by") do
+      nil ->
+        {:error, {:invalid, "`by` is required"}}
+
+      raw ->
+        case Usage.parse_by(raw) do
+          {:ok, by} ->
+            {:ok, by}
+
+          :error ->
+            allowed = allowed_list(Usage.acceptable_groupings())
+            {:error, {:invalid, "`by` must be one of: #{allowed}"}}
+        end
     end
   end
 

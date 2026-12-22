@@ -1,7 +1,7 @@
 defmodule ArchetoCli.AcceptanceFlags do
   @moduledoc """
-  `--acceptance TEXT` / `--acceptance-file PATH` for `arb ticket create` and
-  `arb ticket update` (P-08, D-T-8).
+  `--acceptance TEXT` / `--acceptance-file PATH` for `archeto ticket create` and
+  `archeto ticket update` (P-08, D-T-8).
 
   Acceptance criteria are multi-line markdown, which is awkward to quote on a
   command line; `--acceptance-file` reads them from a file (`-` reads stdin).

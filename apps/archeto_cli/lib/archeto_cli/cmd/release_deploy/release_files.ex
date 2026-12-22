@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles do
   @moduledoc """
-  Filesystem side of `arb server deploy`: unpacking the release tarball,
+  Filesystem side of `archeto server deploy`: unpacking the release tarball,
   running migrations, the atomic `current` symlink swap, and pruning old
   releases under the deploy data home.
   """
@@ -13,7 +13,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles do
   @retain_prior 3
 
   @spec data_home() :: String.t()
-  def data_home, do: Archeto.Env.data_home()
+  def data_home, do: ArchetoCli.LocalServer.install_home()
 
   @spec releases_dir() :: String.t()
   def releases_dir, do: Path.join(data_home(), "releases")

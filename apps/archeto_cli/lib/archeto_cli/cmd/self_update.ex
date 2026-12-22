@@ -13,6 +13,24 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   `archeto server deploy` — download a released artifact, verify, swap — so CLI
   and server self-maintain the same way.
 
+  ## Managed installs are redirected
+
+  It first works out how the running CLI was installed
+  (`ArchetoCli.InstallKind`). Only the `~/.local/bin` install (`local_bin`) is
+  updated in place. For the others it writes nothing, says what to do and
+  exits `1`, so no second copy appears on `PATH`:
+
+  | `install_kind` | Update with |
+  | --- | --- |
+  | `homebrew` | `brew upgrade archeto` |
+  | `desktop` | the app's updater, `brew upgrade --cask archeto-desktop` or the package |
+  | `server_release` | `archeto server deploy --version vX.Y.Z` |
+  | `unknown` | `archeto self-update --force` |
+
+  `--force` downloads anyway (also reinstalling the current version) and warns
+  when another `archeto` exists, naming the one `PATH` runs first. `--json`
+  reports `install_kind` and `suggested_command`.
+
   ## What it does
 
     1. **Resolve the target release.** Query the GitHub Releases API for
@@ -43,11 +61,12 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   ## Exit codes
 
     * `0` — the CLI was updated (or was already on the target version).
-    * `1` — a precondition failed (missing config, API/download error, checksum
-      mismatch, write failure).
+    * `1` — the CLI is updated some other way (see above), or a precondition
+      failed (missing config, API/download error, checksum mismatch, write
+      failure).
   """
 
-  alias ArchetoCli.{ArgParser, BoundaryCheck, Output, ReleaseRepo}
+  alias ArchetoCli.{ArgParser, BoundaryCheck, InstallKind, Output, ReleaseRepo}
 
   @default_github_api "https://api.github.com"
   @switches [version: :string, json: :boolean, force: :boolean]
@@ -60,6 +79,8 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   @short_alias "ato"
   @legacy_names ~w(ward wm arb)
   @asset_names ~w(archeto ward arb)
+  # Installs a package owns: `server deploy` does not drop a second copy beside them.
+  @package_kinds [:homebrew, :desktop]
 
   @doc "Entry point for `arb self-update` (and its `arb upgrade` alias)."
   @spec run([String.t()]) :: :ok | no_return()
@@ -77,6 +98,10 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
 
     {opts, _rest, mode} = ArgParser.parse(argv, command: "archeto self-update", strict: @switches)
     force = opts[:force] || false
+    install_kind = InstallKind.detect(version: opts[:version])
+
+    # Refused before any network or disk access: nothing is written.
+    if install_kind.kind != :local_bin and not force, do: refuse(mode, install_kind)
 
     try do
       repo = release_repo()
@@ -84,8 +109,12 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
       tag = release_tag(release)
 
       case install(release, repo, tag, force) do
-        {:already_current, _} -> emit_already_current(mode, tag)
-        {:updated, prior} -> emit_updated(mode, tag, prior)
+        {:already_current, _} ->
+          emit_already_current(mode, tag, install_kind)
+
+        {:updated, prior} ->
+          shadow = if force, do: shadowing(install_kind), else: %{}
+          emit_updated(mode, tag, prior, install_kind, shadow)
       end
 
       _ = flush_pending_shim()
@@ -104,11 +133,32 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   Never halts the VM: a failure comes back as `{:error, message}` because the
   caller's own work (a healthy server deploy) is already done. Quiet on stdout
   so a `--json` deploy stays one object.
+
+  A CLI a package owns (Homebrew, the desktop app) is left alone: the result is
+  `updated: false` with `:skipped` saying how to update it.
   """
   @spec install_from_release(String.t(), map(), String.t()) ::
           {:ok, %{updated: boolean(), version: String.t(), previous_version: String.t() | nil}}
           | {:error, String.t()}
   def install_from_release(repo, release, tag) do
+    case InstallKind.detect(version: tag) do
+      %{kind: kind} = install_kind when kind in @package_kinds ->
+        {:ok,
+         %{
+           updated: false,
+           version: tag,
+           previous_version: nil,
+           install_kind: Atom.to_string(kind),
+           suggested_command: install_kind.command,
+           skipped: install_kind.message
+         }}
+
+      _ ->
+        replace_from_release(repo, release, tag)
+    end
+  end
+
+  defp replace_from_release(repo, release, tag) do
     Process.put(:arb_self_update_quiet, true)
 
     try do
@@ -156,6 +206,81 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
   @spec fail(String.t(), String.t() | nil) :: no_return()
   defp fail(msg, hint \\ nil), do: throw({:self_update_failed, msg, hint})
 
+  # ---- install kind --------------------------------------------------------
+
+  @spec refuse(:text | :json, InstallKind.t()) :: no_return()
+  defp refuse(:json, install_kind) do
+    Output.emit_json(
+      Map.merge(kind_fields(install_kind), %{
+        ok: false,
+        updated: false,
+        path: install_kind.path,
+        error: install_kind.message
+      })
+    )
+
+    Output.halt(1)
+  end
+
+  defp refuse(:text, install_kind) do
+    Output.die(
+      install_kind.message,
+      "Nothing was written. `--force` downloads to #{install_path()} anyway."
+    )
+  end
+
+  defp kind_fields(install_kind),
+    do: %{install_kind: install_kind.kind, suggested_command: install_kind.command}
+
+  # After a forced install: warn about the other copies of `archeto` and name
+  # the one the shell now runs. `%{}` when the installed copy is the only one.
+  defp shadowing(install_kind) do
+    installed = install_path()
+    installed_file = InstallKind.canonical(installed)
+    copies = InstallKind.path_copies(install_path: installed)
+
+    others =
+      Enum.reject(copies, &(&1.resolved == installed_file)) ++
+        running_copy(install_kind, copies, installed_file)
+
+    if others == [] do
+      %{}
+    else
+      runs_first = Enum.at(copies, 0, %{})[:path]
+      warning = shadow_warning(others, runs_first, Path.dirname(installed), copies)
+      IO.puts(:stderr, "warning: " <> warning)
+      %{runs_first: runs_first, warning: warning}
+    end
+  end
+
+  # The copy this run started from, when `PATH` does not list it (an app bundle).
+  # A `~/.local/bin` run started from a file the install has just replaced.
+  defp running_copy(%{kind: :local_bin}, _copies, _installed_file), do: []
+  defp running_copy(%{path: nil}, _copies, _installed_file), do: []
+
+  defp running_copy(%{path: path, kind: kind}, copies, installed_file) do
+    listed? = path == installed_file or Enum.any?(copies, &(&1.resolved == path))
+
+    if listed? or not File.regular?(path),
+      do: [],
+      else: [%{path: path, resolved: path, kind: kind}]
+  end
+
+  defp shadow_warning(others, runs_first, install_dir, copies) do
+    target = InstallKind.realpath(install_dir)
+    on_path? = Enum.any?(copies, &(InstallKind.realpath(Path.dirname(&1.path)) == target))
+
+    first =
+      if runs_first,
+        do: " `archeto` now runs #{runs_first}, the first on PATH.",
+        else: " No `archeto` is on PATH."
+
+    missing = if on_path?, do: "", else: " #{install_dir} is not on PATH."
+
+    "another copy of archeto exists: " <>
+      Enum.map_join(others, ", ", &InstallKind.label/1) <> "." <> first <> missing
+  end
+
   # ---- release resolution --------------------------------------------------
 
   defp release_repo do
@@ -167,7 +292,7 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
       :error ->
         fail(
           "could not determine which GitHub repo publishes Archeto releases",
-          "Set ARB_RELEASE_REPO=owner/repo, or use a release-built arb (it carries its own repo)."
+          "Set ARB_RELEASE_REPO=owner/repo, or use a release-built archeto (it carries its own repo)."
         )
     end
   end
@@ -614,9 +739,9 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
 
   # ---- output --------------------------------------------------------------
 
-  defp emit_already_current(:json, tag) do
-    IO.puts(
-      Jason.encode!(%{
+  defp emit_already_current(:json, tag, install_kind) do
+    Output.emit_json(
+      Map.merge(kind_fields(install_kind), %{
         version: tag,
         updated: false,
         already_current: true,
@@ -625,27 +750,27 @@ defmodule ArchetoCli.Cmd.SelfUpdate do
     )
   end
 
-  defp emit_already_current(:text, tag) do
+  defp emit_already_current(:text, tag, _install_kind) do
     IO.puts("Already on #{tag} — nothing to update.")
     IO.puts("(Pass --force to reinstall the same version, or --version to pick another.)")
   end
 
-  defp emit_updated(:json, tag, prior_version) do
-    install = install_path()
-
-    IO.puts(
-      Jason.encode!(%{
-        version: tag,
-        previous_version: prior_version,
-        updated: true,
-        already_current: false,
-        install_path: install,
-        ok: true
-      })
-    )
+  defp emit_updated(:json, tag, prior_version, install_kind, shadow) do
+    install_kind
+    |> kind_fields()
+    |> Map.merge(shadow)
+    |> Map.merge(%{
+      version: tag,
+      previous_version: prior_version,
+      updated: true,
+      already_current: false,
+      install_path: install_path(),
+      ok: true
+    })
+    |> Output.emit_json()
   end
 
-  defp emit_updated(:text, tag, prior_version) do
+  defp emit_updated(:text, tag, prior_version, _install_kind, _shadow) do
     install = install_path()
     IO.puts("")
 

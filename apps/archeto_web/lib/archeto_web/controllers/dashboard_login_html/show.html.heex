@@ -17,15 +17,18 @@
       <button type="submit" class="btn btn-primary">Sign in to the dashboard</button>
     </.form>
   <% else %>
-    <p class="mt-4">
-      Sign in from the machine running Archeto:
-    </p>
-    <pre class="mt-2 rounded bg-base-200 p-3 text-sm">arb dashboard login</pre>
-    <p class="mt-2 text-sm opacity-70">
-      It prints a one-time link (valid {div(
-        ArchetoWeb.DashboardAuth.LoginTokens.ttl_seconds(),
-        60
-      )} minutes). Open it in this browser.
-    </p>
+    <%!-- The desktop shell replaces this with its own sign-in text. --%>
+    <div id="login-browser-instructions">
+      <p class="mt-4">
+        Sign in from the machine running Archeto:
+      </p>
+      <pre class="mt-2 rounded bg-base-200 p-3 text-sm">{Archeto.Brand.cli()} dashboard login</pre>
+      <p class="mt-2 text-sm opacity-70">
+        It prints a one-time link (valid {div(
+          ArchetoWeb.DashboardAuth.LoginTokens.ttl_seconds(),
+          60
+        )} minutes). Open it in this browser.
+      </p>
+    </div>
   <% end %>
 </main>

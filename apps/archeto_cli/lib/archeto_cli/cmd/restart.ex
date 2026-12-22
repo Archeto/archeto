@@ -1,13 +1,13 @@
 defmodule ArchetoCli.Cmd.Restart do
   @moduledoc """
-  `arb restart [--timeout SECONDS] [--json]` — restart the Phoenix server so
+  `archeto restart [--timeout SECONDS] [--json]` — restart the Phoenix server so
   freshly-merged code is loaded.
 
   Dev code-reload covers most edits, but a clean restart also re-runs the boot
   reconciler (`Archeto.Workers.ReconcileGuard`), which fails any orphaned
   `:running` worker runs left behind by the previous node — something a hot
-  reload never does. Pairs with `arb start` (boot the stack if down) and
-  `arb update` (pull latest main, then restart — it reuses `perform/2` below).
+  reload never does. Pairs with `archeto start` (boot the stack if down) and
+  `archeto update` (pull latest main, then restart — it reuses `perform/2` below).
 
   What it does:
 
@@ -25,14 +25,14 @@ defmodule ArchetoCli.Cmd.Restart do
        one whose cmdline can't be read.
     2. **Wait for the port to free**, so the fresh server doesn't trip over an
        "address already in use".
-    3. **Start Phoenix** detached (reusing `arb start`'s launcher), inheriting
+    3. **Start Phoenix** detached (reusing `archeto start`'s launcher), inheriting
        this process's environment so `GITHUB_TOKEN` and other secrets the
        tracker needs carry through to the new server.
-    4. **Wait for green.** Poll `arb doctor` until every check passes (or the
+    4. **Wait for green.** Poll `archeto doctor` until every check passes (or the
        timeout elapses), then print the status report.
 
   This restarts only Phoenix. If the stack is not running at all, use
-  `arb start` instead; restart will still happily start Phoenix when nothing
+  `archeto start` instead; restart will still happily start Phoenix when nothing
   is running.
 
   ## Exit codes
@@ -84,7 +84,7 @@ defmodule ArchetoCli.Cmd.Restart do
           :error ->
             Output.die(
               "could not locate the Archeto project root (no compose.yml found)",
-              "Set ARB_HOME to your Archeto checkout, or run `arb restart` from inside it."
+              "Set ARB_HOME to your Archeto checkout, or run `archeto restart` from inside it."
             )
         end
 
@@ -228,7 +228,7 @@ defmodule ArchetoCli.Cmd.Restart do
             "#{service_label()} is installed (#{why})",
           "Refusing to fall back to signalling whatever listens on the API port: if " <>
             "#{service_label()} manages the server, that kills the live release.\n" <>
-            "Run `arb restart` from a normal login shell (XDG_RUNTIME_DIR / D-Bus set on Linux), " <>
+            "Run `archeto restart` from a normal login shell (XDG_RUNTIME_DIR / D-Bus set on Linux), " <>
             "or `#{Supervisor.impl().restart_cmd()}` directly."
         )
     end
@@ -405,7 +405,7 @@ defmodule ArchetoCli.Cmd.Restart do
           "refusing to signal what listens on port #{port}: cannot prove it is a dev `mix phx.server`",
           detail <>
             "\nA release (`bin/archeto`) is restarted with `#{Supervisor.impl().restart_cmd()}` " <>
-            "or `arb release deploy`, never by signalling it. Nothing was signalled."
+            "or `archeto release deploy`, never by signalling it. Nothing was signalled."
         )
     end
   end
@@ -614,7 +614,7 @@ defmodule ArchetoCli.Cmd.Restart do
       id when is_binary(id) and id != "" ->
         Output.die(
           "this command cannot be run from inside a worker session",
-          "Task #{id} is the active worker. Running arb restart/update/start/install-service\n" <>
+          "Task #{id} is the active worker. Running archeto restart/update/start/install-service\n" <>
             "from within a worker would kill the orchestrating server and leave the task stuck.\n" <>
             "Run this command from a normal shell outside the worker worktree."
         )

@@ -348,7 +348,7 @@ defmodule ArchetoCli.Cmd.UpdateDeployTest do
 
       assert code == 1
       assert err =~ "unknown option --priority"
-      assert err =~ "arb update <id>"
+      assert err =~ "archeto update <id>"
     end
 
     test "a positional id still routes to the issue editor" do

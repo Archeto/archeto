@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallCli do
   @moduledoc """
-  `arb install-cli [--json]` — rebuild and install the CLI escript.
+  `archeto install-cli [--json]` — rebuild and install the CLI escript.
 
   Builds the CLI from `apps/archeto_cli` and installs it to `~/.local/bin/archeto`,
   making it executable. Useful when CLI code changes locally and you want the
@@ -8,7 +8,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
 
   What it does:
 
-    1. **Locate the checkout** — same root resolution as `arb start`/`arb restart`.
+    1. **Locate the checkout** — same root resolution as `archeto start`/`archeto restart`.
     2. **Build the escript** via `mix escript.build` from `apps/archeto_cli`.
     3. **Install to `~/.local/bin/archeto`** and make it executable.
 
@@ -39,7 +39,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
           :error ->
             Output.die(
               "could not locate the Archeto project root (no compose.yml found)",
-              "Set ARB_HOME to your Archeto checkout, or run `arb install-cli` from inside it."
+              "Set ARB_HOME to your Archeto checkout, or run `archeto install-cli` from inside it."
             )
         end
 
@@ -62,7 +62,7 @@ defmodule ArchetoCli.Cmd.InstallCli do
       {:error,
        "CLI source directory not found: #{cli_dir}\n" <>
          "  hint: resolved root (#{root}) is not an Archeto checkout — " <>
-         "set ARB_HOME to your checkout or run `arb install-cli` from inside it"}
+         "set ARB_HOME to your checkout or run `archeto install-cli` from inside it"}
     end
   end
 

@@ -53,4 +53,55 @@ defmodule Archeto.Workflows.MergeQueue.FixPassPromptCiTest do
     assert text =~ "gh run watch"
     assert text =~ "Archeto re-runs and watches CI"
   end
+
+  # bd-614852: `mix dialyzer` builds a PLT that does not fit a cluster pod's
+  # memory cap (two passes were OOM-killed), so the briefing steers around it.
+  describe "a dialyzer failure" do
+    @audit "mix audit (credo, sobelow, dialyzer)"
+    @warning "2026-12-22T02:00:00.0000000Z apps/archeto/lib/archeto/foo.ex:12:invalid_contract"
+    @note "Do NOT run `mix dialyzer` or `mix audit`"
+
+    defp pod_prompt(checks, cluster? \\ true) do
+      FixPassDispatcher.prompt_for(%{
+        task: %Issue{id: "bd-fixture"},
+        branch: "feature/fixture",
+        target_branch: "main",
+        checks: checks,
+        cluster_pod?: cluster?
+      })
+    end
+
+    test "tells a cluster-placed worker to fix it by reading and leave CI to confirm" do
+      text = pod_prompt([%{name: @audit, summary: @warning}])
+
+      assert text =~ @note
+      assert text =~ "reading the code"
+      assert text =~ "CI's `mix audit`"
+    end
+
+    test "is recognised in the saved full log when the excerpt dropped it" do
+      path = Path.join(System.tmp_dir!(), "ci-log-#{System.unique_integer([:positive])}.log")
+      File.write!(path, "Starting Dialyzer\n\e[33mdone (warnings were emitted)\e[0m\n")
+      on_exit(fn -> File.rm(path) end)
+
+      assert pod_prompt([%{name: "audit", summary: "exit 2", log_path: path}]) =~ @note
+    end
+
+    test "is assumed from the check name when there is no log to judge from" do
+      assert pod_prompt([%{name: @audit, summary: ""}]) =~ @note
+    end
+
+    test "is not assumed from the check name when the log shows another failure" do
+      refute pod_prompt([%{name: @audit, summary: "lib/foo.ex:3:5 [R] credo issue"}]) =~ @note
+    end
+
+    test "no note for other failures in a cluster pod" do
+      refute pod_prompt([%{name: "mix test", summary: "1) test boom (Foo)"}]) =~ @note
+    end
+
+    test "no note outside a cluster pod" do
+      refute pod_prompt([%{name: @audit, summary: @warning}], false) =~ @note
+      refute prompt([%{name: @audit, summary: @warning}]) =~ @note
+    end
+  end
 end

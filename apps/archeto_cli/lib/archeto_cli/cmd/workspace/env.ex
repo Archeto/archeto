@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Workspace.Env do
   @moduledoc """
-  `arb workspace env ls|set|rm` — user-defined env vars injected into every
+  `archeto workspace env ls|set|rm` — user-defined env vars injected into every
   worker's subprocess (`Archeto.Worker.WorkerEnv`). Values are write-only: `ls`
   shows names and secret flags, never a value, and revealing a value stays in
   the browser.

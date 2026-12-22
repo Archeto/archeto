@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Notify do
   @moduledoc """
-  `arb notify [--limit N]` — show the N most recent notifications (default 20).
+  `archeto notify [--limit N]` — show the N most recent notifications (default 20).
 
   Read-only: notifications are broadcast events (worker completion, progress
   milestones, system events) and are never "consumed". This is the CLI window

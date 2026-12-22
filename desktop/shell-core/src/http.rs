@@ -1,8 +1,9 @@
 //! A deliberately tiny HTTP/1.1 GET client over a loopback `TcpStream`.
 //!
-//! The shell only ever makes two requests against its own release (a
-//! readiness probe and the scheduler drain state), so a dependency-free client
-//! is enough for the prototype. A production shell would use `reqwest`/`ureq`.
+//! The shell only makes a few small requests against its own release (the
+//! readiness probe, the scheduler drain state, the sign-in link), so a
+//! dependency-free client is enough for the prototype. A production shell would
+//! use `reqwest`/`ureq`.
 
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -49,6 +50,28 @@ pub fn post_json(
     body: &str,
     timeout: Duration,
 ) -> io::Result<Response> {
+    post(host, port, path, body, None, timeout)
+}
+
+/// [`post_json`] to the local release, with a bearer token.
+pub fn post_json_bearer(
+    port: u16,
+    path: &str,
+    body: &str,
+    bearer: &str,
+    timeout: Duration,
+) -> io::Result<Response> {
+    post("127.0.0.1", port, path, body, Some(bearer), timeout)
+}
+
+fn post(
+    host: &str,
+    port: u16,
+    path: &str,
+    body: &str,
+    bearer: Option<&str>,
+    timeout: Duration,
+) -> io::Result<Response> {
     let addr = format!("{host}:{port}")
         .to_socket_addrs()?
         .next()
@@ -57,8 +80,11 @@ pub fn post_json(
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
 
+    let auth = bearer
+        .map(|token| format!("Authorization: Bearer {token}\r\n"))
+        .unwrap_or_default();
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}:{port}\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nHost: {host}:{port}\r\n{auth}Content-Type: application/json\r\nAccept: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(req.as_bytes())?;

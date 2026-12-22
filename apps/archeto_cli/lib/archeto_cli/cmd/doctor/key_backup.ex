@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.KeyBackup do
   @moduledoc """
-  `arb server doctor`'s "key backup" check: has the operator recorded a backup of
+  `archeto server doctor`'s "key backup" check: has the operator recorded a backup of
   the Cloak key?
 
   Losing the Cloak key makes every stored secret unreadable, so an install with no
@@ -10,14 +10,14 @@ defmodule ArchetoCli.Cmd.Doctor.KeyBackup do
   fingerprint, never the key, and this check only reads it.
 
   The data home is `WARDMAST_DATA_HOME` (what the desktop shell sets for the
-  release), else the deploy data home (`ARB_DATA_HOME`, `~/.wardmast`).
+  release), else the one the CLI finds (`ArchetoCli.LocalServer.data_home/0`).
 
   Tests (and `CliCase`, through `Process.get(:bd9_key_backup_probe)`) point it at
   a directory with `{:home, dir}` or switch it off with `:absent`.
   """
 
   alias ArchetoCli.Cmd.Doctor.Checks.Result
-  alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.LocalServer
 
   @name "key backup"
   @file_name "cloak-key-backup.json"
@@ -67,7 +67,7 @@ defmodule ArchetoCli.Cmd.Doctor.KeyBackup do
   defp data_home do
     case Archeto.Env.get("WARDMAST_DATA_HOME") do
       dir when is_binary(dir) and dir != "" -> Path.expand(dir)
-      _ -> ReleaseFiles.data_home()
+      _ -> LocalServer.data_home()
     end
   end
 

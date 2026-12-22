@@ -3,8 +3,8 @@ defmodule ArchetoCli.AliasResolver do
   Resolves the user-typed first token (a **resource** or top-level command)
   against the canonical command surface.
 
-  The CLI uses an `arb <resource> <verb>` grammar (e.g. `arb ticket list`,
-  `arb worker stop`). The resources are plain base terms — `ticket`,
+  The CLI uses an `archeto <resource> <verb>` grammar (e.g. `archeto ticket list`,
+  `archeto worker stop`). The resources are plain base terms — `ticket`,
   `worker`, `repo`. This module resolves that first token to its canonical
   form.
 
@@ -14,7 +14,7 @@ defmodule ArchetoCli.AliasResolver do
     2. Otherwise, return `{:unknown, suggestions}` — a list of close-by known
        verbs ranked by string distance.
 
-  (Legacy flat-command redirects — e.g. `arb list` → `arb ticket list` — live
+  (Legacy flat-command redirects — e.g. `archeto list` → `archeto ticket list` — live
   in `ArchetoCli.Main`, not here.)
   """
 

@@ -140,7 +140,7 @@ defmodule ArchetoCli.Supervisor.LaunchdTest do
 
       assert {:error, title, detail} = Launchd.restart_service()
       assert title =~ "com.archeto.server"
-      assert detail =~ "arb install service"
+      assert detail =~ "archeto install service"
     end
 
     test "a failed kickstart reports the output" do

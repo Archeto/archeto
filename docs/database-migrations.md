@@ -265,18 +265,18 @@ x3 and archeto_web x2** (`archeto_cli` has no database).
 
 | Trigger | Runs |
 |---|---|
-| `pull_request` | only if it changes `apps/archeto/lib/**`, `apps/archeto/priv/repo/**`, `config/**` or `mix.lock` (the `pg-changes` job decides; otherwise `test-postgres` is skipped) |
+| `pull_request` | only if it changes `apps/archeto/lib/**`, `apps/archeto/priv/repo/**`, `apps/archeto/test/support/**`, `config/**`, `mix.lock` or `.github/workflows/ci.yml` (the `pg-changes` job decides; otherwise `test-postgres` is skipped) |
 | `push` to `main` | always |
 | `schedule` | nightly 03:17 UTC; the trigger is workflow-wide, so every job of `ci.yml` runs |
 
-**A failing shard does not fail the check yet.** The merger reads every check
-run's conclusion and treats a non-success as a failed pipeline, and the lists
-below are not empty. A shard writes its result and failing tests to the job
-summary, uploads the full log (`pg-test-log-<app>-<partition>`) and exits 0.
-Once every failure is fixed or tagged, set the repository variable
-`PG_TESTS_BLOCKING=true` and a failing shard fails its job.
+A failing shard writes its result and failing tests to the job summary,
+uploads the full log (`pg-test-log-<app>-<partition>`) and fails the job
+(blocking since `bd-v66p3n`).
 
-### What still fails on Postgres
+### What failed on the PG-3 baseline (2026-12-15)
+
+*(Historical baseline — all remaining failures across the suite were fixed or
+tagged `:sqlite_flavour` in `bd-v66p3n`, and `test-postgres` is now blocking.)*
 
 Measured on 2026-12-15 against `postgres:17` on the PG-3 baseline: `mix test`
 per app, unsharded, on a loaded host (wardmast 29 min, archeto_web 7.5 min).
@@ -299,7 +299,7 @@ PG-4b land. That re-triage is done; its results are under "Re-measured on
 | Cause | Tests | Files | Owner |
 |---|---|---|---|
 | Raw SQL in SQLite dialect (`?` placeholders, string ids bound to uuid columns, `instr`, array/length functions, `INSERT OR`...) | 971 | 116 | PG-4b bd-3twmnv |
-| SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov: ported through `Archeto.Repo.Dialect` (`json_text/2` and the raw-SQL helpers); re-measure on the next `test-postgres` run |
+| SQLite JSON functions (`json_valid`, `json_extract`, ...) in the usage/ledger reads | 156 | 31 | PG-4a bd-b7cvov: ported through `Archeto.Repo.Dialect` (`json_text/2` and the raw-SQL helpers); remaining test/fixture failures cleared in `bd-v66p3n` |
 | Runtime/boot config still reading a SQLite `DATABASE_PATH` or `Repo.config()[:database]` | 9 | 2 | PG-2 bd-de2cmd |
 | Code that opens or hides the SQLite database file (`Jail.Hide.database_files/1`, `Doctor.Platform` database path) | 51 | 9 | PG-7 bd-c9uk4e; all pass since PG-5 bd-5isz7d (2026-12-17) |
 | Assertion/runtime failures without a Postgres error of their own (knock-on of the rows above, sandbox-owner teardown noise, async timing) | 90 | 37 | re-triaged by PG-5 bd-5isz7d after PG-4a/4b: all pass (2026-12-17) |
@@ -550,9 +550,9 @@ file was also run on SQLite.
   - `live/reports_live_test.exs`, `controllers/api/account_controller_test.exs`
     and `skills/invocation_parser_test.exs`.
 
-  The rest of the raw-SQL group and the JSON group were not re-measured here.
-  The next `test-postgres` run, whose job summary lists the failing tests, is
-  the measure for those.
+  The rest of the raw-SQL group and the JSON group were not re-measured in PG-5;
+  all remaining failures (~118 tests across 24 files) were fixed or tagged
+  `:sqlite_flavour` in `bd-v66p3n`.
 
 What was still broken after PG-4a/4b:
 

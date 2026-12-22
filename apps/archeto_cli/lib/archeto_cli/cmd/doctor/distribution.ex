@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.Distribution do
   @moduledoc """
-  bd-51m9ba: `arb doctor`'s "erlang distribution is loopback-only" check.
+  bd-51m9ba: `archeto doctor`'s "erlang distribution is loopback-only" check.
 
   The release keeps Erlang distribution on so the operator's
   `bin/archeto rpc`/`remote` work, and anyone holding the cookie who can reach
@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
   import Bitwise
 
   alias ArchetoCli.Cmd.Doctor.Checks.Result
-  alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.LocalServer
 
   @name "erlang distribution is loopback-only"
   # `rel/env.sh.eex`'s RELEASE_NODE: the release name since R5, `wardmast` on
@@ -70,7 +70,7 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
     result(listeners, binds, cookies)
   end
 
-  @doc "The cookie files checked by default for a deploy data home."
+  @doc "The cookie files checked by default for a server's data home."
   @spec cookie_paths(Path.t()) :: [Path.t()]
   def cookie_paths(data_home) do
     [
@@ -79,7 +79,7 @@ defmodule ArchetoCli.Cmd.Doctor.Distribution do
     ]
   end
 
-  defp default_cookie_paths, do: cookie_paths(ReleaseFiles.data_home())
+  defp default_cookie_paths, do: cookie_paths(LocalServer.data_home())
 
   defp env_epmd_port do
     case Integer.parse(System.get_env("ERL_EPMD_PORT") || "") do

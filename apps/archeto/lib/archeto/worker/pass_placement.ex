@@ -124,6 +124,11 @@ defmodule Archeto.Worker.PassPlacement do
   defp workspace_id(%{id: id}, _attrs) when is_binary(id), do: id
   defp workspace_id(_workspace, attrs), do: Map.get(attrs, :workspace_id)
 
+  @doc "True when the placement row is a cluster node: the pass runs in a memory-capped pod."
+  @spec cluster_node?(map() | nil) :: boolean()
+  def cluster_node?(%{caps: %{"backend" => "k8s"}}), do: true
+  def cluster_node?(_), do: false
+
   @doc """
   Publish the run image for `node` before the pass is committed to it, as
   `Archeto.Worker.Dispatch` does for a ticket's run. A node that pulls its image from the

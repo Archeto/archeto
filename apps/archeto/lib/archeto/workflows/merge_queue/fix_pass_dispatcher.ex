@@ -68,6 +68,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
   alias Archeto.Worker.Withholding
   alias Archeto.Worker.Worktree
   alias Archeto.Workers.Run
+  alias Archeto.Workflows.DialyzerFailure
   alias Archeto.Workflows.MergeQueue.PassAdmission
 
   require Logger
@@ -260,6 +261,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
          {:ok, worktree_path} <- create_worktree(context, node, provider),
          {:ok, node, seed} <- seed_node(node, worktree_path, context),
          context <- stage_visual_actual(context, worktree_path, args, node),
+         context <- Map.put(context, :cluster_pod?, PassPlacement.cluster_node?(node)),
          {:ok, worker_pid} <-
            start_worker(task, context, worktree_path, provider, {fallback_reason, decision}, %{
              node: node,
@@ -646,6 +648,8 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
   # `:start_claude` defaults to `true` for production. Tests pass
   # `start_claude: false` (and a `:claude_command` argv) so they can verify the
   # dispatcher was invoked without spawning a real Claude subprocess.
+  # `:session_start` stands in for `ClaudeSession.start/1`: a node spawn needs a live
+  # node session, and a test may only need the opts it was about to get.
   defp maybe_start_claude(worker_pid, worktree_path, context, args, provider, node) do
     case Map.get(args, :start_claude, true) do
       false ->
@@ -707,7 +711,9 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
           end
         end
 
-        case PlacementWatch.watch(node, context.task.id, build, &ClaudeSession.start/1) do
+        start = Map.get(args, :session_start, &ClaudeSession.start/1)
+
+        case PlacementWatch.watch(node, context.task.id, build, start) do
           {:ok, port} ->
             _ = Worker.advance(worker_pid, :fix_ci)
             {:ok, port}
@@ -880,6 +886,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
 
       Failing checks:
       #{render_checks(Map.get(context, :checks) || [])}
+      #{render_pod_dialyzer(context)}
       #{render_triage(Map.get(context, :triage))}
       #{render_outside_diff(Map.get(context, :outside_diff_files) || [])}
       #{Archeto.Worker.VisualBaselines.hand_off_brief(Map.get(context, :visual_actual))}
@@ -945,6 +952,24 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
   def prompt_for(_) do
     "You are a CI fix-pass worker. Diagnose the failing checks, fix the root cause, commit, exit."
   end
+
+  # bd-614852: two passes were OOM-killed building the PLT inside a cluster pod.
+  defp render_pod_dialyzer(%{cluster_pod?: true} = context) do
+    if DialyzerFailure.detected?(Map.get(context, :checks) || []) do
+      """
+      DIALYZER IS CI-ONLY HERE. This run is in a memory-capped cluster pod, and
+      building dialyzer's PLT exceeds the cap: the pass is OOM-killed (exit 137)
+      and nothing is pushed. Do NOT run `mix dialyzer` or `mix audit`, and do not
+      try to reproduce the dialyzer warning (this overrides step 1). Fix it by
+      reading the code: the warning names the file and line, so check the
+      `@spec`s and call sites there. Then commit; CI's `mix audit` confirms it.
+      """
+    else
+      ""
+    end
+  end
+
+  defp render_pod_dialyzer(_), do: ""
 
   # bd-2l0hzm: the Watchdog re-ran CI because every failing test was outside
   # the diff, and a test that failed before failed again. On #2003 a pass

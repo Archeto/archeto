@@ -82,7 +82,7 @@ defmodule Archeto.MCP.OperatorSocket do
       {:error, reason} ->
         Logger.error(
           "operator socket not started at #{path}: #{reason_text(reason)}; " <>
-            "`arb mcp token mint` will not work on this host until it is fixed"
+            "`#{Archeto.Brand.cli()} mcp token mint` will not work on this host until it is fixed"
         )
 
         :ignore

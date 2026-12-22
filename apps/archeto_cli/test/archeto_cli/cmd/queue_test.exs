@@ -96,7 +96,7 @@ defmodule ArchetoCli.Cmd.QueueTest do
 
       {_out, err, _exit_code} = capture(fn -> Queue.run(["retry-auto-resolve", "bd-9"]) end)
 
-      assert err =~ "arb queue restart-watchdog bd-9"
+      assert err =~ "archeto queue restart-watchdog bd-9"
     end
 
     test "retry_auto_resolve (underscored) is still accepted as an alias" do

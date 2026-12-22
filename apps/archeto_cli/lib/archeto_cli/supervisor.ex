@@ -2,7 +2,7 @@ defmodule ArchetoCli.Supervisor do
   @moduledoc """
   The seam between the CLI and the host's service manager.
 
-  `arb restart`, `arb session list` and `arb install-service` all need to ask
+  `archeto restart`, `archeto session list` and `archeto install-service` all need to ask
   "is the server's unit managed here, stop/restart it, how is it doing, set it
   up at boot". On Linux that is systemd (`systemctl`/`loginctl`); no other
   call site may shell out to those tools directly. Everything goes through the

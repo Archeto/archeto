@@ -7,6 +7,7 @@ defmodule Archeto.AttachmentsTest do
   alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
 
   @moduletag :tmp_dir
 
@@ -280,10 +281,9 @@ defmodule Archeto.AttachmentsTest do
 
   # Close a ticket directly in the DB, with a fixed past `closed_at`.
   defp close!(issue, closed_at \\ ~U[2026-01-01 00:00:00.000000Z]) do
-    Ecto.Adapters.SQL.query!(
-      Repo,
+    FlavourSql.query!(
       "UPDATE issues SET state = 'closed', closed_at = ? WHERE id = ?",
-      [DateTime.to_iso8601(closed_at), issue.id]
+      [closed_at, issue.id]
     )
 
     closed_at
@@ -292,13 +292,12 @@ defmodule Archeto.AttachmentsTest do
   # The repo's convention for a hard delete: Ash cannot destroy a ticket (its paper-trail
   # version rows reference it), so tests go around it, versions first.
   defp hard_delete!(issue) do
-    Repo.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
-    Repo.query!("DELETE FROM issues WHERE id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM issues_versions WHERE version_source_id = ?", [issue.id])
+    FlavourSql.query!("DELETE FROM issues WHERE id = ?", [issue.id])
   end
 
   defp reopen!(issue) do
-    Ecto.Adapters.SQL.query!(
-      Repo,
+    FlavourSql.query!(
       "UPDATE issues SET state = 'active', closed_at = NULL WHERE id = ?",
       [issue.id]
     )

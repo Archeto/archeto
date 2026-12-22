@@ -6,7 +6,7 @@ defmodule ArchetoCli.FanOut do
   same user by reading `/proc` (no subprocess) and:
 
     * warns on stderr above `ARB_FANOUT_WARN` (default 16), pointing at
-      `arb batch` and the bulk verbs;
+      `archeto batch` and the bulk verbs;
     * refuses (exit 1) above `ARB_FANOUT_MAX` (default 64) unless
       `--force`, `--allow-fanout` or `ARB_ALLOW_FANOUT=1` is given.
 
@@ -44,7 +44,7 @@ defmodule ArchetoCli.FanOut do
       count > max and not Keyword.get(opts, :force, false) ->
         {:refuse,
          "#{count} other `arb` processes are already running (limit #{max}); each is a full VM. " <>
-           "Use `arb batch` (many commands, one VM) or a bulk verb instead, " <>
+           "Use the `batch` command (many commands, one VM) or a bulk verb instead, " <>
            "or set ARB_ALLOW_FANOUT=1 / pass --force (or --allow-fanout) to override."}
 
       count > warn ->
@@ -57,7 +57,7 @@ defmodule ArchetoCli.FanOut do
 
   defp hint(count) do
     "#{count} other `arb` processes are running; each is a full VM (~42 MB). " <>
-      "Prefer `arb batch` (many commands, one VM) or the bulk verbs over looping `arb`."
+      "Prefer the `batch` command (many commands, one VM) or the bulk verbs over a shell loop."
   end
 
   @doc "Thresholds from an env map; bad values fall back to the defaults."

@@ -24,6 +24,8 @@ defmodule Archeto.SingleInstanceTest do
     pid
   end
 
+  # SQLite only (K8S-13): Postgres primary?/1 checks the Archeto.Leader lease, not the pid-file guard.
+  @tag :sqlite_flavour
   test "the first guard wins the lock; a concurrent second guard is secondary" do
     lock_key = System.unique_integer([:positive])
 
@@ -36,6 +38,8 @@ defmodule Archeto.SingleInstanceTest do
     refute SingleInstance.primary?(:single_instance_second)
   end
 
+  # SQLite only (K8S-13): Postgres primary?/1 checks the Archeto.Leader lease, not the pid-file guard.
+  @tag :sqlite_flavour
   test "the lock is released when the primary stops, so the next instance can claim it" do
     lock_key = System.unique_integer([:positive])
 

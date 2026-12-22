@@ -866,7 +866,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
 
       assert ReleaseDeploy.preflight_warning(["at least one workspace exists"], @vsn) =~
                "warning: 1 readiness-blocking health check(s) already failing before this " <>
-                 "deploy started (at least one workspace exists). Run `arb doctor` to " <>
+                 "deploy started (at least one workspace exists). Run `archeto doctor` to " <>
                  "investigate — if this deploy times out waiting for green, that " <>
                  "pre-existing condition, not release #{@vsn}, may be why."
     end
@@ -2297,6 +2297,23 @@ defmodule ArchetoCli.Cmd.ReleaseDeployTest do
       assert File.exists?(Path.join(home, "bin/archeto"))
       assert {:ok, "archeto"} = File.read_link(Path.join(home, "bin/ato"))
       assert File.exists?(Path.join(home, "bin/ward"))
+    end
+
+    test "a Homebrew CLI gets no second copy; the report says to `brew upgrade`", %{home: home} do
+      {tarball, sha} = release_tarball_with_sha(@vsn)
+      stub_release(@vsn, tarball, sha)
+      stub_cmds()
+
+      Process.put(
+        :arb_running_script_override,
+        Path.join(home, "brew/Cellar/archeto/0.1.0/bin/archeto")
+      )
+
+      {out, _err, 0} = capture(fn -> ReleaseDeploy.run([]) end)
+
+      assert out =~ "archeto was not updated"
+      assert out =~ "brew upgrade archeto"
+      refute File.exists?(Path.join(home, "bin/archeto"))
     end
 
     test "--no-self-update leaves the CLI alone", %{home: home} do

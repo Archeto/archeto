@@ -24,10 +24,11 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
   """
   use Archeto.DataCase, async: false
 
-  alias Archeto.Repo
+  alias Archeto.Config.Paths
   alias Archeto.Sessions
   alias Archeto.Sessions.BudgetWatch
   alias Archeto.Sessions.Terminal.Tmux
+  alias Archeto.Test.FlavourSql
   alias Archeto.Test.SessionEnv
   alias Archeto.Test.SessionRunnerStub
 
@@ -40,9 +41,13 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
     SessionEnv.sandbox("budget-watch-tmux")
     SessionRunnerStub.reset()
 
+    root = Paths.socket_root()
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+
     dir =
       Path.join(
-        System.tmp_dir!(),
+        root,
         "arb-bw-#{System.pid()}-#{System.unique_integer([:positive])}"
       )
 
@@ -69,7 +74,10 @@ defmodule Archeto.Integration.BudgetWatchTmuxTest do
     {:ok, session} = Sessions.launch(runner: SessionRunnerStub, ensure_reader: false)
 
     %{num_rows: 1} =
-      Repo.query!("UPDATE sessions SET tmux_socket = ?1 WHERE id = ?2", [socket, session.id])
+      FlavourSql.query!("UPDATE sessions SET tmux_socket = ?1 WHERE id = ?2", [
+        socket,
+        FlavourSql.uuid(session.id)
+      ])
 
     %{session: session, socket: socket}
   end

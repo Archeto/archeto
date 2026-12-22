@@ -1,7 +1,7 @@
 defmodule ArchetoCli.OperatorSocket do
   @moduledoc """
   Client for the server's operator socket (`Archeto.MCP.OperatorSocket`,
-  bd-8381tk), the way `arb mcp token mint` and `arb init` get a coordinator
+  bd-8381tk), the way `archeto mcp token mint` and `archeto init` get a coordinator
   token without already holding one.
 
   The server refuses to mint for an anonymous HTTP caller. On this socket it
@@ -11,22 +11,34 @@ defmodule ArchetoCli.OperatorSocket do
   operator's own shell is the proof.
 
   Path, which must match `Archeto.MCP.OperatorProof.socket_path/1`:
-  `ARB_OPERATOR_SOCKET` if set, else
+  `ARB_OPERATOR_SOCKET` if set, and nothing else. Otherwise, tried in order:
   `/run/user/<uid>/arbiter/operator-<port>.sock` when the host has a
-  per-user runtime dir, else `<data home>/run/operator-<port>.sock` (`WARDMAST_DATA_HOME`, legacy
-  `ARB_DATA_HOME`, default `~/.wardmast`; never `ARB_HOME`). `<port>`
-  is `ARB_HOST`'s port (default 4848). Tests use the `:bd2_operator_socket`
-  process-dict hook.
+  per-user runtime dir, then `<data home>/run/operator-<port>.sock` in each of
+  `ArchetoCli.LocalServer.data_homes/0` (`WARDMAST_DATA_HOME`, legacy
+  `ARB_DATA_HOME`; by default `~/.archeto` and the desktop app's home; never
+  `ARB_HOME`). `<port>` is that of `ArchetoCli.Client.base_url/0`. Tests use
+  the `:bd2_operator_socket` process-dict hook.
   """
 
   alias ArchetoCli.Client
   alias ArchetoCli.Client.Error
+  alias ArchetoCli.LocalServer
 
   @timeout 10_000
 
+  @doc "The socket to talk to: the first candidate that exists, else the first."
   @spec path() :: String.t()
   def path do
-    Process.get(:bd2_operator_socket) || env_path() || default_path()
+    [first | _] = paths = candidates()
+    Enum.find(paths, first, &File.exists?/1)
+  end
+
+  # Where the socket may be, most likely first.
+  defp candidates do
+    case Process.get(:bd2_operator_socket) || env_path() do
+      nil -> default_paths()
+      named -> [named]
+    end
   end
 
   @doc "Ask the server to mint a coordinator token. `params` may narrow it."
@@ -36,9 +48,7 @@ defmodule ArchetoCli.OperatorSocket do
   end
 
   defp request(body) do
-    path = path()
-
-    with {:ok, sock} <- connect(path) do
+    with {:ok, sock, path} <- connect(candidates()) do
       try do
         with :ok <- :gen_tcp.send(sock, [Jason.encode!(body), "\n"]),
              {:ok, line} <- :gen_tcp.recv(sock, 0, @timeout) do
@@ -57,21 +67,44 @@ defmodule ArchetoCli.OperatorSocket do
     end
   end
 
-  defp connect(path) do
-    case :gen_tcp.connect({:local, path}, 0, [:binary, packet: :line, active: false], @timeout) do
-      {:ok, sock} ->
-        {:ok, sock}
+  # The first candidate that accepts a connection; else why none did.
+  defp connect(paths, failed \\ [])
 
-      {:error, reason} ->
-        {:error,
-         %Error{
-           kind: :connection_refused,
-           message: "could not reach the operator socket at #{path} (#{reason})",
-           hint:
-             "run this on the server host, in your own shell, while the server is running " <>
-               "(it opens the socket beside its HTTP listener). From another machine use " <>
-               "`ssh <host> arb mcp token mint`, or set ARB_TOKEN to a coordinator token you already hold."
-         }}
+  defp connect([], failed), do: {:error, unreachable(Enum.reverse(failed))}
+
+  defp connect([path | rest], failed) do
+    case connect_one(path) do
+      {:ok, sock} -> {:ok, sock, path}
+      {:error, reason} -> connect(rest, [{path, reason} | failed])
+    end
+  end
+
+  # A path over the AF_UNIX length limit exits with `:badarg` instead of returning.
+  defp connect_one(path) do
+    :gen_tcp.connect({:local, path}, 0, [:binary, packet: :line, active: false], @timeout)
+  catch
+    :exit, :badarg -> {:error, :enametoolong}
+  end
+
+  defp unreachable([{path, reason} | _] = failed) do
+    %Error{
+      kind: :connection_refused,
+      message: "could not reach the operator socket at #{path} (#{reason})" <> tried(failed),
+      hint:
+        "run this on the server host, in your own shell, while the server is running " <>
+          "(it opens the socket beside its HTTP listener). From another machine use " <>
+          "`ssh HOST archeto mcp token mint`, or set ARB_TOKEN to a coordinator token you already hold."
+    }
+  end
+
+  # With `ARB_OPERATOR_SOCKET` naming the socket, the data home has no say.
+  defp tried(failed) do
+    if env_path() do
+      ""
+    else
+      ". Tried: " <>
+        Enum.map_join(failed, ", ", &elem(&1, 0)) <>
+        ". If the server keeps its data somewhere else, set WARDMAST_DATA_HOME to that directory"
     end
   end
 
@@ -109,27 +142,29 @@ defmodule ArchetoCli.OperatorSocket do
     end
   end
 
-  defp default_path do
+  defp default_paths do
     port = URI.parse(Client.base_url()).port || Archeto.Env.port()
-    Path.join(default_dir(), "operator-#{port}.sock")
+    dirs = List.wrap(runtime_dir()) ++ Enum.map(LocalServer.data_homes(), &Path.join(&1, "run"))
+    Enum.map(dirs, &Path.join(&1, "operator-#{port}.sock"))
   end
 
-  defp default_dir do
-    runtime =
-      case File.stat("/proc/self") do
-        {:ok, %{uid: uid}} -> "/run/user/#{uid}"
+  # `/run/user/<uid>/arbiter` when the host has a per-user runtime dir.
+  defp runtime_dir do
+    Application.get_env(:archeto_cli, :local_server, [])
+    |> Keyword.get_lazy(:runtime_dir, fn ->
+      with {:ok, %{uid: uid}} <- File.stat("/proc/self"),
+           true <- File.dir?("/run/user/#{uid}") do
+        "/run/user/#{uid}/arbiter"
+      else
         _ -> nil
       end
-
-    if runtime && File.dir?(runtime),
-      do: Path.join(runtime, "arbiter"),
-      else: run_dir()
+    end)
   end
 
   # Mirrors `Archeto.MCP.OperatorProof.run_dir/0` (the CLI does not depend on
-  # the server app at runtime): both resolve the data home through
-  # `Archeto.Env.data_home/0`; never `ARB_HOME` (the checkout).
+  # the server app at runtime): `<data home>/run`, never `ARB_HOME` (the
+  # checkout). Unlike the server, the CLI also knows the desktop app's home.
   @doc false
   @spec run_dir() :: String.t()
-  def run_dir, do: Path.join(Archeto.Env.data_home(), "run")
+  def run_dir, do: Path.join(LocalServer.data_home(), "run")
 end

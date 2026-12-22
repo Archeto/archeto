@@ -11,7 +11,7 @@ defmodule ArchetoCli.Cmd.Doctor.ProviderClis do
 
   A missing CLI warns (an install may not use that provider); an outdated one
   fails, because dispatch to that provider is refused. Neither blocks readiness
-  (`arb start` must not wait on an agent CLI), and the hint is the vendor's
+  (`archeto start` must not wait on an agent CLI), and the hint is the vendor's
   install/upgrade command: text to copy, never run by the doctor.
   """
 

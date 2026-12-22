@@ -1,7 +1,7 @@
 defmodule ArchetoCli.Cmd.Rank do
   @moduledoc """
-  `arb ticket rank <id> [<id> ...] [--stdin] --top | --bottom | --before <id> | --after <id>
-  [--pin | --unpin]` and `arb ticket rank <id> --pin | --unpin` —
+  `archeto ticket rank <id> [<id> ...] [--stdin] --top | --bottom | --before <id> | --after <id>
+  [--pin | --unpin]` and `archeto ticket rank <id> --pin | --unpin` —
   reorder a ticket inside its workspace's rank order (bd-djapyj): the space
   `board/scheduler.ex` and Autopilot dispatch read (priority, then rank,
   then age).

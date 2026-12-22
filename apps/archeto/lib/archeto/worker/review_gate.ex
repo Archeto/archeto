@@ -123,6 +123,14 @@ defmodule Archeto.Worker.ReviewGate do
     * **anything else** (a hunk that is neither the target's nor inside a
       conflicted region, a fix commit, git unable to say) — the ordinary review.
 
+  The ticket's review baseline comes first (bd-f4zkbs): the head a standing
+  ruling or APPROVE names (`Archeto.ReviewGate.BaselineCarry.standing_head/1`),
+  which a carry across a sync moves without writing a coverage row. A head that
+  is it, or that `Archeto.Mergers.SyncProof` proves is it synced with the
+  target (`Archeto.ReviewGate.CarriedBaseline.settle/1`), is covered with no
+  round and the decision is carried; any other head is classified against it
+  ahead of the ledger's heads.
+
   `Archeto.Reviews.ConflictReview` counts all of it (`review_gate_rounds_list`
   reports the counts); `review_gate.conflict_review: false` turns the path off
   for a workspace.
@@ -233,6 +241,8 @@ defmodule Archeto.Worker.ReviewGate do
   alias Archeto.Nodes.Placement
   alias Archeto.Nodes.Refusal
   alias Archeto.Nodes.Refusal
+  alias Archeto.ReviewGate.BaselineCarry
+  alias Archeto.ReviewGate.CarriedBaseline
   alias Archeto.ReviewGate.Round
   alias Archeto.Reviews.Checkout
   alias Archeto.Reviews.ConflictResolution
@@ -517,7 +527,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- ci_wait_round(issue),
          branch when is_binary(branch) <- round["branch"],
          worktree when is_binary(worktree) <- round["worktree_path"],
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       marker = round["ci_wait"]
 
       base =
@@ -539,8 +550,15 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_ci_wait}
+      {:ok, how} ->
+        ReviewCi.put_marker(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_ci_wait}
     end
   end
 
@@ -575,7 +593,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- issue.review_gate_state,
          branch when is_binary(branch) <- round["branch"] || {:error, :no_branch},
          worktree when is_binary(worktree) <- round["worktree_path"] || {:error, :no_worktree},
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       pass = ReviewPass.restore(marker)
 
       base =
@@ -596,9 +615,27 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_review_pass}
+      {:ok, how} ->
+        ReviewPass.put(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_review_pass}
     end
+  end
+
+  # bd-bbep5l: a ruling or APPROVE already answers for the head (a forge sync
+  # included), so the ticket takes the merge path and no round is re-run.
+  defp resume_covered_head(issue, branch, worktree, round) do
+    CarriedBaseline.resume_merge(issue.id, %{
+      worktree_path: worktree,
+      branch: branch,
+      base: round["target_branch"] || "main",
+      workspace_id: issue.workspace_id
+    })
   end
 
   defp ci_wait_round(%{state: :active, review_gate_state: %{"ci_wait" => %{"sha" => _}} = round}),
@@ -1285,6 +1322,7 @@ defmodule Archeto.Worker.ReviewGate do
       # decides), while a genuine REQUEST_CHANGES at the cap still fails the run
       # exactly as before. Cleared on every path that is not a guard reject.
       guard_rejected: nil,
+      guard_only_full_approve: false,
       # bd-2eyf9y: whether the CURRENT round's implementer has already been
       # resumed once to commit uncommitted work. Reset to false whenever a
       # round genuinely advances (finish_revise/1's dispatch_next_review/1) so
@@ -4913,7 +4951,11 @@ defmodule Archeto.Worker.ReviewGate do
   # route on the remaining round budget (escalate if exhausted, else revise).
   defp handle_reject(state, findings) do
     record_round(state, :review, :request_changes, findings, converged: false)
-    route_after_reject(%{state | approval_gap_pending: nil, guard_rejected: nil}, findings)
+
+    route_after_reject(
+      %{state | approval_gap_pending: nil, guard_rejected: nil, guard_only_full_approve: false},
+      findings
+    )
   end
 
   # bd-c6tdbu: only the `:unaddressed_findings` guard's reject carries the gap
@@ -5069,7 +5111,8 @@ defmodule Archeto.Worker.ReviewGate do
   #     Class C parks that: the APPROVE is still NOT accepted (content stays
   #     fail-closed) but the run is not failed either.
   defp terminal_reject_verdict(%{guard_rejected: guard} = state) when not is_nil(guard) do
-    {:parked, :verdict_guard_exhausted, escalation_payload(state)}
+    {:parked, :verdict_guard_exhausted,
+     escalation_payload(state, guard_only: state.guard_only_full_approve)}
   end
 
   defp terminal_reject_verdict(state), do: {:request_changes, escalation_payload(state)}
@@ -5154,7 +5197,13 @@ defmodule Archeto.Worker.ReviewGate do
       # its job: only the terminal arms read it, and from here the next
       # terminal belongs to the round that follows, not to this reject.
       {:revise,
-       %{state | guard_rejected: nil, fix_refusal_retries: 0, reviewer_preempt_retries: 0}}
+       %{
+         state
+         | guard_rejected: nil,
+           guard_only_full_approve: false,
+           fix_refusal_retries: 0,
+           reviewer_preempt_retries: 0
+       }}
     else
       # bd-bg87oz: a `remote_only` workspace with no node free holds the fix round
       # the way a cap of 0 does: nothing is spawned and no round is consumed. The
@@ -5840,6 +5889,8 @@ defmodule Archeto.Worker.ReviewGate do
         disposition_check: nil,
         disposition_source: nil,
         partial_findings: nil,
+        guard_rejected: nil,
+        guard_only_full_approve: false,
         verdict_scan: nil,
         verdict_scans: [],
         no_verdict_causes: [],
@@ -7518,11 +7569,26 @@ defmodule Archeto.Worker.ReviewGate do
         # reviewer. `do_route_after_reject/2` needs it to tell an exhausted
         # verdict guard (class C: park) from a genuine REQUEST_CHANGES at the
         # round cap (still a failed run, per P9's AC1).
-        guard_rejected: spec.reason
+        guard_rejected: spec.reason,
+        guard_only_full_approve: guard_only_full_approve?(spec, state, findings)
     }
 
     route_after_reject(state, bannered)
   end
+
+  defp guard_only_full_approve?(
+         %{reason: :unaddressed_findings, verdict: :approve, gap: gap},
+         state,
+         findings
+       ) do
+    ReviewVerification.full?(findings) and
+      not ReviewVerification.unmet_criteria?(findings) and
+      not DeferredCriteria.deferred_present?(findings) and
+      not (has_acceptance_criteria?(state) and not ReviewVerification.criteria_present?(findings)) and
+      match?(%{unaddressed: []}, gap)
+  end
+
+  defp guard_only_full_approve?(_spec, _state, _findings), do: false
 
   # bd-9isy6t: an APPROVE rejected for ignoring the findings a PARTIAL pass
   # carried would otherwise route to the implementer as a banner naming ids only
@@ -8445,11 +8511,27 @@ defmodule Archeto.Worker.ReviewGate do
 
   # Compose the escalation payload Darth Gnosis judges with: the FULL ordered
   # transcript, plus the current diff of the branch under review.
-  defp escalation_payload(state) do
+  # `guard_only: true` is for `terminal_reject_verdict/1` alone: every other park
+  # has a cause besides the guard, so it must not tell the operator otherwise.
+  defp escalation_payload(state, opts \\ []) do
+    intro =
+      if Keyword.get(opts, :guard_only, false) do
+        """
+        Guard-only park: the reviewer approved with `VERIFICATION: FULL` (every
+        criterion met, no blocking finding marked `[NOT ADDRESSED]`), and only
+        the `#{state.guard_rejected}` verdict guard refused it after
+        #{state.round} round(s) of review (cap #{state.max_rounds}).
+        """
+      else
+        """
+        ReviewGate escalation — not converged after #{state.round} round(s) of review
+        (cap #{state.max_rounds}). The implementer and reviewer did not reach
+        agreement; the full argument follows for your judgement.
+        """
+      end
+
     """
-    ReviewGate escalation — not converged after #{state.round} round(s) of review
-    (cap #{state.max_rounds}). The implementer and reviewer did not reach
-    agreement; the full argument follows for your judgement.
+    #{String.trim(intro)}
 
     ## Full implementer↔reviewer transcript
 
@@ -10371,8 +10453,13 @@ defmodule Archeto.Worker.ReviewGate do
           * still present → `[NOT ADDRESSED] <id> — <file:line and the evidence you
             saw>`, and finish with `VERDICT: REQUEST_CHANGES`, enumerating it;
           * wrong, or not reproducible in this diff → `[OBSOLETE] <id> — <the
-            evidence, e.g. the probe's output, that shows it is wrong>`;
-          * already fixed in the CURRENT code → `[ADDRESSED] <id> — <file:line>`.
+            evidence, e.g. the probe's output, that shows it is wrong>`
+            (do not use `[OBSOLETE]` for a verification finding satisfied by
+            running checks);
+          * already fixed in the CURRENT code → `[ADDRESSED] <id> — <file:line>`;
+          * verification-only finding satisfied by running checks with no code
+            change → `[VERIFIED] <id> — <exact command(s) run and passing
+            outcome>` (accepted ONLY with `VERIFICATION: FULL`).
 
         A `VERDICT: APPROVE` that does not disposition every one of these ids will
         NOT be honored: the gate treats it as malformed, exactly like a missing
@@ -10426,11 +10513,17 @@ defmodule Archeto.Worker.ReviewGate do
         problem gone — and that you name the `file:line` where the fix landed.
         The implementer saying "FIXED" is not evidence; a file the revision never
         touched cannot contain the fix.
+      * `[VERIFIED]` is for a verification-only finding (resolved by running
+        checks, no code change): cite the exact command(s) run and their passing
+        outcome, and end with `VERIFICATION: FULL`. (Paired with
+        `VERIFICATION: PARTIAL` or without cited commands, `[VERIFIED]` is
+        refused.)
       * `[NOT ADDRESSED]` is the honest answer when the finding still stands. Use
         it — and do not pair it with APPROVE, which will be rejected again.
       * `[OBSOLETE]` is available when a different change genuinely invalidated
         the finding (the code it cited is gone, or the concern can no longer
-        arise). Say why.
+        arise). Say why — do NOT use `[OBSOLETE]` for a verification finding
+        that was satisfied by running checks.
 
     """ <> rereview_prompt(state)
   end
@@ -10741,9 +10834,22 @@ defmodule Archeto.Worker.ReviewGate do
   #   * otherwise   — authored content (or git could not say): the ordinary
   #                   review, exactly as before. Every doubt lands here.
   #
+  # The approval is not only the coverage ledger (bd-f4zkbs). A head carried
+  # across a sync (`Archeto.ReviewGate.BaselineCarry`, by the Watchdog or the
+  # queue) and a coordinator's ruling move the ticket's baseline and write no
+  # coverage row, so the ledger's newest head can predate files the approved
+  # commit already changed. When the baseline names a head, it is therefore
+  # asked first, by the rule the other review-starting paths use
+  # (`Archeto.ReviewGate.CarriedBaseline.settle/1`, bd-bbep5l):
+  #
+  #   * the head IS it, or `SyncProof` proves the head is it synced with the
+  #     target — carry the ruling / APPROVE and cover it, no round;
+  #   * otherwise it is the first approved commit the classification above is
+  #     measured against.
+  #
   # Skipped — silently, the ordinary review — whenever there is nothing to
-  # classify against: no worktree on the task branch, no covered head for the
-  # PR (a first review), or the head is already covered.
+  # classify against: no worktree on the task branch, neither a baseline nor a
+  # covered head for the PR (a first review), or the head is already covered.
   @conflict_review_tier "standard"
   @conflict_review_timeout_ms 5 * 60 * 1000
 
@@ -10751,15 +10857,18 @@ defmodule Archeto.Worker.ReviewGate do
     with true <- conflict_review_enabled?(state),
          wt when is_binary(wt) <- Map.get(state, :worktree_path),
          true <- worktree_on_expected_branch?(state),
-         [_ | _] = covered <- Coverage.covered_heads(coverage_mr_ref(state)),
          {:ok, head} <- reviewed_head(state),
+         covered = Coverage.covered_heads(coverage_mr_ref(state)),
          false <- head in covered do
-      target = conflict_target_ref(wt, state.target_branch)
+      baseline = BaselineCarry.standing_head(state.task_id)
 
-      case ConflictResolution.classify(wt, covered, head, target) do
-        {:clean, info} -> cover_clean_integration(state, info)
-        {:resolution, info} -> start_conflict_review(state, info)
-        {_authored_or_unknown, reason} -> conflict_fallback(state, head, reason)
+      case carry_synced_baseline(state, wt, baseline, head) do
+        {:covered, state} ->
+          {:covered, state}
+
+        :not_proven ->
+          approved = Enum.uniq(List.wrap(baseline) ++ covered)
+          classify_integration(state, wt, approved, baseline, head)
       end
     else
       _ -> {:full, state}
@@ -10772,6 +10881,63 @@ defmodule Archeto.Worker.ReviewGate do
       )
 
       {:full, state}
+  end
+
+  defp classify_integration(state, _wt, [], _baseline, _head), do: {:full, state}
+
+  defp classify_integration(state, wt, approved, baseline, head) do
+    target = conflict_target_ref(wt, state.target_branch)
+
+    case ConflictResolution.classify(wt, approved, head, target) do
+      {:clean, info} -> cover_clean_integration(state, info, baseline)
+      {:resolution, info} -> start_conflict_review(state, info)
+      {_authored_or_unknown, reason} -> conflict_fallback(state, head, reason)
+    end
+  end
+
+  # The baseline already names `head` (the Watchdog or the queue carried it
+  # first — the merge guard passes it as it is), or `head` is the baseline synced
+  # with the target, in which case `settle/1` carries it now. A baseline that
+  # names no head is not asked: see `BaselineCarry.standing_head/1`.
+  defp carry_synced_baseline(_state, _wt, nil, _head), do: :not_proven
+
+  defp carry_synced_baseline(state, wt, baseline, head) do
+    request = %{
+      task_id: state.task_id,
+      workspace_id: state.workspace_id,
+      head: head,
+      repo_path: wt,
+      base: state.target_branch
+    }
+
+    case CarriedBaseline.settle(request) do
+      {:covered, kind} -> cover_carried(state, baseline, head, kind)
+      :none -> :not_proven
+    end
+  end
+
+  # The carried decision is what authorises the merge; the coverage row is written
+  # too when the ledger holds a parent to derive it from (a carried head has
+  # none). The latch is stamped here because the carry only moves one that
+  # already named the old head.
+  defp cover_carried(state, approved, head, kind) do
+    _ = record_mechanical_coverage(state, %{approved: approved, head: head})
+    stamp_reviewed_head(state)
+
+    decision = if kind == :ruling, do: "coordinator ruling", else: "APPROVE"
+
+    why =
+      if approved == head,
+        do: "head #{head} is the commit the ticket's #{decision} already names",
+        else:
+          "head #{head} is commit #{approved}, under the ticket's #{decision}, with " <>
+            "nothing but `#{state.target_branch}` integrated"
+
+    report_auto_cover(
+      state,
+      %{approved: approved, head: head},
+      why <> ": covered by that decision, no review round"
+    )
   end
 
   # On by default; `review_gate.conflict_review: false` returns a workspace to
@@ -10838,30 +11004,49 @@ defmodule Archeto.Worker.ReviewGate do
     {:scoped, %{state | conflict_review: info}}
   end
 
-  defp cover_clean_integration(state, info) do
-    case record_mechanical_coverage(state, info) do
-      :ok ->
-        stamp_reviewed_head(state)
+  # A clean integration of the baseline that `SyncProof` could not shape-match
+  # (e.g. a squash) still carries its ruling / APPROVE: the tree equality is the
+  # proof. Carried before the stamp, which moves what the carry reads.
+  defp cover_clean_integration(state, info, baseline) do
+    reason =
+      "head #{info.head} is exactly the approved commit #{info.approved} with " <>
+        "`#{state.target_branch}` integrated (no conflicted region, no other change): " <>
+        "covered by that approval, no review round"
 
-        reason =
-          "head #{info.head} is exactly the approved commit #{info.approved} with " <>
-            "`#{state.target_branch}` integrated (no conflicted region, no other change): " <>
-            "covered by that approval, no review round"
-
-        Logger.info("ReviewGate: task=#{state.task_id} auto-covered — #{reason}")
-
-        ConflictReview.record(
-          "auto_cover",
-          state
-          |> conflict_review_attrs(info.head)
-          |> Map.merge(%{approved: info.approved, reason: reason})
+    carried? =
+      info.approved == baseline and
+        match?(
+          {:carried, _, _},
+          BaselineCarry.carry_proven(
+            state.task_id,
+            state.workspace_id,
+            baseline,
+            info.head,
+            "a clean integration of `#{state.target_branch}` by tree equality"
+          )
         )
 
-        {:covered, finish(state, {:approve, "VERDICT: APPROVE\n#{reason}"})}
-
-      {:error, why} ->
+    case record_mechanical_coverage(state, info) do
+      {:error, why} when not carried? ->
         conflict_fallback(state, info.head, {:coverage_unrecordable, why})
+
+      _recorded_or_carried ->
+        stamp_reviewed_head(state)
+        report_auto_cover(state, info, reason)
     end
+  end
+
+  defp report_auto_cover(state, info, reason) do
+    Logger.info("ReviewGate: task=#{state.task_id} auto-covered — #{reason}")
+
+    ConflictReview.record(
+      "auto_cover",
+      state
+      |> conflict_review_attrs(info.head)
+      |> Map.merge(%{approved: info.approved, reason: reason})
+    )
+
+    {:covered, finish(state, {:approve, "VERDICT: APPROVE\n#{reason}"})}
   end
 
   # The `:mechanical` row derived from the approval's own row. Every way this

@@ -7,7 +7,8 @@ defmodule ArchetoCli.Client do
   Configuration:
 
     * `WARDMAST_HOST` env var (falling back to `ARB_HOST`) overrides the base
-      URL (default `http://127.0.0.1:4848`)
+      URL (default `http://127.0.0.1:4848`, or the port of a desktop app's
+      running release: `ArchetoCli.LocalServer`)
     * `ARB_TOKEN` env var sets a Bearer token for authentication. Required for
       remote access (`WARDMAST_HOST` / `ARB_HOST` pointing to a different server). A dispatched
       worker's environment carries its own worker-tier token here.
@@ -24,7 +25,7 @@ defmodule ArchetoCli.Client do
     * `ARB_SESSION_ID` — set by every Archeto session's `launch.sh`
       (`Archeto.Sessions.Provisioning`), absent everywhere else (the
       operator's own shell, a Claude Code session opened against a plain
-      `arb init` checkout). When set, this client is running **inside** an
+      `archeto init` checkout). When set, this client is running **inside** an
       Archeto session, and never makes an unauthenticated call even over
       loopback (bd-5b5hq7) — the session's own MCP token, read from a
       mode-`0600` file at `$ARB_SESSION_ROOT/mcp_token`
@@ -41,7 +42,7 @@ defmodule ArchetoCli.Client do
       Process.put(:bd2_req_options, plug: {Req.Test, MyStub})
   """
 
-  alias ArchetoCli.OperatorSocket
+  alias ArchetoCli.{LocalServer, OperatorSocket}
 
   defmodule Error do
     @moduledoc """
@@ -76,7 +77,7 @@ defmodule ArchetoCli.Client do
 
   @spec base_url() :: String.t()
   def base_url do
-    Archeto.Env.get("WARDMAST_HOST", Archeto.Env.default_base_url())
+    Archeto.Env.get("WARDMAST_HOST") || LocalServer.default_base_url()
   end
 
   @doc """

@@ -113,7 +113,9 @@ defmodule Archeto.Mergers.Direct do
         target = Map.get(opts, :target_branch) || "main"
 
         with :ok <- check_reviewed_sha(path, branch, Map.get(opts, :reviewed_sha)),
-             {:ok, _} <- run_git(["checkout", target], path) do
+             {:ok, _} <- run_git(["checkout", target], path),
+             # GH #1448: `target` is pushed, so what it would gain is checked.
+             :ok <- check_leaks(path, target, branch) do
           case run_git(["merge", "--no-ff"] ++ message_args(title) ++ [branch], path) do
             {:ok, _} ->
               # Pre-existing nesting 4 — baselined when bd-4x2yhq first
@@ -393,6 +395,9 @@ defmodule Archeto.Mergers.Direct do
   end
 
   defp check_reviewed_sha(_path, _branch, _reviewed), do: :ok
+
+  defp check_leaks(path, target, branch),
+    do: Archeto.Worker.PushGuard.check_revs(path, [target <> ".." <> branch])
 
   defp message_args(title) when is_binary(title) and title != "", do: ["-m", title]
   defp message_args(_), do: ["--no-edit"]

@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.GrokToken do
   @moduledoc """
-  arb grok-token
+  archeto grok-token
 
   Print a short-lived grok access token as `{"access_token", "expires_in"}` on
   stdout. This is the worker's `GROK_AUTH_PROVIDER_COMMAND` (bd-9p4lx9): grok

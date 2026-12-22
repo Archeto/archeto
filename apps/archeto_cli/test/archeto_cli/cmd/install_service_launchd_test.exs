@@ -42,6 +42,32 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
     {:ok, root: root, arbiter_home: arbiter_home, agents: agents}
   end
 
+  # No variable or app env names a data home, and `user_home` is a macOS one.
+  defp isolate_data_home(user_home) do
+    vars = ~w(ARCHETO_DATA_HOME WARDMAST_DATA_HOME ARB_DATA_HOME ARBITER_DATA_HOME)
+    saved = Map.new(vars, &{&1, System.get_env(&1)})
+    saved_dir = Application.fetch_env(:archeto, :data_dir)
+    saved_seam = Application.fetch_env(:archeto_cli, :local_server)
+    Enum.each(vars, &System.delete_env/1)
+    Application.delete_env(:archeto, :data_dir)
+
+    Application.put_env(:archeto_cli, :local_server,
+      user_home: user_home,
+      os: {:unix, :darwin}
+    )
+
+    on_exit(fn ->
+      Enum.each(saved, fn {name, value} -> value && System.put_env(name, value) end)
+
+      with {:ok, dir} <- saved_dir, do: Application.put_env(:archeto, :data_dir, dir)
+
+      case saved_seam do
+        {:ok, seam} -> Application.put_env(:archeto_cli, :local_server, seam)
+        :error -> Application.delete_env(:archeto_cli, :local_server)
+      end
+    end)
+  end
+
   defp make_release_bin(home) do
     bin = Path.join([home, "current", "bin", "archeto"])
     File.mkdir_p!(Path.dirname(bin))
@@ -198,6 +224,37 @@ defmodule ArchetoCli.Cmd.InstallServiceLaunchdTest do
       refute File.exists?(Path.join(agents, "com.archeto.server.plist"))
       refute File.exists?(Path.join(home, "launchd-run.sh"))
       assert cmds() == []
+    end
+
+    # bd-pc2vz2: a plain deploy would fill the running app's home, so "deploy
+    # first" would loop.
+    test "the missing-release hint says when a deploy would fill the desktop app's home", %{
+      root: root,
+      arbiter_home: home
+    } do
+      File.rm_rf!(Path.join(root, "apps"))
+      File.rm!(Path.join(root, "mix.exs"))
+      record_cmds()
+
+      user_home = Path.dirname(home)
+      desktop = Path.join([user_home, "Library", "Application Support", "Wardmast"])
+      File.mkdir_p!(desktop)
+      pid = String.to_integer(System.pid())
+
+      File.write!(
+        Path.join(desktop, "desktop-release.json"),
+        Jason.encode!(%{
+          pid: pid,
+          port: 57_282,
+          start_time: ArchetoCli.ProcessProbe.start_time(pid)
+        })
+      )
+
+      isolate_data_home(user_home)
+
+      assert {_, err, 1} = capture(fn -> InstallService.run([]) end)
+      assert err =~ "installs into #{desktop} (the desktop app is running from it)"
+      assert err =~ ~s(WARDMAST_DATA_HOME="#{home}" archeto server deploy)
     end
 
     test "a release install honours ARB_HOME's .archeto data home", %{
