@@ -74,6 +74,49 @@ defmodule ArchetoWeb.BrandAssetsTest do
     assert listed == Enum.map(@desktop_icons, fn {name, _} -> "icons/" <> name end)
   end
 
+  @generator Path.expand("../../../../desktop/scripts/gen-macos-icons.exs", __DIR__)
+
+  test "macOS icons are a rounded body of 824/1024 with transparent margins" do
+    for {name, size} <- @desktop_icons do
+      {w, h, color_type, pixels} = decode_png(Path.join(@tauri, "icons/macos/" <> name))
+      assert {w, h, color_type} == {size, size, 6}, name
+
+      alpha = fn x, y -> :binary.at(pixels, (y * size + x) * 4 + 3) end
+      mid = div(size, 2)
+      # 100/1024 of clear space on each side (whole pixels only).
+      margin = div(size * 100, 1024)
+
+      for i <- 0..(size - 1), m <- Enum.to_list(0..(margin - 1)//1) do
+        for {x, y} <- [{i, m}, {i, size - 1 - m}, {m, i}, {size - 1 - m, i}] do
+          assert alpha.(x, y) == 0, "#{name}: margin at #{x},#{y}"
+        end
+      end
+
+      assert alpha.(mid, margin + 1) == 255, "#{name}: body reaches the top edge"
+      assert alpha.(margin + 1, mid) == 255, "#{name}: body reaches the left edge"
+      assert alpha.(margin, margin) < 128, "#{name}: rounded corner"
+    end
+  end
+
+  @tag :tmp_dir
+  test "the committed macOS icons are what the generator draws", %{tmp_dir: tmp} do
+    {out, status} = System.cmd("elixir", [@generator, tmp], stderr_to_stdout: true)
+    assert status == 0, out
+
+    for {name, _size} <- @desktop_icons do
+      assert decode_png(Path.join(tmp, name)) ==
+               decode_png(Path.join(@tauri, "icons/macos/" <> name)),
+             name
+    end
+  end
+
+  test "the macOS bundle config swaps in the margined set, same slots and order" do
+    %{"bundle" => %{"icon" => listed}} =
+      @tauri |> Path.join("tauri.macos.conf.json") |> File.read!() |> Jason.decode!()
+
+    assert listed == Enum.map(@desktop_icons, fn {name, _} -> "icons/macos/" <> name end)
+  end
+
   # Just enough PNG: 8-bit, non-interlaced RGB or RGBA, returned as RGBA.
   defp decode_png(path) do
     <<137, "PNG", 13, 10, 26, 10, chunks::binary>> = File.read!(path)
