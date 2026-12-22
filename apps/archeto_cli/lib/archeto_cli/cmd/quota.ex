@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Quota do
   @moduledoc """
-  `arb quota` — show the current rate-limit / quota state per provider.
+  `archeto quota` — show the current rate-limit / quota state per provider.
 
   Every provider is read from its persisted snapshot (a pure DB read, bd-ajh7bd);
   background probes keep them fresh, so this command never fetches live and
@@ -41,14 +41,14 @@ defmodule ArchetoCli.Cmd.Quota do
 
   `--account` (P10, `docs/provider-account-design.md` §8) goes straight to
   the account instead of through a workspace — a UUID, a `provider:slug`
-  ref, or a bare unambiguous slug (`arb account list` for slugs). Shows that
+  ref, or a bare unambiguous slug (`archeto account list` for slugs). Shows that
   account's own total plus its per-workspace breakdown, with no workspace
   lookup involved. `--workspace` and `--account` are mutually exclusive;
   `--account` wins if both are given.
 
   Usage:
 
-      arb quota [--workspace <id|name> | --account <id|provider:slug|slug>] [--json]
+      archeto quota [--workspace <id|name> | --account <id|provider:slug|slug>] [--json]
 
   Defaults to the installation's default workspace. With `--json` emits the
   machine-readable snapshot; otherwise a short human-readable summary.

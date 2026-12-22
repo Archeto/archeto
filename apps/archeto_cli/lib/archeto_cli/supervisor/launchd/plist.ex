@@ -6,7 +6,7 @@ defmodule ArchetoCli.Supervisor.Launchd.Plist do
   launchd has no `EnvironmentFile=`, so the plist does not exec the server
   directly. It runs `<arbiter_home>/launchd-run.sh`, which loads the data
   home's env file (`Archeto.Footprint.env_file/1`; captured secrets and
-  `PATH`, written by `arb install service` and refreshed by every `arb server
+  `PATH`, written by `archeto install service` and refreshed by every `archeto server
   deploy`; read as literal `KEY=value` lines) and then execs the checkout's
   `.run-server.sh` (which in turn sources the checkout's own env file) in dev
   mode, or `<arbiter_home>/current/bin/archeto start` for a release install.

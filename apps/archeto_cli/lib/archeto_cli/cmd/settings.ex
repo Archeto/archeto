@@ -1,16 +1,16 @@
 defmodule ArchetoCli.Cmd.Settings do
   @moduledoc """
-  `arb settings` — read and change the install-wide runtime settings (the
+  `archeto settings` — read and change the install-wide runtime settings (the
   `installation_config_*` MCP tools' keys), backed by
   `GET|PATCH /api/installation/config`.
 
-      arb settings get   [key] [--json]
-      arb settings set   <key> <value>
-      arb settings unset <key>
-      arb settings schema [--json]
+      archeto settings get   [key] [--json]
+      archeto settings set   <key> <value>
+      archeto settings unset <key>
+      archeto settings schema [--json]
 
   Secrets (`nodes.registry_password`, `nodes.registry_pull_password`) are write-only
-  and always strings; prefer `arb settings set <key> -` (stdin) or `--file <path>`
+  and always strings; prefer `archeto settings set <key> -` (stdin) or `--file <path>`
   to argv.
 
   `get` shows, per key, the value in force, whether it comes from an
@@ -24,9 +24,9 @@ defmodule ArchetoCli.Cmd.Settings do
   with the allowed values. For the list keys `null` (no override — all
   adapters / auto-detect), a list, and `[]` (none) are three distinct values:
 
-      arb settings set credential_watchdog_adapters '["claude"]'
-      arb settings set credential_watchdog_adapters '[]'     # probe nothing
-      arb settings unset credential_watchdog_adapters        # back to all
+      archeto settings set credential_watchdog_adapters '["claude"]'
+      archeto settings set credential_watchdog_adapters '[]'     # probe nothing
+      archeto settings unset credential_watchdog_adapters        # back to all
 
   Validation is the server's (`Archeto.Settings.Registry`), identical to the
   MCP tool; an invalid value is rejected and nothing changes. Coordinator
@@ -36,7 +36,7 @@ defmodule ArchetoCli.Cmd.Settings do
 
   The board autopilot is not an installation setting key. `get` lists its
   state read-only for completeness; pause and resume stay under
-  `arb scheduler pause|resume|status|wait` (`/api/scheduler/*`).
+  `archeto scheduler pause|resume|status|wait` (`/api/scheduler/*`).
   """
 
   alias ArchetoCli.{ArgParser, Client, Output, SecretInput}
@@ -100,7 +100,7 @@ defmodule ArchetoCli.Cmd.Settings do
           nil
 
         {[raw], nil} ->
-          SecretInput.warn_argv("`arb settings set #{key} -` (stdin) or `--file <path>`")
+          SecretInput.warn_argv("`archeto settings set #{key} -` (stdin) or `--file <path>`")
           raw
 
         _ ->
@@ -135,7 +135,7 @@ defmodule ArchetoCli.Cmd.Settings do
     do: patch(key, parse(Enum.join(rest, " ")), mode)
 
   defp set([_], _opts, _mode),
-    do: Output.die("settings set requires a value: arb settings set <key> <value>")
+    do: Output.die("settings set requires a value: archeto settings set <key> <value>")
 
   defp set([], _opts, _mode), do: Output.die("settings set requires <key> <value>")
 
@@ -191,7 +191,7 @@ defmodule ArchetoCli.Cmd.Settings do
         state = if paused, do: "paused", else: "running"
 
         IO.puts(
-          "autopilot = #{state}  (read-only here; control with `arb scheduler pause|resume`)"
+          "autopilot = #{state}  (read-only here; control with `archeto scheduler pause|resume`)"
         )
 
       _ ->

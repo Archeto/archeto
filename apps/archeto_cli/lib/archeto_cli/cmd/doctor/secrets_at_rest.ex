@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.SecretsAtRest do
   @moduledoc """
-  `arb doctor`'s "secrets at rest" check: which of arbiter's secrets sit inline in
+  `archeto doctor`'s "secrets at rest" check: which of arbiter's secrets sit inline in
   the service's `EnvironmentFile` (`<data-home>/archeto.env`, or the
   `wardmast.env` of an install not yet migrated: `Archeto.Footprint.env_file/1`)
   and which are

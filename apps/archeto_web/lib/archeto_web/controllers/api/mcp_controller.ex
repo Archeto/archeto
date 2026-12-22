@@ -92,7 +92,7 @@ defmodule ArchetoWeb.Api.McpController do
         ErrorResponse.send_error(
           conn,
           :forbidden,
-          "anonymous token minting is disabled: run `arb mcp token mint` on the " <>
+          "anonymous token minting is disabled: run `#{Archeto.Brand.cli()} mcp token mint` on the " <>
             "server host (it proves operator identity over the local operator " <>
             "socket), or present an existing coordinator token as Authorization: Bearer"
         )

@@ -1,7 +1,7 @@
 defmodule ArchetoCli.Cmd.InstallService.Unit do
   @moduledoc """
   Builds and writes the server's systemd unit content for
-  `arb install-service`, and the `.run-server.sh` launcher a dev-mode
+  `archeto install-service`, and the `.run-server.sh` launcher a dev-mode
   checkout's unit execs into.
 
   The unit is `archeto.service` (the R5 install footprint,

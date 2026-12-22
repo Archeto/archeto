@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.LegacyNames do
   @moduledoc """
-  `arb doctor`'s legacy-name audit: what an install still carries under a name
+  `archeto doctor`'s legacy-name audit: what an install still carries under a name
   the product has moved off (rename bridge, bd-nq9fkd; `docs/rename/archeto.md`).
 
   It only ever reports a `:warn`: every legacy spelling listed here still works

@@ -208,6 +208,6 @@ defmodule ArchetoCli.Cmd.MemoryTest do
 
   test "--help prints usage" do
     {out, _err, 0} = capture(fn -> Memory.run(["--help"]) end)
-    assert out =~ "arb memory"
+    assert out =~ "archeto memory"
   end
 end

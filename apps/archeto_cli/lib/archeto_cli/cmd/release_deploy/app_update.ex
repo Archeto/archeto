@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate do
   @moduledoc """
-  The trust decision of the in-app updater (`arb server deploy --app-update`):
+  The trust decision of the in-app updater (`archeto server deploy --app-update`):
   may this release be installed on this machine?
 
   Everything here is pure (no network, no disk) so every refusal is testable

@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.Distribution do
   @moduledoc """
-  bd-51m9ba: `arb doctor`'s "erlang distribution is loopback-only" check.
+  bd-51m9ba: `archeto doctor`'s "erlang distribution is loopback-only" check.
 
   The release keeps Erlang distribution on so the operator's
   `bin/archeto rpc`/`remote` work, and anyone holding the cookie who can reach

@@ -301,7 +301,7 @@ defmodule ArchetoWeb.WorkspaceDetail.WorkerSecurityComponent do
         <div :if={@security_repo_postures != []} id="security-repo-postures" class="mt-3">
           <p class="m-0 font-[family-name:var(--font-mono)] text-[10.5px] tracking-[0.06em] text-[var(--text-label)] uppercase">
             Per-repo overrides (agent.security.repos.*) — applied on top of the line above; edit via
-            <code>arb config</code>
+            <code>{Archeto.Brand.cli()} config</code>
           </p>
           <ul class="mt-1 flex list-none flex-col gap-[2px] p-0">
             <li

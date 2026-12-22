@@ -91,7 +91,7 @@ defmodule ArchetoCli.Cmd.SettingsTest do
     assert out =~ "override"
     assert out =~ "default"
     assert out =~ "autopilot"
-    assert out =~ "arb scheduler"
+    assert out =~ "archeto scheduler"
   end
 
   test "get <key> --json prints the REST item" do
@@ -174,7 +174,7 @@ defmodule ArchetoCli.Cmd.SettingsTest do
 
   test "--help lists the subcommands" do
     {out, _err, 0} = capture(fn -> Settings.run(["--help"]) end)
-    for sub <- ~w(get set unset schema), do: assert(out =~ "arb settings #{sub}")
+    for sub <- ~w(get set unset schema), do: assert(out =~ "archeto settings #{sub}")
   end
 
   describe "flag strictness (bd-cqw11s)" do

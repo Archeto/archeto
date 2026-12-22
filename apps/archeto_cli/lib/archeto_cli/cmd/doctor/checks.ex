@@ -1,7 +1,7 @@
 defmodule ArchetoCli.Cmd.Doctor.Checks do
   @moduledoc """
-  The individual `arb doctor` health checks. Shared by `ArchetoCli.Cmd.Doctor`
-  and `arb start`/`arb server deploy`/`arb server restart`/`arb update` so
+  The individual `archeto doctor` health checks. Shared by `ArchetoCli.Cmd.Doctor`
+  and `archeto start`/`archeto server deploy`/`archeto server restart`/`archeto update` so
   "green" has one definition everywhere.
   """
 
@@ -30,7 +30,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     One check's verdict.
 
     `status` is the severity: `:ok`, `:warn` (should be fixed, nothing is
-    broken), `:fail` (broken now; the only severity that makes `arb server
+    broken), `:fail` (broken now; the only severity that makes `archeto server
     doctor` exit non-zero) or `:na` (the check does not apply to this install;
     `detail` says why). `id` and `group` are stable keys for `--json`; `parent`
     names the composite a sub-check collapses into (`agy_jail`); `meta` carries

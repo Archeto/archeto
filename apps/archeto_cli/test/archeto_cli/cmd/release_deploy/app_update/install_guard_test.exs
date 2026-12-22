@@ -59,7 +59,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuardTest do
     unit_present()
     assert {:refused, :service, msg} = InstallGuard.check("v2.0.0")
     assert msg =~ "archeto.service"
-    assert msg =~ "arb server deploy"
+    assert msg =~ "archeto server deploy"
   end
 
   test "a managed unit wins even when no desktop record exists" do
@@ -69,7 +69,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuardTest do
 
   test "no desktop install record at all is not a desktop app" do
     assert {:refused, :not_desktop, msg} = InstallGuard.check("v2.0.0")
-    assert msg =~ "arb server deploy"
+    assert msg =~ "archeto server deploy"
   end
 
   test "an unrecognised kind is refused rather than guessed", %{home: home} do

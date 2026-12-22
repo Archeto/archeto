@@ -1,7 +1,7 @@
 defmodule ArchetoCli.ProviderConstraintFlags do
   @moduledoc """
   The per-ticket provider constraint flags (bd-13pqcp), shared by
-  `arb ticket create` and `arb ticket update`:
+  `archeto ticket create` and `archeto ticket update`:
 
     * `--require-provider <p>` — only these providers may run the ticket's
       implementer;

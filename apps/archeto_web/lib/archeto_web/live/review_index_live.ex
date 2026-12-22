@@ -670,7 +670,7 @@ defmodule ArchetoWeb.ReviewIndexLive do
             <Core.icon name="hero-magnifying-glass" size={24} class="text-base-content/70" /> Reviews
           </h1>
           <p class="text-sm text-base-content/60 mt-1">
-            External reviews (<code class="text-xs">worker_review(pr:)</code> / <code class="text-xs">arb review --pr</code>), sourced from the
+            External reviews (<code class="text-xs">worker_review(pr:)</code> / <code class="text-xs">{Archeto.Brand.cli()} review --pr</code>), sourced from the
             <code class="text-xs">Archeto.Reviews.Record</code>
             audit ledger.
           </p>

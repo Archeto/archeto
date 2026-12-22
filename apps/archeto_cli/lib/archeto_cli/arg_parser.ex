@@ -117,7 +117,7 @@ defmodule ArchetoCli.ArgParser do
   defp reject_invalid!([], _declared, _aliases, _opts), do: :ok
 
   defp reject_invalid!([{flag, value} | _], declared, aliases, opts) do
-    command = Keyword.get(opts, :command, "arb")
+    command = Keyword.get(opts, :command, Archeto.Brand.cli())
 
     if declared?(flag, declared, aliases) do
       Output.die(bad_value_message(flag, value, flag_type(flag, declared, aliases), command))

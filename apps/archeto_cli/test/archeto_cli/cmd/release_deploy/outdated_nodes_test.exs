@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.OutdatedNodesTest do
     assert text =~ "0.2.88"
     assert text =~ "0.2.90"
     assert text =~ @cmd
-    assert text =~ "arb node upgrade box"
+    assert text =~ "archeto node upgrade box"
     refute text =~ "fresh"
   end
 

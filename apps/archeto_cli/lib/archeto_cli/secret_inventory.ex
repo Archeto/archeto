@@ -5,7 +5,7 @@ defmodule ArchetoCli.SecretInventory do
   `aws-ssm:…`, `file:…`; the server resolves them, see
   `Archeto.SecretRefs.External`).
 
-  Used by `arb install-service` (what it just wrote) and `arb doctor` (what the
+  Used by `archeto install-service` (what it just wrote) and `archeto doctor` (what the
   host carries now), and by the deploy snapshot, which records `fingerprint/1`
   instead of copying the env file.
 

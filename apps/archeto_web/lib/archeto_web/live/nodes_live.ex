@@ -719,7 +719,7 @@ defmodule ArchetoWeb.NodesLive do
       class="rounded-[var(--radius-field)] border border-solid border-[var(--border-strong)] bg-[var(--arb-panel)] px-3 py-2 text-[12px] text-[var(--text-secondary)]"
     >
       Set <code class="font-[family-name:var(--font-mono)]">nodes.public_url</code>
-      (<code class="font-[family-name:var(--font-mono)]">arb settings set nodes.public_url https://…</code>)
+      (<code class="font-[family-name:var(--font-mono)]">{Archeto.Brand.cli()} settings set nodes.public_url https://…</code>)
       before adding a node: it is the address the join script and the agent dial.
     </div>
 
@@ -1533,8 +1533,8 @@ defmodule ArchetoWeb.NodesLive do
           <strong class="text-[var(--arb-attention)]">nodes.registry is not set.</strong>
           The Helm install does not need it, but this node can run no job until a repo has a
           worker registry, and the raw manifests are unavailable. Set it
-          (<code class="font-[family-name:var(--font-mono)]">arb settings set nodes.registry host/path</code>);
-          <code class="font-[family-name:var(--font-mono)]">arb server doctor</code>
+          (<code class="font-[family-name:var(--font-mono)]">{Archeto.Brand.cli()} settings set nodes.registry host/path</code>);
+          <code class="font-[family-name:var(--font-mono)]">{Archeto.Brand.cli()} server doctor</code>
           reports what is missing.
         </div>
         <div class="grid grid-cols-2 gap-3">

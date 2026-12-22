@@ -435,7 +435,7 @@ defmodule ArchetoCli.Cmd.SchedulerTest do
       {_out, err, exit_code} = capture(fn -> Scheduler.run(["wait"]) end)
 
       assert exit_code == 2
-      assert err =~ "arb scheduler pause"
+      assert err =~ "archeto scheduler pause"
     end
 
     test "does not treat an older server's bare paused flag as quiescent" do

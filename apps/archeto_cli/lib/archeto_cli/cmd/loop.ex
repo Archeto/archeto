@@ -1,8 +1,8 @@
 defmodule ArchetoCli.Cmd.Loop do
   @moduledoc """
-  `arb loop` — the operator-invoked loop-engineering surface.
+  `archeto loop` — the operator-invoked loop-engineering surface.
 
-  ## `arb loop analyze`
+  ## `archeto loop analyze`
 
   Run the Stage 1 loop-analysis pass (bd-dyfaq3) over a window and print its
   markdown report. The pass reads `worker_runs ⨝ usage_events ⨝
@@ -15,7 +15,7 @@ defmodule ArchetoCli.Cmd.Loop do
 
   Usage:
 
-      arb loop analyze [--since 7d | <iso8601>] [--until <iso8601>]
+      archeto loop analyze [--since 7d | <iso8601>] [--until <iso8601>]
                        [--limit N] [--workspace <id>] [--propose] [--discover]
                        [--difficulty-feed] [--competence-feed]
                        [--json]
@@ -51,20 +51,20 @@ defmodule ArchetoCli.Cmd.Loop do
   across ≥ 2 tasks in retained history), with its match counts and citations;
   rejected candidates are counted with the reason. It writes nothing but its
   own `usage_events` row (step `loop_discovery`) and queues nothing, even with
-  `--propose`. Without it, `arb loop analyze` makes no model call.
+  `--propose`. Without it, `archeto loop analyze` makes no model call.
 
   ## The proposal queue (Stage 2, bd-9j2g3x)
 
-      arb loop pending [--state proposed|hypothesis|applied|rejected|superseded]
+      archeto loop pending [--state proposed|hypothesis|applied|rejected|superseded]
                        [--kind <kind>] [--workspace <id>] [--limit N] [--json]
-      arb loop diff <id> [--json]
-      arb loop apply <id>
-      arb loop apply all [--state proposed] [--workspace <ws>] [--limit N] [--json]
-      arb loop reject <id> [--reason "..."]
+      archeto loop diff <id> [--json]
+      archeto loop apply <id>
+      archeto loop apply all [--state proposed] [--workspace <ws>] [--limit N] [--json]
+      archeto loop reject <id> [--reason "..."]
 
   ## Hand-authoring a repo CLAUDE.md lesson (bd-1cusio)
 
-      arb loop propose repo-doc-patch --repo <repo> --lesson "..."
+      archeto loop propose repo-doc-patch --repo <repo> --lesson "..."
                        [--category "..."] [--workspace <id>]
 
   The Stage 1 pass cannot yet attribute a reviewer-finding category to one
@@ -74,20 +74,20 @@ defmodule ArchetoCli.Cmd.Loop do
   `repo_paths` key in that workspace) and the lesson text directly. `--lesson`
   must be a single line with no `arbiter:begin`/`arbiter:end` marker. Lands
   `:proposed` immediately (task-scoped, like a difficulty override) — review
-  it with `arb loop diff <id>` and apply it like any other proposal.
+  it with `archeto loop diff <id>` and apply it like any other proposal.
 
   ## Operator-started routing canary
 
-      arb loop propose routing --workspace <ws> --difficulty <n>
+      archeto loop propose routing --workspace <ws> --difficulty <n>
                        --model-tier <tier> [--thinking <level>]
-      arb loop canary status [--workspace <ws>] [--json]
+      archeto loop canary status [--workspace <ws>] [--json]
 
   `propose routing` writes an operator-authored `routing.rules.D<n>` proposal,
   already `:proposed`. With `loop.autonomous_routing_enabled` set on the
   workspace, the next 15-minute canary tick starts a 50/50 canary for it. Set
   `loop.canary_auto_promote` to `false` to have a passing verdict mail the
-  coordinator instead of landing the rule — then decide with `arb loop apply
-  <id>` / `arb loop reject <id>`. `canary status` prints both arms' current
+  coordinator instead of landing the rule — then decide with `archeto loop apply
+  <id>` / `archeto loop reject <id>`. `canary status` prints both arms' current
   metrics and how far the canary is from a verdict. See
   `docs/loop-review.md`.
 
@@ -95,7 +95,7 @@ defmodule ArchetoCli.Cmd.Loop do
   incident refs, so a later window reinforces it in place rather than starting
   its count from zero. Crossing the bar (default: 3 incidents across 2 distinct
   tasks, overridable per workspace under `loop.evidence_bar`) promotes it to
-  `proposed` and escalates once. `arb loop pending` shows the live states
+  `proposed` and escalates once. `archeto loop pending` shows the live states
   (`hypothesis` + `proposed`) unless `--state` says otherwise.
 
   Each row is priced as well as counted: the `+120ctx` / `free` column is the
@@ -141,12 +141,12 @@ defmodule ArchetoCli.Cmd.Loop do
           canary_status(tail, mode)
 
         ["canary" | _] ->
-          Output.die("usage: arb loop canary status [--workspace <ws>]")
+          Output.die("usage: archeto loop canary status [--workspace <ws>]")
 
         ["propose" | _] ->
           Output.die(
-            "usage: arb loop propose repo-doc-patch --repo <repo> --lesson \"...\" | " <>
-              "arb loop propose routing --workspace <ws> --difficulty <n> --model-tier <tier> " <>
+            "usage: archeto loop propose repo-doc-patch --repo <repo> --lesson \"...\" | " <>
+              "archeto loop propose routing --workspace <ws> --difficulty <n> --model-tier <tier> " <>
               "[--thinking <level>]"
           )
 
@@ -158,7 +158,7 @@ defmodule ArchetoCli.Cmd.Loop do
           diff(id, mode)
 
         ["diff" | _] ->
-          Output.die("usage: arb loop diff <id>")
+          Output.die("usage: archeto loop diff <id>")
 
         ["apply", "all" | tail] ->
           apply_all(tail, mode)
@@ -168,19 +168,19 @@ defmodule ArchetoCli.Cmd.Loop do
           apply_one(id, mode)
 
         ["apply" | _] ->
-          Output.die("usage: arb loop apply <id> | arb loop apply all")
+          Output.die("usage: archeto loop apply <id> | archeto loop apply all")
 
         ["reject", id | tail] ->
           reject(id, tail, mode)
 
         ["reject" | _] ->
-          Output.die("usage: arb loop reject <id> [--reason \"...\"]")
+          Output.die("usage: archeto loop reject <id> [--reason \"...\"]")
 
         [] ->
           analyze([], mode)
 
         [other | _] ->
-          Output.die("unknown `arb loop` subcommand: #{other}")
+          Output.die("unknown `archeto loop` subcommand: #{other}")
       end
     end
   end
@@ -360,7 +360,7 @@ defmodule ArchetoCli.Cmd.Loop do
       rows when is_list(rows) and rows != [] ->
         IO.puts("\n## Queued proposals (#{length(rows)})\n")
         Enum.each(rows, &IO.puts(pending_line(&1)))
-        IO.puts("\nReview with `arb loop pending`; apply with `arb loop apply <id>`.")
+        IO.puts("\nReview with `archeto loop pending`; apply with `archeto loop apply <id>`.")
 
       _ ->
         :ok
@@ -539,9 +539,9 @@ defmodule ArchetoCli.Cmd.Loop do
   defp note_operator_only(row) do
     IO.puts(
       :stderr,
-      "arb: skipped #{row["id"]} (#{row["kind"]}): operator-only — the operator applies it " <>
-        "with `arb trust promote #{row["target"] || "<subject>"} --to <tier> --reason \"...\"` " <>
-        "(see `arb trust show #{row["target"] || ""}`)"
+      "archeto: skipped #{row["id"]} (#{row["kind"]}): operator-only — the operator applies it " <>
+        "with `archeto trust promote #{row["target"] || "<subject>"} --to <tier> --reason \"...\"` " <>
+        "(see `archeto trust show #{row["target"] || ""}`)"
     )
   end
 
@@ -576,7 +576,7 @@ defmodule ArchetoCli.Cmd.Loop do
   defp report_batch(results, :text) do
     Enum.each(results, fn
       {:ok, applied} -> emit_decision(applied, "applied", :text)
-      {:error, id, message} -> IO.puts(:stderr, "arb: error: #{id} not applied: #{message}")
+      {:error, id, message} -> IO.puts(:stderr, "archeto: error: #{id} not applied: #{message}")
     end)
 
     exit_unless_all_applied(results)
@@ -590,7 +590,7 @@ defmodule ArchetoCli.Cmd.Loop do
       failed ->
         IO.puts(
           :stderr,
-          "arb: error: #{failed} of #{length(results)} proposal(s) failed to apply"
+          "archeto: error: #{failed} of #{length(results)} proposal(s) failed to apply"
         )
 
         Output.halt(1)

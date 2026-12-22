@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Dispatch do
   @moduledoc """
-  `arb dispatch <task-id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent] [--model <name>] [--force] [--over-cap] [--force-quota [--force-quota-reason <why>]]`
+  `archeto dispatch <task-id> [<repo>] [--provider claude|gemini|codex|grok | --no-agent] [--model <name>] [--force] [--over-cap] [--force-quota [--force-quota-reason <why>]]`
   — spawn a worker to work on a task.
 
   POSTs to `/api/workers/dispatch`. The server transitions the task to
@@ -93,7 +93,7 @@ defmodule ArchetoCli.Cmd.Dispatch do
         case rest do
           [id] -> {id, nil}
           [id, repo] -> {id, repo}
-          [] -> Output.die("dispatch requires a ticket id (e.g. `arb dispatch bd-abc123`)")
+          [] -> Output.die("dispatch requires a ticket id (e.g. `archeto dispatch bd-abc123`)")
           _ -> Output.die("dispatch takes at most two positional arguments: <task-id> [<repo>]")
         end
 

@@ -1,20 +1,20 @@
 defmodule ArchetoCli.Cmd.Review do
   @moduledoc """
-  `arb review` — code review, for tickets and for PRs the fleet never opened.
+  `archeto review` — code review, for tickets and for PRs the fleet never opened.
 
-      arb review <task-id> [--repo <repo>] [--model <name>] [--json]
-      arb review --pr <url|number|owner/repo#N> [--repo <repo>] [--json]
-      arb review list [--status s] [--since ts] [--limit n] [--json]
-      arb review show <id> [--json]
-      arb review transcript <id> [--tail N] [--no-prompt] [--json]
-      arb review rounds <task-id> [--limit n] [--json]
-      arb review greenlight <id> [--select all|none|0,2,..] [--no-post-verdict] [--json]
-      arb review resolve <task-id> --amend "<reasoning>"   (== arb ticket resolve)
+      archeto review <task-id> [--repo <repo>] [--model <name>] [--json]
+      archeto review --pr <url|number|owner/repo#N> [--repo <repo>] [--json]
+      archeto review list [--status s] [--since ts] [--limit n] [--json]
+      archeto review show <id> [--json]
+      archeto review transcript <id> [--tail N] [--no-prompt] [--json]
+      archeto review rounds <task-id> [--limit n] [--json]
+      archeto review greenlight <id> [--select all|none|0,2,..] [--no-post-verdict] [--json]
+      archeto review resolve <task-id> --amend "<reasoning>"   (== archeto ticket resolve)
 
   ## Task review (positional `<task-id>`)
 
   Dispatch a review-only worker against the PR/MR linked to a task
-  (`arb worker review <task-id>` is the same call). POSTs to `/api/workers/review`.
+  (`archeto worker review <task-id>` is the same call). POSTs to `/api/workers/review`.
   The server transitions the task to `:active`, attaches the
   `Archeto.Workflows.CodeReview` workflow, **skips** worktree provisioning and
   per-task branch creation, and spawns a Claude subprocess with a review prompt.
@@ -31,8 +31,8 @@ defmodule ArchetoCli.Cmd.Review do
   `owner/repo#N` slug, or a bare number (with `--repo` so a number can be
   resolved to owner/repo via the checkout's `origin` remote). Add
   `--report-only` (or `--automation report_only`) to post NOTHING and instead
-  read the proposed comments with `arb review show`, then post the ones you
-  approve with `arb review greenlight`.
+  read the proposed comments with `archeto review show`, then post the ones you
+  approve with `archeto review greenlight`.
 
   ## Reading and finishing external reviews
 
@@ -41,7 +41,7 @@ defmodule ArchetoCli.Cmd.Review do
     * `show`       — one record with its numbered `proposed_comments` (the indices
                      `--select` takes) and its transcript state.
     * `transcript` — the durable corpus of one review (prompt, tools used, transcript).
-                     `arb worker log`'s counterpart for a review, which — not being
+                     `archeto worker log`'s counterpart for a review, which — not being
                      task-linked — has no run to look up. `--transcript <id>` is the
                      older spelling.
     * `rounds`     — a task's ReviewGate rounds, with the gate's outcome and any
@@ -52,7 +52,7 @@ defmodule ArchetoCli.Cmd.Review do
                      Needs a token that may dispatch, like the review itself.
     * `resolve`    — record your answer to a gate escalation.
 
-  Record ids come from `arb review --pr` output, `arb review list` or the
+  Record ids come from `archeto review --pr` output, `archeto review list` or the
   `/reviews` page.
 
   ## Flags
@@ -100,7 +100,7 @@ defmodule ArchetoCli.Cmd.Review do
   ## What this does NOT do
 
   Reviews never push, merge, or modify a branch. Adding a `--push` flag
-  would defeat the purpose — to dispatch authored work, use `arb dispatch`.
+  would defeat the purpose — to dispatch authored work, use `archeto dispatch`.
   """
 
   alias ArchetoCli.{ArgParser, Client, Output}
@@ -223,7 +223,7 @@ defmodule ArchetoCli.Cmd.Review do
 
         [] ->
           Output.die(
-            "review requires a task id (e.g. `arb review bd-4b39bf`), `--pr <url|number>`, " <>
+            "review requires a task id (e.g. `archeto review bd-4b39bf`), `--pr <url|number>`, " <>
               "or a subcommand (list, show, transcript, rounds, greenlight, resolve)"
           )
 
@@ -414,7 +414,7 @@ defmodule ArchetoCli.Cmd.Review do
   defp emit_proposed([]), do: :ok
 
   defp emit_proposed(comments) do
-    IO.puts("\nProposed comments (pass the index to `arb review greenlight --select`):")
+    IO.puts("\nProposed comments (pass the index to `archeto review greenlight --select`):")
 
     comments
     |> Enum.with_index()

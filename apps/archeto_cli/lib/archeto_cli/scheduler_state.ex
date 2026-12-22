@@ -1,8 +1,8 @@
 defmodule ArchetoCli.SchedulerState do
   @moduledoc """
   Reads and renders the scheduler drain state (`GET /api/scheduler/status`,
-  bd-9fgg04 / #1903) for every CLI surface that shows it — `arb scheduler
-  status|wait`, `arb prime`, `arb server doctor` — so none of them word
+  bd-9fgg04 / #1903) for every CLI surface that shows it — `archeto scheduler
+  status|wait`, `archeto prime`, `archeto server doctor` — so none of them word
   "safe to restart" differently.
 
   The server decides the state (`Archeto.Board.Drain`); this module only
@@ -55,7 +55,7 @@ defmodule ArchetoCli.SchedulerState do
 
       "unknown" ->
         paused = if body["paused"], do: "paused", else: "running"
-        "#{paused} — drain state unknown (the server predates it); check `arb worker list`"
+        "#{paused} — drain state unknown (the server predates it); check `archeto worker list`"
     end
   end
 

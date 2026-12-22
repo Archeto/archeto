@@ -3,7 +3,7 @@ defmodule ArchetoCli.Cmd.InstallService.EnvFile do
   Reads and writes the data home's env file (`Archeto.Footprint.env_file/1`:
   `<arbiter_home>/archeto.env`, or the `wardmast.env` of an install the R5
   migrate script has not moved): secret + `PATH` capture for
-  `arb install-service`, and the idempotent key/value merge that lets a
+  `archeto install-service`, and the idempotent key/value merge that lets a
   managed key be rewritten in place without disturbing sibling keys or
   comments already in the file.
   """

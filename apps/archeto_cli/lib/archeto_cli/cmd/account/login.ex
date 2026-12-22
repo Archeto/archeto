@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Account.Login do
   @moduledoc """
-  `arb account login <ref>` (login relay 6/6, bd-bh50vs): drive the provider
+  `archeto account login <ref>` (login relay 6/6, bd-bh50vs): drive the provider
   CLI's own login for an account through the server's login relay.
 
   Starts the login (`POST /api/accounts/:ref/login`), polls it

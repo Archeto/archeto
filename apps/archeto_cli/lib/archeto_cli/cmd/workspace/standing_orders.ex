@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Workspace.StandingOrders do
   @moduledoc """
-  `arb workspace standing-order ls|add|rm` — workspace-global or
+  `archeto workspace standing-order ls|add|rm` — workspace-global or
   repo-scoped standing orders (`config.standing_orders` /
   `repo_paths.<repo>.standing_orders`).
   """

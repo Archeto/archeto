@@ -1,13 +1,13 @@
 defmodule ArchetoCli.Cmd.Message do
   @moduledoc """
-  `arb message <verb>` — the inter-agent message queue: mailboxes + the
+  `archeto message <verb>` — the inter-agent message queue: mailboxes + the
   coordinator's notification feed.
 
-      arb message inbox  [--all | read <id> | clear | <task-id>]
+      archeto message inbox  [--all | read <id> | clear | <task-id>]
                          the coordinator's mailbox (messages sent *up* the
                          chain); a `<task-id>` drains that task's unread
                          direction.
-      arb message send   <recipient> <body> [--subject ...] [--task bd-x]
+      archeto message send   <recipient> <body> [--subject ...] [--task bd-x]
                          [--kind notification|completion|failure|escalation|info]
                          (--directive is a deprecated alias for --task)
                          send a message up (or across) the chain. The recipient
@@ -17,13 +17,13 @@ defmodule ArchetoCli.Cmd.Message do
                          `ARB_WORKSPACE` is ignored for a task recipient). The `from` identity is set
                          by the server from your token; $ARB_FROM / "cli" only
                          applies to an unauthenticated call.
-      arb message notify [--limit N]
+      archeto message notify [--limit N]
                          the recent notification feed.
 
-  As a shorthand, `arb message <task-id> <text>` (no verb) sends a
+  As a shorthand, `archeto message <task-id> <text>` (no verb) sends a
   `:direction` from the coordinator down to a running worker — the worker
-  picks it up next time it runs `arb message inbox <task-id>`. The first word
-  must be an existing task: `arb message sned bd-1 hi` fails with "task sned
+  picks it up next time it runs `archeto message inbox <task-id>`. The first word
+  must be an existing task: `archeto message sned bd-1 hi` fails with "task sned
   not found" rather than posting to a mailbox called `sned`. The text is
   required and may not be empty.
   """
@@ -42,7 +42,7 @@ defmodule ArchetoCli.Cmd.Message do
       ["-h" | _] -> IO.puts(@moduledoc)
       # Shorthand: `arb message <task-id> <text>` → a coordinator direction.
       [task_id | [_ | _] = rest] -> direction(task_id, rest)
-      [_task_id] -> Output.die("message requires text: `arb message <task-id> <text>`")
+      [_task_id] -> Output.die("message requires text: `archeto message <task-id> <text>`")
       [] -> Output.die("message requires a subcommand", usage_hint())
     end
   end
@@ -61,7 +61,7 @@ defmodule ArchetoCli.Cmd.Message do
         send_msg(recipient, Enum.join(words, " "), opts, mode)
 
       [_recipient] ->
-        Output.die("message send requires a body: `arb message send <recipient> <body>`")
+        Output.die("message send requires a body: `archeto message send <recipient> <body>`")
 
       _ ->
         Output.die("message send requires: <recipient> <body>")
@@ -93,7 +93,7 @@ defmodule ArchetoCli.Cmd.Message do
   end
 
   defp warn_directive_deprecated do
-    IO.puts(:stderr, "arb: note: `--directive` is deprecated; use `--task`.")
+    IO.puts(:stderr, "archeto: note: `--directive` is deprecated; use `--task`.")
   end
 
   defp validate_kind(nil), do: {:ok, @default_kind}
@@ -139,7 +139,7 @@ defmodule ArchetoCli.Cmd.Message do
     text = words |> Output.drop_json() |> Enum.join(" ")
 
     if String.trim(text) == "" do
-      Output.die("message requires text: `arb message <task-id> <text>`")
+      Output.die("message requires text: `archeto message <task-id> <text>`")
     end
 
     body =

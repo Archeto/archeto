@@ -1,13 +1,13 @@
 defmodule ArchetoCli.Cmd.Install do
   @moduledoc """
-  `arb install <target>` — install Archeto's local artifacts.
+  `archeto install <target>` — install Archeto's local artifacts.
 
-      arb install cli       [--json]
-                            build and install the CLI escript to ~/.local/bin/arb.
-      arb install service   [--system] [--uninstall] [--json]
+      archeto install cli       [--json]
+                            build and install the CLI escript to ~/.local/bin/archeto.
+      archeto install service   [--system] [--uninstall] [--json]
                             install a systemd unit so the stack starts at boot
-                            (ExecStart=arb server start). --uninstall removes it.
-      arb install mcp       --migrate [--from wardmast] [--to archeto] [--project-dir DIR]... [--dry-run] [--json]
+                            (ExecStart=archeto server start). --uninstall removes it.
+      archeto install mcp       --migrate [--from wardmast] [--to archeto] [--project-dir DIR]... [--dry-run] [--json]
                             rename the MCP server in .mcp.json, Codex config.toml and
                             .claude allowlists (idempotent; --from archeto --to wardmast rolls back).
   """

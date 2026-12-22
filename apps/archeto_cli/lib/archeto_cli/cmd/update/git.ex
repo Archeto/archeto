@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Update.Git do
   @moduledoc """
-  Git + CLI-rebuild side of `arb update`'s deploy mode: branch/tree checks,
+  Git + CLI-rebuild side of `archeto update`'s deploy mode: branch/tree checks,
   `git pull --ff-only`, commit/diff inspection, and rebuilding the CLI
   escript when it changed.
   """
@@ -17,7 +17,7 @@ defmodule ArchetoCli.Cmd.Update.Git do
         unless branch == integration_branch do
           Output.die(
             "the checkout is on `#{branch}`, not the integration branch `#{integration_branch}`",
-            "`arb update` fast-forwards `#{integration_branch}`. " <>
+            "`archeto update` fast-forwards `#{integration_branch}`. " <>
               "Switch with `git checkout #{integration_branch}` first."
           )
         end
@@ -51,7 +51,7 @@ defmodule ArchetoCli.Cmd.Update.Git do
         else
           Output.die(
             "the working tree has uncommitted changes",
-            "Commit or stash them before `arb update`:\n" <> Enum.join(tracked, "\n")
+            "Commit or stash them before `archeto update`:\n" <> Enum.join(tracked, "\n")
           )
         end
 

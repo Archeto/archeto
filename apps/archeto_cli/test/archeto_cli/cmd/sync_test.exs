@@ -85,10 +85,10 @@ defmodule ArchetoCli.Cmd.SyncTest do
 
     {out, _err, 0} = capture(fn -> Sync.run(["--dry"]) end)
     assert out =~ "drift bd-d"
-    assert out =~ "arb ticket sync-upstream-close bd-d"
+    assert out =~ "archeto ticket sync-upstream-close bd-d"
 
     {out, _err, 0} = capture(fn -> Sync.run([]) end)
-    assert out =~ "arb ticket sync-upstream-close bd-d"
+    assert out =~ "archeto ticket sync-upstream-close bd-d"
   end
 
   test "a resync entry says what was pulled, held back, divergent or flagged" do

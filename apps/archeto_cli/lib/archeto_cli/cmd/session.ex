@@ -3,8 +3,8 @@ defmodule ArchetoCli.Cmd.Session do
   Coordinator-session fallback path (RFC §4.7,
   `docs/browser-hosted-coordinator-sessions.md`, bd-3qkbch phase 10):
 
-      arb session list                       list live wardmast-session-* (and legacy arb-session-*) scopes
-      arb session attach <id> [--read-only]  attach tmux directly (-r for read-only)
+      archeto session list                       list live wardmast-session-* (and legacy arb-session-*) scopes
+      archeto session attach <id> [--read-only]  attach tmux directly (-r for read-only)
 
   Deliberately reads systemd and tmux **directly**, never through the Phoenix
   API — the point of this command is to work when `wardmast.service` (and
@@ -55,8 +55,8 @@ defmodule ArchetoCli.Cmd.Session do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "arb: unknown session subcommand")
-    IO.puts(:stderr, "Run `arb session --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown session subcommand")
+    IO.puts(:stderr, "Run `archeto session --help` for usage.")
     Output.halt(2)
   end
 
@@ -143,7 +143,7 @@ defmodule ArchetoCli.Cmd.Session do
         unless File.exists?(socket) do
           Output.die(
             "no tmux socket at #{socket} for session #{id}",
-            "Run `arb session list` to see live sessions."
+            "Run `archeto session list` to see live sessions."
           )
         end
 
@@ -174,8 +174,8 @@ defmodule ArchetoCli.Cmd.Session do
 
       [] ->
         Output.die(
-          "arb session attach needs a session id",
-          "Run `arb session list` to see live sessions."
+          "archeto session attach needs a session id",
+          "Run `archeto session list` to see live sessions."
         )
     end
   end
@@ -205,7 +205,7 @@ defmodule ArchetoCli.Cmd.Session do
         Output.die(
           "no tmux socket for session #{id}",
           "Looked in #{Enum.join(SessionSockets.dirs(), ", ")}. " <>
-            "Run `arb session list` to see live sessions."
+            "Run `archeto session list` to see live sessions."
         )
 
       _ ->

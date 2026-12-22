@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.Backup do
   @moduledoc """
-  The database safety net around `arb server deploy`'s symlink swap.
+  The database safety net around `archeto server deploy`'s symlink swap.
 
   A release that adds migrations migrates the database on its own boot, so once
   it has booted the prior release can no longer be put back on that schema. The
@@ -10,7 +10,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Backup do
 
   ## Taking the snapshot
 
-  The arb escript carries no SQLite NIF, so the copy is made by the release
+  The archeto escript carries no SQLite NIF, so the copy is made by the release
   being deployed, through its own binary (`Archeto.Release.Backup`): an
   `eval` that runs `VACUUM INTO` on a normal connection (consistent against the
   live WAL-mode database) and `PRAGMA integrity_check` on the *copy*, exiting

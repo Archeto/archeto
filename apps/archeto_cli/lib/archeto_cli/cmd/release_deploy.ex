@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy do
   @moduledoc """
-  `arb server deploy [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force]
+  `archeto server deploy [--version vX.Y.Z] [--timeout SECONDS] [--json] [--force]
   [--allow-active-workers] [--this-host] [--no-self-update] [--app-update]` — deploy the Archeto server from a **GitHub Release** (the OTP release tarball
   published by `.github/workflows/release.yml`), rather than a `git pull` + Mix
   rebuild of a working checkout.
@@ -12,7 +12,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   host; `--this-host` deliberately waives the remote-target check for a first
   install on a fresh Linux host.
 
-  `arb server deploy --local <tarball|dir>` deploys a **locally built**
+  `archeto server deploy --local <tarball|dir>` deploys a **locally built**
   release instead — the tarball or unpacked `_build/prod/rel/arbiter`
   directory produced by `scripts/build-local-release.sh` from a fast-forwarded
   `main`. It shares every step below (unpack, atomic swap, restart,
@@ -26,7 +26,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   `--version` is a GitHub-flow-only option and is ignored when `--local` is
   given.
 
-  `arb server deploy --app-update` is the **desktop app's updater**: the same
+  `archeto server deploy --app-update` is the **desktop app's updater**: the same
   pipeline fed from a signed update manifest (`WARDMAST_UPDATE_FEED`, default the
   public GitHub Releases of `Archeto/archeto`) instead of an unauthenticated
   tarball. Nothing is unpacked until the manifest's Ed25519 signature (a key
@@ -44,7 +44,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   This is the production deploy path: the box that runs Archeto no longer needs
   a source checkout or a Mix/Elixir toolchain — only the prebuilt, self-contained
   OTP release. The legacy `git pull` deploy runs only on an explicit
-  `arb server deploy --git-pull` (see `ArchetoCli.Cmd.Update`); this command never
+  `archeto server deploy --git-pull` (see `ArchetoCli.Cmd.Update`); this command never
   falls back to it. The dashboard's "Update to vX.Y.Z" button launches this same
   command in its own systemd unit (`Archeto.Release.SelfDeploy`); see
   `docs/self-update.md`.
@@ -54,7 +54,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
     1. **Resolve the target release.** Query the GitHub Releases API for
        `latest` (or the tag named by `--version`). The `owner/repo` comes from
        `ArchetoCli.ReleaseRepo` — `ARB_RELEASE_REPO`, else the running server's
-       own release metadata, else the repo this arb was built from — and the
+       own release metadata, else the repo this archeto was built from — and the
        output names which; a `GITHUB_TOKEN`, if set, authenticates the request
        (required for private repos, and lifts the anonymous rate limit).
     2. **Download the asset + checksum.** Fetch `arbiter-<tag>-linux.tar.gz`
@@ -72,7 +72,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
        **Atomically swap** the `<data-home>/current` symlink to the new release
        (symlink-then-rename, so readers never observe a missing/partial link).
     6. **Restart + health-check.** Bounce the service (via the `Supervisor` backend: systemd when the
-       `wardmast.service` user unit is present, launchd on macOS) and poll `arb doctor` until
+       `wardmast.service` user unit is present, launchd on macOS) and poll `archeto doctor` until
        green. Migrations run *here*, inside the new release's own boot — see
        "Migration ordering" below.
     7. **Auto-rollback on failure.** If the stack does not come back green
@@ -92,7 +92,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
        fatal. Skipped by `--no-self-update` and for `--local`.
 
   Throughout, the deploy records itself in `<data-home>/deploy-status.json`
-  (`ArchetoCli.Cmd.ReleaseDeploy.Status`) — what `arb doctor`'s "last deploy"
+  (`ArchetoCli.Cmd.ReleaseDeploy.Status`) — what `archeto doctor`'s "last deploy"
   line and the dashboard banner read after the server restarts.
 
   ## Cold deploy (bd-5zvux5)
@@ -129,8 +129,8 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
   `ArchetoWeb.Endpoint` binds its port, and it is gated on
   `Archeto.SingleInstance.primary?/0` so only one node ever migrates. So the
   real ordering is **stop old → (new boots) migrate → serve**, with exactly one
-  writer at every instant, and it is the same path dev mode, `arb start`,
-  `arb restart` and `arb update` already take. The `Archeto.Release.migrate`
+  writer at every instant, and it is the same path dev mode, `archeto start`,
+  `archeto restart` and `archeto update` already take. The `Archeto.Release.migrate`
   eval remains available for an operator who wants to migrate by hand with the
   service stopped.
 
@@ -744,7 +744,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
       end
 
     skipped =
-      "\n\nThe matching `arb` CLI (#{ctx.tag}) was NOT installed: the server is not confirmed up."
+      "\n\nThe matching `archeto` CLI (#{ctx.tag}) was NOT installed: the server is not confirmed up."
 
     Restart.emit_down(ctx.mode, actions, rollback <> skipped)
   end
@@ -918,7 +918,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
     else
       "warning: #{length(pre_deploy_fails)} readiness-blocking health check(s) already " <>
         "failing before this deploy started (#{Enum.join(pre_deploy_fails, ", ")}). Run " <>
-        "`arb doctor` to investigate — if this deploy times out waiting for green, " <>
+        "`archeto doctor` to investigate — if this deploy times out waiting for green, " <>
         "that pre-existing condition, not release #{tag}, may be why."
     end
   end
@@ -1177,7 +1177,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy do
         log(
           "warning: `claude` not found on PATH (#{System.get_env("PATH", "")}). " <>
             "Worker spawns will fail. Add claude's directory to your shell PATH " <>
-            "and re-run `arb install service` to persist it."
+            "and re-run `archeto install service` to persist it."
         )
 
         false

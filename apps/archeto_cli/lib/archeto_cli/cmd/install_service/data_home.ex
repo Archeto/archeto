@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallService.DataHome do
   @moduledoc """
-  The data home `arb install service` pins into the service definition
+  The data home `archeto install service` pins into the service definition
   (bd-56wi24), resolved once per install so the wrapper script, the env file
   (`Archeto.Footprint.env_file/1`), the plist / unit and the server's
   database, pid and accounts all agree.
@@ -24,7 +24,7 @@ defmodule ArchetoCli.Cmd.InstallService.DataHome do
     4. `:default` — `ArchetoCli.LocalServer.default_install_home/0`, which is
        `Archeto.Env.data_home/0` (`$HOME/.archeto`, or the existing
        `~/.wardmast` of an install not yet migrated). Never a closed desktop
-       app's home: `arb server deploy` follows the same rule.
+       app's home: `archeto server deploy` follows the same rule.
 
   A **dev** (source checkout) install keeps `ARB_HOME` meaning the checkout and
   never copies it into the data home: the data home is `Archeto.Env.data_home/0`

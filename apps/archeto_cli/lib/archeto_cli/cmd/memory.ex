@@ -3,24 +3,24 @@ defmodule ArchetoCli.Cmd.Memory do
   The shared-memory operator surface (P-25): the promotion queue, quarantine
   and transcript distillation, over `/api/memory/*`.
 
-      arb memory pending [--state pending|rejected]
+      archeto memory pending [--state pending|rejected]
                                         — candidates sessions wrote for the
                                           shared layer (default: the queue)
-      arb memory diff <id>              — one candidate in full: its diff
+      archeto memory diff <id>              — one candidate in full: its diff
                                           against the shared memory it would
                                           replace, and what promoting it would
                                           verify
-      arb memory apply <id> [--overwrite]
+      archeto memory apply <id> [--overwrite]
                                         — promote a candidate into the shared
                                           layer every future session mounts
-      arb memory reject <id> --reason "..."
+      archeto memory reject <id> --reason "..."
                                         — reject it (kept, with the reason)
-      arb memory quarantine             — memories the staleness checker pulled
+      archeto memory quarantine             — memories the staleness checker pulled
                                           out of service, with why
-      arb memory restore <name> [--reanchor]
+      archeto memory restore <name> [--reanchor]
                                         — re-verify a quarantined memory and
                                           serve it again if nothing is stale
-      arb memory distill <session-id> [--max-bytes N] [--from-turn N]
+      archeto memory distill <session-id> [--max-bytes N] [--from-turn N]
                                         [--max-candidates N] [--max-cost-usd X]
                                         — propose candidates from an ended
                                           session's archived transcript (one
@@ -31,7 +31,7 @@ defmodule ArchetoCli.Cmd.Memory do
   `<id>` is `<session-id>/<file>.md`, exactly as `pending` prints it.
 
   Operator only: every route needs a token minted over the operator socket,
-  which `arb` does for you from your own shell. A coordinator session's token
+  which `archeto` does for you from your own shell. A coordinator session's token
   is refused, reads included.
   """
 
@@ -53,7 +53,7 @@ defmodule ArchetoCli.Cmd.Memory do
       IO.puts(@moduledoc)
     else
       {opts, rest, mode} = ArgParser.parse(argv, command: "archeto memory", switches: @switches)
-      Workspace.reject_flag!("arb memory (the memory layer is installation-wide)")
+      Workspace.reject_flag!("archeto memory (the memory layer is installation-wide)")
 
       dispatch(rest, opts, mode)
     end
@@ -70,8 +70,8 @@ defmodule ArchetoCli.Cmd.Memory do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "arb: unknown memory subcommand")
-    IO.puts(:stderr, "Run `arb memory --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown memory subcommand")
+    IO.puts(:stderr, "Run `archeto memory --help` for usage.")
     Output.halt(2)
   end
 
@@ -94,7 +94,7 @@ defmodule ArchetoCli.Cmd.Memory do
   end
 
   defp diff(args, mode) do
-    id = one_arg!(args, "arb memory diff <id>", "id")
+    id = one_arg!(args, "archeto memory diff <id>", "id")
 
     with_body(Client.get("/api/memory/pending/diff", id: id), mode, fn body ->
       IO.puts("Candidate #{body["id"]}")
@@ -114,7 +114,7 @@ defmodule ArchetoCli.Cmd.Memory do
   end
 
   defp apply_candidate(args, opts, mode) do
-    id = one_arg!(args, "arb memory apply <id>", "id")
+    id = one_arg!(args, "archeto memory apply <id>", "id")
     body = %{id: id, overwrite: opts[:overwrite] || false}
 
     with_body(Client.post("/api/memory/pending/apply", body), mode, fn resp ->
@@ -124,12 +124,12 @@ defmodule ArchetoCli.Cmd.Memory do
   end
 
   defp reject(args, opts, mode) do
-    id = one_arg!(args, "arb memory reject <id> --reason \"...\"", "id")
+    id = one_arg!(args, "archeto memory reject <id> --reason \"...\"", "id")
 
     reason =
       opts[:reason] ||
         Output.die(
-          "arb memory reject needs --reason \"...\"",
+          "archeto memory reject needs --reason \"...\"",
           "Say why, so the audit trail does."
         )
 
@@ -160,7 +160,7 @@ defmodule ArchetoCli.Cmd.Memory do
   end
 
   defp restore(args, opts, mode) do
-    name = one_arg!(args, "arb memory restore <name>", "name")
+    name = one_arg!(args, "archeto memory restore <name>", "name")
     body = %{name: name, reanchor: opts[:reanchor] || false}
 
     with_body(Client.post("/api/memory/quarantine/restore", body), mode, fn resp ->
@@ -170,7 +170,7 @@ defmodule ArchetoCli.Cmd.Memory do
   end
 
   defp distill(args, opts, mode) do
-    session_id = one_arg!(args, "arb memory distill <session-id>", "session id")
+    session_id = one_arg!(args, "archeto memory distill <session-id>", "session id")
 
     body =
       Enum.reduce(
@@ -195,7 +195,7 @@ defmodule ArchetoCli.Cmd.Memory do
       end
 
       print_cost(resp["cost"])
-      if candidates != [], do: IO.puts("Review them with `arb memory pending`.")
+      if candidates != [], do: IO.puts("Review them with `archeto memory pending`.")
     end)
   end
 
@@ -208,7 +208,7 @@ defmodule ArchetoCli.Cmd.Memory do
   defp one_arg!([value], _usage, _what), do: value
 
   defp one_arg!(_args, usage, what),
-    do: Output.die("#{usage} needs exactly one #{what}", "Run `arb memory --help` for usage.")
+    do: Output.die("#{usage} needs exactly one #{what}", "Run `archeto memory --help` for usage.")
 
   defp print_candidate(c) do
     replaces = if c["replaces_shared"], do: "  (replaces shared)", else: ""

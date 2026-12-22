@@ -97,7 +97,7 @@ defmodule ArchetoCli.Cmd.ClaimTest do
 
     {out, _err, code} = capture(fn -> Claim.run(["43", "--repo", "arbiter"]) end)
     assert code == 0
-    assert out =~ "arb dispatch bd-abc arbiter"
+    assert out =~ "archeto dispatch bd-abc arbiter"
   end
 
   test "--repo forwards as repo in the POST body" do

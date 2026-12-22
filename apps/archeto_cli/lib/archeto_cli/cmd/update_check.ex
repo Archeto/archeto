@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.UpdateCheck do
   @moduledoc """
-  `arb server update-check [--json]` — ask the server to check GitHub for a newer
+  `archeto server update-check [--json]` — ask the server to check GitHub for a newer
   release now (the same action as the dashboard's "Check for updates" button and
   the `update_check` MCP tool).
 
