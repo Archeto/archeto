@@ -7,7 +7,9 @@ defmodule Archeto.Worker.RunReferences do
   A fresh implementer dispatch resolves the ticket's effective references
   (`Archeto.Tasks.ReferenceRepos`) and records the pinned commits on the ticket
   (`review_gate_state["reference_refs"]`) and on the run. Reviewers, fix rounds
-  and resumes read the pinned commits back and never look at the ref again.
+  and resumes read the pinned commits back and never look at the ref again. A
+  ReviewGate that no dispatch pinned anything for resolves them once itself
+  (`ensure_pinned/1`).
   """
 
   alias Archeto.Tasks.Issue
@@ -86,6 +88,24 @@ defmodule Archeto.Worker.RunReferences do
     end
 
     :ok
+  end
+
+  @doc """
+  Pin the references of `task_id`'s ticket when nothing has: resolve them once
+  and record them, for a ReviewGate opened with no authoring run
+  (`Worker.complete_without_author/2`). Pins already there are kept, and a
+  ticket that cannot be read is left alone.
+  """
+  @spec ensure_pinned(String.t()) :: :ok | {:error, term()}
+  def ensure_pinned(task_id) do
+    base = ReviewGate.base_task_id(task_id)
+
+    with [] <- pinned(base),
+         {:ok, task} <- Ash.get(Issue, base) do
+      with {:ok, mounts} <- resolve(task), do: record(base, mounts)
+    else
+      _ -> :ok
+    end
   end
 
   @doc """

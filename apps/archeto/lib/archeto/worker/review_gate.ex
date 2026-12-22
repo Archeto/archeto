@@ -1611,6 +1611,26 @@ defmodule Archeto.Worker.ReviewGate do
       do: state |> resume_rereview_pass() |> continue_reply()
 
   def handle_continue(:spawn_reviewer, state) do
+    # bd-6hu632: a gate no authoring run pinned references for
+    # (`Worker.complete_without_author/2`) pins them here, before any pass — a
+    # conflict or red-CI implementer included — is placed or spawned.
+    case RunReferences.ensure_pinned(state.task_id) do
+      :ok ->
+        open_gate(state)
+
+      {:error, reason} ->
+        message = reference_failure_message(reason)
+        Logger.warning("ReviewGate: task=#{state.task_id} #{message}")
+        escalate_pre_review(state, message, :reviewer_failed)
+    end
+  end
+
+  defp reference_failure_message(reason) do
+    "ReviewGate could not pin the ticket's reference repos, so no pass was run: " <>
+      (ReferenceMounts.error_message(reason) || inspect(reason))
+  end
+
+  defp open_gate(state) do
     # bd-ased52 / bd-8slhrb: check the branch against its target BEFORE anything
     # else. The reviewer diffs against merge-base(HEAD, origin/<target>), so a
     # merely-behind branch is reviewed as is (no merge commit, no push, no CI
@@ -9506,6 +9526,7 @@ defmodule Archeto.Worker.ReviewGate do
     |> put_placed_node(state)
     |> Map.merge(ProviderRouting.run_meta(decision))
     |> put_guardrail_decision(state, load_workspace(state.workspace_id), provider, :implementer)
+    |> RunReferences.put_meta(state.task_id)
   end
 
   # The fix round runs the repo's pre-push recipe (`worker.pre_push_checks`) before it

@@ -5,13 +5,23 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
   """
   use Archeto.DataCase, async: false
 
+  require Ash.Query
+
+  import ExUnit.CaptureLog
+  import Archeto.LifecycleFixtures, only: [put_state!: 2]
+
   alias Archeto.Tasks.{Issue, PullRequest, Workspace}
-  alias Archeto.Test.{GitFixture, ResumeSlotFixture}
+  alias Archeto.Test.{GitFixture, ResumeSlotFixture, Timing}
+  alias Archeto.Worker
+  alias Archeto.Worker.{ClaudeSession, PrivateClone}
   alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.ReviewGate
   alias Archeto.Worker.RunReferences
+  alias Archeto.Workers.Run
 
   @repo ResumeSlotFixture.repo()
+  @two_rounds Path.expand("../../fixtures/review_two_rounds.sh", __DIR__)
+  @revise_hang Path.expand("../../fixtures/revise_hang.sh", __DIR__)
 
   setup do
     sandbox = ResumeSlotFixture.setup_repo!()
@@ -44,7 +54,7 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
       for suffix <- ["#r1", "#impl1"], do: ReferenceMounts.remove(task.id <> suffix)
     end)
 
-    {:ok, ws: ws, task: task, origin: origin, worktree: sandbox.repo}
+    {:ok, ws: ws, task: task, origin: origin, worktree: sandbox.repo, sandbox: sandbox}
   end
 
   # What a fresh dispatch leaves on the ticket.
@@ -151,4 +161,164 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
 
     assert [%{sha: ^sha}] = RunReferences.pinned(ctx.task.id <> "#r2")
   end
+
+  # A running gate, with real session options (so the passes' mounts are really
+  # built) and the agent's argv swapped for a fixture script.
+  describe "a running gate" do
+    setup ctx do
+      branch = "feature/rg-refs"
+      Archeto.TestSandbox.seed_branch!(ctx.sandbox, branch)
+      {:ok, wt} = PrivateClone.attach(ctx.worktree, branch, "main")
+
+      {:ok, branch: branch, wt: wt, task: put_state!(ctx.task, :active)}
+    end
+
+    test "the fix round's run records the pins and removes its mounts when it ends", ctx do
+      sha = pin!(ctx.task)
+      marker = Path.join(ctx.sandbox.root, "review-marker")
+      gate = start_gate(ctx, [[@two_rounds, marker, ctx.branch], [@revise_hang]])
+
+      assert_receive {:session, 0, _reviewer}, Timing.scale(15_000)
+      assert_receive {:session, 1, _implementer}, Timing.scale(15_000)
+      %{current_id: impl_id} = wait_for_pass(gate, "#impl1")
+      dir = ReferenceMounts.scope_dir(impl_id)
+      on_exit(fn -> ReferenceMounts.remove(impl_id) end)
+
+      assert File.dir?(dir)
+      assert [%{reference_refs: [%{"sha" => ^sha}]}] = runs(impl_id)
+
+      stop_gate(gate)
+      stop_pass(impl_id)
+      refute File.exists?(dir)
+    end
+
+    test "with no dispatch before it, pins once for the ticket and the reviewer's run", ctx do
+      gate = start_gate(ctx, [[@revise_hang]])
+
+      assert_receive {:session, 0, opts}, Timing.scale(15_000)
+      %{current_id: review_id} = wait_for_pass(gate, "#review")
+      on_exit(fn -> ReferenceMounts.remove(review_id) end)
+
+      assert [%{sha: sha}] = RunReferences.pinned(ctx.task.id)
+      assert [%{reference_refs: [%{"sha" => ^sha}]}] = runs(review_id)
+
+      dir = Path.join(ReferenceMounts.scope_dir(review_id), "0-specs")
+      assert File.read!(Path.join(dir, "plans/a.md")) == "plan\n"
+      assert opts[:prompt] =~ dir
+
+      stop_gate(gate)
+      stop_pass(review_id)
+    end
+
+    test "parks without running a pass when the references cannot be resolved", ctx do
+      Ash.update!(Ash.get!(Issue, ctx.task.id), %{
+        reference_repos: [%{"repo" => "specs", "ref" => "no-such-branch"}]
+      })
+
+      log =
+        capture_log(fn ->
+          gate = start_gate(ctx, [])
+          ref = Process.monitor(gate)
+          assert_receive {:DOWN, ^ref, :process, ^gate, _}, Timing.scale(15_000)
+        end)
+
+      refute_received {:session, _, _}
+      assert Ash.get!(Issue, ctx.task.id).attention_cause == :reviewer_failed
+      assert log =~ "could not fetch the reference repo"
+    end
+
+    test "with no dispatch before it, refuses to place the reviewer on a node", ctx do
+      Ash.update!(Ash.get!(Workspace, ctx.ws.id), %{
+        config: %{
+          "repo_paths" => ctx.ws.config["repo_paths"],
+          "worker" => %{"placement" => "prefer_remote"},
+          "agent" => %{
+            "security" => %{"repos" => %{@repo => %{"sandbox" => %{"backend" => "podman"}}}}
+          }
+        }
+      })
+
+      node = %{
+        id: "node-a",
+        name: "a",
+        state: :online,
+        health: :ready,
+        labels: [],
+        workspace_ids: [],
+        live: 0,
+        max: 2
+      }
+
+      log =
+        capture_log(fn ->
+          gate = start_gate(ctx, [], placement_opts: [nodes: [node], remote_available?: true])
+          ref = Process.monitor(gate)
+          assert_receive {:DOWN, ^ref, :process, ^gate, _}, Timing.scale(15_000)
+        end)
+
+      refute_received {:session, _, _}
+      assert log =~ "reference_remote_unsupported"
+    end
+  end
+
+  # `commands` are the argv of the gate's sessions, in the order they start; each
+  # start reports `{:session, n, opts}` to the test.
+  defp start_gate(ctx, commands, extra \\ []) do
+    test = self()
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    start = fn opts ->
+      n = Agent.get_and_update(counter, &{&1, &1 + 1})
+      send(test, {:session, n, opts})
+
+      ClaudeSession.start(Keyword.put(opts, :command, Enum.at(commands, n, [@revise_hang])))
+    end
+
+    {:ok, gate} =
+      ReviewGate.start(
+        [
+          author: nil,
+          task_id: ctx.task.id,
+          workspace_id: ctx.ws.id,
+          repo: @repo,
+          worktree_path: ctx.wt,
+          branch: ctx.branch,
+          target_branch: "main",
+          timeout_ms: 30_000,
+          rounds: 2,
+          session_start: start
+        ] ++ extra
+      )
+
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(gate, :normal) end)
+    gate
+  end
+
+  # The gate's state once the pass whose id holds `marker` is up: the gate is
+  # busy while it starts one, so the state read after is the one it left.
+  defp wait_for_pass(gate, marker) do
+    state = :sys.get_state(gate)
+    assert state.current_id =~ marker
+    state
+  end
+
+  defp stop_gate(gate) do
+    ref = Process.monitor(gate)
+    GenServer.stop(gate, :normal)
+    assert_receive {:DOWN, ^ref, :process, ^gate, _}, Timing.scale(5_000)
+  end
+
+  defp stop_pass(id) do
+    case Worker.whereis(id) do
+      nil ->
+        :ok
+
+      pid ->
+        ref = Process.monitor(pid)
+        Worker.stop(pid, :normal)
+        assert_receive {:DOWN, ^ref, :process, ^pid, _}, Timing.scale(5_000)
+    end
+  end
+
+  defp runs(id), do: Run |> Ash.Query.filter(task_id == ^id) |> Ash.read!()
 end
