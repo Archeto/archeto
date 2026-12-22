@@ -359,3 +359,8 @@ warning when the shell gave no answer.
   `launchctl print gui/$(id -u)/com.archeto.server`.
 - Tools not found: re-run `arb install service` from a shell where they are on
   `PATH`.
+- `operator proof refused: peer credentials are unavailable on this platform`:
+  the running server predates the macOS operator proof (it asks for Linux's
+  `SO_PEERCRED`), so it cannot mint a token on a Mac. Upgrade the server with
+  the manual steps under [Upgrade](#upgrade), which need no token, then run
+  `archeto mcp token mint` again.
