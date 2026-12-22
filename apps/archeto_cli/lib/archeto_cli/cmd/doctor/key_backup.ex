@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.KeyBackup do
   @moduledoc """
-  `arb server doctor`'s "key backup" check: has the operator recorded a backup of
+  `archeto server doctor`'s "key backup" check: has the operator recorded a backup of
   the Cloak key?
 
   Losing the Cloak key makes every stored secret unreadable, so an install with no

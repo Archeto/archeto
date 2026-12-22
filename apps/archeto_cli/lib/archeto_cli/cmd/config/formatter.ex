@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Config.Formatter do
   @moduledoc """
-  Text/JSON rendering for `arb config get`, `overview`, `set`, and `unset`.
+  Text/JSON rendering for `archeto config get`, `overview`, `set`, and `unset`.
   """
 
   alias ArchetoCli.Cmd.Config.Value

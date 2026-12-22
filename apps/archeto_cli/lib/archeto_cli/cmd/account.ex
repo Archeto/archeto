@@ -1,21 +1,21 @@
 defmodule ArchetoCli.Cmd.Account do
   @moduledoc """
-  `arb account <verb>` — provider accounts (P11, `docs/provider-account-design.md`
+  `archeto account <verb>` — provider accounts (P11, `docs/provider-account-design.md`
   §2.5). An account is the identity a Claude/Codex/Antigravity
   credential, quota snapshot and concurrency ceiling all hang off (§2.4) — it
   survives credential rotation because none of them ever point at the
   credential itself.
 
-      arb account list                              [--provider claude|codex|antigravity|grok]
+      archeto account list                              [--provider claude|codex|antigravity|grok]
                                      [--include-merged] [--include-deleted]
                                      By default merged-away and deleted
                                      accounts are hidden; pass --include-merged
                                      / --include-deleted to see them too.
-      arb account show   <ref>
+      archeto account show   <ref>
                                      <ref> is a uuid, "provider:slug", or a
                                      bare slug (only unambiguous if no other
                                      provider shares it)
-      arb account create <provider> <slug> [--label ...] [--plan ...]
+      archeto account create <provider> <slug> [--label ...] [--plan ...]
                                      [--max-concurrent N] [--disable]
                                      [--budget-split queue|fair]
                                      [--provider-account-ref ID]
@@ -26,7 +26,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      The quota flags are validated by the same
                                      rules as `set`; a bad value creates
                                      nothing.
-      arb account set    <ref> [--label TEXT] [--plan TEXT]
+      archeto account set    <ref> [--label TEXT] [--plan TEXT]
                                      [--enable | --disable]
                                      [--max-concurrent N|none]
                                      [--budget-split queue|fair]
@@ -99,7 +99,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      At least one flag is required. The whole
                                      edit is one write: a bad value changes
                                      nothing.
-      arb account attach <workspace> <provider> <ref> [--share N] [--weight N]
+      archeto account attach <workspace> <provider> <ref> [--share N] [--weight N]
                                      Points a workspace (name or id; with
                                      `-w`/ARB_WORKSPACE the workspace may be
                                      left out) at an account for a provider —
@@ -115,12 +115,12 @@ defmodule ArchetoCli.Cmd.Account do
                                      `--weight N` (positive, default 1) is its
                                      fair-share weight; it has no effect until
                                      the account is `--budget-split fair`.
-      arb account detach <workspace> <ref>
+      archeto account detach <workspace> <ref>
                                      Removes that workspace's link to the
                                      account (name or id; `-w` may stand in
                                      for the workspace). Other workspaces
                                      stay attached.
-      arb account rotate <ref> --kind oauth_token|api_key|cli_credentials_file
+      archeto account rotate <ref> --kind oauth_token|api_key|cli_credentials_file
                                      --env-var VAR (--secret VALUE | --secret-file PATH | -)
                                      [--scopes a,b]
                                      Inserts a new active credential and
@@ -129,7 +129,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      rotation (§11) — the secret is never
                                      printed or logged, by this command or any
                                      other.
-      arb account rotate <ref> --kind cli_credentials_path --secret DIR
+      archeto account rotate <ref> --kind cli_credentials_path --secret DIR
                                      Points the quota poller at a dedicated
                                      Claude grant by location (bd-b632tz):
                                      DIR is a CLAUDE_CONFIG_DIR logged in with
@@ -139,7 +139,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      token each poll and has the CLI refresh
                                      it. --env-var defaults to
                                      CLAUDE_CONFIG_DIR.
-      arb account rotate <ref> --kind cli_credentials_grant
+      archeto account rotate <ref> --kind cli_credentials_grant
                                      --secret-file DIR/.credentials.json
                                      The same dedicated Claude grant stored by
                                      content (bd-832hdm), for a server with no
@@ -150,7 +150,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      when the server cannot see DIR; storing
                                      one retires the other. --env-var defaults
                                      to CLAUDE_CONFIG_DIR.
-      arb account rotate <ref> --kind codex_auth_json --secret-file ~/.codex/auth.json
+      archeto account rotate <ref> --kind codex_auth_json --secret-file ~/.codex/auth.json
                                      (or - for stdin; never --secret)
                                      A codex account's ChatGPT login
                                      (bd-d6gt2i): the whole auth.json, stored
@@ -161,7 +161,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      compare-and-swap. Run it once on an
                                      existing auth.json to migrate; hosts that
                                      have not keep using the file.
-      arb account rotate <ref> --kind service_account --secret-file KEY.json
+      archeto account rotate <ref> --kind service_account --secret-file KEY.json
                                      (or - for stdin; never --secret)
                                      An antigravity account's Google Cloud
                                      service-account JSON key (bd-b2t0kw):
@@ -172,7 +172,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      names (the default --env-var), never as
                                      a value. See
                                      #{ArchetoCli.Version.doc_url("docs/agy-service-account-runbook.md")}
-      arb account merge  <from-ref> --into <into-ref>
+      archeto account merge  <from-ref> --into <into-ref>
                                      Re-points usage_events, provider_credentials
                                      and workspace_provider_accounts from
                                      <from-ref> to <into-ref>, collapses the
@@ -180,11 +180,11 @@ defmodule ArchetoCli.Cmd.Account do
                                      <from-ref> (merged_into_id set). All-or-
                                      nothing (§2.5) — the operationally
                                      critical command in this design.
-      arb account delete <ref>       [--detach] [--hard]
+      archeto account delete <ref>       [--detach] [--hard]
                                      Soft-deletes by default: hidden from
-                                     `arb account list` and every account
+                                     `archeto account list` and every account
                                      picker, but the row and its usage_events
-                                     attribution are kept (`arb usage --by
+                                     attribution are kept (`archeto usage --by
                                      account` still resolves it). Every
                                      active credential is retired first,
                                      never printed. Refused, with a reason,
@@ -199,7 +199,7 @@ defmodule ArchetoCli.Cmd.Account do
                                      with no usage rows and no credentials,
                                      ever.
 
-      arb account login  <ref>       Log the account in through the provider
+      archeto account login  <ref>       Log the account in through the provider
                                      CLI's own login, run by the server in a
                                      hidden tmux session (login relay). Prints
                                      the sign-in URL (and a device code when
@@ -554,7 +554,7 @@ defmodule ArchetoCli.Cmd.Account do
     unsets = unset_keys!(opts)
 
     if create_opts[:create] && unsets != [] do
-      Output.die("--unset only applies to `arb account set`")
+      Output.die("--unset only applies to `archeto account set`")
     end
 
     given =
@@ -602,7 +602,7 @@ defmodule ArchetoCli.Cmd.Account do
     unsets = unset_endpoint_keys!(opts)
 
     if create_opts[:create] && unsets != [] do
-      Output.die("--unset-endpoint only applies to `arb account set`")
+      Output.die("--unset-endpoint only applies to `archeto account set`")
     end
 
     given =

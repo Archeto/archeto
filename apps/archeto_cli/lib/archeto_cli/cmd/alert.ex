@@ -2,7 +2,7 @@ defmodule ArchetoCli.Cmd.Alert do
   @moduledoc """
   System alerts (bd-7gt8rm):
 
-      arb alert list [--kind K] [-w WORKSPACE]
+      archeto alert list [--kind K] [-w WORKSPACE]
                                         — the active alerts, oldest first
 
   A system alert is a problem with the installation rather than a ticket: an
@@ -35,8 +35,8 @@ defmodule ArchetoCli.Cmd.Alert do
 
   @spec unknown() :: no_return()
   defp unknown do
-    IO.puts(:stderr, "arb: unknown alert subcommand")
-    IO.puts(:stderr, "Run `arb alert --help` for usage.")
+    IO.puts(:stderr, "archeto: unknown alert subcommand")
+    IO.puts(:stderr, "Run `archeto alert --help` for usage.")
     Output.halt(2)
   end
 

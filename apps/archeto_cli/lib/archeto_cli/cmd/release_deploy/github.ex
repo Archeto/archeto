@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.Github do
   @moduledoc """
-  GitHub Releases API access for `arb server deploy`: resolving a release
+  GitHub Releases API access for `archeto server deploy`: resolving a release
   (`latest` or a specific tag), locating its tarball + checksum assets, and
   downloading + verifying them.
   """
@@ -22,7 +22,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Github do
       :error ->
         Output.die(
           "could not determine which GitHub repo publishes Archeto releases",
-          "Set ARB_RELEASE_REPO=owner/repo, or deploy a release-built arb (it carries its own " <>
+          "Set ARB_RELEASE_REPO=owner/repo, or deploy a release-built archeto (it carries its own " <>
             "repo), or pass --git-pull to deploy a source checkout the legacy way."
         )
     end

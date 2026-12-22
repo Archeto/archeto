@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Demote do
   @moduledoc """
-  `arb ticket demote <id> [<id> ...] [--stdin]` — demote tasks from Ready to Backlog.
+  `archeto ticket demote <id> [<id> ...] [--stdin]` — demote tasks from Ready to Backlog.
 
   Wraps `POST /api/issues/:id/demote`, which runs the `:return_to_backlog` action:
   the `demote` transition (state `queued` | `active` | `merging` → `backlog`).

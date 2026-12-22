@@ -1,7 +1,7 @@
 defmodule ArchetoCli.PermissionFlags do
   @moduledoc """
-  The per-ticket permission flags (bd-54m4vv, G12), shared by `arb ticket
-  create` and `arb ticket update`:
+  The per-ticket permission flags (bd-54m4vv, G12), shared by `archeto ticket
+  create` and `archeto ticket update`:
 
     * `--permission <p>` — declare a permission (`network:<host>[:<port>]`,
       `tracker_write`, `secrets:<name>`, `prod_read`, `prod_ssh`, `phi_data`, `research_read`;

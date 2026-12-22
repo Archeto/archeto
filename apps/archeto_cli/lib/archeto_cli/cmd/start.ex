@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Start do
   @moduledoc """
-  `arb start [--timeout SECONDS] [--json]` — boot the Archeto stack if it's down.
+  `archeto start [--timeout SECONDS] [--json]` — boot the Archeto stack if it's down.
 
   A convenience for the common "I just want to work" moment: start Phoenix
   without remembering the exact invocation.
@@ -12,7 +12,7 @@ defmodule ArchetoCli.Cmd.Start do
        the stack is up — print status and exit 0 without touching anything.
     2. **Start Phoenix.** Spawn `mix phx.server` detached (via `nohup`, output
        redirected to a log file) so it outlives this short-lived CLI process.
-    3. **Wait for green.** Poll `arb doctor` until every check passes (or the
+    3. **Wait for green.** Poll `archeto doctor` until every check passes (or the
        timeout elapses), then print the status report.
 
   ## Project root
@@ -22,7 +22,7 @@ defmodule ArchetoCli.Cmd.Start do
 
     1. `ARB_HOME` — explicit override.
     2. The umbrella inferred from the running escript's path (build-tree only).
-    3. The path recorded by `arb install-service` at `~/.config/archeto/home`
+    3. The path recorded by `archeto install-service` at `~/.config/archeto/home`
        (or an un-migrated `~/.config/wardmast/home`).
     4. A walk up from the current directory looking for `mix.exs`.
 
@@ -97,7 +97,7 @@ defmodule ArchetoCli.Cmd.Start do
         :error ->
           Output.die(
             "could not locate the Archeto project root (no mix.exs found walking up from cwd)",
-            "Set ARB_HOME to your Archeto checkout, or run `arb start` from inside it."
+            "Set ARB_HOME to your Archeto checkout, or run `archeto start` from inside it."
           )
       end
 

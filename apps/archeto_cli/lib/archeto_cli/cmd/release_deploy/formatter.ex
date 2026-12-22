@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
   @moduledoc """
-  Text/JSON rendering for `arb server deploy` outcomes: already-current,
+  Text/JSON rendering for `archeto server deploy` outcomes: already-current,
   deployed, timed-out rollback, and post-restart version-mismatch rollback.
   """
 
@@ -327,7 +327,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
     #{bullets(crossed)}
 
     Stop the service yourself (`#{Supervisor.impl().stop_cmd()}`), restore the backup \
-    recorded above over the database, then `arb server deploy --version #{prior_tag} --force`.\
+    recorded above over the database, then `archeto server deploy --version #{prior_tag} --force`.\
     """
   end
 
@@ -353,10 +353,10 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
     so `current` has been left pointing at #{tag}.
 
     Your options:
-      * fix forward — deploy a newer release (`arb server deploy`); or
+      * fix forward — deploy a newer release (`archeto server deploy`); or
       * roll the schema back first with \
     `bin/archeto eval "Archeto.Release.rollback(Archeto.Repo, <version>)"`, then \
-    `arb server deploy --version #{prior_tag} --force`; or
+    `archeto server deploy --version #{prior_tag} --force`; or
       * accept a mixed-schema rollback: re-run this deploy with \
     --allow-cross-migration-rollback.\
     """
@@ -373,9 +373,9 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.Formatter do
     `current` has been left pointing at #{tag}.
 
     Your options:
-      * fix forward — deploy a newer release (`arb server deploy`); or
+      * fix forward — deploy a newer release (`archeto server deploy`); or
       * compare the two releases' priv/repo/migrations by hand, then roll back \
-    explicitly with `arb server deploy --version #{prior_tag} --force`; or
+    explicitly with `archeto server deploy --version #{prior_tag} --force`; or
       * accept the risk: re-run this deploy with --allow-cross-migration-rollback.\
     """
   end

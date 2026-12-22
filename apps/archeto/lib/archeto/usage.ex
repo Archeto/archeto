@@ -124,6 +124,9 @@ defmodule Archeto.Usage do
   # validation, same as every other caller.
   @deprecated_by %{campaign: :epic, account: :provider_account}
 
+  # Raw input string => grouping atom, for `parse_by/1`.
+  @by_strings Map.new(@valid_by ++ Map.keys(@deprecated_by), &{Atom.to_string(&1), &1})
+
   # bd-5cevwg: the columns a rollup reads, and nothing else. This used to be
   # a full-row `Ash.read!(Event)` — every column, the `raw` JSON blob
   # included, decoded and cast per row — which took ~1s per call on a
@@ -449,6 +452,19 @@ defmodule Archeto.Usage do
   """
   @spec acceptable_groupings() :: [atom()]
   def acceptable_groupings, do: @valid_by ++ Map.keys(@deprecated_by)
+
+  @doc """
+  Parse a raw `by` string (REST param, MCP argument) into one of
+  `acceptable_groupings/0`, or `:error`. A deprecated alias is returned as
+  given; `normalize_by/1` maps it to its canonical grouping.
+
+  Looks the string up in an explicit table rather than using
+  `String.to_existing_atom/1`: an alias atom such as `:campaign` exists only
+  once this module has been loaded, so that conversion depended on what had
+  run before it.
+  """
+  @spec parse_by(term()) :: {:ok, atom()} | :error
+  def parse_by(raw), do: Map.fetch(@by_strings, raw)
 
   @doc "Normalize a deprecated alias (e.g. `:campaign`) to its canonical grouping."
   @spec normalize_by(atom()) :: group_by()

@@ -123,6 +123,14 @@ defmodule Archeto.Worker.ReviewGate do
     * **anything else** (a hunk that is neither the target's nor inside a
       conflicted region, a fix commit, git unable to say) — the ordinary review.
 
+  The ticket's review baseline comes first (bd-f4zkbs): the head a standing
+  ruling or APPROVE names (`Archeto.ReviewGate.BaselineCarry.standing_head/1`),
+  which a carry across a sync moves without writing a coverage row. A head that
+  is it, or that `Archeto.Mergers.SyncProof` proves is it synced with the
+  target (`Archeto.ReviewGate.CarriedBaseline.settle/1`), is covered with no
+  round and the decision is carried; any other head is classified against it
+  ahead of the ledger's heads.
+
   `Archeto.Reviews.ConflictReview` counts all of it (`review_gate_rounds_list`
   reports the counts); `review_gate.conflict_review: false` turns the path off
   for a workspace.
@@ -233,6 +241,8 @@ defmodule Archeto.Worker.ReviewGate do
   alias Archeto.Nodes.Placement
   alias Archeto.Nodes.Refusal
   alias Archeto.Nodes.Refusal
+  alias Archeto.ReviewGate.BaselineCarry
+  alias Archeto.ReviewGate.CarriedBaseline
   alias Archeto.ReviewGate.Round
   alias Archeto.Reviews.Checkout
   alias Archeto.Reviews.ConflictResolution
@@ -620,7 +630,7 @@ defmodule Archeto.Worker.ReviewGate do
   # bd-bbep5l: a ruling or APPROVE already answers for the head (a forge sync
   # included), so the ticket takes the merge path and no round is re-run.
   defp resume_covered_head(issue, branch, worktree, round) do
-    Archeto.ReviewGate.CarriedBaseline.resume_merge(issue.id, %{
+    CarriedBaseline.resume_merge(issue.id, %{
       worktree_path: worktree,
       branch: branch,
       base: round["target_branch"] || "main",
@@ -10824,9 +10834,22 @@ defmodule Archeto.Worker.ReviewGate do
   #   * otherwise   — authored content (or git could not say): the ordinary
   #                   review, exactly as before. Every doubt lands here.
   #
+  # The approval is not only the coverage ledger (bd-f4zkbs). A head carried
+  # across a sync (`Archeto.ReviewGate.BaselineCarry`, by the Watchdog or the
+  # queue) and a coordinator's ruling move the ticket's baseline and write no
+  # coverage row, so the ledger's newest head can predate files the approved
+  # commit already changed. When the baseline names a head, it is therefore
+  # asked first, by the rule the other review-starting paths use
+  # (`Archeto.ReviewGate.CarriedBaseline.settle/1`, bd-bbep5l):
+  #
+  #   * the head IS it, or `SyncProof` proves the head is it synced with the
+  #     target — carry the ruling / APPROVE and cover it, no round;
+  #   * otherwise it is the first approved commit the classification above is
+  #     measured against.
+  #
   # Skipped — silently, the ordinary review — whenever there is nothing to
-  # classify against: no worktree on the task branch, no covered head for the
-  # PR (a first review), or the head is already covered.
+  # classify against: no worktree on the task branch, neither a baseline nor a
+  # covered head for the PR (a first review), or the head is already covered.
   @conflict_review_tier "standard"
   @conflict_review_timeout_ms 5 * 60 * 1000
 
@@ -10834,15 +10857,18 @@ defmodule Archeto.Worker.ReviewGate do
     with true <- conflict_review_enabled?(state),
          wt when is_binary(wt) <- Map.get(state, :worktree_path),
          true <- worktree_on_expected_branch?(state),
-         [_ | _] = covered <- Coverage.covered_heads(coverage_mr_ref(state)),
          {:ok, head} <- reviewed_head(state),
+         covered = Coverage.covered_heads(coverage_mr_ref(state)),
          false <- head in covered do
-      target = conflict_target_ref(wt, state.target_branch)
+      baseline = BaselineCarry.standing_head(state.task_id)
 
-      case ConflictResolution.classify(wt, covered, head, target) do
-        {:clean, info} -> cover_clean_integration(state, info)
-        {:resolution, info} -> start_conflict_review(state, info)
-        {_authored_or_unknown, reason} -> conflict_fallback(state, head, reason)
+      case carry_synced_baseline(state, wt, baseline, head) do
+        {:covered, state} ->
+          {:covered, state}
+
+        :not_proven ->
+          approved = Enum.uniq(List.wrap(baseline) ++ covered)
+          classify_integration(state, wt, approved, baseline, head)
       end
     else
       _ -> {:full, state}
@@ -10855,6 +10881,63 @@ defmodule Archeto.Worker.ReviewGate do
       )
 
       {:full, state}
+  end
+
+  defp classify_integration(state, _wt, [], _baseline, _head), do: {:full, state}
+
+  defp classify_integration(state, wt, approved, baseline, head) do
+    target = conflict_target_ref(wt, state.target_branch)
+
+    case ConflictResolution.classify(wt, approved, head, target) do
+      {:clean, info} -> cover_clean_integration(state, info, baseline)
+      {:resolution, info} -> start_conflict_review(state, info)
+      {_authored_or_unknown, reason} -> conflict_fallback(state, head, reason)
+    end
+  end
+
+  # The baseline already names `head` (the Watchdog or the queue carried it
+  # first — the merge guard passes it as it is), or `head` is the baseline synced
+  # with the target, in which case `settle/1` carries it now. A baseline that
+  # names no head is not asked: see `BaselineCarry.standing_head/1`.
+  defp carry_synced_baseline(_state, _wt, nil, _head), do: :not_proven
+
+  defp carry_synced_baseline(state, wt, baseline, head) do
+    request = %{
+      task_id: state.task_id,
+      workspace_id: state.workspace_id,
+      head: head,
+      repo_path: wt,
+      base: state.target_branch
+    }
+
+    case CarriedBaseline.settle(request) do
+      {:covered, kind} -> cover_carried(state, baseline, head, kind)
+      :none -> :not_proven
+    end
+  end
+
+  # The carried decision is what authorises the merge; the coverage row is written
+  # too when the ledger holds a parent to derive it from (a carried head has
+  # none). The latch is stamped here because the carry only moves one that
+  # already named the old head.
+  defp cover_carried(state, approved, head, kind) do
+    _ = record_mechanical_coverage(state, %{approved: approved, head: head})
+    stamp_reviewed_head(state)
+
+    decision = if kind == :ruling, do: "coordinator ruling", else: "APPROVE"
+
+    why =
+      if approved == head,
+        do: "head #{head} is the commit the ticket's #{decision} already names",
+        else:
+          "head #{head} is commit #{approved}, under the ticket's #{decision}, with " <>
+            "nothing but `#{state.target_branch}` integrated"
+
+    report_auto_cover(
+      state,
+      %{approved: approved, head: head},
+      why <> ": covered by that decision, no review round"
+    )
   end
 
   # On by default; `review_gate.conflict_review: false` returns a workspace to
@@ -10921,30 +11004,49 @@ defmodule Archeto.Worker.ReviewGate do
     {:scoped, %{state | conflict_review: info}}
   end
 
-  defp cover_clean_integration(state, info) do
-    case record_mechanical_coverage(state, info) do
-      :ok ->
-        stamp_reviewed_head(state)
+  # A clean integration of the baseline that `SyncProof` could not shape-match
+  # (e.g. a squash) still carries its ruling / APPROVE: the tree equality is the
+  # proof. Carried before the stamp, which moves what the carry reads.
+  defp cover_clean_integration(state, info, baseline) do
+    reason =
+      "head #{info.head} is exactly the approved commit #{info.approved} with " <>
+        "`#{state.target_branch}` integrated (no conflicted region, no other change): " <>
+        "covered by that approval, no review round"
 
-        reason =
-          "head #{info.head} is exactly the approved commit #{info.approved} with " <>
-            "`#{state.target_branch}` integrated (no conflicted region, no other change): " <>
-            "covered by that approval, no review round"
-
-        Logger.info("ReviewGate: task=#{state.task_id} auto-covered — #{reason}")
-
-        ConflictReview.record(
-          "auto_cover",
-          state
-          |> conflict_review_attrs(info.head)
-          |> Map.merge(%{approved: info.approved, reason: reason})
+    carried? =
+      info.approved == baseline and
+        match?(
+          {:carried, _, _},
+          BaselineCarry.carry_proven(
+            state.task_id,
+            state.workspace_id,
+            baseline,
+            info.head,
+            "a clean integration of `#{state.target_branch}` by tree equality"
+          )
         )
 
-        {:covered, finish(state, {:approve, "VERDICT: APPROVE\n#{reason}"})}
-
-      {:error, why} ->
+    case record_mechanical_coverage(state, info) do
+      {:error, why} when not carried? ->
         conflict_fallback(state, info.head, {:coverage_unrecordable, why})
+
+      _recorded_or_carried ->
+        stamp_reviewed_head(state)
+        report_auto_cover(state, info, reason)
     end
+  end
+
+  defp report_auto_cover(state, info, reason) do
+    Logger.info("ReviewGate: task=#{state.task_id} auto-covered — #{reason}")
+
+    ConflictReview.record(
+      "auto_cover",
+      state
+      |> conflict_review_attrs(info.head)
+      |> Map.merge(%{approved: info.approved, reason: reason})
+    )
+
+    {:covered, finish(state, {:approve, "VERDICT: APPROVE\n#{reason}"})}
   end
 
   # The `:mechanical` row derived from the approval's own row. Every way this

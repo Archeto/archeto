@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.DbEncryption do
   @moduledoc """
-  `arb server doctor`'s "database encryption at rest" check (BND-8, SC-28): is
+  `archeto server doctor`'s "database encryption at rest" check (BND-8, SC-28): is
   the SQLite database — tickets, audit, config, transcript references, not just
   the Cloak-encrypted secret fields — encrypted at rest?
 

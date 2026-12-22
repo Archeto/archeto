@@ -1,22 +1,22 @@
 defmodule ArchetoCli.Cmd.Inbox do
   @moduledoc """
-  `arb inbox` — the coordinator's mailbox: messages workers (and the system)
+  `archeto inbox` — the coordinator's mailbox: messages workers (and the system)
   send *up* the chain — completions, failures, escalations, FYIs.
 
   Usage:
 
-      arb inbox                 unread mail addressed to the coordinator
-      arb inbox --outstanding   read-but-uncleared mail (the triage queue)
-      arb inbox --all           the 20 most recent (read + unread)
-      arb inbox read <id>       show one message in full, mark it read
-      arb inbox clear           soft-clear the outstanding (read) tail
-      arb inbox clear --all     soft-clear everything (read + unread)
-      arb inbox clear <id> ...  soft-clear exactly the given message(s), by id
+      archeto inbox                 unread mail addressed to the coordinator
+      archeto inbox --outstanding   read-but-uncleared mail (the triage queue)
+      archeto inbox --all           the 20 most recent (read + unread)
+      archeto inbox read <id>       show one message in full, mark it read
+      archeto inbox clear           soft-clear the outstanding (read) tail
+      archeto inbox clear --all     soft-clear everything (read + unread)
+      archeto inbox clear <id> ...  soft-clear exactly the given message(s), by id
                                 or unique id prefix — read or unread
-      arb inbox clear --task <task-id>
+      archeto inbox clear --task <task-id>
                                 soft-clear every coordinator message
                                 concerning that task
-      arb inbox <task-id>       (worker path) a task's unread mail; drained
+      archeto inbox <task-id>       (worker path) a task's unread mail; drained
                                 — marked read on fetch. The task must exist
                                 (a mistyped verb is an error, not an empty
                                 mailbox). `--outstanding` lists its
@@ -28,7 +28,7 @@ defmodule ArchetoCli.Cmd.Inbox do
   `clear --all` (everything). `clear` is a **soft** state transition — it stamps
   `cleared_at` and the rows are retained (the durable escalation record), not
   destroyed. The task path is the inverse — workers auto-drain their queue on
-  fetch, so `arb inbox <task-id>` at the top of each workflow step shows new
+  fetch, so `archeto inbox <task-id>` at the top of each workflow step shows new
   direction exactly once.
 
   Line format:
@@ -36,7 +36,7 @@ defmodule ArchetoCli.Cmd.Inbox do
       0b9d1f2a  [bd-1qx1nt] completion from worker-019e — GitLab adapter complete (2m ago)
 
   The leading token is a short message id — pass it (or a unique prefix) to
-  `arb inbox read` or `arb inbox clear`. The bracket is the task the message
+  `archeto inbox read` or `archeto inbox clear`. The bracket is the task the message
   concerns.
 
   Flags:
@@ -54,9 +54,9 @@ defmodule ArchetoCli.Cmd.Inbox do
   The coordinator mailbox is a single shared queue, but read/cleared state is
   per reader, derived from your token exactly as the MCP `coordinator_inbox`
   tool derives it. A session token is its own reader; with neither that nor
-  `--session`, `arb inbox` is the **sessionless
+  `--session`, `archeto inbox` is the **sessionless
   coordinator** reader — the same identity the dashboard drawer and a plain
-  `arb mcp token mint` token share, and the one that carries the operator's
+  `archeto mcp token mint` token share, and the one that carries the operator's
   existing triage state. `--session <id>` reads and clears one browser
   session's view instead, leaving every other reader's untouched. It composes
   with every form, including the targeted `clear <id>` and `clear --task`.
@@ -105,7 +105,7 @@ defmodule ArchetoCli.Cmd.Inbox do
           read_one(id, mode, session)
 
         {["read"], false, nil} ->
-          Output.die("inbox read requires a message id: `arb inbox read <id>`")
+          Output.die("inbox read requires a message id: `archeto inbox read <id>`")
 
         {["clear"], all?, nil} ->
           clear(all?, mode, session)
@@ -120,7 +120,7 @@ defmodule ArchetoCli.Cmd.Inbox do
           task_inbox(task_id, view, mode)
 
         _ ->
-          Output.die("inbox: unrecognized arguments. See `arb help`.")
+          Output.die("inbox: unrecognized arguments. See `archeto help`.")
       end
     end
   end
@@ -296,7 +296,7 @@ defmodule ArchetoCli.Cmd.Inbox do
   defp scope_refused(%Client.Error{message: message}, token) do
     "#{message}. A worker token can read only its own task's mail and cannot expand " <>
       "the short id #{inspect(token)}; pass the full message id (printed by " <>
-      "`arb inbox <task-id>`) to `arb inbox read`."
+      "`archeto inbox <task-id>`) to `archeto inbox read`."
   end
 
   defp match_prefix(list, token) do

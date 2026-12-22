@@ -658,7 +658,7 @@ defmodule ArchetoWeb.WorkspaceDetail.PolicyConfigComponent do
         </.form>
 
         <p class="m-0 font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-label)]">
-          Merger host details beyond the tracker are still set with <code>arb config set</code>.
+          Merger host details beyond the tracker are still set with <code>{Archeto.Brand.cli()} config set</code>.
         </p>
       </div>
 

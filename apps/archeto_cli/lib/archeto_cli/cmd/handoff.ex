@@ -1,9 +1,9 @@
 defmodule ArchetoCli.Cmd.Handoff do
   @moduledoc """
-  `arb ticket handoff <id> --note "<what you need>"` — hand a ticket's attention
+  `archeto ticket handoff <id> --note "<what you need>"` — hand a ticket's attention
   to the operator (the coordinator's hand-off; the note is required).
 
-  `arb ticket handback <id> [--note "<what changed>"]` — hand it back to the
+  `archeto ticket handback <id> [--note "<what changed>"]` — hand it back to the
   coordinator (the operator's answer to a hand-off or to an item promoted
   past its limit). The coordinator gets a fresh time limit and resume budget.
 

@@ -99,7 +99,7 @@ defmodule ArchetoCli.Cmd.VersionTest do
 
     {out, _err, 0} = capture(fn -> Version.run([]) end)
     assert out =~ "UPDATE AVAILABLE: v0.3.0"
-    assert out =~ "arb server deploy"
+    assert out =~ "archeto server deploy"
     assert out =~ "https://example.test/r/v0.3.0"
   end
 

@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Close do
   @moduledoc """
-  `arb close <id> [--reason ...] [--no-upstream]` — close an issue.
+  `archeto close <id> [--reason ...] [--no-upstream]` — close an issue.
 
   If the ticket has a `tracker_ref` and a non-`:none` tracker type, the linked
   upstream tracker issue is closed as well — the server's default, so the CLI

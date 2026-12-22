@@ -115,7 +115,7 @@ defmodule ArchetoWeb.Api.ImageController do
   end
 
   defp describe({:build_failed, _tag, 127, _output}),
-    do: "podman is not installed on this host (run `arb server doctor`)"
+    do: "podman is not installed on this host (run `#{Archeto.Brand.cli()} server doctor`)"
 
   defp describe({:build_failed, tag, status, output}),
     do: "podman build of #{tag} exited #{status}: #{output}"

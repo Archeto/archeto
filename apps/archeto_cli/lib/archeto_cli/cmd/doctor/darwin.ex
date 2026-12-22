@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Doctor.Darwin do
   @moduledoc """
-  The macOS-only `arb server doctor` checks, and the list of Linux-only checks
+  The macOS-only `archeto server doctor` checks, and the list of Linux-only checks
   that are `n/a` there (bd-6tif6q §1.3, §6).
 
   The tool lookups and the PATH come from the *server*

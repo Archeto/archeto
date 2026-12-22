@@ -43,7 +43,7 @@ defmodule ArchetoCli.Cmd.UpdateTest do
       {_out, err, exit_code} = capture(fn -> Update.run(argv) end)
       assert exit_code == 1
       assert err =~ "--status was removed"
-      assert err =~ "arb ticket promote"
+      assert err =~ "archeto ticket promote"
     end
   end
 

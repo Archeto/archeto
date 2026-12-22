@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.InstallService.Launchd do
   @moduledoc """
-  The macOS half of `arb install service`: install or remove the launchd job
+  The macOS half of `archeto install service`: install or remove the launchd job
   (`com.archeto.server`, or the `com.wardmast.server` of a host the R5 migrate
   script has not moved: `Supervisor.Launchd.generation/0`) through
   `ArchetoCli.Supervisor.Launchd`, in one of two shapes.
@@ -10,13 +10,13 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   A per-user agent in `~/Library/LaunchAgents`, loaded into `gui/<uid>`. Mirrors
   the systemd install's two modes, chosen by the same `Unit.dev_checkout?/1`
   test: a source checkout runs its `.run-server.sh`; a release install runs
-  `<data-home>/current/bin/archeto start`, which is what `arb server deploy`
+  `<data-home>/current/bin/archeto start`, which is what `archeto server deploy`
   re-points. Both go through an env-sourcing wrapper.
 
   ## LaunchDaemon (`--system`, team / shared Mac host)
 
   A system-wide job in `/Library/LaunchDaemons`, loaded into the `system`
-  domain, started at boot. Needs root (`sudo arb install service --system`) and
+  domain, started at boot. Needs root (`sudo archeto install service --system`) and
   a **dedicated service account** (`--service-user`, default `_archeto`, or
   `_wardmast` when that account and its home directory exist: an install from
   before R5 keeps its account and data) that must already exist; this command
@@ -127,7 +127,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     if File.exists?(Launchd.daemon_plist_path()) and not File.exists?(Launchd.agent_plist_path()) do
       Output.die(
         "no per-user LaunchAgent is installed, but a system-wide LaunchDaemon is",
-        "Remove it with `sudo arb install service --system --uninstall`."
+        "Remove it with `sudo archeto install service --system --uninstall`."
       )
     end
 
@@ -199,18 +199,18 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     :ok
   end
 
-  # `arb server deploy` fills a running desktop app's home, not this one: saying
+  # `archeto server deploy` fills a running desktop app's home, not this one: saying
   # "deploy first" there would send the operator round in a loop.
   defp missing_release_hint(arbiter_home) do
     deploy_home = LocalServer.install_home()
 
     if Path.expand(deploy_home) == Path.expand(arbiter_home) do
-      "Install a release into #{arbiter_home} first (`arb server deploy`), or set ARB_HOME " <>
-        "to the home that holds `current/`, then re-run `arb install service`."
+      "Install a release into #{arbiter_home} first (`archeto server deploy`), or set ARB_HOME " <>
+        "to the home that holds `current/`, then re-run `archeto install service`."
     else
-      "A plain `arb server deploy` installs into #{deploy_home}#{desktop_note(deploy_home)}, " <>
-        "not here. Run `WARDMAST_DATA_HOME=\"#{arbiter_home}\" arb server deploy`, or set " <>
-        "ARB_HOME to the home that holds `current/`, then re-run `arb install service`."
+      "A plain `archeto server deploy` installs into #{deploy_home}#{desktop_note(deploy_home)}, " <>
+        "not here. Run `WARDMAST_DATA_HOME=\"#{arbiter_home}\" archeto server deploy`, or set " <>
+        "ARB_HOME to the home that holds `current/`, then re-run `archeto install service`."
     end
   end
 
@@ -237,7 +237,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   defp not_root!(what) do
     Output.die(
       "cannot #{what}: --system needs root",
-      "Re-run with sudo: `sudo arb install service --system`" <>
+      "Re-run with sudo: `sudo archeto install service --system`" <>
         " (the daemon itself will run as the service account, not root)."
     )
   end
@@ -248,7 +248,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
         "a per-user LaunchAgent is installed (#{Launchd.agent_plist_path()}); " <>
           "a LaunchDaemon next to it would run a second server on the same port",
         "Remove the LaunchAgent first, as the user that installed it: " <>
-          "`arb install service --uninstall`."
+          "`archeto install service --uninstall`."
       )
     end
   end
@@ -258,7 +258,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
       Output.die(
         "a system-wide LaunchDaemon is installed (#{Launchd.daemon_plist_path()}); " <>
           "cannot #{what} next to it (two servers, one port)",
-        "Remove the LaunchDaemon first: `sudo arb install service --system --uninstall`."
+        "Remove the LaunchDaemon first: `sudo archeto install service --system --uninstall`."
       )
     end
   end
@@ -400,7 +400,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
       :error ->
         Output.die(
           "could not locate the Archeto project root",
-          "Set ARB_HOME to your Archeto checkout, or run `arb install service` from inside it."
+          "Set ARB_HOME to your Archeto checkout, or run `archeto install service` from inside it."
         )
     end
   end

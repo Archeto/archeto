@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Workspace.Secrets do
   @moduledoc """
-  `arb workspace secret ls|set|rm` — encrypted-at-rest workspace secrets.
+  `archeto workspace secret ls|set|rm` — encrypted-at-rest workspace secrets.
   Values are write-only: reads only ever return key names.
 
   `set <key>` takes the value from `--file PATH`, from stdin (`set <key> -`),

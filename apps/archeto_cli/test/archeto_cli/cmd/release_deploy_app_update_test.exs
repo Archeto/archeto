@@ -492,7 +492,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeployAppUpdateTest do
 
       assert code == 1
       assert err =~ "archeto.service"
-      assert err =~ "arb server deploy"
+      assert err =~ "archeto server deploy"
       nothing_changed?(home)
     end
 

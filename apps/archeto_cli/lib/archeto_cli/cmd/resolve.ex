@@ -1,6 +1,6 @@
 defmodule ArchetoCli.Cmd.Resolve do
   @moduledoc """
-  `arb review resolve <id> --amend "<reasoning>"` (also `arb ticket resolve`)
+  `archeto review resolve <id> --amend "<reasoning>"` (also `archeto ticket resolve`)
 
   Record your answer to a gate escalation (bd-4qjl0q): the ReviewGate hitting
   its round cap without converging, or the notes / commit gate spending its
@@ -13,8 +13,8 @@ defmodule ArchetoCli.Cmd.Resolve do
                                round follows when it finishes (no merge)
       --reject       "<why>"   abandon the work (no merge)
 
-      arb review resolve vs-acnaup --amend "heuristic need not be airtight; provenance tag instead"
-      arb review resolve bd-2bydpv --send-back "worker skipped the notes write" --gate notes_gate
+      archeto review resolve vs-acnaup --amend "heuristic need not be airtight; provenance tag instead"
+      archeto review resolve bd-2bydpv --send-back "worker skipped the notes write" --gate notes_gate
 
   Options:
 
@@ -153,6 +153,6 @@ defmodule ArchetoCli.Cmd.Resolve do
   defp emit_dispatch(_), do: :ok
 
   defp usage_hint do
-    ~s(e.g. `arb review resolve bd-123 --amend "the finding is out of scope because ..."`)
+    ~s(e.g. `archeto review resolve bd-123 --amend "the finding is out of scope because ..."`)
   end
 end

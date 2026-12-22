@@ -1,22 +1,22 @@
 defmodule ArchetoCli.Cmd.Trust do
   @moduledoc """
-  `arb trust` — earned trust per subject (G18, `docs/design/guardrail-profiles.md`
+  `archeto trust` — earned trust per subject (G18, `docs/design/guardrail-profiles.md`
   §6). A subject is the `provider/model` pair a worker runs, e.g.
   `antigravity/gemini-3.8-flash-low`.
 
-      arb trust show [<subject>] [--json]
-      arb trust promote <subject> --to <tier> --reason "..." [--json]
-      arb trust confirm <subject> [--json]
-      arb trust dismiss <subject> --reason "..." [--json]
+      archeto trust show [<subject>] [--json]
+      archeto trust promote <subject> --to <tier> --reason "..." [--json]
+      archeto trust confirm <subject> [--json]
+      archeto trust dismiss <subject> --reason "..." [--json]
 
-  `show` (also bare `arb trust`) lists every subject's tier, record and
+  `show` (also bare `archeto trust`) lists every subject's tier, record and
   promotion eligibility; with a subject, also its recent guardrail events, its
   history and any pending promotion proposal. The Loop folds these records on
   the canary ticker.
 
   `promote` is the **operator's** act, and the only way a subject moves up.
   The Loop proposes a promotion when the §6.3 thresholds hold (a
-  `trust_promotion` proposal, which `arb loop apply` refuses), but only this
+  `trust_promotion` proposal, which `archeto loop apply` refuses), but only this
   command applies it. It first mints a short-lived coordinator token over the
   operator socket (peer-credential checked, refused for any process Archeto
   spawned) and sends that — never `ARB_TOKEN`, which a coordinator session also
@@ -48,7 +48,7 @@ defmodule ArchetoCli.Cmd.Trust do
         ["promote" | tail] -> promote(tail, mode)
         ["confirm" | tail] -> confirm(tail, mode)
         ["dismiss" | tail] -> dismiss(tail, mode)
-        [other | _] -> Output.die("unknown `arb trust` subcommand: #{other}")
+        [other | _] -> Output.die("unknown `archeto trust` subcommand: #{other}")
       end
     end
   end
@@ -61,7 +61,7 @@ defmodule ArchetoCli.Cmd.Trust do
     case rest do
       [] -> list(mode)
       [subject] -> one(subject, mode)
-      _ -> Output.die("usage: arb trust show [<provider/model>]")
+      _ -> Output.die("usage: archeto trust show [<provider/model>]")
     end
   end
 
@@ -162,8 +162,8 @@ defmodule ArchetoCli.Cmd.Trust do
   defp print_suspension(subject, s) do
     IO.puts(
       "  suspended since #{s["at"]}: #{s["kind"]} on run #{s["run_id"] || "?"} — the " <>
-        "coordinator decides: arb trust confirm #{subject} | " <>
-        "arb trust dismiss #{subject} --reason \"...\""
+        "coordinator decides: archeto trust confirm #{subject} | " <>
+        "archeto trust dismiss #{subject} --reason \"...\""
     )
   end
 
@@ -226,7 +226,7 @@ defmodule ArchetoCli.Cmd.Trust do
       IO.puts("    #{p["id"]} #{p["state"]} #{p["from"]} → #{p["to"]}: #{p["gist"]}")
 
       IO.puts(
-        "    the operator applies it: arb trust promote #{subject} --to #{p["to"]} --reason \"...\""
+        "    the operator applies it: archeto trust promote #{subject} --to #{p["to"]} --reason \"...\""
       )
     end)
   end
@@ -251,7 +251,7 @@ defmodule ArchetoCli.Cmd.Trust do
 
   # ---- promote (operator proof) ------------------------------------------------
 
-  @promote_usage "usage: arb trust promote <provider/model> --to <tier> --reason \"...\""
+  @promote_usage "usage: archeto trust promote <provider/model> --to <tier> --reason \"...\""
 
   defp promote(argv, mode) do
     {opts, rest, _mode} =
@@ -293,7 +293,7 @@ defmodule ArchetoCli.Cmd.Trust do
         )
 
       _ ->
-        Output.die("usage: arb trust confirm <provider/model>")
+        Output.die("usage: archeto trust confirm <provider/model>")
     end
   end
 
@@ -311,7 +311,7 @@ defmodule ArchetoCli.Cmd.Trust do
         )
 
       _ ->
-        Output.die("usage: arb trust dismiss <provider/model> --reason \"...\"")
+        Output.die("usage: archeto trust dismiss <provider/model> --reason \"...\"")
     end
   end
 
