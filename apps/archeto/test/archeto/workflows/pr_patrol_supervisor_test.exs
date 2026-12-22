@@ -3,6 +3,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
   use Archeto.DataCase, async: false
 
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.Timing
   alias Archeto.Workflows.{PRPatrol, PRPatrolSupervisor}
 
   @registry Archeto.Workflows.PRPatrolRegistry
@@ -60,6 +61,13 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
 
     on_exit(fn -> File.rm_rf(dir) end)
     dir
+  end
+
+  # Registry drops a dead process's keys asynchronously, so after a patrol stop
+  # wait (bounded) for them to clear before asserting.
+  defp assert_keys_eventually(ws_id, expected) do
+    Timing.await(fn -> keys_for_workspace(ws_id) == expected end)
+    assert keys_for_workspace(ws_id) == expected
   end
 
   defp keys_for_workspace(ws_id) do
@@ -515,9 +523,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
 
       # Registry removes the :via entry via a monitor reacting to the exit, which
       # can lag the DOWN by a beat — poll briefly.
-      assert Enum.any?(1..20, fn _ ->
-               keys_for_workspace(ws.id) == [] or (Process.sleep(10) && false)
-             end)
+      assert_keys_eventually(ws.id, [])
     end
   end
 
@@ -549,7 +555,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
       assert {:ok, _} = PRPatrolSupervisor.start_patrol(single_repo_ws, interval_ms: 600_000)
 
       # After reconciliation, only the single bare-key patrol remains
-      assert keys_for_workspace(ws.id) == [ws.id]
+      assert_keys_eventually(ws.id, [ws.id])
     end
 
     test "1→N: stops the old bare-keyed patrol when repo count grows to more than one" do
@@ -582,8 +588,10 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
       assert {:ok, _} = PRPatrolSupervisor.start_patrol(two_repo_ws, interval_ms: 600_000)
 
       # After reconciliation, bare key is gone; only composite keys remain
-      assert keys_for_workspace(ws.id) ==
-               Enum.sort(["#{ws.id}:acme/alpha", "#{ws.id}:acme/beta"])
+      assert_keys_eventually(
+        ws.id,
+        Enum.sort(["#{ws.id}:acme/alpha", "#{ws.id}:acme/beta"])
+      )
     end
   end
 
@@ -728,7 +736,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
         )
 
       refute Process.alive?(old_pid)
-      assert keys_for_workspace(ws.id) == []
+      assert_keys_eventually(ws.id, [])
     end
 
     test "a repo_paths change stops the dropped repo's patrol and starts only gated repos" do
@@ -758,7 +766,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
           action: :update
         )
 
-      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/alpha", "#{ws.id}:acme/beta"]
+      assert_keys_eventually(ws.id, ["#{ws.id}:acme/alpha", "#{ws.id}:acme/beta"])
       assert repos_for_workspace(ws.id) == ["acme/alpha", "acme/beta"]
 
       {:ok, ws} =
@@ -773,7 +781,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
           action: :update
         )
 
-      assert keys_for_workspace(ws.id) == ["#{ws.id}:acme/beta"]
+      assert_keys_eventually(ws.id, ["#{ws.id}:acme/beta"])
       assert repos_for_workspace(ws.id) == ["acme/beta"]
     end
 
@@ -787,7 +795,7 @@ defmodule Archeto.Workflows.PRPatrolSupervisorTest do
       {:ok, ws} = Ash.update(ws, %{config: %{}}, action: :update)
 
       refute Process.alive?(old_pid)
-      assert keys_for_workspace(ws.id) == []
+      assert_keys_eventually(ws.id, [])
     end
 
     test "an update that leaves config alone keeps the running patrol" do
