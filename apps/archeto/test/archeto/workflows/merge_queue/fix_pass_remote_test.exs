@@ -17,7 +17,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
   alias Archeto.Worker
   alias Archeto.Worker.{BranchNamer, Watchdog, Worktree}
   alias Archeto.Workers.Run
-  alias Archeto.Workflows.MergeQueue.FixPassDispatcher
+  alias Archeto.Workflows.MergeQueue.{ConflictResolver, FixPassDispatcher}
 
   setup do
     tmp = Path.join(System.tmp_dir!(), "fpr-#{System.unique_integer([:positive])}")
@@ -308,7 +308,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
       third_party_push!(ctx)
 
       assert {:error, {:reference_remote_unsupported, "a"}} =
-               Archeto.Workflows.MergeQueue.ConflictResolver.resolve(%{
+               ConflictResolver.resolve(%{
                  task_id: ctx.issue.id,
                  workspace_id: ctx.ws.id,
                  repo_path: ctx.repo,
@@ -360,7 +360,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
       }
 
       assert {:ok, opts} =
-               Archeto.Workflows.MergeQueue.ConflictResolver.session_opts(
+               ConflictResolver.session_opts(
                  self(),
                  ctx.repo,
                  context,
