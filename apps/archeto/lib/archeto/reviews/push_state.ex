@@ -167,7 +167,7 @@ defmodule Archeto.Reviews.PushState do
         ref = remote <> "/" <> branch
 
         case git(path, ["rev-parse", "--verify", "--quiet", ref <> "^{commit}"]) do
-          {:ok, remote_head} -> compare(path, %{state | remote_head: remote_head}, ref)
+          {:ok, remote_head} -> compare(path, %{state | remote_head: remote_head})
           :error -> %{state | status: :no_remote_branch}
         end
 
@@ -176,19 +176,23 @@ defmodule Archeto.Reviews.PushState do
     end
   end
 
-  defp compare(path, %{local_head: local, remote_head: remote} = state, ref) do
+  # Compare the two SHAs read above, never the ref names: a push landing mid-inspection moves
+  # `origin/<branch>` between the read and the ancestry check, which reported `:behind` with a
+  # stale `remote_head` (flaky push_state_test "in flight").
+
+  defp compare(path, %{local_head: local, remote_head: remote} = state) do
     cond do
       local == remote ->
         %{state | status: :in_sync, ahead_by: 0}
 
-      ancestor?(path, "HEAD", ref) ->
+      ancestor?(path, local, remote) ->
         %{state | status: :behind, ahead_by: 0}
 
-      ancestor?(path, ref, "HEAD") ->
-        %{state | status: :ahead, ahead_by: count_ahead(path, ref)}
+      ancestor?(path, remote, local) ->
+        %{state | status: :ahead, ahead_by: count_ahead(path, remote, local)}
 
       true ->
-        %{state | status: :diverged, ahead_by: count_ahead(path, ref)}
+        %{state | status: :diverged, ahead_by: count_ahead(path, remote, local)}
     end
   end
 
@@ -196,8 +200,8 @@ defmodule Archeto.Reviews.PushState do
     match?({:ok, _}, git(path, ["merge-base", "--is-ancestor", a, b]))
   end
 
-  defp count_ahead(path, ref) do
-    case git(path, ["rev-list", "--count", ref <> "..HEAD"]) do
+  defp count_ahead(path, remote, local) do
+    case git(path, ["rev-list", "--count", remote <> ".." <> local]) do
       {:ok, out} -> String.to_integer(out)
       :error -> nil
     end
