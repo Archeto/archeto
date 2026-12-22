@@ -9,12 +9,17 @@ defmodule ArchetoCli.Cmd.Create do
                               [--no-tracker] [--target-branch NAME] [--repo owner/name]
                               [--parent <parent-id>] [--auto-close] [--verify-after-deploy]
                               [--require-provider P | --exclude-provider P] [--permission P]
+                              [--ref-repo <repo>@<ref> ...]
                               [--force] [--ticket-only|--no-task|--unclaimed] [--local-only] [--json]`
 
   `archeto ticket create --from-file <batch.json|batch.yaml|-> [--promote] [--force] [--json]`
   (or `--stdin`) files a whole ticket graph atomically — see "Batch create" below.
 
   Creates a new issue in the resolved workspace (see `ArchetoCli.Workspace`).
+
+  `--ref-repo <repo>@<ref>` (repeatable) gives the ticket's runs a read-only copy
+  of another configured repo at that ref, pinned at dispatch. An epic's
+  references are inherited by its children.
 
   ## ACCEPTANCE vs DEPLOYMENT_NOTES, and `--type`
 
@@ -246,6 +251,7 @@ defmodule ArchetoCli.Cmd.Create do
     Output,
     PermissionFlags,
     ProviderConstraintFlags,
+    ReferenceRepoFlags,
     Workspace
   }
 
@@ -288,7 +294,8 @@ defmodule ArchetoCli.Cmd.Create do
   # bd-13pqcp: `--require-provider` / `--exclude-provider` (repeatable).
   @all_switches @switches ++
                   AcceptanceFlags.switches() ++
-                  ProviderConstraintFlags.switches() ++ PermissionFlags.switches()
+                  ProviderConstraintFlags.switches() ++
+                  PermissionFlags.switches() ++ ReferenceRepoFlags.create_switches()
 
   @doc "Every switch `arb ticket create` accepts (what `--help` must document, and read by the field-exposure guard test)."
   @spec switches() :: keyword()
@@ -419,6 +426,7 @@ defmodule ArchetoCli.Cmd.Create do
         {"--require-provider", opts[:require_provider]},
         {"--exclude-provider", opts[:exclude_provider]},
         {"--permission", opts[:permission]},
+        {"--ref-repo", opts[:ref_repo]},
         {"--deps", opts[:deps]},
         {"--depends-on", opts[:depends_on]},
         {"--blocks", opts[:blocks]},
@@ -467,6 +475,7 @@ defmodule ArchetoCli.Cmd.Create do
   defp run_task_create(opts, _rest, title, skip_upstream?, mode) do
     # Refuse contradictory provider flags before any request.
     constraint = ProviderConstraintFlags.payload(opts)
+    references = ReferenceRepoFlags.payload(opts)
     acceptance = AcceptanceFlags.resolve!(opts)
     workspace_id = Workspace.id_or_halt()
     force? = opts[:force] == true
@@ -502,6 +511,7 @@ defmodule ArchetoCli.Cmd.Create do
       |> maybe_put_flag("force", force?)
       |> Map.merge(constraint)
       |> Map.merge(PermissionFlags.create_payload(opts))
+      |> Map.merge(references)
 
     if opts[:labels] && mode == :text do
       IO.puts(

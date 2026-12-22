@@ -47,6 +47,7 @@
     "no_lint" => %{mcp: :same, cli: "lint", rest: :same},
     "provider_constraint" => %{mcp: :same, cli: "require_provider", rest: :same},
     "permissions" => %{mcp: :same, cli: "permission", rest: :same},
+    "reference_repos" => %{mcp: :same, cli: "ref_repo", rest: :same},
     "workspace_id" => %{
       mcp:
         {:none, "MCP binds the ticket to the session workspace (`workspace` option), not a field"},
@@ -110,6 +111,7 @@
     },
     "provider_constraint" => %{mcp: :same, cli: "require_provider", rest: :same},
     "permissions" => %{mcp: :same, cli: "permission", rest: :same},
+    "reference_repos" => %{mcp: :same, cli: "ref_repo", rest: :same},
     "add_permissions" => %{mcp: :same, cli: "permission", rest: :same},
     "remove_permissions" => %{mcp: :same, cli: "remove_permission", rest: :same},
     "change_origin" => {:internal, "audit label written only by `Archeto.Loop.Apply`"},
