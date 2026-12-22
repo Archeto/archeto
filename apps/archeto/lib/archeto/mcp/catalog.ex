@@ -1668,8 +1668,9 @@ defmodule Archeto.MCP.Catalog do
           "number, + optional `repo`/`workspace`) to review an external / non-arbiter PR through the " <>
           "MR adapter — findings + a verdict are posted to the PR, no ticket or branch required. For a " <>
           "`pr` review, `follow_up` opens a review_only ReviewPatrol engagement after the verdict so " <>
-          "the PR is re-reviewed on new commits and its replies handled (defaults on when the " <>
-          "workspace has ReviewPatrol running). A `pr` review is refused when this identity has " <>
+          "the PR is re-reviewed on new commits and its replies handled (when omitted, the " <>
+          "workspace's `review_patrol` `follow_up` config decides). A `pr` review is refused " <>
+          "when this identity has " <>
           "already left a current approving review on the PR (avoids double-posting an approval), " <>
           "or when the resolved review_automation mode is \"off\" (a hard opt-out repo/workspace " <>
           "policy) — pass `force: true` to override either refusal.",
@@ -1721,7 +1722,9 @@ defmodule Archeto.MCP.Catalog do
               "(`pr` only) Open a review_only ReviewPatrol engagement after the verdict posts so " <>
                 "the PR is re-reviewed on new commits, its author replies are handled, and it is " <>
                 "tracked to merge. Dedups on an already-open engagement for the same PR. When " <>
-                "omitted, defaults to on iff the workspace has a ReviewPatrol running."
+                "omitted: `review_patrol.repos.<repo>.follow_up`, then " <>
+                "`review_patrol.follow_up`, else (unset or \"auto\") on iff the workspace " <>
+                "patrols the PR's repo. An explicit value overrides the config."
           },
           "automation" => %{
             "type" => "string",
