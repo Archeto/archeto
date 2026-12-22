@@ -1101,7 +1101,11 @@ defmodule ArchetoWeb.WorkerDetailLive do
               </div>
 
               <div
-                :if={@preview && (@preview.configured? or @preview.row)}
+                :if={
+                  @preview &&
+                    ((@preview.configured? and Map.get(@preview, :has_work?, false)) or
+                       @preview.row)
+                }
                 id="worker-preview-strip"
                 class="px-4 py-3 bg-[var(--surface-panel)] border-b border-[var(--border-default)]"
               >
