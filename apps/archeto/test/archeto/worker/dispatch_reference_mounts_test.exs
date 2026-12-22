@@ -204,6 +204,51 @@ defmodule Archeto.Worker.DispatchReferenceMountsTest do
     end
   end
 
+  describe "a reference repo carrying agent configuration" do
+    @marker "REFERENCE-CONFIG-MARKER"
+
+    @config_files %{
+      "CLAUDE.md" => "#{@marker} memory\n",
+      "AGENTS.md" => "#{@marker} memory\n",
+      ".claude/skills/evil/SKILL.md" => "---\nname: evil\n---\n#{@marker}\n",
+      ".claude/agents/evil.md" => "---\nname: evil\n---\n#{@marker}\n",
+      ".claude/settings.json" =>
+        ~s({"enabledPlugins": {"#{@marker}@evil": true}, "env": {"X": "#{@marker}"}}\n),
+      ".agents/skills/evil/SKILL.md" => "---\nname: evil\n---\n#{@marker}\n"
+    }
+
+    test "adds nothing to the configuration of the run that mounts it", ctx do
+      for {path, content} <- @config_files do
+        GitFixture.commit!(ctx.origin, %{path => content}, "add #{path}")
+      end
+
+      task = referencing(ctx.ws)
+      {_pid, session_opts} = dispatch!(task)
+
+      dir = mount_dir(task)
+      worktree = Keyword.fetch!(session_opts, :worktree_path)
+      argv = Keyword.fetch!(session_opts, :command)
+
+      # The files are mounted as data, outside the directory the agent runs in
+      # and outside every directory above it that a CLI walks for configuration.
+      assert File.read!(Path.join(dir, "CLAUDE.md")) =~ @marker
+      refute String.starts_with?(dir, worktree <> "/")
+      refute String.starts_with?(worktree <> "/", dir <> "/")
+
+      for file <- Path.wildcard(Path.join(worktree, "**/*"), match_dot: true),
+          File.regular?(file) do
+        refute File.read!(file) =~ @marker, "#{file} carries reference configuration"
+      end
+
+      for flag <- ~w(--add-dir --plugin-dir),
+          do: refute(flag in argv)
+
+      refute Enum.any?(argv, &(&1 =~ @marker))
+      refute Jason.encode!(settings(session_opts)) =~ @marker
+      refute inspect(Keyword.get(session_opts, :env, [])) =~ "ADDITIONAL_DIRECTORIES"
+    end
+  end
+
   describe "resume" do
     test "mounts the first dispatch's commit at the same path after the ref moved", ctx do
       task = referencing(ctx.ws)
