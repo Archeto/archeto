@@ -54,6 +54,14 @@ defmodule Archeto.MCP.ToolsTest do
     end
   end
 
+  # Stop the task's worker, then wait for the Driver that its exit sends into
+  # worktree cleanup. Take `driver` while it is still alive and idle.
+  defp stop_worker_and_await_driver(task_id, driver) do
+    ref = Process.monitor(driver)
+    _ = Worker.stop(task_id, :normal)
+    assert_receive {:DOWN, ^ref, :process, ^driver, _reason}, 10_000
+  end
+
   defp find_driver_pid(worktree_path) do
     Archeto.Worker.Supervisor
     |> DynamicSupervisor.which_children()
@@ -61,7 +69,9 @@ defmodule Archeto.MCP.ToolsTest do
   end
 
   defp driver_owning?(pid, worktree_path) when is_pid(pid) do
-    case :sys.get_state(pid, 200) do
+    # A Driver busy in its cleanup answers only once it is done (or exits, which
+    # also means done). A short timeout would report it as already gone.
+    case :sys.get_state(pid, 5_000) do
       %{worktree_path: ^worktree_path} -> pid
       _ -> nil
     end
@@ -5935,8 +5945,13 @@ defmodule Archeto.MCP.ToolsTest do
         "repo" => "mcp/live-repo"
       }
 
-      assert {:ok, _} = Tools.worker_dispatch(ctx.coordinator, args)
-      on_exit(fn -> Worker.stop(task.id, :normal) end)
+      assert {:ok, data} = Tools.worker_dispatch(ctx.coordinator, args)
+
+      # The Driver removes the worktree (under `tmp`) after the worker exits,
+      # in its own process. Await it before setup's `on_exit` deletes `tmp`.
+      driver = find_driver_pid(data.worktree_path)
+      assert is_pid(driver)
+      on_exit(fn -> stop_worker_and_await_driver(task.id, driver) end)
 
       :ok =
         wait_until(fn -> Worker.agent_session_live?(task.id) end)
