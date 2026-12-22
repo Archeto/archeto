@@ -274,6 +274,7 @@ defmodule Archeto.Worker.ReviewGate do
   alias Archeto.Worker.PrepushCheck.Touched
   alias Archeto.Worker.PrivateClone
   alias Archeto.Worker.PromptBuilder
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.RepeatUnmetCriterion
   alias Archeto.Worker.ResumeContext
   alias Archeto.Worker.ReviewCi
@@ -286,6 +287,7 @@ defmodule Archeto.Worker.ReviewGate do
   alias Archeto.Worker.ReviewSync
   alias Archeto.Worker.ReviewVerification
   alias Archeto.Worker.RunProvenance
+  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.Sandbox
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.StopReason
@@ -1423,6 +1425,10 @@ defmodule Archeto.Worker.ReviewGate do
       # fix round (`place_fix_round/1`): nil on the primary, else the node row it was
       # placed on.
       fix_node: nil,
+      # bd-6hu632: the id of the pass being started and the reference mounts built for
+      # it (`pass_references/1`); set for the length of the spawn only.
+      pass_id: nil,
+      pass_references: [],
       # bd-dylogx: retries of this round's implementer start after a node refused it with a hold
       # reason (`Refusal`), and the bound on them.
       session_start: Keyword.get(opts, :session_start, &ClaudeSession.start/1),
@@ -8976,9 +8982,14 @@ defmodule Archeto.Worker.ReviewGate do
     }
 
     case LocalCapacity.gate(request, state.placement_opts) do
-      {:ok, {:node, row}} -> {:ok, %{state | review_node: row}}
-      {:ok, :local} -> {:ok, %{state | review_node: :local}}
-      {:error, {:no_node_capacity, info}} -> {:error, {:placement_held, info}}
+      {:ok, {:node, row}} ->
+        with :ok <- references_stay_local(state, row), do: {:ok, %{state | review_node: row}}
+
+      {:ok, :local} ->
+        {:ok, %{state | review_node: :local}}
+
+      {:error, {:no_node_capacity, info}} ->
+        {:error, {:placement_held, info}}
     end
   rescue
     e ->
@@ -9051,6 +9062,7 @@ defmodule Archeto.Worker.ReviewGate do
     with :ok <- fix_round_backend_gate(state, ws),
          :remote_possible <- fix_round_remote_possible(state, ws),
          {:ok, node} <- fix_round_node(state, ws),
+         :ok <- references_stay_local(state, node),
          {:ok, node} <- fix_round_image(node, state, ws),
          {:ok, node, seed} <- seed_fix_round(node, state, ws) do
       {:ok, put_fix_node(state, node, seed)}
@@ -9059,6 +9071,7 @@ defmodule Archeto.Worker.ReviewGate do
       {:error, {:no_node_capacity, info}} -> {:error, {:placement_held, info}}
       {:error, {:remote_seed_failed, _}} = failed -> failed
       {:error, {:sandbox_backend, _, _}} = refused -> refused
+      {:error, {:reference_remote_unsupported, _}} = refused -> refused
     end
   rescue
     e ->
@@ -9067,6 +9080,19 @@ defmodule Archeto.Worker.ReviewGate do
       )
 
       {:ok, %{state | fix_node: nil}}
+  end
+
+  # bd-6hu632: node and pod transport of reference mounts is not built yet, so a
+  # pass that would leave the primary with references is refused, not run without them.
+  defp references_stay_local(state, node) do
+    case RunReferences.pinned(state.task_id) do
+      [] ->
+        :ok
+
+      _ ->
+        Placement.release(state.task_id)
+        {:error, {:reference_remote_unsupported, refused_node_name(node)}}
+    end
   end
 
   # bd-9bnjt2: the backend's refusal, before the round is placed or its checkout touched.
@@ -9292,7 +9318,9 @@ defmodule Archeto.Worker.ReviewGate do
     with :ok <- ensure_revision_unpaused(state, revision),
          {:ok, pid} <- start_worker_process(state, id, role, revision),
          :ok <-
-           start_worker_session(state, pid, role, prompt, command, revision)
+           state
+           |> Map.put(:pass_id, id)
+           |> start_worker_session(pid, role, prompt, command, revision)
            |> release_refused(pid, state, role) do
       _ = Worker.advance(pid, step_for(role))
       {:ok, pid}
@@ -9466,6 +9494,7 @@ defmodule Archeto.Worker.ReviewGate do
       provider: provider
     }
     |> put_guardrail_decision(state, ws, provider, :reviewer)
+    |> put_reference_refs(state)
   end
 
   defp worker_meta(state, :implementer, {provider, fallback_reason, decision}) do
@@ -9480,6 +9509,13 @@ defmodule Archeto.Worker.ReviewGate do
     |> put_placed_node(state)
     |> Map.merge(ProviderRouting.run_meta(decision))
     |> put_guardrail_decision(state, load_workspace(state.workspace_id), provider, :implementer)
+  end
+
+  defp put_reference_refs(meta, state) do
+    case RunReferences.pinned(state.task_id) do
+      [] -> meta
+      mounts -> Map.put(meta, :reference_refs, ReferenceMounts.refs(mounts))
+    end
   end
 
   # The fix round runs the repo's pre-push recipe (`worker.pre_push_checks`) before it
@@ -9686,9 +9722,21 @@ defmodule Archeto.Worker.ReviewGate do
             {:error, reason}
 
           {:ok, {adapter, role_atom}} ->
-            build_gated_session_opts(state, pid, role, prompt, ws, adapter, role_atom, base)
+            with {:ok, references} <- pass_references(state) do
+              state = Map.put(state, :pass_references, references)
+              prompt = prompt <> ReferenceMounts.prompt_section(references)
+              build_gated_session_opts(state, pid, role, prompt, ws, adapter, role_atom, base)
+            end
         end
     end
+  end
+
+  # bd-6hu632: the commits the implementer's dispatch pinned, built for this pass
+  # under its own id, so its worker removes them when its run ends. The ref is not
+  # read again.
+  defp pass_references(state) do
+    scope_key = Map.get(state, :pass_id) || state.task_id <> "#pass"
+    RunReferences.prepare_pinned(state.task_id, scope_key)
   end
 
   defp build_gated_session_opts(state, pid, role, prompt, ws, adapter, role_atom, base) do
@@ -9726,14 +9774,15 @@ defmodule Archeto.Worker.ReviewGate do
       |> apply_reviewer_selection(state, role)
 
     policy =
-      session_security_policy(
-        ws,
+      ws
+      |> session_security_policy(
         state,
         role,
         adapter.provider(),
         Keyword.get(role_opts, :model) ||
           if(role == :reviewer, do: reviewer_model(state, ws, adapter.provider()))
       )
+      |> RunReferences.apply_policy(Map.get(state, :pass_references, []))
 
     # bd-ld8qde (G14): the same dispatch-time withholding as a first-round worker
     # — a revise-round implementer is given what the ticket declared for this
