@@ -23,6 +23,7 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   """
 
   alias ArchetoCli.Cmd.ReleaseDeploy.ReleaseFiles
+  alias ArchetoCli.ProcessProbe
   alias ArchetoCli.Supervisor
 
   @updatable ["appimage", "macos-app"]
@@ -124,44 +125,11 @@ defmodule ArchetoCli.Cmd.ReleaseDeploy.AppUpdate.InstallGuard do
   defp same_process?(_pid, nil), do: true
 
   defp same_process?(pid, recorded) when is_binary(recorded) do
-    case start_time(pid) do
+    case ProcessProbe.start_time(pid) do
       nil -> true
       now -> now == recorded
     end
   end
 
   defp same_process?(_pid, _other), do: true
-
-  # Mirrors the shell's `release_lock::start_time`: field 22 of /proc/<pid>/stat
-  # on Linux, `ps -o lstart=` elsewhere.
-  defp start_time(pid) do
-    case File.read("/proc/#{pid}/stat") do
-      {:ok, stat} -> proc_start_time(stat)
-      {:error, _} -> ps_start_time(pid)
-    end
-  end
-
-  # `pid (comm) state ppid …`: comm may contain ')', so split on the last one;
-  # what follows starts at field 3 (state), so starttime is its 20th word.
-  defp proc_start_time(stat) do
-    case stat |> String.reverse() |> String.split(")", parts: 2) do
-      [rest_rev, _] -> rest_rev |> String.reverse() |> String.split() |> Enum.at(19)
-      _ -> nil
-    end
-  end
-
-  defp ps_start_time(pid) do
-    case System.cmd("ps", ["-o", "lstart=", "-p", Integer.to_string(pid)],
-           env: [{"LC_ALL", "C"}],
-           stderr_to_stdout: true
-         ) do
-      {out, 0} -> out |> String.trim() |> presence()
-      _ -> nil
-    end
-  rescue
-    _ -> nil
-  end
-
-  defp presence(""), do: nil
-  defp presence(s), do: s
 end

@@ -160,10 +160,13 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-9dzw94: `cosign verify-blob` for `archeto server deploy --verify-signature`;
     # a static Go binary that never reads ROOTDIR/BINDIR nor boots a BEAM.
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/signature.ex" => :pure_tool,
-    # bd-4sx1tl: in-app updater liveness probe of the desktop shell (`kill -0`,
-    # `ps -o lstart=`); neither reads ROOTDIR/BINDIR nor boots a BEAM.
+    # bd-4sx1tl: in-app updater liveness probe of the desktop shell (`kill -0`);
+    # it never reads ROOTDIR/BINDIR nor boots a BEAM.
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/app_update/install_guard.ex" =>
       :pure_tool,
+    # bd-pc2vz2: the start time of a pid the desktop shell recorded
+    # (`ps -o lstart=` where there is no /proc).
+    "apps/archeto_cli/lib/archeto_cli/process_probe.ex" => :pure_tool,
     # bd-4sx1tl: the server-side mirror of that probe (`kill -0`, `ps -o lstart=`).
     "apps/archeto/lib/archeto/release/install_kind.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/private_clone.ex" => :pure_tool,
