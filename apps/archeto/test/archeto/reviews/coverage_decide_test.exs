@@ -97,6 +97,16 @@ defmodule Archeto.Reviews.CoverageDecideTest do
     )
   end
 
+  describe "rule 1 — a ruled head (bd-bbep5l)" do
+    test "covers exactly the head the ruling is recorded against, with no coverage row" do
+      ruled = String.duplicate("a", 40)
+      other = String.duplicate("b", 40)
+
+      assert Coverage.decide([], ruled, %{ruled_head: ruled}) == {:covered, ruled}
+      refute match?({:covered, _}, Coverage.decide([], other, %{ruled_head: ruled}))
+    end
+  end
+
   describe "rule 0 — no head" do
     test "a nil head is unknown, never uncovered" do
       assert Coverage.decide([entry()], nil, ctx()) == {:unknown, :no_head}

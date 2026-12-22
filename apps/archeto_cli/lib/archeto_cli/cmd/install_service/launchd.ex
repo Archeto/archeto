@@ -42,6 +42,7 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
   alias Archeto.Footprint
   alias ArchetoCli.Cmd.InstallService.{DataHome, EnvFile, Formatter, Unit}
   alias ArchetoCli.Cmd.Start
+  alias ArchetoCli.LocalServer
   alias ArchetoCli.Output
   alias ArchetoCli.Supervisor
   alias ArchetoCli.Supervisor.Launchd
@@ -192,14 +193,32 @@ defmodule ArchetoCli.Cmd.InstallService.Launchd do
     bin = Plist.release_bin(arbiter_home)
 
     unless File.exists?(bin) do
-      Output.die(
-        "release binary not found: #{bin}",
-        "Install a release into #{arbiter_home} first (`arb server deploy`), or set ARB_HOME " <>
-          "to the home that holds `current/`, then re-run `arb install service`."
-      )
+      Output.die("release binary not found: #{bin}", missing_release_hint(arbiter_home))
     end
 
     :ok
+  end
+
+  # `arb server deploy` fills a running desktop app's home, not this one: saying
+  # "deploy first" there would send the operator round in a loop.
+  defp missing_release_hint(arbiter_home) do
+    deploy_home = LocalServer.install_home()
+
+    if Path.expand(deploy_home) == Path.expand(arbiter_home) do
+      "Install a release into #{arbiter_home} first (`arb server deploy`), or set ARB_HOME " <>
+        "to the home that holds `current/`, then re-run `arb install service`."
+    else
+      "A plain `arb server deploy` installs into #{deploy_home}#{desktop_note(deploy_home)}, " <>
+        "not here. Run `WARDMAST_DATA_HOME=\"#{arbiter_home}\" arb server deploy`, or set " <>
+        "ARB_HOME to the home that holds `current/`, then re-run `arb install service`."
+    end
+  end
+
+  defp desktop_note(home) do
+    case LocalServer.running_release() do
+      %{home: ^home} -> " (the desktop app is running from it)"
+      _ -> ""
+    end
   end
 
   # ---- daemon pieces ---------------------------------------------------------

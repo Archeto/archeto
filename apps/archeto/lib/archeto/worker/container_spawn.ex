@@ -1689,14 +1689,31 @@ defmodule Archeto.Worker.ContainerSpawn do
   def worktree_files(worktree) when is_binary(worktree) do
     with {:ok, mcp, secrets} <- mcp_file(worktree),
          {:ok, skills} <- skill_files(worktree),
-         {:ok, visual} <- visual_actual_files(worktree, mcp, skills) do
-      {:ok, mcp |> Map.merge(skills) |> Map.merge(visual), secrets}
+         {:ok, hooks} <- hook_files(worktree),
+         injected = Map.merge(mcp, hooks),
+         {:ok, visual} <- visual_actual_files(worktree, injected, skills) do
+      {:ok, injected |> Map.merge(skills) |> Map.merge(visual), secrets}
     end
   end
 
+  # GH #1448: the push guard of a run that pushes for itself (`ClaudeSession`
+  # writes it into the checkout only then).
+  @hooks_dir ".arbiter/git-hooks"
+
+  defp hook_files(worktree) do
+    root = Path.join(worktree, @hooks_dir)
+
+    case File.lstat(root) do
+      {:ok, %File.Stat{type: :directory}} -> read_skill_files(worktree, walk_files(root))
+      _ -> {:ok, %{}}
+    end
+  end
+
+  # GH #1448: a tracked `.mcp.json` is the repo's (the bundle carries it); what
+  # ships then is the `.arbiter/mcp.json` the dispatch wrote beside it.
   defp mcp_file(worktree) do
-    name = Archeto.MCP.AgentConfig.Claude.filename()
-    path = Path.join(worktree, name)
+    path = Archeto.MCP.AgentConfig.Claude.config_path(worktree)
+    name = Path.relative_to(path, worktree)
 
     with true <- regular_file?(path),
          {:ok, body} <- File.read(path),

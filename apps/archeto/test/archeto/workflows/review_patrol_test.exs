@@ -3431,4 +3431,244 @@ defmodule Archeto.Workflows.ReviewPatrolTest do
       assert reload(eng).state == :closed
     end
   end
+
+  describe "tick/1 — external engagement repo not in repo_paths" do
+    test "re-reviews on new commits and handles author replies for an external repo" do
+      tmp = Path.join(System.tmp_dir!(), "rp-ext-#{System.unique_integer([:positive])}")
+      repo_a = Path.join(tmp, "alpha")
+      repo_b = Path.join(tmp, "beta")
+
+      for {dir, slug} <- [{repo_a, "octo/alpha"}, {repo_b, "octo/beta"}] do
+        File.mkdir_p!(dir)
+        {_, 0} = System.cmd("git", ["-C", dir, "init", "-q"], stderr_to_stdout: true)
+
+        {_, 0} =
+          System.cmd("git", ["-C", dir, "remote", "add", "origin", "git@github.com:#{slug}.git"],
+            stderr_to_stdout: true
+          )
+      end
+
+      on_exit(fn -> File.rm_rf(tmp) end)
+
+      {:ok, multi_ws} =
+        Ash.create(Workspace, %{
+          name: "rp-ext-ws-#{System.unique_integer([:positive])}",
+          prefix: "rpe#{System.unique_integer([:positive])}",
+          config: %{
+            "repo_paths" => %{"alpha" => repo_a, "beta" => repo_b},
+            "merge" => %{
+              "strategy" => "github",
+              "config" => %{"owner" => "octo", "credentials_ref" => "env:GITHUB_TOKEN"}
+            },
+            "review_patrol" => %{"our_login" => "botreviewer"}
+          }
+        })
+
+      {:ok, eng} =
+        Ash.create(Issue, %{
+          title: "Review engagement: octo/infra#42",
+          tracker_type: :none,
+          review_only: true,
+          source_pr: "octo/infra#42",
+          repo: "octo/infra",
+          review_automation: :auto,
+          last_reviewed_sha: "sha-1",
+          last_seen_comment_id: "10",
+          posted_findings: [%{"file" => "main.tf", "line" => 1, "message" => "old"}],
+          workspace_id: multi_ws.id
+        })
+
+      invoker_json =
+        Jason.encode!(%{
+          "findings" => [
+            %{"severity" => "warning", "file" => "main.tf", "line" => 5, "message" => "new issue"}
+          ]
+        })
+
+      Application.put_env(:archeto, :code_review_invoker, fn _prompt, _state ->
+        {:ok, invoker_json}
+      end)
+
+      Application.put_env(:archeto, :review_reply_composer, fn _ctx, _state ->
+        {:ok, "Thanks, updated."}
+      end)
+
+      on_exit(fn ->
+        Application.delete_env(:archeto, :code_review_invoker)
+        Application.delete_env(:archeto, :review_reply_composer)
+      end)
+
+      test_pid = self()
+
+      # Tick 1: head advanced to sha-2 touching main.tf -> re-review
+      stub(fn conn ->
+        send(test_pid, {:gh_req, conn.method, conn.request_path})
+
+        cond do
+          conn.method == "GET" and conn.request_path == "/repos/octo/infra/pulls/42" ->
+            Req.Test.json(conn, %{
+              "number" => 42,
+              "state" => "open",
+              "head" => %{"sha" => "sha-2"},
+              "html_url" => "https://github.com/octo/infra/pull/42",
+              "user" => %{"login" => "infra-dev"}
+            })
+
+          conn.method == "GET" and conn.request_path == "/repos/octo/infra/pulls/42/reviews" ->
+            Req.Test.json(conn, [])
+
+          conn.method == "GET" and
+              conn.request_path == "/repos/octo/infra/compare/sha-1...sha-2" ->
+            conn
+            |> Plug.Conn.put_resp_header("content-type", "text/plain")
+            |> Plug.Conn.resp(
+              200,
+              "diff --git a/main.tf b/main.tf\n--- a/main.tf\n+++ b/main.tf\n@@ -1,2 +1,5 @@\n+x\n"
+            )
+
+          conn.method == "POST" and
+              conn.request_path in [
+                "/repos/octo/infra/pulls/42/comments",
+                "/repos/octo/infra/pulls/42/reviews"
+              ] ->
+            conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 101})
+
+          conn.method == "POST" and conn.request_path == "/graphql" ->
+            Req.Test.json(conn, %{
+              "data" => %{
+                "repository" => %{"pullRequest" => %{"reviewThreads" => %{"nodes" => []}}}
+              }
+            })
+
+          true ->
+            conn |> Plug.Conn.put_status(404) |> Req.Test.json(%{"message" => "not found"})
+        end
+      end)
+
+      {_pid, name} = start_patrol(multi_ws, repo: "octo/infra")
+      :ok = ReviewPatrol.tick(name)
+
+      assert reload(eng).last_reviewed_sha == "sha-2"
+      assert ReviewPatrol.state(name).last_rereviewed == [eng.id]
+
+      # Tick 2: head unchanged at sha-2, author replied on our thread -> reply posted
+      stub(fn conn ->
+        send(test_pid, {:gh_req_2, conn.method, conn.request_path})
+
+        cond do
+          conn.method == "GET" and conn.request_path == "/repos/octo/infra/pulls/42" ->
+            Req.Test.json(conn, %{
+              "number" => 42,
+              "state" => "open",
+              "head" => %{"sha" => "sha-2"},
+              "html_url" => "https://github.com/octo/infra/pull/42",
+              "user" => %{"login" => "infra-dev"}
+            })
+
+          conn.method == "GET" and conn.request_path == "/repos/octo/infra/pulls/42/reviews" ->
+            Req.Test.json(conn, [])
+
+          conn.method == "POST" and conn.request_path == "/graphql" ->
+            Req.Test.json(conn, %{
+              "data" => %{
+                "repository" => %{
+                  "pullRequest" => %{
+                    "reviewThreads" => %{
+                      "nodes" => [
+                        %{
+                          "id" => "T1",
+                          "isResolved" => false,
+                          "path" => "main.tf",
+                          "line" => 5,
+                          "comments" => %{
+                            "nodes" => [
+                              %{
+                                "databaseId" => 10,
+                                "body" => "new issue",
+                                "author" => %{"login" => "botreviewer"}
+                              },
+                              %{
+                                "databaseId" => 25,
+                                "body" => "Fixed now?",
+                                "author" => %{"login" => "infra-dev"}
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            })
+
+          conn.method == "POST" and
+              conn.request_path == "/repos/octo/infra/pulls/42/comments/25/replies" ->
+            conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"id" => 26})
+
+          true ->
+            conn |> Plug.Conn.put_status(404) |> Req.Test.json(%{"message" => "not found"})
+        end
+      end)
+
+      :ok = ReviewPatrol.tick(name)
+
+      assert_received {:gh_req_2, "POST", "/repos/octo/infra/pulls/42/comments/25/replies"}
+      assert reload(eng).last_seen_comment_id == "25"
+      assert ReviewPatrol.state(name).last_replied == [eng.id]
+    end
+
+    test "external patrol in a single-repo workspace does not steal bare engagements or inherit repo_overrides",
+         %{ws: ws} do
+      # ws has merge.config owner="owner", repo="repo". Flip "repo" to :off.
+      {:ok, ws} =
+        Ash.update(
+          ws,
+          %{patch: %{"review_automation" => %{"repo_overrides" => %{"repo" => "off"}}}},
+          action: :patch_config
+        )
+
+      # Bare engagement belonging to owner/repo (should NOT be touched by other/infra patrol).
+      bare_eng = engagement(ws, 143)
+
+      # External engagement for other/infra.
+      {:ok, ext_eng} =
+        Ash.create(Issue, %{
+          title: "Review engagement: other/infra#9",
+          tracker_type: :none,
+          review_only: true,
+          source_pr: "other/infra#9",
+          repo: "other/infra",
+          review_automation: :auto,
+          workspace_id: ws.id
+        })
+
+      test_pid = self()
+
+      stub(fn conn ->
+        send(test_pid, {:requested, conn.request_path})
+
+        if String.ends_with?(conn.request_path, "/reviews") do
+          Req.Test.json(conn, [])
+        else
+          Req.Test.json(conn, %{
+            "number" => 9,
+            "state" => "open",
+            "head" => %{"sha" => "sha-ext"},
+            "html_url" => "https://github.com/other/infra/pull/9",
+            "user" => %{"login" => "dev"}
+          })
+        end
+      end)
+
+      {_pid, name} = start_patrol(ws, repo: "other/infra")
+      :ok = ReviewPatrol.tick(name)
+
+      assert_received {:requested, "/repos/other/infra/pulls/9"}
+      refute_received {:requested, "/repos/other/infra/pulls/143"}
+      refute_received {:requested, "/repos/owner/repo/" <> _}
+      assert reload(ext_eng).last_reviewed_sha == "sha-ext"
+      assert is_nil(reload(bare_eng).last_reviewed_sha)
+    end
+  end
 end

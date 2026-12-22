@@ -556,7 +556,7 @@ defmodule Archeto.Doctor.SpawnCanary do
       ]
 
       case MCP.AgentConfig.write(:claude, worktree, write_opts) do
-        :ok -> [mcp_config: Path.join(worktree, MCP.AgentConfig.Claude.filename())]
+        :ok -> [mcp_config: MCP.AgentConfig.Claude.config_path(worktree)]
         _ -> []
       end
     else

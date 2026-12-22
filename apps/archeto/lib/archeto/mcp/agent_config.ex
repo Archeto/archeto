@@ -12,6 +12,20 @@ defmodule Archeto.MCP.AgentConfig do
 
   `opts` carries: `:mcp_url`, `:scope_token`, `:server_name`.
 
+  ## A repo's own config files (GH #1448)
+
+  Every file written here can carry a live bearer token, and `info/exclude` has
+  no effect on a **tracked** path. So no adapter writes over a file the repo
+  tracks, or writes through a symlink: `project_owned?/2` is the test every
+  worktree writer runs first.
+
+  | provider        | writes in the worktree  | when the repo owns that file |
+  | --------------- | ----------------------- | ---------------------------- |
+  | claude          | `.mcp.json`             | `.arbiter/mcp.json` instead, passed with `--mcp-config`; the repo's own servers load as usual |
+  | codex           | `.codex/config.toml`    | nothing: the spawn's `-c` overrides carry the server |
+  | gemini          | `.gemini/settings.json` | refused (`{:error, :unsupported}`): the worker uses the `arb` CLI |
+  | agy, grok, qwen | nothing (the spawn's own home, outside the worktree) | not affected |
+
   Resolution is forward-safe: `write/3` for an unknown provider is a silent no-op,
   so a workspace routed to an agent without an adapter yet simply spawns without
   MCP config rather than failing the dispatch.
@@ -49,6 +63,70 @@ defmodule Archeto.MCP.AgentConfig do
             err
         end
     end
+  end
+
+  # ---- The repo's own files ------------------------------------------------
+
+  @doc """
+  Whether `<worktree>/<rel>` belongs to the repo, so Archeto must not write it:
+  git tracks it, or it (or a directory above it) is a symlink. When git cannot
+  answer for an existing file (e.g. a replaced `.git`, bd-6t7u81) the answer is
+  `true`. A directory that is no git checkout owns nothing.
+  """
+  @spec project_owned?(Path.t(), String.t()) :: boolean()
+  def project_owned?(worktree, rel) when is_binary(worktree) and is_binary(rel) do
+    symlinked?(worktree, rel) or tracked?(worktree, rel)
+  end
+
+  defp symlinked?(worktree, rel) do
+    rel
+    |> Path.split()
+    |> Enum.scan(worktree, &Path.join(&2, &1))
+    |> Enum.any?(&match?({:ok, %File.Stat{type: :symlink}}, File.lstat(&1)))
+  end
+
+  defp tracked?(worktree, rel) do
+    case git(worktree, ["ls-files", "--error-unmatch", "--", rel]) do
+      {_, 0} -> true
+      {_, 1} -> false
+      {out, _} -> not (out =~ "not a git repository") and File.exists?(Path.join(worktree, rel))
+    end
+  end
+
+  @doc """
+  Put back a tracked `<worktree>/<rel>` that an earlier version overwrote with
+  its generated config: only when `generated?` recognises the content on disk,
+  so the repo's own uncommitted edit is never reverted. The index blob is written
+  as is (no checkout filters run). Best-effort.
+  """
+  @spec restore_overwritten(Path.t(), String.t(), (String.t() -> boolean())) :: :ok
+  def restore_overwritten(worktree, rel, generated?) do
+    path = Path.join(worktree, rel)
+
+    with false <- symlinked?(worktree, rel),
+         {:ok, current} <- File.read(path),
+         true <- generated?.(current),
+         {blob, 0} <- git(worktree, ["cat-file", "blob", ":" <> rel]) do
+      _ = File.write(path, blob)
+      :ok
+    else
+      _ -> :ok
+    end
+  end
+
+  # `fsmonitor` off and no run in a replaced `.git`: the checkout is worker-writable.
+  defp git(worktree, args) do
+    case Archeto.Worker.PrivateClone.guard(worktree) do
+      {:error, _} ->
+        {"", :guarded}
+
+      _ ->
+        System.cmd("git", ["-c", "core.fsmonitor=false", "-C", worktree] ++ args,
+          stderr_to_stdout: true
+        )
+    end
+  rescue
+    e in ErlangError -> {Exception.message(e), :error}
   end
 
   # ---- Git exclude ---------------------------------------------------------

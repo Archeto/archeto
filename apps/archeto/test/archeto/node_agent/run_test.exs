@@ -179,6 +179,31 @@ defmodule Archeto.NodeAgent.RunTest do
     end
   end
 
+  test "the push guard's hooks arrive executable and ignored (#1448)", %{
+    opts: opts,
+    home: home
+  } do
+    spec =
+      spec("rwg", %{
+        "mounts" => [
+          %{
+            "kind" => "worktree",
+            "path" => "/work/tree",
+            "files" => %{".arbiter/git-hooks/pre-push" => Base.encode64("#!/bin/sh\n")}
+          },
+          %{"kind" => "home", "path" => "/work/home"},
+          %{"kind" => "config_dir", "path" => "/work/config"},
+          %{"kind" => "tmp", "path" => "/work/tmp"}
+        ]
+      })
+
+    assert {:ok, "rwg"} = Runs.assign(spec, opts)
+    wait_event("rwg", "exit")
+
+    hook = Path.join([home, "runs", "rwg", "worktree", ".arbiter/git-hooks/pre-push"])
+    assert Bitwise.band(File.stat!(hook).mode, 0o111) != 0
+  end
+
   # bd-4ic681: a session resume's transcript is fetched from the primary into the run's
   # config dir, at the path the spec names, before the container starts.
   describe "the session a --resume run continues" do

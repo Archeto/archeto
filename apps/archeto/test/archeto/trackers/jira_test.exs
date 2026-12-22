@@ -146,7 +146,7 @@ defmodule Archeto.Trackers.JiraTest do
 
     test "multi-hop: walks the configured graph, executing each hop in order" do
       {:ok, agent} = Agent.start_link(fn -> "Backlog" end)
-      on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
 
       Config.put_active(%{
         "host" => @host,
@@ -210,7 +210,7 @@ defmodule Archeto.Trackers.JiraTest do
       # the same Backlog -> To Do move is called "Ready to work (2)". Matching
       # the hop by its destination status makes the graph type-agnostic.
       {:ok, agent} = Agent.start_link(fn -> "Backlog" end)
-      on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
 
       Config.put_active(%{
         "host" => @host,
@@ -275,7 +275,7 @@ defmodule Archeto.Trackers.JiraTest do
 
     test "multi-hop: prefers the edge's named transition when several land on the same status" do
       {:ok, agent} = Agent.start_link(fn -> {"In Progress", []} end)
-      on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
 
       Config.put_active(%{
         "host" => @host,
@@ -352,7 +352,7 @@ defmodule Archeto.Trackers.JiraTest do
       # /transitions payloads are the Task-flavoured ones observed on AX-18639.
       # Before the destination-status fix this halted in Backlog.
       {:ok, agent} = Agent.start_link(fn -> {"Backlog", []} end)
-      on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+      on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
 
       Config.put_active(%{
         "host" => @host,

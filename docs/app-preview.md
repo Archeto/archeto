@@ -130,6 +130,10 @@ A preview **never modifies a worker's checkout**:
 | the ticket's run was placed on a cluster/machine node | a **read-only checkout of the branch's pushed head**, fetched on the primary (`remote_head`) |
 | the ticket has no checkout here | the pushed head, as above; an error if the branch was never pushed |
 
+Tickets with no work yet (no local checkout, pushed branch, or PR) hide the
+Start button in the dashboard until work starts, and `start` refuses them with
+`no_work_to_preview` (`409 Conflict` over HTTP and MCP).
+
 A preview checkout is a detached `git clone --local` with its `origin` remote
 removed: it has no way to push. It is rebuilt on every start, so `setup` runs
 again for it.
