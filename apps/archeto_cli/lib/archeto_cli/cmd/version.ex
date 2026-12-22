@@ -5,17 +5,18 @@ defmodule ArchetoCli.Cmd.Version do
   Prints the CLI escript's embedded {version, sha, built-at} and queries the
   server's {version, sha, built-at, booted-at}. A SHA mismatch between CLI
   and server is flagged loudly. The CLI half always prints even when the
-  server is unreachable.
+  server is unreachable. It also names how the CLI was installed
+  (`ArchetoCli.InstallKind`) and warns when more than one `archeto` is on PATH.
   """
 
-  alias ArchetoCli.{ArgParser, Client, Output}
+  alias ArchetoCli.{ArgParser, Client, InstallKind, Output}
 
   def run(argv) do
     if Output.help?(argv) do
       IO.puts(@moduledoc)
     else
       {_opts, _rest, mode} = ArgParser.parse(argv, command: "archeto version", switches: [])
-      cli_info = cli_version()
+      cli_info = Map.merge(cli_version(), install_info())
       server_result = fetch_server_version()
 
       case mode do
@@ -33,6 +34,12 @@ defmodule ArchetoCli.Cmd.Version do
     }
   end
 
+  # How this CLI was installed, and every `archeto` on PATH (first one runs).
+  defp install_info do
+    %{kind: kind, path: path} = InstallKind.detect()
+    %{install_kind: kind, path: path, path_copies: InstallKind.path_copies()}
+  end
+
   defp fetch_server_version do
     case Client.get("/api/version") do
       {:ok, body} -> {:ok, body}
@@ -46,6 +53,7 @@ defmodule ArchetoCli.Cmd.Version do
     IO.puts("  version:   #{cli.version}")
     IO.puts("  sha:       #{cli.sha}")
     IO.puts("  built-at:  #{cli.built_at}")
+    print_install(cli)
     IO.puts("")
 
     case server_result do
@@ -72,6 +80,15 @@ defmodule ArchetoCli.Cmd.Version do
       {:error, msg} ->
         IO.puts("Server")
         IO.puts("  (error: #{msg})")
+    end
+  end
+
+  defp print_install(%{install_kind: kind, path: path, path_copies: copies}) do
+    IO.puts("  install:   #{kind}" <> if(path, do: " (#{path})", else: ""))
+
+    if warning = InstallKind.shadowing_warning(copies) do
+      IO.puts("")
+      IO.puts("WARNING: #{warning}")
     end
   end
 

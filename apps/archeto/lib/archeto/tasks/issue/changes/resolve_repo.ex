@@ -61,8 +61,9 @@ defmodule Archeto.Tasks.Issue.Changes.ResolveRepo do
   defp resolve(changeset) do
     workspace_id = Changeset.get_attribute(changeset, :workspace_id)
     explicit = Changeset.get_attribute(changeset, :repo) || parent_repo(changeset)
+    review_only? = Changeset.get_attribute(changeset, :review_only) == true
 
-    case IssueRepo.resolve(workspace_id, explicit) do
+    case resolve_for_issue(workspace_id, explicit, review_only?) do
       {:ok, nil} ->
         changeset
 
@@ -73,4 +74,37 @@ defmodule Archeto.Tasks.Issue.Changes.ResolveRepo do
         Changeset.add_error(changeset, field: :repo, message: IssueRepo.describe_error(reason))
     end
   end
+
+  # Review-only engagements need no local checkout (bd-qvjum0): leave `repo`
+  # unset when omitted (instead of failing or attaching to an unrelated
+  # `default_repo`) and accept an explicit forge slug (`owner/repo`) that has no
+  # `repo_paths` entry, while still canonicalizing known keys and rejecting
+  # non-slug typos. A slug maps to a key only when that key is the same forge
+  # repo, never merely a same-named one.
+  defp resolve_for_issue(workspace_id, explicit, true) do
+    case blank_to_nil(explicit) do
+      nil ->
+        {:ok, nil}
+
+      repo ->
+        if forge_slug?(repo),
+          do: {:ok, IssueRepo.key_for_slug(workspace_id, nil, repo) || repo},
+          else: IssueRepo.resolve(workspace_id, repo)
+    end
+  end
+
+  defp resolve_for_issue(workspace_id, explicit, false),
+    do: IssueRepo.resolve(workspace_id, explicit)
+
+  defp blank_to_nil(repo) when is_binary(repo) do
+    case String.trim(repo) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp blank_to_nil(_), do: nil
+
+  defp forge_slug?(repo) when is_binary(repo),
+    do: Regex.match?(~r{^(?:[^/\s]+/)+[^/\s]+$}, repo)
 end

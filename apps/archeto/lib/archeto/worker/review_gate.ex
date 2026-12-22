@@ -517,7 +517,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- ci_wait_round(issue),
          branch when is_binary(branch) <- round["branch"],
          worktree when is_binary(worktree) <- round["worktree_path"],
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       marker = round["ci_wait"]
 
       base =
@@ -539,8 +540,15 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_ci_wait}
+      {:ok, how} ->
+        ReviewCi.put_marker(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_ci_wait}
     end
   end
 
@@ -575,7 +583,8 @@ defmodule Archeto.Worker.ReviewGate do
          %{} = round <- issue.review_gate_state,
          branch when is_binary(branch) <- round["branch"] || {:error, :no_branch},
          worktree when is_binary(worktree) <- round["worktree_path"] || {:error, :no_worktree},
-         true <- File.dir?(worktree) || {:error, :no_worktree} do
+         true <- File.dir?(worktree) || {:error, :no_worktree},
+         :none <- resume_covered_head(issue, branch, worktree, round) do
       pass = ReviewPass.restore(marker)
 
       base =
@@ -596,9 +605,27 @@ defmodule Archeto.Worker.ReviewGate do
 
       start(Keyword.merge(base, opts))
     else
-      {:error, _} = error -> error
-      _ -> {:error, :no_review_pass}
+      {:ok, how} ->
+        ReviewPass.put(task_id, nil)
+        {:ok, {:baseline_covers_head, how}}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :no_review_pass}
     end
+  end
+
+  # bd-bbep5l: a ruling or APPROVE already answers for the head (a forge sync
+  # included), so the ticket takes the merge path and no round is re-run.
+  defp resume_covered_head(issue, branch, worktree, round) do
+    Archeto.ReviewGate.CarriedBaseline.resume_merge(issue.id, %{
+      worktree_path: worktree,
+      branch: branch,
+      base: round["target_branch"] || "main",
+      workspace_id: issue.workspace_id
+    })
   end
 
   defp ci_wait_round(%{state: :active, review_gate_state: %{"ci_wait" => %{"sha" => _}} = round}),
@@ -1285,6 +1312,7 @@ defmodule Archeto.Worker.ReviewGate do
       # decides), while a genuine REQUEST_CHANGES at the cap still fails the run
       # exactly as before. Cleared on every path that is not a guard reject.
       guard_rejected: nil,
+      guard_only_full_approve: false,
       # bd-2eyf9y: whether the CURRENT round's implementer has already been
       # resumed once to commit uncommitted work. Reset to false whenever a
       # round genuinely advances (finish_revise/1's dispatch_next_review/1) so
@@ -4913,7 +4941,11 @@ defmodule Archeto.Worker.ReviewGate do
   # route on the remaining round budget (escalate if exhausted, else revise).
   defp handle_reject(state, findings) do
     record_round(state, :review, :request_changes, findings, converged: false)
-    route_after_reject(%{state | approval_gap_pending: nil, guard_rejected: nil}, findings)
+
+    route_after_reject(
+      %{state | approval_gap_pending: nil, guard_rejected: nil, guard_only_full_approve: false},
+      findings
+    )
   end
 
   # bd-c6tdbu: only the `:unaddressed_findings` guard's reject carries the gap
@@ -5069,7 +5101,8 @@ defmodule Archeto.Worker.ReviewGate do
   #     Class C parks that: the APPROVE is still NOT accepted (content stays
   #     fail-closed) but the run is not failed either.
   defp terminal_reject_verdict(%{guard_rejected: guard} = state) when not is_nil(guard) do
-    {:parked, :verdict_guard_exhausted, escalation_payload(state)}
+    {:parked, :verdict_guard_exhausted,
+     escalation_payload(state, guard_only: state.guard_only_full_approve)}
   end
 
   defp terminal_reject_verdict(state), do: {:request_changes, escalation_payload(state)}
@@ -5154,7 +5187,13 @@ defmodule Archeto.Worker.ReviewGate do
       # its job: only the terminal arms read it, and from here the next
       # terminal belongs to the round that follows, not to this reject.
       {:revise,
-       %{state | guard_rejected: nil, fix_refusal_retries: 0, reviewer_preempt_retries: 0}}
+       %{
+         state
+         | guard_rejected: nil,
+           guard_only_full_approve: false,
+           fix_refusal_retries: 0,
+           reviewer_preempt_retries: 0
+       }}
     else
       # bd-bg87oz: a `remote_only` workspace with no node free holds the fix round
       # the way a cap of 0 does: nothing is spawned and no round is consumed. The
@@ -5840,6 +5879,8 @@ defmodule Archeto.Worker.ReviewGate do
         disposition_check: nil,
         disposition_source: nil,
         partial_findings: nil,
+        guard_rejected: nil,
+        guard_only_full_approve: false,
         verdict_scan: nil,
         verdict_scans: [],
         no_verdict_causes: [],
@@ -7518,11 +7559,26 @@ defmodule Archeto.Worker.ReviewGate do
         # reviewer. `do_route_after_reject/2` needs it to tell an exhausted
         # verdict guard (class C: park) from a genuine REQUEST_CHANGES at the
         # round cap (still a failed run, per P9's AC1).
-        guard_rejected: spec.reason
+        guard_rejected: spec.reason,
+        guard_only_full_approve: guard_only_full_approve?(spec, state, findings)
     }
 
     route_after_reject(state, bannered)
   end
+
+  defp guard_only_full_approve?(
+         %{reason: :unaddressed_findings, verdict: :approve, gap: gap},
+         state,
+         findings
+       ) do
+    ReviewVerification.full?(findings) and
+      not ReviewVerification.unmet_criteria?(findings) and
+      not DeferredCriteria.deferred_present?(findings) and
+      not (has_acceptance_criteria?(state) and not ReviewVerification.criteria_present?(findings)) and
+      match?(%{unaddressed: []}, gap)
+  end
+
+  defp guard_only_full_approve?(_spec, _state, _findings), do: false
 
   # bd-9isy6t: an APPROVE rejected for ignoring the findings a PARTIAL pass
   # carried would otherwise route to the implementer as a banner naming ids only
@@ -8445,11 +8501,27 @@ defmodule Archeto.Worker.ReviewGate do
 
   # Compose the escalation payload Darth Gnosis judges with: the FULL ordered
   # transcript, plus the current diff of the branch under review.
-  defp escalation_payload(state) do
+  # `guard_only: true` is for `terminal_reject_verdict/1` alone: every other park
+  # has a cause besides the guard, so it must not tell the operator otherwise.
+  defp escalation_payload(state, opts \\ []) do
+    intro =
+      if Keyword.get(opts, :guard_only, false) do
+        """
+        Guard-only park: the reviewer approved with `VERIFICATION: FULL` (every
+        criterion met, no blocking finding marked `[NOT ADDRESSED]`), and only
+        the `#{state.guard_rejected}` verdict guard refused it after
+        #{state.round} round(s) of review (cap #{state.max_rounds}).
+        """
+      else
+        """
+        ReviewGate escalation — not converged after #{state.round} round(s) of review
+        (cap #{state.max_rounds}). The implementer and reviewer did not reach
+        agreement; the full argument follows for your judgement.
+        """
+      end
+
     """
-    ReviewGate escalation — not converged after #{state.round} round(s) of review
-    (cap #{state.max_rounds}). The implementer and reviewer did not reach
-    agreement; the full argument follows for your judgement.
+    #{String.trim(intro)}
 
     ## Full implementer↔reviewer transcript
 
@@ -10371,8 +10443,13 @@ defmodule Archeto.Worker.ReviewGate do
           * still present → `[NOT ADDRESSED] <id> — <file:line and the evidence you
             saw>`, and finish with `VERDICT: REQUEST_CHANGES`, enumerating it;
           * wrong, or not reproducible in this diff → `[OBSOLETE] <id> — <the
-            evidence, e.g. the probe's output, that shows it is wrong>`;
-          * already fixed in the CURRENT code → `[ADDRESSED] <id> — <file:line>`.
+            evidence, e.g. the probe's output, that shows it is wrong>`
+            (do not use `[OBSOLETE]` for a verification finding satisfied by
+            running checks);
+          * already fixed in the CURRENT code → `[ADDRESSED] <id> — <file:line>`;
+          * verification-only finding satisfied by running checks with no code
+            change → `[VERIFIED] <id> — <exact command(s) run and passing
+            outcome>` (accepted ONLY with `VERIFICATION: FULL`).
 
         A `VERDICT: APPROVE` that does not disposition every one of these ids will
         NOT be honored: the gate treats it as malformed, exactly like a missing
@@ -10426,11 +10503,17 @@ defmodule Archeto.Worker.ReviewGate do
         problem gone — and that you name the `file:line` where the fix landed.
         The implementer saying "FIXED" is not evidence; a file the revision never
         touched cannot contain the fix.
+      * `[VERIFIED]` is for a verification-only finding (resolved by running
+        checks, no code change): cite the exact command(s) run and their passing
+        outcome, and end with `VERIFICATION: FULL`. (Paired with
+        `VERIFICATION: PARTIAL` or without cited commands, `[VERIFIED]` is
+        refused.)
       * `[NOT ADDRESSED]` is the honest answer when the finding still stands. Use
         it — and do not pair it with APPROVE, which will be rejected again.
       * `[OBSOLETE]` is available when a different change genuinely invalidated
         the finding (the code it cited is gone, or the concern can no longer
-        arise). Say why.
+        arise). Say why — do NOT use `[OBSOLETE]` for a verification finding
+        that was satisfied by running checks.
 
     """ <> rereview_prompt(state)
   end

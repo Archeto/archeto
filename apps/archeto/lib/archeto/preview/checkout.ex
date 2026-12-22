@@ -32,7 +32,7 @@ defmodule Archeto.Preview.Checkout do
   def prepare(%Issue{} = issue, repo_path, preview_dir) do
     branch = BranchNamer.derive(issue)
     worktree = Worktree.worktree_path(branch)
-    local? = File.dir?(worktree)
+    local? = File.dir?(worktree) and File.exists?(Path.join(worktree, ".git"))
 
     cond do
       remote_run?(issue.id) ->
@@ -106,6 +106,15 @@ defmodule Archeto.Preview.Checkout do
          _ <- git(dest, ["remote", "remove", "origin"]) do
       {:ok, dest}
     end
+  end
+
+  @doc "Whether `origin/<branch>` is present as a remote-tracking ref in `repo_path`."
+  @spec remote_ref?(String.t(), String.t()) :: boolean()
+  def remote_ref?(repo_path, branch) when is_binary(repo_path) and is_binary(branch) do
+    match?(
+      {:ok, _},
+      git(repo_path, ["show-ref", "--verify", "--quiet", "refs/remotes/origin/#{branch}"])
+    )
   end
 
   defp git(dir, args) do

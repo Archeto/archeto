@@ -170,6 +170,12 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-4sx1tl: the server-side mirror of that probe (`kill -0`, `ps -o lstart=`).
     "apps/archeto/lib/archeto/release/install_kind.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/private_clone.ex" => :pure_tool,
+    # GitHub #1448: `git log` over the commits a push would publish; external
+    # diff, textconv and fsmonitor programs are disabled.
+    "apps/archeto/lib/archeto/worker/push_guard.ex" => :pure_tool,
+    # bd-bbep5l: `git rev-list` to tell whether a worktree holds commits the PR
+    # head lacks, via `ReleaseEnv.cmd/3`; git only.
+    "apps/archeto/lib/archeto/review_gate/carried_baseline.ex" => :pure_tool,
     # K8S-11 (bd-2oszus): git clone / fetch of the registered repos at boot.
     "apps/archeto/lib/archeto/repos/provisioner.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/prepush_check/touched.ex" => :pure_tool,
@@ -266,8 +272,8 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # Port with the `SpawnEnv.port_env/2` env, and spawns `ps` / `kill` to find
     # and signal its process group.
     "apps/archeto/lib/archeto/preview/runner.ex" => :scrubbed,
-    # bd-d2v4rz: git only (clone / cat-file / checkout / remote remove) to build
-    # the primary-side read-only preview checkout of a pushed branch head.
+    # bd-d2v4rz: git only (clone / cat-file / checkout / remote remove / show-ref) to build
+    # and probe the primary-side read-only preview checkout of a pushed branch head.
     "apps/archeto/lib/archeto/preview/checkout.ex" => :pure_tool,
     # bd-1ydndq: capture step. `git archive` directly, `tar` through `ReleaseEnv.cmd/3`.
     "apps/archeto/lib/archeto/screenshots/capture.ex" => :scrubbed,

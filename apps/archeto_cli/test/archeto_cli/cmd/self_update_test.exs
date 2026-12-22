@@ -20,6 +20,9 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
     System.delete_env("GITHUB_TOKEN")
     System.delete_env("ARB_GITHUB_API")
 
+    # The suite runs from mix: stand in for the CLI installed at the install path.
+    Process.put(:arb_running_script_override, install_path)
+
     on_exit(fn ->
       System.delete_env("WARDMAST_INSTALL_BIN")
       System.delete_env("ARB_INSTALL_BIN")
@@ -254,6 +257,7 @@ defmodule ArchetoCli.Cmd.SelfUpdateTest do
 
       new_path = Path.join(new_dir, "archeto")
       System.put_env("WARDMAST_INSTALL_BIN", new_path)
+      Process.put(:arb_running_script_override, new_path)
 
       on_exit(fn ->
         System.delete_env("WARDMAST_INSTALL_BIN")

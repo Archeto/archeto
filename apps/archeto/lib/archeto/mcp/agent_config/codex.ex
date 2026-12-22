@@ -48,6 +48,7 @@ defmodule Archeto.MCP.AgentConfig.Codex do
 
   @behaviour Archeto.MCP.AgentConfig
 
+  alias Archeto.MCP.AgentConfig
   alias Archeto.Worker.Timeout
 
   @dirname ".codex"
@@ -55,13 +56,30 @@ defmodule Archeto.MCP.AgentConfig.Codex do
   @connect_timeout_ms 5_000
   @mcp_list_timeout_ms 15_000
 
+  # GH #1448: a tracked (or symlinked) `.codex/config.toml` is left alone. The
+  # spawn carries the server in `-c` overrides (`Archeto.Agents.Codex.mcp_argv/1`),
+  # so the file is not needed there.
   @impl true
   def write_mcp_config(worktree, opts) when is_binary(worktree) do
-    dir = Path.join(worktree, @dirname)
+    rel = Path.join(@dirname, @filename)
 
-    with :ok <- File.mkdir_p(dir) do
-      File.write(Path.join(dir, @filename), config_toml(opts))
+    if AgentConfig.project_owned?(worktree, rel) do
+      AgentConfig.restore_overwritten(worktree, rel, &generated?(&1, opts))
+    else
+      with :ok <- File.mkdir_p(Path.join(worktree, @dirname)) do
+        File.write(Path.join(worktree, rel), config_toml(opts))
+      end
     end
+  end
+
+  # What `config_toml/1` produces: our server's tables and nothing else.
+  defp generated?(content, opts) do
+    name = Keyword.get(opts, :server_name, "archeto")
+    ours = ["mcp_servers.#{name}", "mcp_servers.#{name}.http_headers"]
+    tables = Regex.scan(~r/^\[(.+)\]$/m, content, capture: :all_but_first)
+
+    String.starts_with?(content, "[mcp_servers.#{name}]\nurl = ") and
+      Enum.all?(tables, fn [table] -> table in ours end)
   end
 
   @doc """

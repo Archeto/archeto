@@ -115,6 +115,19 @@ defmodule Archeto.Sessions.PairGuardTest do
                GitFixture.git!(wt, ["rev-parse", "HEAD"])
     end
 
+    test "a commit adding injected agent config is refused on the ticket's own branch (#1448)", %{
+      git: git,
+      worktree: wt,
+      env: env
+    } do
+      GitFixture.commit!(wt, %{".mcp.json" => "{}\n"}, "oops")
+
+      assert {out, status} = push(wt, env, ["origin", @branch])
+      assert status != 0
+      assert out =~ "push refused"
+      assert remote_sha(git, "refs/heads/#{@branch}") == nil
+    end
+
     test "a push to the default branch is refused and main does not move", %{
       git: git,
       worktree: wt,

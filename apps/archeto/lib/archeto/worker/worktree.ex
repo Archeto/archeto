@@ -6,6 +6,7 @@ defmodule Archeto.Worker.Worktree do
   alias Archeto.Worker.PathGuard
   alias Archeto.Worker.PortableCp
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.PushGuard
   alias Archeto.Worker.ReleaseEnv
 
   @moduledoc """
@@ -66,6 +67,7 @@ defmodule Archeto.Worker.Worktree do
           :invalid_branch_name
           | :invalid_path
           | {:git_failed, String.t()}
+          | {:refused_paths, [String.t()]}
           | {:not_a_git_repo, path()}
           | {:fetch_failed, String.t()}
           | {:missing_origin_remote, String.t()}
@@ -287,18 +289,23 @@ defmodule Archeto.Worker.Worktree do
     end
   end
 
-  # bd-kpohmt: the agent config dispatch injected (`.mcp.json`, untracked and
-  # git-excluded) lived in the old tree, which is now the aside copy. The claude
-  # argv already names `<path>/.mcp.json`, so a clone without it makes the CLI
-  # exit 1 ("MCP config file not found") before the agent starts. Carry it over
-  # (0600: it holds a bearer) and keep it out of `git add -A`.
-  defp carry_injected_config(aside, clone) do
-    name = AgentConfig.Claude.filename()
+  # bd-kpohmt: the agent config dispatch injected (untracked and git-excluded)
+  # lived in the old tree, which is now the aside copy. The claude argv already
+  # names it, so a clone without it makes the CLI exit 1 ("MCP config file not
+  # found") before the agent starts. Carry it over (0600: it holds a bearer) and
+  # keep it out of `git add -A`. A `.mcp.json` the repo tracks is the clone's
+  # own and is never copied over (GH #1448).
+  defp carry_injected_config(aside, clone),
+    do: Enum.each(AgentConfig.Claude.gitignore_paths(), &carry_config(aside, clone, &1))
+
+  defp carry_config(aside, clone, name) do
     src = Path.join(aside, name)
     dest = Path.join(clone, name)
 
     with {:ok, %File.Stat{type: :regular}} <- File.lstat(src),
+         false <- AgentConfig.project_owned?(clone, name),
          {:ok, body} <- File.read(src),
+         :ok <- File.mkdir_p(Path.dirname(dest)),
          :ok <- File.write(dest, body),
          :ok <- File.chmod(dest, 0o600) do
       _ = AgentConfig.add_to_git_exclude(clone, [name])
@@ -1758,7 +1765,8 @@ defmodule Archeto.Worker.Worktree do
   # secret, but an out-of-band Archeto artifact that must equally never reach a
   # contributor commit. Each entry is either a filename (exact match) or a
   # directory prefix (ends with "/", matches any path within it).
-  @injected_config_patterns ~w(.mcp.json .gemini/ .codex/ .arbiter/INBOX .arbiter/attachments/)
+  @injected_config_patterns ~w(.mcp.json .gemini/ .codex/ .arbiter/INBOX .arbiter/attachments/
+                               .arbiter/mcp.json .arbiter/git-hooks/)
 
   # Only `.arbiter/INBOX` (WorktreeDelivery) is Archeto-written; the rest of
   # `.arbiter/` is repo-authored image build context (bd-8mem7f). The Containerfile
@@ -1785,6 +1793,9 @@ defmodule Archeto.Worker.Worktree do
   avoids. Only *added* paths count (`--diff-filter=A`): a target repo that
   legitimately tracks its own `.codex/*` (bd-9q25ck) has those paths at the
   merge-base, so a worker editing them is not an injected-config leak.
+
+  An edit that puts a token Archeto signed into any file is one (GH #1448),
+  whichever commit of the branch added it (`Archeto.Worker.PushGuard.token_paths/2`).
   Fails open on any git error so a transient hiccup does not strand
   a completion.
   """
@@ -1796,25 +1807,31 @@ defmodule Archeto.Worker.Worktree do
   end
 
   @doc """
-  The sorted list of Archeto-injected paths the branch's committed diff adds —
-  the paths `has_injected_config_in_commits?/2` refuses on, so the escalation can
-  name them. `.arbiter/Containerfile` is not one (see `@committable_arbiter_files`).
+  The sorted list of Archeto-injected paths the branch's committed diff adds, and
+  of files a commit puts a Archeto token in — the paths
+  `has_injected_config_in_commits?/2` refuses on, so the escalation can name them. `.arbiter/Containerfile` is not one (see `@committable_arbiter_files`).
   Fails open (`{:ok, []}`) on any git error.
   """
   @spec injected_config_paths_in_commits(path(), String.t()) :: {:ok, [String.t()]}
   def injected_config_paths_in_commits(path, base_ref \\ "main") when is_binary(path) do
     with base when is_binary(base) <- merge_base(path, base_ref),
          {:ok, output} <-
-           run_git(["diff", "--name-only", "--diff-filter=A", base <> "..HEAD", "--"], cd: path) do
-      {:ok,
-       output
-       |> String.split("\n", trim: true)
-       |> Enum.filter(&injected_config_path?/1)
-       |> Enum.sort()}
+           run_git(["diff", "--name-only", "--diff-filter=A", base <> "..HEAD", "--"], cd: path),
+         {:ok, leaked} <- PushGuard.token_paths(path, [base <> "..HEAD"]) do
+      added =
+        output
+        |> String.split("\n", trim: true)
+        |> Enum.filter(&injected_config_path?/1)
+
+      {:ok, Enum.sort(Enum.uniq(added ++ leaked))}
     else
       _ -> {:ok, []}
     end
   end
+
+  @doc "The paths a commit must never add; a trailing `/` marks a directory."
+  @spec injected_config_patterns() :: [String.t()]
+  def injected_config_patterns, do: @injected_config_patterns
 
   @doc """
   Whether `path` (repo-relative) is one Archeto never lets into a checkout it
@@ -1834,7 +1851,8 @@ defmodule Archeto.Worker.Worktree do
       ((root in @excluded_checkout_roots and root != ".arbiter") or injected_config_path?(path))
   end
 
-  defp injected_config_path?(file) do
+  @doc false
+  def injected_config_path?(file) do
     file not in @committable_arbiter_files and
       Enum.any?(@injected_config_patterns, fn pat ->
         if String.ends_with?(pat, "/"),
@@ -2645,6 +2663,10 @@ defmodule Archeto.Worker.Worktree do
       commit's message first (GitHub), but only when that tip is not already on
       the remote and does not already carry it — a commit the remote has is never
       rewritten.
+
+  Refused with `{:error, {:refused_paths, paths}}`, pushing nothing, when a
+  commit it would publish carries a Archeto token or adds injected agent config
+  (`Archeto.Worker.PushGuard`, GH #1448).
   """
   @spec push(path(), keyword()) :: {:ok, String.t()} | {:error, error_reason()}
   def push(path, opts \\ []) when is_binary(path) and is_list(opts) do
@@ -2654,6 +2676,8 @@ defmodule Archeto.Worker.Worktree do
     ci_skip = Keyword.get(opts, :ci_skip)
 
     with {:ok, branch} <- resolve_branch(path, opts),
+         # GH #1448: never publish a commit that carries a token or injected config.
+         :ok <- PushGuard.check(path, branch),
          :ok <- mark_tip_ci_skip(path, remote, branch, ci_skip, env) do
       args =
         ["push"] ++
