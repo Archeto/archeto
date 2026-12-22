@@ -163,6 +163,25 @@ defmodule Archeto.ReviewGate.MergeAuthorization do
   def approved?(_task_id), do: false
 
   @doc """
+  Whether the coordinator's newest answer to the latest reviewer round withdrew
+  it (`send_back` / `reject`). True when the record cannot be read.
+  """
+  @spec withdrawn?(String.t() | nil) :: boolean()
+  def withdrawn?(task_id) when is_binary(task_id) do
+    case latest_review(task_id) do
+      nil ->
+        false
+
+      latest ->
+        match?(%{decision: d} when d in [:send_back, :reject], latest_answer(task_id, latest))
+    end
+  rescue
+    _ -> true
+  end
+
+  def withdrawn?(_task_id), do: false
+
+  @doc """
   The ticket's latest reviewer round when it did not approve (REQUEST_CHANGES, a
   timed-out pass), else nil: the round whose findings a merge-permitting ruling
   would leave standing. Fails to nil on a read error.

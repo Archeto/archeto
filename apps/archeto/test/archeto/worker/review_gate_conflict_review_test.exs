@@ -19,10 +19,11 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
   use Archeto.DataCase, async: false
 
   import Archeto.LifecycleFixtures, only: [put_state!: 2]
+  import ExUnit.CaptureLog
 
   require Ash.Query
 
-  alias Archeto.ReviewGate.Round
+  alias Archeto.ReviewGate.{BaselineCarry, MergeAuthorization, Resolutions, Round}
   alias Archeto.Reviews.ConflictReview
   alias Archeto.Reviews.Coverage
   alias Archeto.Tasks.{Issue, Workspace}
@@ -318,6 +319,158 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
     assert Enum.map(Coverage.for_mr(@mr), & &1.kind) == [:reviewed]
   end
 
+  # ---- a carried baseline (bd-f4zkbs) ------------------------------------------
+  #
+  # The bd-ifd6fm shape: the ledger's only :reviewed row is for an early head,
+  # the head that was ruled or approved (A) added the branch's later files, and
+  # the baseline was carried across a sync to A' — which writes no coverage row.
+  # The next sync (H) must be judged against A', not the early row.
+
+  describe "a head synced on top of a carried baseline (bd-f4zkbs)" do
+    for kind <- [:ruling, :approval] do
+      @tag kind: kind
+      test "a clean merge of main on a carried #{kind} is a pure sync: no review, the #{kind} carried",
+           %{repo: repo, ws: ws, tmp: tmp, kind: kind} do
+        branch = "feature/carried-#{kind}"
+        %{wt: wt, task: task, carried: carried} = carried_branch(repo, ws, tmp, branch, kind)
+
+        head = sync_main(repo, wt, "second.ex")
+        refute head == carried
+
+        # The fallback line is :info; the suite's primary level is :warning.
+        Logger.put_module_level(ReviewGate, :info)
+        on_exit(fn -> Logger.delete_module_level(ReviewGate) end)
+
+        log =
+          capture_log(fn ->
+            gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+            assert_gate_stops(gate)
+          end)
+
+        refute log =~ "carries content beyond integrating"
+
+        # Only the seeded round: no reviewer was paid for.
+        assert [%Round{round: 1}] = rounds(task.id)
+
+        assert %{"auto_cover" => 1, "fallback" => 0, "scoped_review" => 0} =
+                 ConflictReview.report(task.id)
+
+        assert Ash.get!(Issue, task.id).last_reviewed_sha == head
+        assert :ok = MergeAuthorization.check(task.id, head)
+
+        if kind == :ruling do
+          assert %{head_sha: ^head, decision: :accept_as_is} =
+                   MergeAuthorization.standing_ruling(task.id)
+        end
+      end
+
+      @tag kind: kind
+      test "a squash of a carried #{kind} onto main is covered on tree equality, the #{kind} carried",
+           %{repo: repo, ws: ws, tmp: tmp, kind: kind} do
+        branch = "feature/squashed-#{kind}"
+        %{wt: wt, task: task} = carried_branch(repo, ws, tmp, branch, kind)
+
+        # One commit on main's tip: no shape `SyncProof` can match.
+        sync_main(repo, wt, "second.ex")
+        git!(wt, ["reset", "-q", "--soft", "origin/main"])
+        git!(wt, ["commit", "-q", "-m", "squashed"])
+        head = sha(wt, "HEAD")
+
+        gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+        assert_gate_stops(gate)
+
+        assert [%Round{round: 1}] = rounds(task.id)
+        assert %{"auto_cover" => 1, "fallback" => 0} = ConflictReview.report(task.id)
+        assert Ash.get!(Issue, task.id).last_reviewed_sha == head
+        assert :ok = MergeAuthorization.check(task.id, head)
+      end
+
+      @tag kind: kind
+      test "a head the #{kind} was already carried to is not reviewed again",
+           %{repo: repo, ws: ws, tmp: tmp, kind: kind} do
+        branch = "feature/precarried-#{kind}"
+        %{wt: wt, task: task, carried: carried} = carried_branch(repo, ws, tmp, branch, kind)
+
+        head = sync_main(repo, wt, "second.ex")
+
+        # The Watchdog / queue got there first.
+        assert {:carried, ^kind, _} = carry(task, wt, carried, head)
+
+        gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+        assert_gate_stops(gate)
+
+        assert [%Round{round: 1}] = rounds(task.id)
+        assert %{"auto_cover" => 1, "fallback" => 0} = ConflictReview.report(task.id)
+        assert :ok = MergeAuthorization.check(task.id, head)
+      end
+
+      @tag kind: kind
+      test "an extra commit on a synced, carried #{kind} is reviewed in full, naming only the new file",
+           %{repo: repo, ws: ws, tmp: tmp, kind: kind} do
+        branch = "feature/extra-#{kind}"
+        %{wt: wt, task: task} = carried_branch(repo, ws, tmp, branch, kind)
+
+        sync_main(repo, wt, "second.ex")
+        commit!(wt, "extra.ex", "extra_marker\n")
+
+        gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+        _ = prompt_of(gate)
+
+        assert %{"auto_cover" => 0, "fallback" => 1, "scoped_review" => 0} =
+                 ConflictReview.report(task.id)
+
+        # Measured against the carried head: the files it already changed are
+        # not "new content".
+        assert conflict_event(task.id, "fallback")["reason"] ==
+                 "changes outside any conflicted region: extra.ex"
+      end
+
+      @tag kind: kind
+      test "a hand-resolved conflict on a carried #{kind} is a scoped review of that region only",
+           %{repo: repo, ws: ws, tmp: tmp, kind: kind} do
+        branch = "feature/resolved-carried-#{kind}"
+        %{wt: wt, task: task} = carried_branch(repo, ws, tmp, branch, kind)
+
+        advance_main(
+          repo,
+          "shared.ex",
+          String.replace(@shared, "shared line 4", "shared line 4 (main)")
+        )
+
+        resolve_merge(wt, "shared.ex", "shared line 4 (main + feature)\n")
+
+        gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+        prompt = prompt_of(gate)
+
+        assert prompt =~ "SCOPED CONFLICT-RESOLUTION"
+        assert prompt =~ "shared line 4 (main + feature)"
+        refute prompt =~ "later_marker"
+
+        assert %{"scoped_review" => 1, "fallback" => 0, "auto_cover" => 0} =
+                 ConflictReview.report(task.id)
+      end
+    end
+
+    test "a send_back after the APPROVE withdraws it: a synced head is not auto-covered",
+         %{repo: repo, ws: ws, tmp: tmp} do
+      branch = "feature/sent-back"
+      %{wt: wt, task: task} = carried_branch(repo, ws, tmp, branch, :approval)
+
+      {:ok, _} =
+        Resolutions.record(
+          %{task_id: task.id, decision: :send_back, reasoning: "redo it", actor: "coordinator"},
+          resume: false
+        )
+
+      sync_main(repo, wt, "second.ex")
+
+      gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+      _ = prompt_of(gate)
+
+      assert %{"auto_cover" => 0} = ConflictReview.report(task.id)
+    end
+  end
+
   # ---- AC4 ---------------------------------------------------------------------
 
   describe "the conflict reviewer's family differs from the conflict resolver's (bd-a1ke2c)" do
@@ -500,6 +653,67 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
     File.write!(path, resolved)
     git!(wt, ["add", file])
     git!(wt, ["commit", "-q", "--no-edit"])
+  end
+
+  # A → carried A'. `:approval` — the latest reviewer round approved A;
+  # `:ruling` — it did not, and a coordinator accepted A as is. Either way the
+  # ledger's only row is the early head's.
+  defp carried_branch(repo, ws, tmp, branch, kind) do
+    {_early, wt, task} = approved_branch(repo, ws, tmp, branch)
+    ruled = commit!(wt, "later.ex", "later_marker\n")
+
+    Ash.create!(Round, %{
+      task_id: task.id,
+      round: 1,
+      role: :review,
+      verdict: if(kind == :approval, do: :approve, else: :request_changes),
+      findings: "seeded",
+      finding_count: if(kind == :approval, do: 0, else: 1)
+    })
+
+    case kind do
+      :approval ->
+        Ash.update!(task, %{last_reviewed_sha: ruled, last_reviewed_at: DateTime.utc_now()})
+
+      :ruling ->
+        {:ok, _} =
+          Resolutions.record(
+            %{
+              task_id: task.id,
+              decision: :accept_as_is,
+              reasoning: "ship it",
+              head_sha: ruled,
+              actor: "coordinator"
+            },
+            resume: false
+          )
+    end
+
+    carried = sync_main(repo, wt, "first.ex")
+    assert {:carried, ^kind, _} = carry(task, wt, ruled, carried)
+
+    %{wt: wt, task: task, ruled: ruled, carried: carried}
+  end
+
+  defp carry(task, wt, from, to) do
+    BaselineCarry.carry(%{task_id: task.id, from: from, to: to, repo_path: wt, base: "main"})
+  end
+
+  # Main gains two commits (past max_commits_behind: 1), and the branch merges
+  # them cleanly.
+  defp sync_main(repo, wt, file) do
+    advance_main(repo, file, "#{file} on main\n")
+    advance_main(repo, "more-#{file}", "and again\n")
+    git!(wt, ["fetch", "-q", "origin"])
+    git!(wt, ["merge", "-q", "--no-edit", "origin/main"])
+    sha(wt, "HEAD")
+  end
+
+  defp commit!(wt, file, content) do
+    File.write!(Path.join(wt, file), content)
+    git!(wt, ["add", file])
+    git!(wt, ["commit", "-q", "-m", "add #{file}"])
+    sha(wt, "HEAD")
   end
 
   defp approved_row_id(approved) do

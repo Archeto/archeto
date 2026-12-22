@@ -71,6 +71,33 @@ defmodule Archeto.ReviewGate.BaselineCarry do
   def baseline_head(_task_id, _to), do: nil
 
   @doc """
+  The head `task_id`'s review baseline sits on, whatever the head under judgement
+  is: a standing ruling's recorded head, else — for a ReviewGate APPROVE that no
+  later `send_back` / `reject` withdrew — the ticket's recorded
+  `last_reviewed_sha`. nil when there is none. What the ReviewGate measures a new
+  head against (bd-f4zkbs).
+  """
+  @spec standing_head(String.t() | nil) :: String.t() | nil
+  def standing_head(task_id) when is_binary(task_id) do
+    head =
+      case MergeAuthorization.standing_ruling(task_id) do
+        %{head_sha: ruled} when is_binary(ruled) and ruled != "" ->
+          ruled
+
+        _ ->
+          if MergeAuthorization.approved?(task_id) and
+               not MergeAuthorization.withdrawn?(task_id),
+             do: recorded_reviewed_sha(task_id)
+      end
+
+    if is_binary(head) and head != "", do: head
+  rescue
+    _ -> nil
+  end
+
+  def standing_head(_task_id), do: nil
+
+  @doc """
   Verify that `to` is `from` synced with `base` and, if so, carry the ticket's
   baseline from `from` to `to`. `{:carried, baseline, proof}` (`baseline` is
   `:ruling` or `:approval`) or `:void`.
