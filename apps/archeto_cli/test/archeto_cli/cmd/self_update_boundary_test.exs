@@ -16,6 +16,9 @@ defmodule ArchetoCli.Cmd.SelfUpdateBoundaryTest do
     System.delete_env("ARB_GITHUB_API")
     System.delete_env("WARDMAST_GITHUB_API")
 
+    # The suite runs from mix: stand in for the CLI installed at the install path.
+    Process.put(:arb_running_script_override, install_path)
+
     on_exit(fn ->
       System.delete_env("WARDMAST_INSTALL_BIN")
       System.delete_env("ARB_RELEASE_REPO")
