@@ -698,6 +698,14 @@ under `carries` by `review_gate_rounds_list`. Anything else — a conflict
 resolution, an extra commit, an amended hunk, a merge of a non-target branch, a
 repo git cannot read — is not proven and is judged exactly as before.
 
+**The ReviewGate asks the same baseline (bd-f4zkbs).** A carry writes no coverage
+row, so a gate reading only the ledger measured a synced head against an earlier
+row and re-reviewed it in full. At review start it now takes the standing
+ruling's head, or the APPROVE latch (`BaselineCarry.standing_head/1`; not after a
+`send_back` or `reject`): a head that is it, or that `SyncProof` proves is it
+synced, is covered with no round; any other head is classified against it
+(`Archeto.Reviews.ConflictResolution`) ahead of the ledger's heads.
+
 ## 5. One failure policy
 
 ### 5.1 The two invariants
