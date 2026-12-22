@@ -102,7 +102,7 @@ The report is stored with `reference_refs` and printed under the mount in the pr
 <Paths.worktree_root()>/_refs/<scope>/<idx>-<sanitized_repo>[/<subpath>]
 ```
 
-`<scope>` is the worker's registry key (the ticket id for an implementer, the review id for a reviewer or fix round) with `:` replaced, or `pair-<session_id>` for an epic pair session. It is not the run id: a resume creates a new run row (`resumed_from_run_id`) but continues the old transcript, and the paths in that transcript have to stay valid.
+`<scope>` is `pair-<session_id>` for an epic pair session and otherwise the worker's registry key: the ticket id for an implementer, `<ticket>#review…` for a reviewer or fix round. Characters that are not safe in a path become `_`, as in `RunTmp.create/1` (`worker/run_tmp.ex:25`), but the name is not cut short, because it has to stay unique. It is not the run id: a resume creates a new run row (`resumed_from_run_id`) but continues the old transcript, and the paths in that transcript have to stay valid.
 
 Why this location:
 
@@ -117,11 +117,11 @@ Why this location:
 | Host, in the jail (`Sandbox.wrap/3`, `worker/sandbox.ex:127`): agy, qwen and grok in every mode, and Codex reviewers | Built in place | `:readonly_paths`, which `Jail.wrap/2` (`worker/jail.ex:286`) binds with `--ro-bind` after every writable bind, so `sandbox.writable_paths` cannot re-open them. A missing mount makes the jail refuse to start. For agy, qwen and grok, `hide_reads` also masks other runs' `_refs` | When the run ends |
 | Host, Codex workers in `:auto` | Built in place | Codex's own kernel sandbox, which lets them write only in the worktree and the git common dir (`agents/codex.ex:157`) | When the run ends |
 | Host, no sandbox: Claude (`worker/jail.ex:121`), Codex workers in `:bypass`, and the jailed adapters above where the jail is switched off or cannot run (only `:strict` refuses to start then) | Built in place | File modes `0444`/`0555`, and for Claude the deny rule `Edit(//<mount>/**)`. A process of the same user can `chmod`: accepted residual, §7 | When the run ends |
-| Local podman | Built on the host, same path inside | `:readonly_paths` (`worker/container_spawn.ex:438`) become `:ro` binds (`worker/container.ex:229`) | With the container |
+| Local podman | Built on the host, same path inside | `:readonly_paths` (`worker/container_spawn.ex:438`) become `:ro` binds (`worker/container.ex:229`) | When the run ends |
 | Machine node | The node agent downloads the tar.gz to `<run_dir>/refs/<name>` | `:ro` bind | With `<run_dir>` |
 | Cluster pod | The `seed` init container downloads the tar.gz into the `work` volume | A `subPath` mount with `readOnly: true` | With the pod's `emptyDir` |
 
-"When the run ends" means `chmod -R u+w` and delete, in the same places that remove a review checkout or a worktree. The primary also keeps its copy that long for a node or a pod, which may have to download it again. A start with the same scope first removes a leftover tree, and an age-gated `ReferenceMounts.sweep/2` in the worktree sweeper collects what a crash left behind.
+"When the run ends" means deleted with `RunTmp.force_rm_rf/1` (`worker/run_tmp.ex:67`), which makes a read-only tree writable first, in the same places that remove a review checkout or a worktree. The primary also keeps its copy that long for a node or a pod, which may have to download it again. A start with the same scope first removes a leftover tree, and an age-gated `ReferenceMounts.sweep/2` in the worktree sweeper collects what a crash left behind.
 
 **Node and pod plumbing (A2).** Pods cannot reach the primary's disk, so the tree travels over the existing channel:
 
@@ -161,7 +161,7 @@ Every new column is nullable or has an inert default.
 | `reference_repos` | `{:array, :map}`, default `[]` | List of `{"repo", "ref"}`. `repo` must be a `repo_paths` key of the ticket's workspace. `ref` must be a valid git ref: no leading `-`, no `..`, no whitespace or control characters |
 | `story_context` | `:map`, null | Epics only. `{"repo", "ref", "path"}`. `ref` is a branch other than the repo's default branch. `path` is relative and normalized, without `..` or NUL. It may not be the repo root or lie under `.git`, `.github` or `.gitlab`, because an epic pair session pushes to it without review (§6.4). The server adds `bound_at` when the field goes from unset to set, and keeps it when repo, ref or path change |
 | `story_context_due` | `:string`, null | Written by the server only: the reminder sentence of §5 |
-| `acceptance_checks` | `{:array, :map}`, null | The ticket's own checks (item schema below). Workers cannot write them. The markdown `acceptance` field stays as it is, for `ReviewVerification`, `AcceptanceSplit` and tracker sync |
+| `acceptance_checks` | `{:array, :map}`, null | The ticket's own checks (item schema below). Workers cannot write them. The markdown `acceptance` field itself does not change |
 | `acceptance_checks_path` | `:string`, null | Repo-relative path of a JSON file in the worktree that holds the same items, as an array or as `{"checks": […]}`. The name avoids `--acceptance-file`, which `ArchetoCli.AcceptanceFlags` (`apps/archeto_cli/lib/archeto_cli/acceptance_flags.ex:15`) already uses for markdown |
 | `acceptance_append_only` | `:boolean`, default `false` | Turns on the append-only rule of §4.2 for the file at `acceptance_checks_path` |
 
@@ -185,7 +185,7 @@ One check item:
 
 Two rules keep a check from being ignored silently:
 
-- A ticket with non-empty `acceptance_checks` or an `acceptance_checks_path` satisfies the acceptance-criteria promotion gate even when the markdown `acceptance` is blank. `has_acceptance_criteria?/1` (`worker/review_gate.ex:7725`), which reads only the markdown today, counts them too.
+- A ticket with non-empty `acceptance_checks` or an `acceptance_checks_path` satisfies the promotion gate (`tasks/issue/changes/require_acceptance_criteria.ex:37`) even when the markdown `acceptance` is blank. `has_acceptance_criteria?/1` (`worker/review_gate.ex:7725`), which reads only the markdown today, counts them too.
 - Commands run in the ReviewGate and nowhere else. Setting a `verify` item or an `acceptance_checks_path` in a workspace that does not require review (`Workspace.review_required?/1`, `tasks/workspace.ex:660`) is refused with a typed error. If review is turned off afterwards, the ticket completes without its checks and its notes say which ones did not run. `human: true` items on the ticket work without a gate (§4.4).
 
 **`Archeto.Workers.Run`** gets `reference_refs` (`{:array, :map}`, null): `repo`, `ref`, `sha`, `subpath`, `source` and `report` for each mount.
