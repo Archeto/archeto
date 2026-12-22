@@ -52,6 +52,15 @@ defmodule Archeto.Test.FlavourSql do
   end
 
   @doc """
+  `value` as a parameter for a JSON or array column (`jsonb`, `jsonb[]`, `text[]`
+  on Postgres; JSON-encoded text on SQLite).
+  """
+  @spec json(term()) :: term()
+  def json(value) do
+    Map.fetch!(%{postgres: value, sqlite: Jason.encode!(value)}, Repo.adapter_flavour())
+  end
+
+  @doc """
   Whether a captured `usage_events` read selects the `raw` column itself, rather
   than only feeding it to the flavour's JSON accessors (`json_extract`/`json_valid`
   on SQLite, `->`/`->>`/`#>`/`#>>` on Postgres). The ledger's `raw` payload is the

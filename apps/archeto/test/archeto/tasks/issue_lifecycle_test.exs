@@ -427,7 +427,7 @@ defmodule Archeto.Tasks.IssueLifecycleTest do
   # setting an arbitrary absolute value — raw SQL is still the right tool
   # here.
   defp set_rank!(issue, rank) do
-    Archeto.Repo.query!("UPDATE issues SET rank = ?1 WHERE id = ?2", [rank, issue.id])
+    Archeto.Test.FlavourSql.query!("UPDATE issues SET rank = ?1 WHERE id = ?2", [rank, issue.id])
     issue
   end
 end

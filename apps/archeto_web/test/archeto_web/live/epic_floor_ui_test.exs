@@ -13,7 +13,7 @@ defmodule ArchetoWeb.EpicFloorUiTest do
   @async_timeout ArchetoWeb.Test.Timing.scale(5_000)
 
   setup do
-    on_exit(fn -> Archeto.Settings.set_scheduling_max_lifted_in_flight(nil) end)
+    # Settings writes live in the test's sandbox transaction and roll back.
     {:ok, 1} = Archeto.Settings.set_scheduling_max_lifted_in_flight(1)
 
     {:ok, ws} =

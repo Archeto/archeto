@@ -5,6 +5,7 @@ defmodule Archeto.Board.SnapshotLoadTest do
   alias Archeto.Tasks.Dependencies
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
 
   setup do
     {:ok, ws} =
@@ -180,9 +181,9 @@ defmodule Archeto.Board.SnapshotLoadTest do
       # The parentless card has been Ready for 30h: it escapes the tiebreak.
       old = DateTime.add(DateTime.utc_now(), -30 * 3600)
 
-      Archeto.Repo.query!(
+      FlavourSql.query!(
         "UPDATE ticket_transitions SET at = ?1 WHERE ticket_id = ?2 AND to_state = 'queued'",
-        [DateTime.to_iso8601(old), parentless.id]
+        [old, parentless.id]
       )
 
       snapshot = Snapshot.load(workspace_id: ws.id)

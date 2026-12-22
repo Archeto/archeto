@@ -5,10 +5,10 @@ defmodule Archeto.Attachments.BlobStoreTest do
   alias Archeto.Attachments
   alias Archeto.Attachments.BlobStore
   alias Archeto.ObjectStore.Config
-  alias Archeto.Repo
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.Workspace
   alias Archeto.Test.FakeS3
+  alias Archeto.Test.FlavourSql
 
   @moduletag :tmp_dir
 
@@ -117,10 +117,9 @@ defmodule Archeto.Attachments.BlobStoreTest do
       {:ok, att} = Attachments.create(ctx.issue, %{data: Fixture.png()}, source: "worker")
       closed_at = ~U[2026-01-01 00:00:00.000000Z]
 
-      Ecto.Adapters.SQL.query!(
-        Repo,
+      FlavourSql.query!(
         "UPDATE issues SET state = 'closed', closed_at = ? WHERE id = ?",
-        [DateTime.to_iso8601(closed_at), ctx.issue.id]
+        [closed_at, ctx.issue.id]
       )
 
       assert %{pruned: 1} =

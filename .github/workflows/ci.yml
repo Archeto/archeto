@@ -375,17 +375,14 @@ jobs:
   # WHEN IT RUNS (the design's cost control, bd-d13eer section 4): on pull
   # requests only when a path that can change the data layer moves
   # (`pg-changes` below: apps/archeto/lib/**, apps/archeto/priv/repo/**,
-  # config/**, mix.lock); always on a push to main and on the nightly schedule.
+  # apps/archeto/test/support/**, config/**, mix.lock,
+  # .github/workflows/ci.yml); always on a push to main and on the nightly schedule.
   # NOTE the nightly trigger is workflow-wide: `schedule` runs every job of this
   # file against main, not just this one.
   #
-  # WHY A FAILURE DOES NOT FAIL THE CHECK (yet). The merger reads every check run's
+  # A failing shard fails its job (bd-v66p3n). The merger reads every check run's
   # conclusion on the PR head SHA and treats a non-success as a failed pipeline (the
-  # NOTE on `test` below). Not all of the suite is Postgres-ready (dialect ports
-  # PG-4a/4b, multi-writer PG-5, flavour gates PG-7), so a shard REPORTS its failures
-  # (job summary + the full log as an artifact) and exits 0 until the repository
-  # variable PG_TESTS_BLOCKING=true is set; flip it once every remaining failure is
-  # fixed or tagged. docs/database-migrations.md ("Testing on Postgres") lists what still fails, by owner.
+  # NOTE on `test` below).
   pg-changes:
     name: Postgres flavour needed?
     runs-on: ubuntu-latest
@@ -409,7 +406,7 @@ jobs:
             exit 0
           fi
           files="$(gh api "repos/${{ github.repository }}/pulls/$PR/files" --paginate --jq '.[].filename')"
-          if printf '%s\n' "$files" | grep -Eq '^(apps/archeto/lib/|apps/archeto/priv/repo/|config/|mix\.lock$)'; then
+          if printf '%s\n' "$files" | grep -Eq '^(apps/archeto/lib/|apps/archeto/priv/repo/|apps/archeto/test/support/|config/|mix\.lock$|\.github/workflows/ci\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "a data-layer path changed: running the Postgres flavour"
           else
@@ -501,13 +498,12 @@ jobs:
           npm ci --ignore-scripts
           test -x /usr/bin/google-chrome
 
-      # A failing run is REPORTED, and only fails the job once PG_TESTS_BLOCKING=true.
+      # A failing run fails the job (bd-v66p3n).
       - name: Run the Postgres-flavour tests
         id: tests
         working-directory: apps/${{ matrix.app }}
         env:
           MIX_TEST_PARTITION: ${{ matrix.partition }}
-          PG_TESTS_BLOCKING: ${{ vars.PG_TESTS_BLOCKING }}
           ARB_REQUIRE_CDP: ${{ matrix.app == 'archeto' && '1' || '' }}
           ARB_CHROME: ${{ matrix.app == 'archeto' && '/usr/bin/google-chrome' || '' }}
         run: |
@@ -532,10 +528,7 @@ jobs:
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$status" -ne 0 ] && [ "$PG_TESTS_BLOCKING" != "true" ]; then
-            echo "::notice::Postgres run exited $status; not failing the job while PG_TESTS_BLOCKING is unset (see the test-postgres comment in ci.yml)."
-            exit 0
-          fi
+          echo "Postgres run exited $status"
           exit "$status"
 
       - name: Upload the full test log

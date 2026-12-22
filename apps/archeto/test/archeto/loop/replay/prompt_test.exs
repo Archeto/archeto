@@ -84,7 +84,9 @@ defmodule Archeto.Loop.Replay.PromptTest do
     end
 
     test "never points the reviewer at the merged PR", %{subject: subject} do
-      Archeto.Repo.query!("UPDATE issues SET pr_ref = '7' WHERE id = ?1", [subject.task_id])
+      Archeto.Test.FlavourSql.query!("UPDATE issues SET pr_ref = '7' WHERE id = ?1", [
+        subject.task_id
+      ])
 
       prompt = Prompt.review(subject, :claude)
 

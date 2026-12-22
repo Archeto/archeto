@@ -81,8 +81,10 @@ defmodule Archeto.FipsBootTest do
   test "Elixir boot (config/runtime.exs) fails fast with WARDMAST_FIPS=1 on a non-FIPS OTP build" do
     # Only run the real subprocess boot check when this host OTP is non-FIPS.
     if :crypto.info_fips() == :not_supported do
+      build_dir = Archeto.Repo.Dialect.pick(%{postgres: "_build_postgres", sqlite: "_build"})
+
       ebins =
-        Path.join(@root, "_build/test/lib/*/ebin")
+        Path.join(@root, "#{build_dir}/test/lib/*/ebin")
         |> Path.wildcard()
         |> Enum.flat_map(&["-pa", &1])
 

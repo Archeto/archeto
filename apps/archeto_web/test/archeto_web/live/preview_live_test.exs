@@ -29,7 +29,11 @@ defmodule ArchetoWeb.PreviewLiveTest do
     Application.put_env(:archeto, :worktree_root, Path.join(fx.root, "worktrees"))
 
     on_exit(fn ->
-      Enum.each(Preview.list(), &Preview.stop(&1.task_id))
+      # Stop any runner processes without querying Archeto.Repo: if a LiveView
+      # teardown dropped the shared sandbox owner, the pool is back in :manual
+      # mode and Preview.list() would raise OwnershipError. DB rows roll back
+      # with the sandbox transaction.
+      Archeto.DataCase.stop_dynamic_supervisor_children(Archeto.Preview.Supervisor)
 
       Enum.each(prior, fn
         {k, nil} -> Application.delete_env(:archeto, k)
@@ -75,10 +79,10 @@ defmodule ArchetoWeb.PreviewLiveTest do
     {ws, issue}
   end
 
-  # The ticket page loads its body asynchronously.
+  # The ticket page loads its body in two async waves (header, then per-panel).
   defp mount_task(conn, issue) do
     {:ok, view, _html} = live(conn, ~p"/tasks/#{issue.id}")
-    render_async(view, ArchetoWeb.Test.Timing.scale(15_000))
+    render_async_settled(view, ArchetoWeb.Test.Timing.scale(15_000))
     view
   end
 

@@ -153,11 +153,8 @@ defmodule ArchetoWeb.BoardLiveTest do
   end
 
   describe "local cap 0 (RW8)" do
-    setup do
-      on_exit(fn -> Archeto.Settings.set_nodes_local_max_workers(nil) end)
-      :ok
-    end
-
+    # No settings cleanup: the write lives in the test's sandbox transaction and
+    # rolls back (writing from on_exit can fail if teardown drops the owner).
     test "a persistent chip shows while the primary's cap is 0 and clears when it rises",
          %{conn: conn} do
       {:ok, view, _html} = live_board(conn)
@@ -743,11 +740,8 @@ defmodule ArchetoWeb.BoardLiveTest do
     test "an In-progress card whose resume is held for local capacity says so",
          %{conn: conn, ws: ws} do
       # Cap 0 keeps the (resumed, shared) autopilot from replaying it mid-test.
+      # The write lives in the test's sandbox transaction and rolls back.
       {:ok, 0} = Archeto.Nodes.set_local_max_workers(0, nil)
-
-      on_exit(fn ->
-        Archeto.Settings.set_nodes_local_max_workers(nil)
-      end)
 
       task = issue(ws, "cut off by a restart")
       {:ok, task} = Issue.start_work(task)

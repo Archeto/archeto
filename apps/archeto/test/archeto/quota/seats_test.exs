@@ -10,8 +10,8 @@ defmodule Archeto.Quota.SeatsTest do
   alias Archeto.Accounts.ProviderAccount
   alias Archeto.Accounts.WorkspaceProviderAccount
   alias Archeto.Quota.Seats
-  alias Archeto.Repo
   alias Archeto.Tasks.Workspace
+  alias Archeto.Test.FlavourSql
   alias Archeto.Worker.Registry, as: WorkerRegistry
 
   @a "acct-a"
@@ -238,15 +238,15 @@ defmodule Archeto.Quota.SeatsTest do
 
     defp ticket!(ws, state) do
       id = "seat-#{System.unique_integer([:positive])}"
-      now = DateTime.utc_now() |> DateTime.to_iso8601()
+      now = DateTime.utc_now()
 
-      Repo.query!(
+      FlavourSql.query!(
         """
         INSERT INTO issues (id, workspace_id, title, issue_type, priority, tracker_type,
-                            state, created_at, updated_at)
-        VALUES (?1, ?2, ?1, 'feature', 2, 'none', ?3, ?4, ?4)
+                            state, rank, created_at, updated_at)
+        VALUES (?1, ?2, ?1, 'feature', 2, 'none', ?3, 1, ?4, ?4)
         """,
-        [id, ws.id, to_string(state), now]
+        [id, FlavourSql.uuid(ws.id), to_string(state), now]
       )
 
       id
@@ -328,8 +328,8 @@ defmodule Archeto.Quota.SeatsTest do
         "round" => 1
       }
 
-      Repo.query!("UPDATE issues SET review_gate_state = ?1 WHERE id = ?2", [
-        Jason.encode!(%{"ci_wait" => wait}),
+      FlavourSql.query!("UPDATE issues SET review_gate_state = ?1 WHERE id = ?2", [
+        FlavourSql.json(%{"ci_wait" => wait}),
         ticket_id
       ])
     end
