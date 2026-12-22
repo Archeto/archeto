@@ -201,6 +201,17 @@ defmodule Archeto.Worker.Watchdog do
   first-time genuine failure. Non-timeout failures (`:mr_closed`, a real crash)
   are untouched — they escalate immediately, exactly as before.
 
+  ### A head that needs no new work (bd-bbep5l)
+
+  Before resuming, the Watchdog asks whether the PR's live head is one a
+  coordinator ruling or a reviewer APPROVE covers, carrying that baseline across
+  a proven clean sync first (`Archeto.ReviewGate.CarriedBaseline`). Such a head
+  is only waiting on CI or the merge queue, so the Watchdog keeps watching it and
+  starts no review round. An approved head with a failed pipeline still resumes,
+  since an agent can act on that. The extra poll budgets are counted apart from
+  the auto-resume budget and bounded by the same number; after them the
+  coordinator is paged once (`{:covered_head_timeout, head, holds}`).
+
   ### When the resume is refused by the task's own subordinate pass (bd-di4t6d)
 
   The bd-8eheb6 path above had a single-shot failure mode that stalled tasks
@@ -5395,13 +5406,17 @@ defmodule Archeto.Worker.Watchdog do
   defp keep_watching(state) do
     state = forget_resume_blocker(state)
 
-    reschedule_poll(%{
-      state
-      | poll_count: 0,
-        pass_polls: 0,
-        resume_deferred: false,
-        resume_retry_token: state.resume_retry_token + 1
-    })
+    schedule(self(), state.interval_ms)
+
+    {:noreply,
+     %{
+       state
+       | poll_count: 0,
+         pass_polls: 0,
+         queued_polls: 0,
+         resume_deferred: false,
+         resume_retry_token: state.resume_retry_token + 1
+     }}
   end
 
   # bd-c0nhqs. A pending pipeline is queued, not stuck: hold the poll out of the

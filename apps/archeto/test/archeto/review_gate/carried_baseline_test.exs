@@ -229,6 +229,20 @@ defmodule Archeto.ReviewGate.CarriedBaselineTest do
       assert RoundsReport.build(ctx.task.id).carries == []
     end
 
+    test "still dispatches when the sync merge carries a resolution hunk", %{fx: fx, ws: ws} do
+      ctx = ws |> pushed_ticket() |> approved() |> merging_lane()
+      forge_sync!(fx, ctx.branch, "lib/one.ex")
+      File.write!(Path.join(fx.seed, "lib/widget.ex"), "w1\nhand edited\n")
+      git!(fx.seed, ["commit", "-q", "-a", "--amend", "--no-edit"])
+      git!(fx.seed, ["push", "-q", "--force", "origin", ctx.branch])
+
+      assert {:ok, %{worker_pid: pid}} = resume!(ctx)
+      on_exit(fn -> ProcessCleanup.stop(pid) end)
+
+      assert reviewed_sha(ctx) == ctx.h0
+      assert RoundsReport.build(ctx.task.id).carries == []
+    end
+
     test "still dispatches when the worktree holds an unpushed commit", %{fx: fx, ws: ws} do
       ctx = ws |> pushed_ticket() |> approved() |> merging_lane()
       forge_sync!(fx, ctx.branch, "lib/one.ex")

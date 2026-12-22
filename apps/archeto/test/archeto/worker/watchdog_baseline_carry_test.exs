@@ -215,7 +215,10 @@ defmodule Archeto.Worker.WatchdogBaselineCarryTest do
     assert StubAutoResumeDispatcher.escalations() == []
 
     report = RoundsReport.build(task.id)
-    assert [%{baseline: "ruling", from_sha: from, head_sha: ^synced, proof: proof}] = report.carries
+
+    assert [%{baseline: "ruling", from_sha: from, head_sha: ^synced, proof: proof}] =
+             report.carries
+
     assert from == fx.reviewed
     assert proof =~ "merge-tree"
     assert Ash.get!(Issue, task.id).last_reviewed_sha == synced
