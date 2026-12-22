@@ -55,10 +55,10 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   `src-tauri/release-bundle/` as the app's `release/` resource).
   `desktop/scripts/smoke.sh` then drives the *installed* app under `xvfb`:
   the release comes up and answers `/api/version`, the webview reports it
-  loaded the dashboard URL, `archeto-desktop --quit` (the tray's Quit path) is
-  accepted, the app exits and the release's port stops answering. CI runs that
-  against a real `mix release` (`build-linux` job); on macOS CI builds the app
-  without bundling. Two things a CI runner lacks are supplied by the script, not
+  loaded the dashboard URL and signed itself in, `archeto-desktop --quit` (the
+  tray's Quit path) is accepted, the app exits and the release's port stops answering. CI runs that
+  against a real `mix release` (`build-linux` job), and on macOS against the
+  built `.app` (`build-macos` job, `macos-15`, unsigned). Two things a CI runner lacks are supplied by the script, not
   faked in the app: the release's secrets (throwaway `file:` refs; the shell
   leaves operator-set `WARDMAST_CLOAK_KEY_REF` / `SECRET_KEY_BASE_REF` alone and
   skips the keychain when both are set) and a click on the Quit dialog (the real
@@ -70,11 +70,11 @@ Unix-only pieces (`flock`, unix sockets, `SIGTERM`) are shared by both.
   stopped it gracefully (SIGTERM reached the BEAM: the start script `exec`s, so
   the pid the shell holds is the VM's, and the port was closed afterwards).
   `bin/archeto stop` is therefore not needed.
-* **Not exercised here:** macOS has no local run: the `.app`/`.dmg` is built
-  and smoke-tested only by the release workflow (see [macOS app](#macos-app)),
-  signing and notarisation only run there with real Apple credentials, and the
-  tray or dialog is never clicked through (the smoke test sends the quit request
-  over the single-instance socket).
+* **Not exercised here:** macOS has no local run: the `.app` is smoke-tested
+  only in CI, and the `.dmg` only by the release workflow (see
+  [macOS app](#macos-app)), signing and notarisation only run there with real
+  Apple credentials, and the tray or dialog is never clicked through (the smoke
+  test sends the quit request over the single-instance socket).
 
 ## Lifecycle decisions
 
@@ -228,6 +228,32 @@ it from `WARDMAST_DATA_HOME` / `ARB_DATA_HOME` / `~/.wardmast`, the same chain a
   (prompt included). The smoke test and a service manager use it instead of
   driving the tray.
 
+### Signing the window in (bd-ifd6fm)
+
+The dashboard needs a login, and `arb dashboard login` prints a link that signs
+in whichever browser opens it, not this window. The shell started the release,
+so it is the operator and signs its own window in (`shell-core/src/sign_in.rs`)
+whenever the webview lands on `/login`:
+
+1. mint a 60-second, no-dispatch operator proof over the operator socket
+   (`<run dir>/operator-<port>.sock`, the path `Archeto.MCP.OperatorProof`
+   uses);
+2. `POST /api/dashboard/login_tokens` with it;
+3. load the one-time link in the webview and submit its confirm form.
+
+The link stays inside the shell process and its webview: it is not printed or
+opened in a browser, and the page-load log line redacts it.
+
+There is one automatic attempt per trip to the login page. If it fails, or
+lands back on `/login`, the page's browser instructions are replaced by the
+reason and a **Sign in** button. The button is a navigation the shell cancels
+and acts on, so the dashboard origin still gets no Tauri IPC, and it works only
+while the shell is offering it. Reaching the dashboard, or a release restart,
+re-arms the automatic attempt. So **signing out inside the app signs straight
+back in**: the window belongs to the operator who started the app.
+
+Browsers that open the same server see the usual login page.
+
 ## macOS app
 
 PKG 27 (bd-5oa113). The `desktop-macos` job in `.github/workflows/release.yml`
@@ -257,11 +283,27 @@ matching its host.
   `~/.wardmast` on other platforms), and always hands the result to the release
   as `WARDMAST_DATA_HOME`, so the database, the cookie and the shell's pidfile
   and keychain-backup files all live there. The server's own default is still
-  `~/.wardmast` (`Archeto.Env.data_home/0`): the `arb` CLI in a terminal needs
-  `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"` to talk to
-  the app's data, and `arb doctor` reports a mismatch (data-home split-brain).
-* **Menu bar.** The tray icon is a template image drawn at startup
-  (`shell-core/src/tray_icon.rs`, no asset), so macOS tints it for light/dark.
+  `~/.archeto` (`Archeto.Env.data_home/0`), but the `arb` CLI in a terminal finds
+  the app's server with no variables (`ArchetoCli.LocalServer`):
+  * **Data home.** A variable wins; else `~/.archeto` (or the older `~/.wardmast`,
+    `~/.arbiter`) when it holds an install (a database, an env file, a `current`
+    release); else the app's directory above.
+  * **Port.** With no `WARDMAST_HOST` / `WARDMAST_PORT`, the port recorded in
+    that home's `desktop-release.json` while its pid is alive, else 4848. The app
+    takes another port when 4848 is busy.
+  * **Operator socket.** Tried in the per-user runtime dir (Linux), then in
+    `run/` under both homes.
+  * **New installs.** `arb server deploy` writes into the app's directory only
+    while the app runs there (or a variable names it). A directory left by a
+    closed or removed app gets nothing: deploy and `arb install service` both
+    use the server's default home.
+
+  With another install in `~/.archeto`, the CLI stays on that one and `arb doctor`
+  reports the app's server running beside it. Point the CLI at the app with
+  `export WARDMAST_DATA_HOME="$HOME/Library/Application Support/Wardmast"`.
+* **Menu bar.** The tray icon is a template image of the Archeto mark,
+  rasterized at startup from `brand/archeto-mark.svg`
+  (`shell-core/src/tray_icon.rs`), so macOS tints it for light/dark.
   Its menu is *Open dashboard*, *Start at login* (a check item) and *Quit Archeto*.
   Quit, and Cmd+Q / the Dock menu, go through `Shell::request_quit`: the drain
   prompt appears when workers are live.
@@ -296,7 +338,8 @@ matching its host.
   the installed `.app` with a private `HOME` and no data-home variable, and
   asserts the release came up with its pidfile under
   `$HOME/Library/Application Support/Wardmast` (and no `~/.wardmast`), the
-  webview loaded the dashboard, and Quit stopped the release. For a notarised
+  webview loaded the dashboard and signed itself in, and Quit stopped the
+  release. For a notarised
   build this also runs the hardened-runtime binaries, which is what catches a
   missing entitlement.
 * **Offline test.** `scripts/test-package-macos.sh` (run by `desktop.yml` on
@@ -306,8 +349,15 @@ matching its host.
 * **Operator setup.** Enrol in the Apple Developer Program, create a *Developer
   ID Application* certificate, export it as `.p12`, and add the six secrets above
   to the repository. Until then every release gets an `-unsigned` `.dmg`.
-* **Known gaps.** The app icon is the 128 px placeholder PNG (Tauri derives the
-  `.icns` from it), the `.dmg` has no background or window layout, there is no
+* **App icon.** `src-tauri/icons/` holds copies of the brand rasters
+  (`apps/archeto_web/priv/static/brand/png/`, the RGB ones re-encoded as RGBA),
+  one per `.icns` slot; Tauri derives the `.icns` from the list in
+  `tauri.conf.json`. macOS replaces that list (`tauri.macos.conf.json`) with
+  `icons/macos/`: the same slots as a rounded-rect body of 824/1024 with
+  transparent margins, drawn from the brand SVGs by
+  `elixir desktop/scripts/gen-macos-icons.exs`. Tests in `brand_assets_test.exs`
+  keep both sets in step with the brand.
+* **Known gaps.** The `.dmg` has no background or window layout, there is no
   universal app (Intel gets its own .dmg), and nothing here has
   been run on a Mac by a person: the first tagged release is the first real run.
 
@@ -498,8 +548,8 @@ this is how the shell takes part.
    Still open: notifications, and a real error UI (retry with details, "copy
    diagnostics" using the PKG 16 support bundle).
 8. ~~CI~~ Done: `.github/workflows/desktop.yml` (`cargo test` on ubuntu and
-   macos, Tauri build on both, Linux `.deb` + `AppImage` smoke test against a
-   real release).
+   macos, Tauri build on both, smoke tests of the Linux `.deb` + `AppImage` and
+   the macOS `.app` against a real release).
 
 ## Product name, frozen ids and update continuity (bd-v5pxtz, ARC-R7)
 

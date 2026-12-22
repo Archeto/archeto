@@ -216,6 +216,32 @@ defmodule Archeto.Env do
   end
 
   @doc """
+  The data home a variable names (`ARCHETO_DATA_HOME`, `WARDMAST_DATA_HOME`,
+  the legacy spellings, or the `:data_dir` test seam), expanded; `nil` when
+  nothing does and `data_home/0` would fall back to a default.
+  """
+  @spec explicit_data_home() :: String.t() | nil
+  def explicit_data_home do
+    case configured_data_home() do
+      dir when is_binary(dir) -> Path.expand(dir)
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Where the desktop app keeps its data when no variable says otherwise, for a
+  user `home` on `os` (an `:os.type/0` value): `default_for` in
+  `desktop/shell-core/src/data_home.rs`, which a test reads so the two cannot
+  drift. The `arb` CLI looks here for a server the app started (bd-pc2vz2);
+  the server never does (the app hands it `WARDMAST_DATA_HOME`).
+  """
+  @spec desktop_data_home(String.t(), {atom(), atom()}) :: String.t()
+  def desktop_data_home(home, {:unix, :darwin}),
+    do: Path.join([home, "Library", "Application Support", "Wardmast"])
+
+  def desktop_data_home(home, _os), do: Path.join(home, ".wardmast")
+
+  @doc """
   The data home when no variable names one: `<home>/.archeto` if it is a
   directory (a symlink to one counts), else `<home>/.wardmast`, else
   `<home>/.arbiter`, else `<home>/.archeto`.

@@ -27,7 +27,7 @@ defmodule Archeto.Worker.Image.PinsTest do
   # skopeo answers from an Agent holding ref => digest, counting calls.
   defp skopeo(registry) do
     {:ok, agent} = Agent.start_link(fn -> {registry, 0} end)
-    on_exit(fn -> if Process.alive?(agent), do: Agent.stop(agent) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(agent) end)
 
     runner = fn "skopeo",
                 ["inspect", "--no-tags", "--format", "{{.Digest}}", "docker://" <> ref],

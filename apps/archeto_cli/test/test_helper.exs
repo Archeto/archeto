@@ -34,6 +34,10 @@ Application.put_env(:archeto_cli, :forbid_real_cmds, true)
 # suites (`*_launchd_test.exs`) swap this per test and restore it afterwards.
 Application.put_env(:archeto_cli, :supervisor, ArchetoCli.Supervisor.Systemd)
 
+# bd-pc2vz2: a desktop app installed on the host running the tests must not
+# move the data home or the port under them. `local_server_test.exs` opts in.
+Application.put_env(:archeto_cli, :local_server, desktop?: false)
+
 # bd-90vo7y: ARB_TEST_MAX_CASES / worker-default cap on async cases.
 max_cases_opts =
   "../../../scripts/test_max_cases.exs"
