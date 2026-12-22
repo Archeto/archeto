@@ -29,9 +29,6 @@ defmodule ArchetoWeb.NodesLiveTest do
         :error -> Application.delete_env(:archeto, :node_primary_version)
       end
 
-      Settings.set_nodes_public_url(nil)
-      Settings.set_nodes_local_max_workers(nil)
-
       for {pid, _} <- Registry.list(),
           do: Archeto.ProcessTeardown.stop_child(Archeto.Nodes.SessionSupervisor, pid)
     end)
@@ -394,8 +391,6 @@ defmodule ArchetoWeb.NodesLiveTest do
     File.ln_s!(tree, Path.join(home, "current"))
 
     on_exit(fn ->
-      Settings.set_nodes_registry(nil)
-
       case previous do
         {:ok, v} -> Application.put_env(:archeto, :data_dir, v)
         :error -> Application.delete_env(:archeto, :data_dir)

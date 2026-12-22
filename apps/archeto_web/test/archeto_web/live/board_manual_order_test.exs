@@ -14,7 +14,7 @@ defmodule ArchetoWeb.BoardManualOrderTest do
   @async_timeout ArchetoWeb.Test.Timing.scale(5_000)
 
   setup do
-    on_exit(fn -> Archeto.Settings.set_scheduling_max_lifted_in_flight(nil) end)
+    # Settings writes live in the test's sandbox transaction and roll back.
     {:ok, 5} = Archeto.Settings.set_scheduling_max_lifted_in_flight(5)
 
     {:ok, ws} =
@@ -166,7 +166,6 @@ defmodule ArchetoWeb.BoardManualOrderTest do
       epic: epic
     } do
       {:ok, true} = Archeto.Settings.set_scheduling_finish_first(true)
-      on_exit(fn -> Archeto.Settings.set_scheduling_finish_first(false) end)
 
       {:ok, done} = Ash.create(Issue, %{title: "done leaf", workspace_id: ws.id})
       {:ok, _} = Dependencies.add(epic.id, done.id, :parent_of)

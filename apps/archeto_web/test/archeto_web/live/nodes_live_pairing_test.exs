@@ -17,9 +17,9 @@ defmodule ArchetoWeb.NodesLivePairingTest do
   @url "https://primary.example.ts.net"
 
   setup do
+    # The settings write lives in the test's sandbox transaction and rolls back.
     {:ok, _} = Settings.set_nodes_public_url(@url)
     RateLimit.reset()
-    on_exit(fn -> Settings.set_nodes_public_url(nil) end)
     :ok
   end
 
@@ -31,8 +31,7 @@ defmodule ArchetoWeb.NodesLivePairingTest do
   # Approve, deny and redeem broadcast on the nodes topic, and the page answers
   # each with a refresh that queries the DB. Such a message can still be in the
   # LiveView's mailbox when the test body returns, and teardown kills the channel mid-query, which
-  # drops the shared sandbox connection (bd-5scl0c) and fails the next DB
-  # writer: the `on_exit` that resets the public URL. A `render/1` is a call
+  # drops the shared sandbox connection (bd-5scl0c). A `render/1` is a call
   # queued behind the broadcast, so it returns only once the refresh is done.
   defp settle(view), do: render(view)
 

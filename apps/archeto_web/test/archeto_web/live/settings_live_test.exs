@@ -19,10 +19,8 @@ defmodule ArchetoWeb.SettingsLiveTest do
     Autopilot.resume(Autopilot)
     reset_settings()
 
-    on_exit(fn ->
-      reset_settings()
-      Autopilot.pause(Autopilot)
-    end)
+    # Settings writes live in the test's sandbox transaction and roll back.
+    on_exit(fn -> Autopilot.pause(Autopilot) end)
 
     :ok
   end
