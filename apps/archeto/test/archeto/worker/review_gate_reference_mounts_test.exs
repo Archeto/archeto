@@ -39,6 +39,11 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
         reference_repos: [%{"repo" => "specs", "ref" => "main"}]
       })
 
+    # The mounts are read-only trees and no worker runs here to remove them.
+    on_exit(fn ->
+      for suffix <- ["#r1", "#impl1"], do: ReferenceMounts.remove(task.id <> suffix)
+    end)
+
     {:ok, ws: ws, task: task, origin: origin, worktree: sandbox.repo}
   end
 

@@ -118,6 +118,44 @@ defmodule Archeto.Worker.RunReferences do
     end
   end
 
+  @doc "`opts` with the mounts applied to their `:security` policy, when they carry one."
+  @spec apply_opts(keyword(), [Archeto.Worker.ReferenceMount.t()]) :: keyword()
+  def apply_opts(opts, []), do: opts
+
+  def apply_opts(opts, mounts),
+    do: Keyword.replace_lazy(opts, :security, &apply_policy(&1, mounts))
+
+  @doc """
+  `meta` of a pass on `task_id`'s ticket with the pinned references: the pass's
+  run row records them, and its worker removes its mounts when the run ends.
+  """
+  @spec put_meta(map(), String.t()) :: map()
+  def put_meta(meta, task_id) do
+    case pinned(task_id) do
+      [] -> meta
+      mounts -> Map.put(meta, :reference_refs, ReferenceMounts.refs(mounts))
+    end
+  end
+
+  @doc """
+  `:ok` when a pass of `task_id`'s ticket may run on `node` (`nil` is the
+  primary). Node and pod transport of reference mounts is not built yet, so a
+  pass that would leave the primary with references is refused.
+  """
+  @spec ensure_local(String.t(), map() | nil) ::
+          :ok | {:error, {:reference_remote_unsupported, String.t()}}
+  def ensure_local(_task_id, nil), do: :ok
+
+  def ensure_local(task_id, node) do
+    case pinned(task_id) do
+      [] ->
+        :ok
+
+      _ ->
+        {:error, {:reference_remote_unsupported, Map.get(node, :name) || "a node"}}
+    end
+  end
+
   @doc "`policy` with the mounts' paths, so every sandbox and adapter sees them."
   @spec apply_policy(struct(), [Archeto.Worker.ReferenceMount.t()]) :: struct()
   def apply_policy(policy, []), do: policy

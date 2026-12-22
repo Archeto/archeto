@@ -9082,16 +9082,13 @@ defmodule Archeto.Worker.ReviewGate do
       {:ok, %{state | fix_node: nil}}
   end
 
-  # bd-6hu632: node and pod transport of reference mounts is not built yet, so a
-  # pass that would leave the primary with references is refused, not run without them.
+  # bd-6hu632: a pass with references that would leave the primary is refused, not
+  # run without them (`RunReferences.ensure_local/2`). The slot placement reserved
+  # for it is given back.
   defp references_stay_local(state, node) do
-    case RunReferences.pinned(state.task_id) do
-      [] ->
-        :ok
-
-      _ ->
-        Placement.release(state.task_id)
-        {:error, {:reference_remote_unsupported, refused_node_name(node)}}
+    with {:error, _} = refused <- RunReferences.ensure_local(state.task_id, node) do
+      Placement.release(state.task_id)
+      refused
     end
   end
 
@@ -9494,7 +9491,7 @@ defmodule Archeto.Worker.ReviewGate do
       provider: provider
     }
     |> put_guardrail_decision(state, ws, provider, :reviewer)
-    |> put_reference_refs(state)
+    |> RunReferences.put_meta(state.task_id)
   end
 
   defp worker_meta(state, :implementer, {provider, fallback_reason, decision}) do
@@ -9509,13 +9506,6 @@ defmodule Archeto.Worker.ReviewGate do
     |> put_placed_node(state)
     |> Map.merge(ProviderRouting.run_meta(decision))
     |> put_guardrail_decision(state, load_workspace(state.workspace_id), provider, :implementer)
-  end
-
-  defp put_reference_refs(meta, state) do
-    case RunReferences.pinned(state.task_id) do
-      [] -> meta
-      mounts -> Map.put(meta, :reference_refs, ReferenceMounts.refs(mounts))
-    end
   end
 
   # The fix round runs the repo's pre-push recipe (`worker.pre_push_checks`) before it
