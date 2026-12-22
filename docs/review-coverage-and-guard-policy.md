@@ -328,7 +328,10 @@ path — which alone resolves the "one column, two meanings" collision in §2.6.
 
 Resolved in order; the first hit wins:
 
-1. `head ∈ coverage.head_sha` → **`{:covered, head}`**.
+1. `head ∈ coverage.head_sha`, or `head == ctx.ruled_head` →
+   **`{:covered, head}`**. `ruled_head` is the head a standing `accept_as_is` /
+   `amend` ruling is recorded against: the gate never approved it, so it has no
+   coverage row (bd-bbep5l).
 2. `ctx.local_head_sha ∈ coverage.head_sha` **and** `head ≠ ctx.local_head_sha`
    **and** `head` is an *ancestor* of `ctx.local_head_sha` →
    **`{:unknown, :forge_lagging}`**. The forge is behind our own push. Ancestry
@@ -360,6 +363,14 @@ Resolved in order; the first hit wins:
    fingerprints exactly as the ReviewGate's `:reviewed` rows do.
 5. Coverage set empty → **`{:uncovered, :no_coverage}`**.
 6. Otherwise → **`{:uncovered, :authored_content}`**.
+
+**Syncs (bd-bbep5l).** A head that `Archeto.Mergers.SyncProof` proves is the
+ruled or approved one synced with the target keeps that baseline on every path
+that could start a review, not only on the merge guards. The Watchdog tries the
+proof before refusing an uncovered head, and at its poll ceiling keeps watching a
+covered one (bounded by the auto-resume count, then one page) in place of an
+auto-resume. A resume and the boot-time gate re-arms ask about the PR's head, not
+the worktree's, through `Archeto.ReviewGate.CarriedBaseline`.
 
 `{:unknown, _}` is not a decision. It is a *pause*, bounded by the guard class
 policy (§5, class A: N = 5 polls), after which it resolves to the class's

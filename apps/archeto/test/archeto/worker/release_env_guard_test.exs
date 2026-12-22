@@ -173,6 +173,9 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # GitHub #1448: `git log` over the commits a push would publish; external
     # diff, textconv and fsmonitor programs are disabled.
     "apps/archeto/lib/archeto/worker/push_guard.ex" => :pure_tool,
+    # bd-bbep5l: `git rev-list` to tell whether a worktree holds commits the PR
+    # head lacks, via `ReleaseEnv.cmd/3`; git only.
+    "apps/archeto/lib/archeto/review_gate/carried_baseline.ex" => :pure_tool,
     # K8S-11 (bd-2oszus): git clone / fetch of the registered repos at boot.
     "apps/archeto/lib/archeto/repos/provisioner.ex" => :pure_tool,
     "apps/archeto/lib/archeto/worker/prepush_check/touched.ex" => :pure_tool,
