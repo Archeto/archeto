@@ -16,6 +16,8 @@ defmodule Archeto.Nodes.Checkout.Git do
   and never discovers a repo from the current directory.
   """
 
+  alias Archeto.Worker.ReleaseEnv
+
   @safety ~w(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c gc.auto=0
              -c core.pager=cat -c core.editor=true -c protocol.ext.allow=never
              -c protocol.file.allow=always)
@@ -96,8 +98,8 @@ defmodule Archeto.Nodes.Checkout.Git do
 
   defp stream_blobs(git_dir, fun) do
     env =
-      for {name, value} <- safety_env([{"GIT_NO_REPLACE_OBJECTS", "1"}]),
-          do: {String.to_charlist(name), String.to_charlist(value)}
+      for {name, value} <- ReleaseEnv.port_env(safety_env([{"GIT_NO_REPLACE_OBJECTS", "1"}])),
+          do: {String.to_charlist(name), value && String.to_charlist(value)}
 
     port =
       Port.open({:spawn_executable, System.find_executable("git")}, [
