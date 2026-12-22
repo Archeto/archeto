@@ -331,7 +331,7 @@ defmodule Archeto.Worker.ClaudeSession do
             nil
         end
 
-      with {:ok, hooks_dir} <- install_push_guard(opts, worktree_path, tmp_dir, git.material),
+      with {:ok, hooks_dir} <- install_push_guard(opts, worktree_path, tmp_dir),
            {:ok, env} <-
              host_toolchain_env(
                opts,
@@ -356,19 +356,16 @@ defmodule Archeto.Worker.ClaudeSession do
   end
 
   # GH #1448: the worker's own `git push` goes through a pre-push guard, set for
-  # this spawn's environment only. It lives in the run's TMPDIR; a node run that
-  # can push gets it in the checkout instead (git-excluded), which ships to the
-  # node with the rest of the injected config.
-  defp install_push_guard(opts, worktree_path, tmp_dir, material) do
+  # this spawn's environment only. It lives in the run's TMPDIR; a node run gets it
+  # in the checkout instead (git-excluded), which ships to the node with the rest
+  # of the injected config. Every node run, credential or not (GH #1991): a
+  # `worker_env` token or the image can let a pod push just as well.
+  defp install_push_guard(opts, worktree_path, tmp_dir) do
     node? = Keyword.get(opts, :node) != nil
 
     cond do
       # Not a git checkout: nothing to push from.
       Worktree.hooks_dir(worktree_path) == nil ->
-        {:ok, nil}
-
-      # A node run with no git credential cannot push.
-      node? and is_nil(material) ->
         {:ok, nil}
 
       node? or is_nil(tmp_dir) ->
