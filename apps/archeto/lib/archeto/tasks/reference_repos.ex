@@ -15,6 +15,7 @@ defmodule Archeto.Tasks.ReferenceRepos do
   alias Archeto.Tasks.Dependency
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.IssueRepo
+  alias Archeto.Worker.ReferenceMounts
 
   require Ash.Query
 
@@ -166,6 +167,25 @@ defmodule Archeto.Tasks.ReferenceRepos do
     |> case do
       {:ok, entries, _claimed} -> {:ok, entries}
       {:error, _} = error -> error
+    end
+  end
+
+  @doc """
+  `effective/1` as the fields a single-ticket read carries:
+  `effective_reference_repos`, and `reference_repos_error` when epics disagree
+  (which a dispatch would refuse).
+  """
+  @spec payload(Issue.t()) :: map()
+  def payload(%Issue{} = issue) do
+    case effective(issue) do
+      {:ok, entries} ->
+        %{effective_reference_repos: Enum.map(entries, &%{&1 | source: to_string(&1.source)})}
+
+      {:error, reason} ->
+        %{
+          effective_reference_repos: [],
+          reference_repos_error: ReferenceMounts.error_message(reason)
+        }
     end
   end
 

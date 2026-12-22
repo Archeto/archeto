@@ -1508,6 +1508,18 @@ defmodule Archeto.MCP.Tools do
 
   def coerce_field(:string_list, _), do: {:error, "must be an array of strings"}
 
+  # bd-6hu632: a JSON array of objects (`reference_repos`). The Issue change
+  # validates each entry; `null` is the empty list.
+  def coerce_field(:map_list, nil), do: {:ok, []}
+
+  def coerce_field(:map_list, v) when is_list(v) do
+    if Enum.all?(v, &is_map/1),
+      do: {:ok, v},
+      else: {:error, "must be an array of objects"}
+  end
+
+  def coerce_field(:map_list, _), do: {:error, "must be an array of objects"}
+
   def coerce_field({:enum, allowed}, v) do
     case to_allowed_atom(v, allowed) do
       {:ok, atom} -> {:ok, atom}
