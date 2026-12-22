@@ -711,7 +711,7 @@ defmodule Archeto.MCP.Tools.Worker do
       ruling_resumed: how,
       claude_started: false,
       message:
-        "covering #{how} ruling on the current head; merge path resumed, no agent dispatched"
+        "a ruling or APPROVE covers the PR head; merge path resumed (#{how}), no agent dispatched"
     }
   end
 

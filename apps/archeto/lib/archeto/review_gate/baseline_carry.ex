@@ -71,31 +71,34 @@ defmodule Archeto.ReviewGate.BaselineCarry do
   def baseline_head(_task_id, _to), do: nil
 
   @doc """
-  The head `task_id`'s review baseline sits on, whatever the head under judgement
-  is: a standing ruling's recorded head, else — for a ReviewGate APPROVE that no
-  later `send_back` / `reject` withdrew — the ticket's recorded
-  `last_reviewed_sha`. nil when there is none. What the ReviewGate measures a new
-  head against (bd-f4zkbs).
+  The head `task_id`'s standing baseline names, whatever the head under judgement
+  is: `MergeAuthorization.ruled_head/1`, else `approved_head/1`. nil when there
+  is none, and for a ruling recorded with no head: that one permits a merge of
+  any head (`MergeAuthorization.ruling_covering/2`) but names no commit a new
+  head could be measured against, so the ReviewGate does not skip a review on it
+  (bd-f4zkbs).
   """
   @spec standing_head(String.t() | nil) :: String.t() | nil
-  def standing_head(task_id) when is_binary(task_id) do
-    head =
-      case MergeAuthorization.standing_ruling(task_id) do
-        %{head_sha: ruled} when is_binary(ruled) and ruled != "" ->
-          ruled
-
-        _ ->
-          if MergeAuthorization.approved?(task_id) and
-               not MergeAuthorization.withdrawn?(task_id),
-             do: recorded_reviewed_sha(task_id)
-      end
-
-    if is_binary(head) and head != "", do: head
-  rescue
-    _ -> nil
-  end
+  def standing_head(task_id) when is_binary(task_id),
+    do: MergeAuthorization.ruled_head(task_id) || approved_head(task_id)
 
   def standing_head(_task_id), do: nil
+
+  @doc """
+  The head a standing APPROVE (`MergeAuthorization.approval_standing?/1`) latched
+  as `last_reviewed_sha`, or nil.
+  """
+  @spec approved_head(String.t() | nil) :: String.t() | nil
+  def approved_head(task_id) when is_binary(task_id) do
+    with true <- MergeAuthorization.approval_standing?(task_id),
+         sha when is_binary(sha) and sha != "" <- recorded_reviewed_sha(task_id) do
+      sha
+    else
+      _ -> nil
+    end
+  end
+
+  def approved_head(_task_id), do: nil
 
   @doc """
   Verify that `to` is `from` synced with `base` and, if so, carry the ticket's

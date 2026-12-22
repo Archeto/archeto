@@ -469,6 +469,28 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
 
       assert %{"auto_cover" => 0} = ConflictReview.report(task.id)
     end
+
+    test "a ruling recorded with no head names no baseline: the gate still reviews",
+         %{repo: repo, ws: ws, tmp: tmp} do
+      branch = "feature/headless-ruling"
+      %{wt: wt, task: task} = carried_branch(repo, ws, tmp, branch, :ruling)
+
+      {:ok, _} =
+        Resolutions.record(
+          %{task_id: task.id, decision: :accept_as_is, reasoning: "ship it", actor: "coordinator"},
+          resume: false
+        )
+
+      head = sync_main(repo, wt, "second.ex")
+
+      # It does permit the merge; it just gives the gate nothing to measure from.
+      assert MergeAuthorization.ruling_covering(task.id, head)
+
+      gate = start_gate(task, ws, wt, branch, command: slow_reviewer())
+      _ = prompt_of(gate)
+
+      assert %{"auto_cover" => 0, "fallback" => 1} = ConflictReview.report(task.id)
+    end
   end
 
   # ---- AC4 ---------------------------------------------------------------------

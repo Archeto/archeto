@@ -163,23 +163,35 @@ defmodule Archeto.ReviewGate.MergeAuthorization do
   def approved?(_task_id), do: false
 
   @doc """
-  Whether the coordinator's newest answer to the latest reviewer round withdrew
-  it (`send_back` / `reject`). True when the record cannot be read.
+  `approved?/1`, and no later `send_back` / `reject` asked for that work to be
+  redone or dropped.
   """
-  @spec withdrawn?(String.t() | nil) :: boolean()
-  def withdrawn?(task_id) when is_binary(task_id) do
+  @spec approval_standing?(String.t() | nil) :: boolean()
+  def approval_standing?(task_id) when is_binary(task_id) do
     case latest_review(task_id) do
-      nil ->
-        false
+      %{verdict: :approve} = latest ->
+        case latest_answer(task_id, latest) do
+          %{decision: decision} when decision in [:send_back, :reject] -> false
+          _ -> true
+        end
 
-      latest ->
-        match?(%{decision: d} when d in [:send_back, :reject], latest_answer(task_id, latest))
+      _ ->
+        false
     end
   rescue
-    _ -> true
+    _ -> false
   end
 
-  def withdrawn?(_task_id), do: false
+  def approval_standing?(_task_id), do: false
+
+  @doc "The head the standing merge-permitting ruling was recorded against, or nil."
+  @spec ruled_head(String.t() | nil) :: String.t() | nil
+  def ruled_head(task_id) do
+    case standing_ruling(task_id) do
+      %{head_sha: sha} when is_binary(sha) and sha != "" -> sha
+      _ -> nil
+    end
+  end
 
   @doc """
   The ticket's latest reviewer round when it did not approve (REQUEST_CHANGES, a

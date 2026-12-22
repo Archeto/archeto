@@ -2300,6 +2300,7 @@ defmodule Archeto.Workflows.MergeQueue do
   # first approved poll reported, which is the forge's view, not ours.
   defp coverage_ctx(%State{} = state, item) do
     ctx = %{
+      ruled_head: MergeAuthorization.ruled_head(item.task_id),
       local_head_sha: Map.get(item, :last_reviewed_sha),
       base_ref: Map.get(item, :base) || state.base,
       fetch_diff: fn diff_base, head ->

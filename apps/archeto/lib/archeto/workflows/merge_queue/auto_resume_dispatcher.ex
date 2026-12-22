@@ -105,6 +105,9 @@ defmodule Archeto.Workflows.MergeQueue.AutoResumeDispatcher do
       no path back to review. bd-wjpxok / #26: `delta` (when local git could
       list it) names the unreviewed commits and files, so the page carries what
       the coordinator would otherwise reconstruct by hand.
+    * `{:covered_head_timeout, head, holds}` — bd-bbep5l. The head is covered by a
+      ruling or APPROVE, so no review round was started, but it has not merged
+      after `holds` further poll budgets: CI or the merge queue is stuck.
     * `{:review_not_approved, head, refusal}` — bd-651ine / #529. The ReviewGate's own
       record refuses the merge (`Archeto.ReviewGate.MergeAuthorization`: the latest
       reviewer round did not approve and no `accept_as_is` / `amend` covers `head`)
@@ -118,6 +121,7 @@ defmodule Archeto.Workflows.MergeQueue.AutoResumeDispatcher do
           | {:stale_reviewed_sha, String.t(), String.t()}
           | {:stale_reviewed_sha, String.t(), String.t(),
              %{commits: [String.t()], files: [String.t()]}}
+          | {:covered_head_timeout, String.t(), non_neg_integer()}
           | {:review_not_approved, String.t() | nil,
              Archeto.ReviewGate.MergeAuthorization.refusal()}
 
@@ -259,6 +263,9 @@ defmodule Archeto.Workflows.MergeQueue.AutoResumeDispatcher do
   defp subject(task_id, attempts, {:stale_reviewed_sha, reviewed, head, _delta}),
     do: subject(task_id, attempts, {:stale_reviewed_sha, reviewed, head})
 
+  defp subject(task_id, _attempts, {:covered_head_timeout, head, _holds}),
+    do: "#{task_id}: covered PR head #{short_sha(head)} has not merged (awaiting_review)"
+
   defp subject(task_id, _attempts, {:review_not_approved, head, _refusal}),
     do: "#{task_id}: PR head #{short_sha(head)} has no reviewer APPROVE, not merged"
 
@@ -271,6 +278,21 @@ defmodule Archeto.Workflows.MergeQueue.AutoResumeDispatcher do
     attempt(s) used, or auto-resume is off). Resume the task so the ReviewGate reviews
     the current head (`worker_resume #{task_id}`), or — if the work should ship as it
     is — record `accept_as_is` / `amend` with `review_gate_resolve`.
+    """
+  end
+
+  defp body(task_id, mr_ref, _attempts, {:covered_head_timeout, head, holds}) do
+    """
+    Task #{task_id}: MR #{mr_ref || "(unknown)"} has not merged. Its head
+    #{short_sha(head)} is covered by a ruling or a reviewer APPROVE, so no new review
+    round was started; the Watchdog waited out #{holds} further poll budget(s) and
+    has now stopped watching.
+
+    Look at what is holding the merge (a check that never reports, a required
+    approval, the merge queue). `worker_resume #{task_id}` puts it back under watch
+    without a new review.
+
+    #{diagnosis(task_id)}
     """
   end
 
