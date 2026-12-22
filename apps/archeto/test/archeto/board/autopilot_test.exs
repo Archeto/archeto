@@ -183,6 +183,48 @@ defmodule Archeto.Board.AutopilotTest do
       assert_receive {:escalated, "bd-1", {:ambiguous_repo, ["tonic", "tonic_device"]}, 1}
     end
 
+    # bd-6hu632: a reference the ticket names that this host cannot mount stays
+    # that way until the ticket, the config or the repo changes.
+    for reason <- [
+          {:reference_repo_unknown, "specs"},
+          {:reference_path_missing, "specs", "docs"},
+          {:reference_unsafe_path, "specs", "docs/../x"},
+          {:reference_too_large, "specs", 1},
+          {:ambiguous_reference, "specs", ["bd-a", "bd-b"]},
+          {:reference_remote_unsupported, "node-a"}
+        ] do
+      test "#{elem(reason, 0)} escalates on the first failure" do
+        test = self()
+        reason = unquote(Macro.escape(reason))
+
+        pid =
+          start(
+            paused: false,
+            dispatch: fn _ -> {:error, reason} end,
+            escalate: fn id, error, attempts -> send(test, {:escalated, id, error, attempts}) end
+          )
+
+        Autopilot.tick(pid)
+
+        assert_receive {:escalated, "bd-1", ^reason, 1}
+      end
+    end
+
+    test "a reference that could not be fetched gets the retry budget" do
+      test = self()
+
+      pid =
+        start(
+          paused: false,
+          dispatch: fn _ -> {:error, {:reference_fetch_failed, "specs", "timeout"}} end,
+          escalate: fn id, error, attempts -> send(test, {:escalated, id, error, attempts}) end
+        )
+
+      Autopilot.tick(pid)
+
+      refute_receive {:escalated, _, _, _}
+    end
+
     # A repeat of the identical error on the same card is not fresh news —
     # escalating on every tick would flood the coordinator's inbox with a page
     # for a card that already has one outstanding.

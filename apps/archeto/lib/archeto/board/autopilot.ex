@@ -280,7 +280,15 @@ defmodule Archeto.Board.Autopilot do
     :no_repo_configured,
     :repo_not_found,
     :capability_missing,
-    :below_floor
+    :below_floor,
+    # bd-6hu632: the ticket's reference repos. A failed fetch is not one: the
+    # remote may answer the next time.
+    :reference_repo_unknown,
+    :reference_path_missing,
+    :reference_unsafe_path,
+    :reference_too_large,
+    :ambiguous_reference,
+    :reference_remote_unsupported
   ]
 
   # Dispatch error shapes whose refusal already paged the coordinator from
