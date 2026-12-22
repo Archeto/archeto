@@ -87,7 +87,7 @@ defmodule Archeto.Reviews.PrStatePollerTest do
   # `advance` function that jumps it one base interval forward.
   defp start_paced_poller do
     {:ok, clock} = Agent.start_link(fn -> DateTime.utc_now() end)
-    on_exit(fn -> if Process.alive?(clock), do: Agent.stop(clock) end)
+    on_exit(fn -> Archeto.Test.ProcessCleanup.stop(clock) end)
 
     poller = start_poller(interval_ms: 60_000, clock_fun: fn -> Agent.get(clock, & &1) end)
     advance = fn -> Agent.update(clock, &DateTime.add(&1, 60_000, :millisecond)) end
