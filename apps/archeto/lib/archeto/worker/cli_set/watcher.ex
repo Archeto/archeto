@@ -361,10 +361,17 @@ defmodule Archeto.Worker.CliSet.Watcher do
     end
   end
 
-  # A retry or failure for an entry nobody needs any more would hold the pass open.
+  # A retry or failure for an entry nobody needs any more would hold the pass open, and
+  # no later success would clear its coordinator notice.
   defp drop_unneeded(state, needed) do
     keys = Enum.map(needed, & &1.key)
-    %{state | retries: Map.take(state.retries, keys), failed: Map.take(state.failed, keys)}
+    state = %{state | retries: Map.take(state.retries, keys), failed: Map.take(state.failed, keys)}
+    unresolved = MapSet.difference(MapSet.new(keys), state.succeeded)
+
+    # A notice can outlive `failed` (a new set empties it), so it remembers its own keys.
+    state.notices
+    |> Enum.filter(fn {_notice_key, notice} -> MapSet.disjoint?(notice.keys, unresolved) end)
+    |> Enum.reduce(state, fn {notice_key, _notice}, acc -> clear_notice(acc, notice_key) end)
   end
 
   defp log_pass_complete(results, state, started) do
@@ -635,7 +642,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
 
   defp maybe_notify_coordinator(state, notice_key, key, ctx, ref, host, reason) do
     if Map.has_key?(state.notices, notice_key) do
-      state
+      update_in(state.notices[notice_key].keys, &MapSet.put(&1, key))
     else
       repo = elem(key, 0) || Map.get(ctx, :repo) || "unknown"
       ws_id = resolve_workspace_id(ctx)
@@ -661,8 +668,12 @@ defmodule Archeto.Worker.CliSet.Watcher do
              subject: subject,
              body: body
            }) do
-        {:ok, msg} -> %{state | notices: Map.put(state.notices, notice_key, msg.id)}
-        _ -> state
+        {:ok, msg} ->
+          notice = %{id: msg.id, keys: MapSet.new([key])}
+          %{state | notices: Map.put(state.notices, notice_key, notice)}
+
+        _ ->
+          state
       end
     end
   rescue
@@ -697,7 +708,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
       {nil, _} ->
         state
 
-      {msg_id, notices} ->
+      {%{id: msg_id}, notices} ->
         _ = Message.mark_cleared(msg_id)
         %{state | notices: notices}
     end

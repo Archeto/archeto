@@ -192,4 +192,96 @@ defmodule Archeto.Worker.CliSet.WatcherBacklogTest do
     assert is_binary(hash)
     assert Watcher.run_now(pid) == :unchanged
   end
+
+  defp open_notices do
+    Archeto.Messages.Mailbox.list(to_ref: "coordinator", state: :unread)
+    |> Enum.filter(&(&1.subject =~ "CLI set image republish failed"))
+  end
+
+  defp close!(issue, run) do
+    Ash.update!(run, %{state: :finished, outcome: :succeeded})
+    put_state!(issue, :closed)
+  end
+
+  defp denied, do: {:error, {:push_failed, "ghcr.io/org/arbiter/worker:t", 1, "unauthorized"}}
+
+  test "dropping a failure clears its coordinator notice", %{
+    ws: ws,
+    ledger: ledger,
+    opts: opts
+  } do
+    issue = ws |> ticket!("closes after a permanent failure") |> put_state!(:active)
+    run = run!(issue, :working)
+    worktree!(ledger, issue)
+
+    pid = start_supervised!({Watcher, Keyword.put(opts, :publish, fn _ -> denied() end)})
+
+    ExUnit.CaptureLog.capture_log(fn -> Watcher.run_now(pid) end)
+    assert [_] = open_notices()
+
+    close!(issue, run)
+    assert {:republished, []} = Watcher.run_now(pid)
+    assert open_notices() == []
+  end
+
+  test "a notice is cleared when its ticket closes across a CLI bump", %{
+    ws: ws,
+    ledger: ledger,
+    opts: opts,
+    tmp_dir: tmp
+  } do
+    issue = ws |> ticket!("closes before the next set") |> put_state!(:active)
+    run = run!(issue, :working)
+    worktree!(ledger, issue)
+
+    pid = start_supervised!({Watcher, Keyword.put(opts, :publish, fn _ -> denied() end)})
+
+    ExUnit.CaptureLog.capture_log(fn -> Watcher.run_now(pid) end)
+    assert [_] = open_notices()
+
+    close!(issue, run)
+    bumped = CliSetFixture.put(Path.join(tmp, "cli-bumped"), claude: "2.1.311")
+    :sys.replace_state(pid, &put_in(&1.opts[:cli_opts], bumped))
+
+    assert {:republished, []} = Watcher.run_now(pid)
+    assert open_notices() == []
+  end
+
+  test "a shared notice stays while any worktree behind it still fails", %{
+    ws: ws,
+    ledger: ledger,
+    opts: opts
+  } do
+    first = ws |> ticket!("recovers") |> put_state!(:active)
+    run!(first, :working)
+    first_path = worktree!(ledger, first)
+    second = ws |> ticket!("keeps failing, then closes") |> put_state!(:active)
+    second_run = run!(second, :working)
+    worktree!(ledger, second)
+
+    recovered = :atomics.new(1, [])
+
+    publish = fn ctx ->
+      if ctx.repo_path == first_path and :atomics.get(recovered, 1) == 1,
+        do: {:ok, %{ref: "r"}},
+        else: {:error, {:push_failed, "ghcr.io/org/arbiter/worker:t", 1, "i/o timeout"}}
+    end
+
+    opts = Keyword.merge(opts, publish: publish, retry_schedule_ms: :infinity)
+    pid = start_supervised!({Watcher, opts})
+
+    ExUnit.CaptureLog.capture_log(fn ->
+      for _ <- 1..3, do: Watcher.run_now(pid)
+      assert [_] = open_notices()
+
+      :atomics.put(recovered, 1, 1)
+      Watcher.run_now(pid)
+    end)
+
+    assert [_] = open_notices()
+
+    close!(second, second_run)
+    ExUnit.CaptureLog.capture_log(fn -> Watcher.run_now(pid) end)
+    assert open_notices() == []
+  end
 end
