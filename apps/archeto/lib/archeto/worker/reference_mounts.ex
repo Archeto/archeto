@@ -346,7 +346,7 @@ defmodule Archeto.Worker.ReferenceMounts do
 
   @doc """
   The operator-facing text of one of this module's typed errors (and of
-  `{:ambiguous_reference, _, _}` / `{:reference_remote_unsupported, _}`), or
+  `{:ambiguous_reference, _, _}`), or
   `nil` for any other reason. A git message is redacted.
   """
   @spec error_message(term()) :: String.t() | nil
@@ -384,11 +384,6 @@ defmodule Archeto.Worker.ReferenceMounts do
     do:
       "the reference #{inspect(repo)} is ambiguous: epics #{Enum.join(epic_ids, ", ")} name " <>
         "different refs; set one on the ticket's own `reference_repos`"
-
-  def error_message({:reference_remote_unsupported, node}),
-    do:
-      "the run would be placed off the primary (#{node}), where reference mounts are not " <>
-        "carried yet: run it on the primary, or take `reference_repos` off the ticket"
 
   def error_message(_reason), do: nil
 

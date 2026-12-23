@@ -284,7 +284,6 @@ defmodule Archeto.Worker.Dispatch do
          {:ok, opts} <- resolve_references(task, opts),
          :ok <- ensure_account_capacity(task, opts),
          {:ok, opts} <- ensure_node_capacity(task, opts),
-         :ok <- ensure_references_stay_local(task, opts),
          :ok <- ensure_migrations_up_to_date(),
          {:ok, opts} <- maybe_resolve_repo_for_real_work(task, opts),
          :ok <- ensure_repo_capacity(task, opts),
@@ -310,20 +309,13 @@ defmodule Archeto.Worker.Dispatch do
   # bd-6hu632: the reference repos this run mounts, as `opts[:reference_mounts]`.
   # A fresh implementer dispatch resolves them (`Tasks.ReferenceRepos`: fetch,
   # pin, judge the trees); a resume, review or synthetic pass reads back what was
-  # pinned and never looks at a ref again. A workspace that only runs on nodes
-  # is refused here: nodes and pods get references with A2.
+  # pinned and never looks at a ref again. A run placed on a node or a pod gets
+  # its own copy of the same mounts (bd-yonpn9).
   defp resolve_references(%Issue{} = task, opts) do
     case references_for(task, opts) do
-      {:ok, []} ->
-        {:ok, opts}
-
-      {:ok, mounts} ->
-        if Placement.mode(load_workspace(task)) == :remote_only,
-          do: {:error, {:reference_remote_unsupported, "remote_only"}},
-          else: {:ok, Keyword.put(opts, :reference_mounts, mounts)}
-
-      {:error, _} = error ->
-        error
+      {:ok, []} -> {:ok, opts}
+      {:ok, mounts} -> {:ok, Keyword.put(opts, :reference_mounts, mounts)}
+      {:error, _} = error -> error
     end
   end
 
@@ -340,16 +332,6 @@ defmodule Archeto.Worker.Dispatch do
     case RunReferences.pinned(task.id, opts) do
       [] -> RunReferences.resolve(task)
       pins -> {:ok, pins}
-    end
-  end
-
-  defp ensure_references_stay_local(%Issue{} = task, opts) do
-    with [_ | _] <- Keyword.get(opts, :reference_mounts, []),
-         %{} = node <- Keyword.get(opts, :node) do
-      Placement.release(task.id)
-      {:error, {:reference_remote_unsupported, Map.get(node, :name) || "a node"}}
-    else
-      _ -> :ok
     end
   end
 
@@ -968,6 +950,8 @@ defmodule Archeto.Worker.Dispatch do
       # bd-56z2wz: an adopted run is a node's, so under `sandbox.backend: auto` it is podman
       |> Keyword.put(:auto_placed, :node)
       |> Keyword.put(:adopt, adopt)
+      # bd-yonpn9: the commits the run was given, built again for its re-opens.
+      |> Keyword.put(:reference_mounts, ReferenceMounts.from_refs(run.reference_refs))
 
     put_security_policy(task, opts)
   end
@@ -2235,8 +2219,7 @@ defmodule Archeto.Worker.Dispatch do
              :capability_missing,
              :below_floor,
              :slot_cap_full,
-             :ambiguous_reference,
-             :reference_remote_unsupported
+             :ambiguous_reference
            ],
       do: :conflict
 

@@ -66,6 +66,18 @@ defmodule Archeto.NodeAgent.PodChannel.PodServerTest do
       send_resp(conn, 200, "transcript-of:" <> run)
     end
 
+    defp route(
+           %{method: "GET", path_info: ["nodes", "runs", run, "references", name]} = conn,
+           test
+         ) do
+      send(test, {:primary, :reference, run, name})
+
+      case name do
+        "1-unpinned" -> send_resp(conn, 404, ~s({"error":"not_found"}))
+        _ -> send_resp(conn, 200, "archive-of:#{run}:#{name}")
+      end
+    end
+
     # SI10: `PUT /nodes/runs/:run/credentials/:provider` (`NodeCredentialController`).
     defp route(
            %{method: "PUT", path_info: ["nodes", "runs", run, "credentials", provider]} = conn,
@@ -329,6 +341,68 @@ defmodule Archeto.NodeAgent.PodChannel.PodServerTest do
       assert request(ctx, :get, "/session", nil, nil).status == 401
       assert request(ctx, :get, "/session", files, "proxy").status == 403
       refute_received {:primary, :session, _}
+    end
+  end
+
+  # bd-yonpn9 (A2): the relay to `GET /nodes/runs/:run/references/:name`, which
+  # authorizes the name against what was pinned for the run.
+  describe "GET /reference/:name" do
+    test "streams the primary's archive for the certificate's run", ctx do
+      %{files: files} = boot(ctx)
+
+      resp = request(ctx, :get, "/reference/0-specs", files, "control")
+
+      assert resp.status == 200
+      assert resp.body == "archive-of:run-1:0-specs"
+      assert_receive {:primary, :reference, "run-1", "0-specs"}
+    end
+
+    test "needs the control leaf", ctx do
+      %{files: files} = boot(ctx)
+
+      assert request(ctx, :get, "/reference/0-specs", nil, nil).status == 401
+      assert request(ctx, :get, "/reference/0-specs", files, "proxy").status == 403
+      refute_received {:primary, :reference, _, _}
+    end
+
+    test "is refused once the run is released", ctx do
+      %{files: files} = boot(ctx)
+      :ok = Runs.release(ctx.runs, "run-1")
+
+      assert request(ctx, :get, "/reference/0-specs", files, "control").status == 403
+      refute_received {:primary, :reference, _, _}
+    end
+
+    test "only a well-formed name reaches the primary", ctx do
+      %{files: files} = boot(ctx)
+
+      for path <- [
+            "/reference",
+            "/reference/specs",
+            "/reference/0-a%2F..%2Fcheckout",
+            "/reference/0-specs/extra",
+            "/reference/..%2F..%2Frun-2%2Fsession"
+          ] do
+        assert request(ctx, :get, path, files, "control").status == 404, path
+      end
+
+      assert request(ctx, :put, "/reference/0-specs", files, "control").status == 405
+      refute_received {:primary, :reference, _, _}
+      refute_received {:primary, :session, _}
+    end
+
+    test "a run named in the query is not a run: the certificate decides", ctx do
+      %{files: files} = boot(ctx)
+
+      assert request(ctx, :get, "/reference/0-specs?run=run-2", files, "control").status == 200
+      assert_receive {:primary, :reference, "run-1", "0-specs"}
+    end
+
+    test "relays the primary's refusal as it came", ctx do
+      %{files: files} = boot(ctx)
+
+      assert request(ctx, :get, "/reference/1-unpinned", files, "control").status == 404
+      assert_receive {:primary, :reference, "run-1", "1-unpinned"}
     end
   end
 

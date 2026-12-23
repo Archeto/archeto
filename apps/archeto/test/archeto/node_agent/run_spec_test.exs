@@ -548,6 +548,123 @@ defmodule Archeto.NodeAgent.RunSpecTest do
     end
   end
 
+  # bd-yonpn9 (A2): a read-only reference mount, downloaded from the primary by the node.
+  describe "reference mounts (bd-yonpn9)" do
+    @commit String.duplicate("d", 40)
+
+    defp reference(overrides \\ %{}) do
+      Map.merge(
+        %{
+          "kind" => "reference",
+          "name" => "0-specs",
+          "path" => "/work/_refs/bd-abc/0-specs",
+          "sha" => @commit,
+          "subpath" => nil
+        },
+        overrides
+      )
+    end
+
+    defp with_references(references),
+      do: spec(%{"mounts" => [%{"kind" => "worktree", "path" => "/work/tree"}] ++ references})
+
+    defp refused_reference(overrides),
+      do: RunSpec.validate(with_references([reference(overrides)]))
+
+    defp numbered_references(n) do
+      for i <- 0..(n - 1) do
+        reference(%{"name" => "#{i}-specs", "path" => "/work/_refs/bd-abc/#{i}-specs"})
+      end
+    end
+
+    test "is accepted with its name, commit and subpath" do
+      sha256 = String.duplicate("e", 64)
+
+      second =
+        reference(%{
+          "name" => "1-org_client.ex",
+          "path" => "/work/_refs/bd-abc/1-org_client.ex/docs/a b",
+          "sha" => sha256,
+          "subpath" => "docs/a b"
+        })
+
+      assert {:ok, %RunSpec{mounts: mounts}} =
+               RunSpec.validate(with_references([reference(), second]))
+
+      assert [
+               %{kind: "reference", name: "0-specs", sha: @commit, subpath: nil},
+               %{kind: "reference", name: "1-org_client.ex", sha: ^sha256, subpath: "docs/a b"}
+             ] = Enum.filter(mounts, &(&1.kind == "reference"))
+    end
+
+    test "a bad name is refused" do
+      long = "0-" <> String.duplicate("a", 300)
+
+      for name <- [nil, "", "specs", "0-", "0-a/b", "../0-specs", "0-a b", "0-a\n", 7, long] do
+        assert {:error, {:refused, {:bad_value, "mounts.reference.name"}}} =
+                 refused_reference(%{"name" => name}),
+               inspect(name)
+      end
+    end
+
+    test "a bad commit SHA is refused" do
+      for sha <- [nil, "", "main", String.duplicate("d", 39), String.duplicate("D", 40), 1] do
+        assert {:error, {:refused, {:bad_value, "mounts.reference.sha"}}} =
+                 refused_reference(%{"sha" => sha}),
+               inspect(sha)
+      end
+    end
+
+    test "a bad subpath is refused" do
+      bad = ["", "/abs", "a/../b", "..", "./a", "a//b", "a/", ".git", "a/.GIT/b", "a\nb", "a\0b"]
+
+      for subpath <- [3 | bad] do
+        assert {:error, {:refused, {:bad_value, "mounts.reference.subpath"}}} =
+                 refused_reference(%{"subpath" => subpath}),
+               inspect(subpath)
+      end
+    end
+
+    test "the path gets the checks every mount path gets" do
+      for path <- ["relative", "/a/../b", "/a:b", "/a,b"] do
+        assert {:error, {:refused, {:bad_path, "mounts.reference.path"}}} =
+                 refused_reference(%{"path" => path}),
+               path
+      end
+
+      assert {:error, {:refused, {:forbidden_path, "/etc/refs"}}} =
+               refused_reference(%{"path" => "/etc/refs"})
+
+      assert {:error, {:refused, {:missing, "mounts.reference.path"}}} =
+               refused_reference(%{"path" => nil})
+    end
+
+    test "a reference over or around the worktree is refused" do
+      for path <- ["/work/tree", "/work/tree/refs", "/work"] do
+        assert {:error, {:refused, {:bad_path, "mounts.reference.path"}}} =
+                 refused_reference(%{"path" => path}),
+               path
+      end
+    end
+
+    test "more than 16 are refused, 16 are not" do
+      assert {:ok, _} = RunSpec.validate(with_references(numbered_references(16)))
+
+      assert {:error, {:refused, {:too_many, "reference mounts"}}} =
+               RunSpec.validate(with_references(numbered_references(17)))
+    end
+
+    test "two references with one name or one path are refused" do
+      same_name = reference(%{"path" => "/work/_refs/bd-abc/other"})
+      same_path = reference(%{"name" => "1-specs"})
+
+      for other <- [same_name, same_path] do
+        assert {:error, {:refused, {:duplicate_mount, "reference"}}} =
+                 RunSpec.validate(with_references([reference(), other]))
+      end
+    end
+  end
+
   test "redact/1 hides secrets and prompt content so a spec can be logged" do
     redacted =
       spec(%{

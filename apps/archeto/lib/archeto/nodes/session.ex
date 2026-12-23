@@ -211,6 +211,9 @@ defmodule Archeto.Nodes.Session do
     # and the callers waiting on a checkout ingest, `run => [from]` (bd-9rrrgk: and, under
     # `{:exec, id}`, the one caller waiting on that `exec` result).
     checkouts: %{},
+    # bd-yonpn9: `run => %{name => dir}`, the reference mounts built for the run, which
+    # its node may download (`reference_dir/3`).
+    references: %{},
     collectors: %{},
     # RW12: what the agent retained (`run => report`), the recoveries in flight
     # (`run => %{ctx, waiters, phase, checkout}`) and the periodic reap.
@@ -322,7 +325,8 @@ defmodule Archeto.Nodes.Session do
 
   `:credential` (`%{provider, source, mirror}`, SI9) makes the run's credential grant
   (see the moduledoc and `credential_grant/3`); `:checkout` is the context the upload
-  endpoints authorize against.
+  endpoints authorize against. The `reference` mounts of `spec` (bd-yonpn9) are the
+  directories the node may download (`reference_dir/3`).
   """
   @spec assign(pid(), String.t(), map(), pid(), keyword()) ::
           {:ok, term()} | {:error, term()}
@@ -358,6 +362,17 @@ defmodule Archeto.Nodes.Session do
   """
   @spec checkout_context(pid(), String.t()) :: {:ok, map()} | :error
   def checkout_context(pid, run), do: GenServer.call(pid, {:checkout_context, run})
+
+  @doc """
+  The primary's directory of the reference mount `name` of `run` (the `reference`
+  mounts of the spec `assign/5` or `adopt/5` was given, bd-yonpn9: a mount's `path`
+  is the same on both sides), or `:error` for a run this session does not
+  hold or a name that was not pinned for it. `ArchetoWeb.NodeCheckoutController`
+  authorizes `GET /nodes/runs/:run/references/:name` with it.
+  """
+  @spec reference_dir(pid(), String.t(), String.t()) :: {:ok, Path.t()} | :error
+  def reference_dir(pid, run, name) when is_binary(run) and is_binary(name),
+    do: GenServer.call(pid, {:reference_dir, run, name})
 
   @doc """
   The credential grant (SI9) that lets this node upload `run`'s `provider` login: `{:ok,
@@ -675,7 +690,8 @@ defmodule Archeto.Nodes.Session do
         state = %{
           state
           | streams: RunStreams.open(state.streams, run, handle, owner, from, bridges),
-            checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout))
+            checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout)),
+            references: put_references(state.references, run, spec)
         }
 
         state = put_grant(state, run, Keyword.get(opts, :credential), owner)
@@ -695,6 +711,16 @@ defmodule Archeto.Nodes.Session do
       {:reply, {:ok, ctx}, state}
     else
       _ -> {:reply, recovery_context(state, run), state}
+    end
+  end
+
+  def handle_call({:reference_dir, run, name}, _from, state) do
+    with {:ok, _stream} <- RunStreams.fetch(state.streams, run),
+         {:ok, dirs} <- Map.fetch(state.references, run),
+         {:ok, dir} <- Map.fetch(dirs, name) do
+      {:reply, {:ok, dir}, state}
+    else
+      _ -> {:reply, :error, state}
     end
   end
 
@@ -1054,7 +1080,12 @@ defmodule Archeto.Nodes.Session do
   end
 
   defp node_event_apply(state, "run.refused", %{"run" => run} = payload) do
-    state = %{state | checkouts: Map.delete(state.checkouts, run)}
+    state = %{
+      state
+      | checkouts: Map.delete(state.checkouts, run),
+        references: Map.delete(state.references, run)
+    }
+
     state = state |> block_pull(run, payload) |> end_grant(run)
     apply_streams(state, RunStreams.refused(state.streams, run, payload))
   end
@@ -1301,6 +1332,7 @@ defmodule Archeto.Nodes.Session do
         streams:
           RunStreams.adopt(state.streams, run, handle, owner, from, bridge_map(spec), next),
         checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout)),
+        references: put_references(state.references, run, spec),
         adoptions:
           Map.put(state.adoptions, run, %{hold_left: hold_left, timer: timeout, ref: ref})
     }
@@ -2332,6 +2364,7 @@ defmodule Archeto.Nodes.Session do
       state
       | streams: RunStreams.drop(state.streams, run),
         checkouts: Map.delete(state.checkouts, run),
+        references: Map.delete(state.references, run),
         collectors: collectors,
         adoptions: adoptions
     }
@@ -2339,6 +2372,16 @@ defmodule Archeto.Nodes.Session do
 
   defp put_checkout(checkouts, run, %{} = ctx), do: Map.put(checkouts, run, ctx)
   defp put_checkout(checkouts, _run, _none), do: checkouts
+
+  defp put_references(references, run, %{"mounts" => mounts}) do
+    case for(%{"kind" => "reference", "name" => n, "path" => p} <- mounts, into: %{}, do: {n, p}) do
+      dirs when map_size(dirs) == 0 -> Map.delete(references, run)
+      dirs -> Map.put(references, run, dirs)
+    end
+  end
+
+  # A re-open without any drops what an earlier open of the run id had.
+  defp put_references(references, run, _spec), do: Map.delete(references, run)
 
   # `%{name => path}` of the per-run sockets a spec declares.
   defp bridge_map(%{"bridges" => bridges}) when is_list(bridges) do

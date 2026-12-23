@@ -386,6 +386,51 @@ if [ -n "$session_path" ]; then
     fi
   fi
 fi
+
+# -- 8. the reference repos (bd-yonpn9) ----------------------------------------
+# Read-only copies of other repositories, one tar.gz each, downloaded through the
+# controller from the primary into `work` (not the 64 MiB `run` volume) and
+# unpacked to refs/<name>, which only the worker mounts, read-only. The archive is
+# checked before a byte of it is written: regular files and directories only, as
+# for the boot bundle. Files end 0444 and directories 0555, as on the primary.
+unpack_reference() {
+  archive=$1 into=$2
+  listing=$root/reference.list
+  # A broken or truncated download fails the listing.
+  tar -tvzf "$archive" >"$listing" || die "the reference $name is not a whole tar.gz"
+  # The first column is the entry's type; `tar` escapes a newline in a name.
+  if LC_ALL=C grep -q '^[^-d]' "$listing"; then
+    die "the reference $name holds something that is not a regular file or a directory"
+  fi
+  rm -f "$listing"
+  # `tar` accepts an archive cut between two entries: a whole one ends with the two
+  # zero blocks that close a tar.
+  closing=$(gzip -dc "$archive" | tail -c 1024 | sha256sum)
+  [ "$closing" = "$(head -c 1024 /dev/zero | sha256sum)" ] ||
+    die "the reference $name is not a whole tar.gz"
+  if [ -e "$into" ]; then
+    chmod -R u+w "$into"
+    rm -rf "$into"
+  fi
+  mkdir -p "$into"
+  tar -C "$into" -xzf "$archive" --no-same-owner || die "unpacking the reference $name failed"
+  chmod -R a-wxst,a+rX "$into"
+}
+
+if [ -f "$stage/references" ]; then
+  mkdir -p "$root/refs"
+  while read -r name <&3; do
+    [ -n "$name" ] || continue
+    case $name in
+      *[!A-Za-z0-9_.-]*) die "the boot bundle names a bad reference" ;;
+      [0-9]-?* | [0-9][0-9]-?*) ;;
+      *) die "the boot bundle names a bad reference" ;;
+    esac
+    fetch_controller "reference/$name" "$root/reference.tar.gz" "reference $name"
+    unpack_reference "$root/reference.tar.gz" "$root/refs/$name"
+    rm -f "$root/reference.tar.gz"
+  done 3<"$stage/references"
+fi
 rm -rf "$stage"
 
 git_in fsck --connectivity-only --no-dangling || die "git fsck failed on the seeded tree"

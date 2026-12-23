@@ -146,6 +146,43 @@ defmodule Archeto.NodeAgent.PodChannel.BootBundleTest do
     refute files["manifest.json"] =~ "mcp-tok"
   end
 
+  # bd-yonpn9 (A2): the trees stay out of the bundle (the memory `run` volume is
+  # 64 MiB); `seed` downloads each by name.
+  test "reference mounts are listed by name, path and commit, with no tree" do
+    sha = String.duplicate("d", 40)
+
+    mount = fn name, path ->
+      %{"kind" => "reference", "name" => name, "path" => path, "sha" => sha}
+    end
+
+    spec =
+      spec!(%{
+        "mounts" => [
+          %{"kind" => "worktree", "path" => "/work/tree"},
+          mount.("0-specs", "/refs-of/0-specs"),
+          Map.put(mount.("1-client", "/refs-of/1-client/docs"), "subpath", "docs")
+        ]
+      })
+
+    files = unpack(BootBundle.build(spec, leaves()))
+
+    assert files["references"] == "0-specs\n1-client\n"
+
+    assert Jason.decode!(files["manifest.json"])["references"] == [
+             %{"name" => "0-specs", "path" => "/refs-of/0-specs", "sha" => sha},
+             %{"name" => "1-client", "path" => "/refs-of/1-client/docs", "sha" => sha}
+           ]
+
+    refute Enum.any?(Map.keys(files), &String.starts_with?(&1, "refs/"))
+  end
+
+  test "a run with no reference has no references entry" do
+    files = unpack(BootBundle.build(spec!(), leaves()))
+
+    refute Map.has_key?(files, "references")
+    refute Map.has_key?(Jason.decode!(files["manifest.json"]), "references")
+  end
+
   test "the manifest holds no secret" do
     files = unpack(BootBundle.build(spec!(), leaves()))
 

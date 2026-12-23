@@ -221,18 +221,39 @@ defmodule Archeto.Worker.DispatchReferenceMountsTest do
       assert_untouched(task)
     end
 
-    test "a workspace that only runs on nodes", ctx do
+    test "a workspace that only runs on nodes places the run there, with the mounts", ctx do
       ws =
         Ash.update!(ctx.ws, %{
           config: Map.put(ctx.ws.config, "worker", %{"placement" => "remote_only"})
         })
 
+      node = %{
+        id: "node-a",
+        name: "a",
+        state: :online,
+        health: :ready,
+        labels: [],
+        workspace_ids: [],
+        live: 0,
+        max: 2,
+        caps: %{"image" => "registry"}
+      }
+
       task = referencing(ws)
 
-      assert {:error, {:reference_remote_unsupported, _}} =
-               Dispatch.dispatch(task.id, spawn_opts([]))
+      {_pid, session_opts} =
+        dispatch!(task,
+          nodes: [node],
+          remote_available?: true,
+          security: %{"sandbox" => %{"backend" => "podman"}},
+          publish: Archeto.DispatchImageStub.publish(),
+          plan: Archeto.DispatchImageStub.plan()
+        )
 
-      assert_untouched(task)
+      assert %{id: "node-a"} = session_opts[:node]
+      dir = mount_dir(task)
+      assert session_opts[:security].reference_paths == [dir]
+      assert [%{mount_path: ^dir}] = session_opts[:security].references
     end
   end
 

@@ -294,20 +294,21 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
     defp reference_dir(ctx),
       do: Path.join(Archeto.Worker.ReferenceMounts.scope_dir(ctx.issue.id), "0-specs")
 
-    test "a fix pass that would run on a node is refused and starts no worker", ctx do
-      pin_reference!(ctx)
+    test "a fix pass is placed on a node with the pinned mounts", ctx do
+      %{sha: sha} = pin_reference!(ctx)
 
-      assert {:error, {:reference_remote_unsupported, "a"}} = dispatch(ctx, nodes: [node_row()])
-      assert Worker.whereis(ctx.issue.id) == nil
-      assert Registry.lookup(Placement.Registry, ctx.issue.id) == []
+      %{worker_pid: pid} = pass!(ctx, nodes: [node_row()], image_opts: ok_publish())
+
+      assert %{meta: %{placed_node_id: "node-a", reference_refs: [%{"sha" => ^sha}]}} =
+               Worker.state(pid)
     end
 
-    test "a conflict pass that would run on a node is refused and starts no worker", ctx do
-      pin_reference!(ctx)
+    test "a conflict pass is placed on a node with the pinned mounts", ctx do
+      %{sha: sha} = pin_reference!(ctx)
       # A target that moved, so there is something to resolve.
       third_party_push!(ctx)
 
-      assert {:error, {:reference_remote_unsupported, "a"}} =
+      assert {:ok, %{worker_pid: pid}} =
                ConflictResolver.resolve(%{
                  task_id: ctx.issue.id,
                  workspace_id: ctx.ws.id,
@@ -319,7 +320,10 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
                  image_opts: ok_publish()
                })
 
-      assert Worker.whereis(ctx.issue.id) == nil
+      on_exit(fn -> stop_quietly(pid) end)
+
+      assert %{meta: %{placed_node_id: "node-a", reference_refs: [%{"sha" => ^sha}]}} =
+               Worker.state(pid)
     end
 
     test "a fix pass on the primary mounts the pinned commit after the ref moved", ctx do

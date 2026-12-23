@@ -227,7 +227,7 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
       assert log =~ "could not fetch the reference repo"
     end
 
-    test "with no dispatch before it, refuses to place the reviewer on a node", ctx do
+    test "with no dispatch before it, a reviewer placed on a node carries the mounts", ctx do
       Ash.update!(Ash.get!(Workspace, ctx.ws.id), %{
         config: %{
           "repo_paths" => ctx.ws.config["repo_paths"],
@@ -249,15 +249,15 @@ defmodule Archeto.Worker.ReviewGateReferenceMountsTest do
         max: 2
       }
 
-      log =
-        capture_log(fn ->
-          gate = start_gate(ctx, [], placement_opts: [nodes: [node], remote_available?: true])
-          ref = Process.monitor(gate)
-          assert_receive {:DOWN, ^ref, :process, ^gate, _}, Timing.scale(15_000)
-        end)
+      gate = start_gate(ctx, [], placement_opts: [nodes: [node], remote_available?: true])
 
-      refute_received {:session, _, _}
-      assert log =~ "reference_remote_unsupported"
+      assert_receive {:session, 0, opts}, Timing.scale(15_000)
+      assert %{id: "node-a"} = opts[:node]
+      assert [dir] = opts[:security].reference_paths
+      assert [%{mount_path: ^dir, name: "0-specs"}] = opts[:security].references
+      assert File.read!(Path.join(dir, "plans/a.md")) == "plan\n"
+
+      stop_gate(gate)
     end
   end
 
