@@ -187,7 +187,9 @@ defmodule Archeto.Application do
       # one still running at shutdown, and a dead server's at boot. Before the TaskSupervisor,
       # so it is stopped after the capture tasks that own them.
       Archeto.Screenshots.Capture.Services.Reaper,
-      {Task.Supervisor, name: Archeto.TaskSupervisor}
+      {Task.Supervisor, name: Archeto.TaskSupervisor},
+      # bd-3u5jb2: the operator's confirmations for epic pair promotions.
+      Archeto.Sessions.PromotionGrants
     ] ++
       migration_gate(auto_start?) ++
       [

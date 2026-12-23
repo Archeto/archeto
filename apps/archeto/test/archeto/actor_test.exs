@@ -12,6 +12,7 @@ defmodule Archeto.ActorTest do
       assert Actor.label(Actor.system()) == "system"
       assert Actor.label(Actor.system("merge_queue")) == "system:merge_queue"
       assert Actor.label(Actor.refine("bd-abc")) == "refine:bd-abc"
+      assert Actor.label(Actor.epic_pair("bd-abc")) == "epic_pair:bd-abc"
       assert Actor.label(Actor.operator("ryan")) == "operator:ryan"
       assert Actor.label(Actor.node("gpu-box")) == "node:gpu-box"
     end
@@ -45,6 +46,9 @@ defmodule Archeto.ActorTest do
       assert Actor.from_scope(%Scope{tier: :worker, task_id: "bd-1"}) == Actor.worker("bd-1")
 
       assert Actor.from_scope(%Scope{tier: :refine, issue_id: "bd-2"}) == Actor.refine("bd-2")
+
+      assert Actor.from_scope(%Scope{tier: :epic_pair, issue_id: "bd-3"}) ==
+               Actor.epic_pair("bd-3")
     end
 
     test "an operator-proof coordinator token is the operator at the CLI" do
@@ -87,7 +91,8 @@ defmodule Archeto.ActorTest do
             Actor.system("reconciler"),
             Actor.operator("ryan"),
             Actor.operator(nil),
-            Actor.refine("bd-2")
+            Actor.refine("bd-2"),
+            Actor.epic_pair("bd-3")
           ] do
         assert actor |> Actor.label() |> Actor.parse() == actor
       end

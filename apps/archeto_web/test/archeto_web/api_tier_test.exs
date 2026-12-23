@@ -482,6 +482,64 @@ defmodule ArchetoWeb.ApiTierTest do
     end
   end
 
+  # bd-3u5jb2: an epic pair session's token is as narrow as a refine one over REST.
+  describe "an epic-pair-tier token" do
+    setup ctx do
+      session = Ash.create!(Archeto.Sessions.Session, %{cwd: "/tmp/api-tier-epic-pair"})
+      {:ok, epic_token: Scope.mint_epic_pair(session.id, ctx.ws.id, ctx.task.id)}
+    end
+
+    test "reads tickets in its workspace, not another's", ctx do
+      assert ctx.epic_token |> as() |> get("/api/issues/#{ctx.sibling.id}") |> json_response(200)
+      assert ctx.epic_token |> as() |> get("/api/issues/#{ctx.foreign.id}") |> json_response(403)
+    end
+
+    test "lists only its own workspace, as a summary", ctx do
+      assert %{"data" => [only]} =
+               ctx.epic_token |> as() |> get("/api/workspaces") |> json_response(200)
+
+      assert only["id"] == ctx.ws.id
+      refute Map.has_key?(only, "config")
+    end
+
+    test "writes nothing over REST, token minting included", ctx do
+      allowed =
+        for route <-
+              write_routes_with([
+                :coordinator,
+                :dispatch,
+                :operator,
+                :issue_progress,
+                :issue_create,
+                :dependency_add
+              ]) do
+          conn =
+            ctx.epic_token
+            |> as()
+            |> put_req_header("content-type", "application/json")
+            |> Phoenix.ConnTest.dispatch(
+              @endpoint,
+              route.verb,
+              concrete(route.path, ctx.task.id),
+              "{}"
+            )
+
+          {route.verb, route.path, conn.status}
+        end
+        |> Enum.reject(fn {_, _, status} -> status == 403 end)
+
+      assert allowed == []
+
+      conn = ctx.epic_token |> as() |> post("/api/mcp/tokens", %{})
+      assert json_response(conn, 403)["error"]["message"] =~ "epic pair"
+    end
+
+    test "sees only its own workspace's config", ctx do
+      conn = ctx.epic_token |> as() |> get("/api/workspaces/#{ctx.other_ws.id}")
+      assert conn.status in [403, 404]
+    end
+  end
+
   describe "a coordinator-tier token" do
     test "without can_dispatch cannot dispatch, review or resume", ctx do
       token = Scope.mint_coordinator(nil, can_dispatch: false)

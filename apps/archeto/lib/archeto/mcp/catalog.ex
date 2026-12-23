@@ -146,6 +146,7 @@ defmodule Archeto.MCP.Catalog do
 
   alias Archeto.Guardrails.Events
   alias Archeto.Guardrails.SelfGrant
+  alias Archeto.MCP.EpicPairPolicy
   alias Archeto.MCP.RefinePolicy
   alias Archeto.MCP.Scope
   alias Archeto.MCP.Tools
@@ -4640,6 +4641,10 @@ defmodule Archeto.MCP.Catalog do
   # A deprecated alias is visible exactly where its `ticket_*` target is: it
   # carries the target's `:tiers`, and the refine table is keyed by the target.
   defp visible?(%Scope{tier: :refine}, tool), do: RefinePolicy.allow?(canonical_name(tool.name))
+
+  defp visible?(%Scope{tier: :epic_pair}, tool),
+    do: EpicPairPolicy.allow?(canonical_name(tool.name))
+
   defp visible?(%Scope{tier: tier}, tool), do: tier in tool.tiers
 
   @doc """
@@ -4708,6 +4713,12 @@ defmodule Archeto.MCP.Catalog do
     if RefinePolicy.allow?(tool.name),
       do: :ok,
       else: {:error, RefinePolicy.denial_message(tool.name)}
+  end
+
+  defp permitted(%Scope{tier: :epic_pair}, tool) do
+    if EpicPairPolicy.allow?(tool.name),
+      do: :ok,
+      else: {:error, EpicPairPolicy.denial_message(tool.name)}
   end
 
   defp permitted(%Scope{tier: tier}, tool) do

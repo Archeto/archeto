@@ -46,7 +46,7 @@ defmodule Archeto.Actor do
 
   alias Archeto.MCP.Scope
 
-  @kinds [:operator, :coordinator, :worker, :autopilot, :system, :refine, :node]
+  @kinds [:operator, :coordinator, :worker, :autopilot, :system, :refine, :epic_pair, :node]
   @pdict_key :arbiter_actor
   @unauthenticated "operator (unauthenticated)"
   @cli_id "cli"
@@ -54,7 +54,8 @@ defmodule Archeto.Actor do
   @enforce_keys [:kind]
   defstruct [:kind, :id]
 
-  @type kind :: :operator | :coordinator | :worker | :autopilot | :system | :refine | :node
+  @type kind ::
+          :operator | :coordinator | :worker | :autopilot | :system | :refine | :epic_pair | :node
   @type t :: %__MODULE__{kind: kind(), id: String.t() | nil}
 
   @doc "The valid kinds."
@@ -77,6 +78,10 @@ defmodule Archeto.Actor do
   @doc "A browser-hosted refinement session bound to one issue."
   @spec refine(String.t()) :: t()
   def refine(issue_id) when is_binary(issue_id), do: %__MODULE__{kind: :refine, id: issue_id}
+
+  @doc "A pair session on an epic."
+  @spec epic_pair(String.t()) :: t()
+  def epic_pair(epic_id) when is_binary(epic_id), do: %__MODULE__{kind: :epic_pair, id: epic_id}
 
   @doc """
   An enrolled remote node (`Archeto.Nodes`), named by its operator-visible name
@@ -113,6 +118,7 @@ defmodule Archeto.Actor do
   def parse("system"), do: system()
   def parse("worker:" <> id) when id != "", do: worker(id)
   def parse("refine:" <> id) when id != "", do: refine(id)
+  def parse("epic_pair:" <> id) when id != "", do: epic_pair(id)
   def parse("node"), do: node()
   def parse("node:" <> name) when name != "", do: node(name)
   def parse("system:" <> name) when name != "", do: system(name)
@@ -143,7 +149,10 @@ defmodule Archeto.Actor do
   def from_scope(%Scope{tier: :refine, issue_id: issue_id}) when is_binary(issue_id),
     do: refine(issue_id)
 
-  def from_scope(%Scope{tier: tier}) when tier in [:worker, :refine],
+  def from_scope(%Scope{tier: :epic_pair, issue_id: issue_id}) when is_binary(issue_id),
+    do: epic_pair(issue_id)
+
+  def from_scope(%Scope{tier: tier}) when tier in [:worker, :refine, :epic_pair],
     do: %__MODULE__{kind: tier}
 
   def from_scope(_), do: nil

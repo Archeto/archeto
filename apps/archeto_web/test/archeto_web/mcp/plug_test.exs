@@ -61,6 +61,33 @@ defmodule ArchetoWeb.MCP.PlugTest do
     end
   end
 
+  describe "epic-pair-tier token over the real transport (bd-3u5jb2)" do
+    setup ctx do
+      session = Ash.create!(Archeto.Sessions.Session, %{cwd: "/tmp/mcp-plug-epic-pair"})
+      {:ok, epic_token: Scope.mint_epic_pair(session.id, ctx.ws.id, ctx.task.id)}
+    end
+
+    test "tools/list advertises only the allowed tools", ctx do
+      conn = rpc(ctx.conn, ctx.epic_token, req("tools/list"))
+
+      names = json_response(conn, 200)["result"]["tools"] |> Enum.map(& &1["name"])
+      canonical = Enum.reject(names, &Map.has_key?(Archeto.MCP.Catalog.legacy_aliases(), &1))
+
+      assert Enum.sort(canonical) == Enum.sort(Archeto.MCP.EpicPairPolicy.allowed())
+      refute "worker_dispatch" in names
+    end
+
+    test "gets the SSE stream", ctx do
+      conn =
+        ctx.conn
+        |> put_req_header("authorization", "Bearer #{ctx.epic_token}")
+        |> put_req_header("accept", "text/event-stream")
+        |> get("/mcp")
+
+      assert conn.status == 200
+    end
+  end
+
   describe "refine-tier token over the real transport (bd-3uy2hn)" do
     setup ctx do
       session = Ash.create!(Archeto.Sessions.Session, %{cwd: "/tmp/mcp-plug-refine"})

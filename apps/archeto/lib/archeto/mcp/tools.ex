@@ -1308,7 +1308,7 @@ defmodule Archeto.MCP.Tools do
   """
   @spec authorize_subtree(Scope.t(), String.t() | nil) ::
           :ok | {:error, {:unauthorized, String.t()}}
-  def authorize_subtree(%Scope{tier: :refine} = scope, id) do
+  def authorize_subtree(%Scope{tier: tier} = scope, id) when tier in [:refine, :epic_pair] do
     if Scope.subtree_member?(scope, id) do
       :ok
     else
@@ -1354,8 +1354,8 @@ defmodule Archeto.MCP.Tools do
           :ok | {:error, {:unauthorized, String.t()}}
   def authorize_subtree_edge(scope, from_id, to_id, type)
 
-  def authorize_subtree_edge(%Scope{tier: :refine} = scope, from_id, to_id, type)
-      when type in [:parent_of, nil] do
+  def authorize_subtree_edge(%Scope{tier: tier} = scope, from_id, to_id, type)
+      when tier in [:refine, :epic_pair] and type in [:parent_of, nil] do
     case Enum.reject([from_id, to_id], &Scope.subtree_member?(scope, &1)) do
       [] ->
         :ok
@@ -1366,13 +1366,14 @@ defmodule Archeto.MCP.Tools do
           subtree_denial(
             scope,
             "#{Enum.join(outside, " and ")} #{verb(outside)} outside it — a parent_of edge " <>
-              "needs BOTH endpoints inside the subtree, so a refine session cannot adopt " <>
+              "needs BOTH endpoints inside the subtree, so #{session_noun(scope)} cannot adopt " <>
               "an outside task into its subtree (or re-parent one out of it)"
           )}}
     end
   end
 
-  def authorize_subtree_edge(%Scope{tier: :refine} = scope, from_id, to_id, _type) do
+  def authorize_subtree_edge(%Scope{tier: tier} = scope, from_id, to_id, _type)
+      when tier in [:refine, :epic_pair] do
     if Scope.subtree_member?(scope, from_id) or Scope.subtree_member?(scope, to_id) do
       :ok
     else
@@ -1388,11 +1389,16 @@ defmodule Archeto.MCP.Tools do
 
   def authorize_subtree_edge(%Scope{}, _from_id, _to_id, _type), do: :ok
 
+  @doc "What a subtree-bound scope is called in a refusal."
+  @spec session_noun(Scope.t()) :: String.t()
+  def session_noun(%Scope{tier: :epic_pair}), do: "an epic pair session"
+  def session_noun(%Scope{}), do: "a refine session"
+
   defp verb([_one]), do: "is"
   defp verb(_many), do: "are"
 
-  defp subtree_denial(%Scope{issue_id: bound}, detail) do
-    "a refine session may only write inside the parent_of subtree of #{bound}: #{detail}"
+  defp subtree_denial(%Scope{issue_id: bound} = scope, detail) do
+    "#{session_noun(scope)} may only write inside the parent_of subtree of #{bound}: #{detail}"
   end
 
   # Fetch a task and enforce workspace isolation. Honors an optional `workspace`

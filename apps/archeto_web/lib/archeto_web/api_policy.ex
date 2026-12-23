@@ -481,7 +481,7 @@ defmodule ArchetoWeb.ApiPolicy do
       do: :ok
 
   def authorize(:issue_read, %Scope{tier: tier} = scope, params)
-      when tier in [:worker, :refine] do
+      when tier in [:worker, :refine, :epic_pair] do
     issue_id = params["id"] || params["issue_id"]
 
     if WorkerFiling.issue_in_workspace?(issue_id, scope.workspace_id),
