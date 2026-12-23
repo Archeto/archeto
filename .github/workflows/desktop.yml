@@ -151,7 +151,7 @@ jobs:
 
   # macOS: build the .app with the release inside it and drive it: start, open
   # the dashboard, sign its own window in (WKWebView), Quit, confirm the release
-  # stopped. No signing or .dmg; that is release.yml's `desktop-macos`.
+  # stopped. No signing or .dmg; that is release.yml's `build-macos`.
   build-macos:
     name: build + smoke Tauri app (macos-15)
     needs: release-macos
