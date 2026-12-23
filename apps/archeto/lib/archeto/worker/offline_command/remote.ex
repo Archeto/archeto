@@ -69,22 +69,32 @@ defmodule Archeto.Worker.OfflineCommand.Remote do
     end
   end
 
-  defp usable(node, name) do
+  @doc "Why the node in this placement row cannot take an offline run, or nil."
+  @spec refusal(map()) ::
+          :node_unavailable | :node_network_unenforced | :node_lacks_offline_command | nil
+  def refusal(node) do
     cond do
       node.state != :online or node.health != :ready ->
-        {:unavailable, {:node_unavailable, name}}
+        :node_unavailable
 
       # The operator's `allow_unenforced_network` lets agents run there. It cannot
       # make this run offline.
       "netpol_unenforced" in List.wrap(Map.get(node, :degraded)) or
           not Placement.network_enforced?(node) ->
-        {:unavailable, {:node_network_unenforced, name}}
+        :node_network_unenforced
 
       get_in(node, [:caps, "offline_command"]) != true ->
-        {:unavailable, {:node_lacks_offline_command, name}}
+        :node_lacks_offline_command
 
       true ->
-        :ok
+        nil
+    end
+  end
+
+  defp usable(node, name) do
+    case refusal(node) do
+      nil -> :ok
+      reason -> {:unavailable, {reason, name}}
     end
   end
 

@@ -137,6 +137,12 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       {{"get", "/api/server/agy_models"},
        {%{"status" => "ok", "models" => ["gemini-3.8-flash-low"], "problems" => []}, 200}},
       {{"get", "/api/server/egress_jail"}, {%{"available" => true}, 200}},
+      {{"get", "/api/server/offline_runner"},
+       {%{
+          "host" => %{"available" => true},
+          "podman" => %{"available" => false, "message" => "podman is not installed"},
+          "nodes" => []
+        }, 200}},
       {{"get", "/api/server/guardrails"}, {%{"active" => false, "issues" => []}, 200}},
       {{"get", "/api/server/tmux"}, {%{"available" => true, "version" => "3.4"}, 200}},
       {{"get", "/api/server/podman_sandbox"}, {%{"installed" => false}, 200}},
@@ -307,6 +313,74 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
     end
   end
 
+  # bd-766yji: whether the offline command runner works on this host.
+  describe "offline command runner" do
+    defp runner(host, podman \\ false, nodes \\ []) do
+      backend = fn
+        true -> %{"available" => true}
+        false -> %{"available" => false, "message" => "disabled by configuration"}
+        other -> other
+      end
+
+      stub_healthy([
+        {{"get", "/api/server/offline_runner"},
+         {%{"host" => backend.(host), "podman" => backend.(podman), "nodes" => nodes}, 200}}
+      ])
+
+      Checks.run() |> by_id("offline_runner")
+    end
+
+    @no_bwrap %{
+      "available" => false,
+      "message" => "bwrap is not installed",
+      "fix" => "Install bubblewrap."
+    }
+
+    test "ok when the host jail ran a command" do
+      assert %{status: :ok, detail: detail, blocks_readiness: false} = runner(true)
+      assert detail =~ "host jail: works"
+      assert detail =~ "podman: unavailable (disabled by configuration)"
+    end
+
+    test "ok with podman alone, saying the host jail does not work" do
+      assert %{status: :ok, detail: detail} = runner(@no_bwrap, true)
+      assert detail =~ "host jail: unavailable (bwrap is not installed)"
+      assert detail =~ "podman: ready"
+    end
+
+    test "a warn, never a fail, when neither works on this host" do
+      assert %{status: :warn, detail: detail, hint: hint, blocks_readiness: false} =
+               runner(@no_bwrap, false)
+
+      assert detail =~ "bwrap is not installed"
+      assert hint == "Install bubblewrap."
+    end
+
+    test "a connected node that cannot take a run is a warn naming it" do
+      nodes = [
+        %{"name" => "box", "kind" => "machine", "available" => true, "reason" => nil},
+        %{
+          "name" => "old",
+          "kind" => "machine",
+          "available" => false,
+          "reason" => "node_lacks_offline_command"
+        },
+        %{
+          "name" => "k3s",
+          "kind" => "cluster",
+          "available" => false,
+          "reason" => "node_network_unenforced"
+        }
+      ]
+
+      assert %{status: :warn, detail: detail, hint: hint} = runner(true, false, nodes)
+      assert detail =~ "nodes: box ready"
+      assert detail =~ "old: agent too old"
+      assert detail =~ "k3s: NetworkPolicy not enforced"
+      assert hint =~ "upgrade"
+    end
+  end
+
   describe "severity and exit code" do
     test "the quota-policy advisory is a warn, not a fail, and exits 0" do
       ws =
@@ -387,6 +461,7 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       {"/api/server/agy_write_jail", "agy_write_jail"},
       {"/api/server/agy_models", "agy_models"},
       {"/api/server/egress_jail", "egress_jail"},
+      {"/api/server/offline_runner", "offline_runner"},
       {"/api/server/guardrails", "guardrails"},
       {"/api/server/tmux", "tmux"},
       {"/api/server/podman_sandbox", "podman_sandbox"},
@@ -1083,7 +1158,7 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       agy_jail_escape agy_jail_reads agy_jail_network agy_jail_keyring egress_jail
       guardrails agy_ssh_transport tmux podman_sandbox sandbox_family_overrides sandbox_backend_key private_clone_records worker_tmp socket_paths worker_jail_unmask worker_memory worker_repo_trust forge_reach object_store
       claude_worker_credentials grok_auth agy_models provider_accounts quota_policy
-      merge_routing nodes pr_patrol data_home legacy_names cli_install
+      merge_routing nodes pr_patrol data_home legacy_names cli_install offline_runner
     )
 
     # SI1a: one row per CLI plus the hold.
