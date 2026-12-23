@@ -187,7 +187,8 @@ defmodule Archeto.Sessions.Session do
         :name,
         :kind,
         :login_account,
-        :launch_warning
+        :launch_warning,
+        :pair_context
       ]
 
       # The OS handles and the §9.1 scaffold paths are both functions of the
@@ -516,6 +517,17 @@ defmodule Archeto.Sessions.Session do
       (`sessions_live_issue_binding_index`, `WHERE status != 'ended'`) holds
       the "at most one live refine session per issue" rule against a
       concurrent double-click.
+      """
+    end
+
+    attribute :pair_context, :map do
+      public? false
+
+      description """
+      Set only for an epic pair session (bd-3u5jb2), by
+      `Archeto.Sessions.EpicPair.open/2` before the session exists: the story
+      branch and folder, the URL Done pushes to, the reference mounts and the
+      story update rows open at the start. String-keyed.
       """
     end
 

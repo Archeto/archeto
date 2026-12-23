@@ -232,13 +232,16 @@ defmodule Archeto.Worker.BranchProtection do
         {:unknown,
          "no token: the repo's credential is for #{host}, and the remote is on #{remote_host}"}
   end
+  defp mint_req([]), do: []
+  defp mint_req(req), do: [req_options: req]
+
 
   defp own_token(workspace, repo, kind, remote, opts) do
     mint_opts =
       [remote: remote.path] ++
         case Keyword.fetch(opts, :credential_req_options) do
           {:ok, req} -> [req_options: req]
-          :error -> []
+          :error -> Application.get_env(:archeto, :host_credential_req_options, []) |> mint_req()
         end
 
     result =
