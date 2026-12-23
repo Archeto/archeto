@@ -987,6 +987,33 @@ defmodule Archeto.NodeAgent.RunTest do
       assert List.last(argv) == "mix test"
     end
 
+    # The seed job has network, so what it runs is the base branch's, never the
+    # branch's under test.
+    test "deps are seeded from the base branch, or not at all", %{opts: opts} do
+      test = self()
+
+      seeding = fn run, checkout ->
+        deps_fun = fn _shadow, _image, seed_opts ->
+          send(test, {:seeded_from, run, seed_opts[:ref]})
+          {:error, :no_lockfile}
+        end
+
+        run_opts =
+          Keyword.merge(offline_opts(opts, test), deps_cache: true, deps_fun: deps_fun)
+
+        spec = offline_spec(run, %{"checkout" => checkout})
+        assert {:ok, ^run} = Runs.assign(spec, run_opts)
+        wait_event(run, "exit")
+      end
+
+      branch = %{"branch" => "feature/x", "read_only" => true}
+      seeding.("offbase", Map.put(branch, "base", "main"))
+      assert_receive {:seeded_from, "offbase", "refs/remotes/origin/main"}
+
+      seeding.("offnobase", branch)
+      refute_received {:seeded_from, "offnobase", _}
+    end
+
     test "a cancelled run leaves nothing either", %{opts: opts, stub: stub, home: home} do
       StubPodman.write_mode(stub, "hang")
       assert {:ok, "off2"} = Runs.assign(offline_spec("off2"), offline_opts(opts, self()))

@@ -719,7 +719,7 @@ defmodule Archeto.NodeAgent.Run do
 
         case seed_layer(spec, shadow, seed_opts, opts) do
           :installed -> exclude_deps(shadow)
-          :fallback -> seed_job(seed, spec, shadow, seed_opts)
+          :fallback -> seed_from(seed_ref(spec), seed, spec, shadow, seed_opts)
         end
     end
   end
@@ -748,6 +748,20 @@ defmodule Archeto.NodeAgent.Run do
   end
 
   defp seed_layer(_spec, _shadow, _seed_opts, _opts), do: :fallback
+
+  # bd-766yji: the seed job has network. An offline command's run may seed only from
+  # its base branch, never from the branch it is about to check; with no base, not at all.
+  defp seed_ref(%RunSpec{offline: nil}), do: {:ok, []}
+
+  defp seed_ref(%RunSpec{checkout: %{base: base}}) when is_binary(base),
+    do: {:ok, [ref: "refs/remotes/origin/" <> base]}
+
+  defp seed_ref(_spec), do: :none
+
+  defp seed_from({:ok, ref}, seed, spec, shadow, seed_opts),
+    do: seed_job(seed, spec, shadow, seed_opts ++ ref)
+
+  defp seed_from(:none, _seed, _spec, _shadow, _seed_opts), do: :ok
 
   # Today's path: a networked seed job in the run's image, keyed by the checkout's own lock.
   defp seed_job(seed, spec, shadow, seed_opts) do
