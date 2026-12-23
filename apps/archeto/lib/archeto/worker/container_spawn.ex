@@ -634,6 +634,14 @@ defmodule Archeto.Worker.ContainerSpawn do
     end
   end
 
+  @doc false
+  # The repo's image for a run of its own (`OfflineCommand.Podman`, bd-766yji),
+  # chosen as a local worker's is.
+  @spec resolve_image(keyword(), Path.t(), String.t(), String.t()) ::
+          {:ok, String.t(), term()} | {:error, term()}
+  def resolve_image(opts, worktree, provider, name),
+    do: fetch_image(opts, worktree, provider, name)
+
   # `{:ok, image, source}`: `source` is how the image was chosen, for `local_cli/3` and
   # the run's provenance: `:explicit` (a tag the caller or config named), `:published`
   # (SI-L: the repo's published digest, from the local podman store), `:build` (the
@@ -701,6 +709,13 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp fallback_of({:fallback, reason}), do: reason
   defp fallback_of(_source), do: nil
+
+  @doc false
+  # `deps/` and `_build/` of a private clone from the image-keyed cache, for a run
+  # that is not an agent's (bd-766yji). Best-effort, as `seed_deps/4`.
+  @spec seed_checkout_deps(keyword(), Path.t(), String.t(), Path.t()) :: term()
+  def seed_checkout_deps(opts, worktree, image, home),
+    do: seed_deps(opts, worktree, image, home)
 
   # The clone's `deps/` and `_build/` come from the cache seeded inside this
   # image (`DepsCache`, bd-1wm14e), not from the host's own `_build`, which is
@@ -2025,6 +2040,76 @@ defmodule Archeto.Worker.ContainerSpawn do
         %{}
     end
   end
+
+  @doc false
+  # bd-766yji: the spec of a command-only run on a node (`OfflineCommand.Remote`),
+  # and the checkout context its seed is authorized against: the repo's image as a
+  # worker's is chosen, a read-only checkout of the head, the repo's test services,
+  # and nothing of an agent's (no secret, bridge, config dir, prompt or CLI).
+  # Options: `:node`, `:worktree`, `:run_id`, `:tmp_dir`, `:command` (argv),
+  # `:timeout_s`, `:writable`, and `prepare_remote/1`'s image, services, repo and
+  # base options.
+  @spec command_run_spec(keyword()) ::
+          {:ok, %{spec: map(), checkout: map()}} | {:error, term()}
+  def command_run_spec(opts) do
+    node = Keyword.fetch!(opts, :node)
+    worktree = Keyword.fetch!(opts, :worktree)
+    tmp_dir = Keyword.fetch!(opts, :tmp_dir)
+    run_id = Keyword.fetch!(opts, :run_id)
+    opts = Keyword.put(opts, :provider, "claude")
+
+    with {:ok, checkout} <- command_checkout(opts, worktree, tmp_dir),
+         {:ok, services} <- remote_services(opts),
+         {:ok, image} <- remote_image(opts, worktree, node),
+         {:ok, image} <- command_cli_set(image, opts) do
+      spec =
+        %{
+          "version" => 1,
+          "run" => run_id,
+          "task" => Keyword.get(opts, :task_id),
+          "name" => Container.name_for(run_id),
+          "install" => Archeto.Nodes.InstallId.get(),
+          "image" => image_json(image, %{provider: "claude"}),
+          "cwd" => worktree,
+          "mounts" => [
+            %{"kind" => "worktree", "path" => worktree},
+            %{"kind" => "home", "path" => Path.join(tmp_dir, "home")},
+            %{"kind" => "tmp", "path" => Path.join(tmp_dir, "tmp")}
+          ],
+          "bridges" => [],
+          "env" => Map.new([{"HEX_OFFLINE", "1"} | services.env]),
+          "secrets" => %{},
+          "limits" => remote_limits(node),
+          "network" => "none",
+          "services" => services.presets,
+          "command" => Keyword.fetch!(opts, :command),
+          "offline" => %{
+            "timeout_s" => Keyword.fetch!(opts, :timeout_s),
+            "writable" => Keyword.fetch!(opts, :writable)
+          }
+        }
+        |> put_checkout(checkout)
+        |> put_pull_auth(image)
+
+      {:ok, %{spec: spec, checkout: Map.put(checkout, :session, nil)}}
+    end
+  end
+
+  # Without the task id there is no home clone mirror to own (`mirror_owner/2`).
+  defp command_checkout(opts, worktree, tmp_dir) do
+    case remote_checkout(Keyword.delete(opts, :task_id), worktree, tmp_dir) do
+      {:ok, %{} = checkout} -> {:ok, %{checkout | read_only?: true}}
+      {:ok, nil} -> {:error, :checkout_not_a_private_clone}
+      {:error, _} = error -> error
+    end
+  end
+
+  # A node that pulls checks the image's CLI set label, whatever it is going to run.
+  defp command_cli_set(%{pull: _} = image, opts) when not is_map_key(image, :cli_set) do
+    with {:ok, set} <- provenance_cli_set("claude", opts), do: {:ok, pulled_set(image, set)}
+  end
+
+  defp command_cli_set(image, _opts), do: {:ok, image}
 
   @doc """
   The declarative spec (string keys, JSON-safe) for one open of a remote spawn:
