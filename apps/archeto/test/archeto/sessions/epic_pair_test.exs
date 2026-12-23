@@ -738,6 +738,21 @@ defmodule Archeto.Sessions.EpicPairTest do
     end
   end
 
+  describe "the sweep" do
+    test "removes mounts no live session holds", ctx do
+      %{epic: epic, session: session} = open!(ctx)
+      dir = ReferenceMounts.scope_dir(session.pair_context["mount_scope"])
+      {:ok, _} = Pair.close(epic.id, runner: SessionRunnerStub)
+      # As a crash between the two would leave them.
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, ".owner"), "999999999")
+
+      Archeto.Worker.WorktreeSweeper.sweep_references(Path.dirname(ReferenceMounts.root()), 0)
+
+      refute File.exists?(dir)
+    end
+  end
+
   describe "confirm_promotion" do
     setup ctx, do: {:ok, open!(ctx)}
 

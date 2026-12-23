@@ -105,10 +105,19 @@ defmodule Archeto.Worker.WorktreeSweeper do
   # Public for tests. A live epic pair session's mounts are kept: its scope
   # names no worker, and the BEAM that built it may be gone (bd-3u5jb2).
   def sweep_references(root, min_age_ms) do
-    ReferenceMounts.sweep(Path.join(root, "_refs"),
+    refs = Path.join(root, "_refs")
+
+    ReferenceMounts.sweep(refs,
       min_age_ms: min_age_ms,
-      keep: Archeto.Sessions.EpicPair.mount_scopes()
+      keep: Archeto.Sessions.EpicPair.kept_scopes(dir_names(refs))
     )
+  end
+
+  defp dir_names(dir) do
+    case File.ls(dir) do
+      {:ok, names} -> names
+      _ -> []
+    end
   end
 
   defp pin_repos(root) do

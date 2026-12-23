@@ -45,6 +45,7 @@ defmodule Archeto.Sessions.EpicPair do
   alias Archeto.Workers.Run
 
   @run_role "epic_pair"
+  @scope_prefix "epic-pair-"
 
   @doc "Whether `session` is an epic pair session."
   @spec epic?(Session.t()) :: boolean()
@@ -321,7 +322,7 @@ defmodule Archeto.Sessions.EpicPair do
   # default branch (§9, question 4).
   defp build_mounts(%Issue{} = epic, story) do
     repo_path = &Dispatch.resolve_repo_path(epic, &1)
-    scope_key = "epic-pair-" <> epic.id
+    scope_key = @scope_prefix <> epic.id
 
     with {:ok, entries} <- ReferenceRepos.effective(epic),
          entries = if(entries == [], do: other_repos(epic, story), else: entries),
@@ -360,14 +361,33 @@ defmodule Archeto.Sessions.EpicPair do
 
   # ---- the end of a session ------------------------------------------------
 
-  @doc "The mount scope names live epic pair sessions hold, which no sweep may remove."
-  @spec mount_scopes() :: [String.t()]
-  def mount_scopes do
+  @doc """
+  Which of the mount scope `names` no sweep may remove: those of live epic pair
+  sessions, and every epic pair scope when the sessions cannot be read. The
+  database is read only when there is such a scope.
+  """
+  @spec kept_scopes([String.t()]) :: [String.t()]
+  def kept_scopes(names) do
+    case Enum.filter(names, &String.starts_with?(&1, @scope_prefix)) do
+      [] -> []
+      ours -> live_scopes(ours)
+    end
+  end
+
+  defp live_scopes(ours) do
     Session
     |> Ash.Query.filter(kind == :pair and status != :ended)
     |> Ash.read!()
     |> Enum.filter(&epic?/1)
     |> Enum.map(&ReferenceMounts.scope(&1.pair_context["mount_scope"]))
+  rescue
+    error ->
+      Logger.warning(
+        "Sessions.EpicPair: keeping every epic pair mount; could not read the sessions: " <>
+          Exception.message(error)
+      )
+
+      ours
   end
 
   @doc """
