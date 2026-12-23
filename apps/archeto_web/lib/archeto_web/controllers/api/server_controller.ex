@@ -32,6 +32,9 @@ defmodule ArchetoWeb.Api.ServerController do
       one allow and one deny. Run on demand rather than cached, since it
       starts a proxy. A failure carries the same `cause`/`message`/`fix` as the
       jail diagnoses above.
+    * `GET /api/server/offline_runner` — whether the offline, credential-free
+      command runner works here (bd-766yji, `OfflineCommand.Doctor`): the host
+      jail (a command is run in it), podman and each online node.
     * `GET /api/server/guardrails` — the guardrail posture (bd-anwb0u, G11,
       `Archeto.Guardrails.Report`): per workspace, the effective tier of each
       attached (provider, model) subject, and the issues (an inert block, an
@@ -118,6 +121,7 @@ defmodule ArchetoWeb.Api.ServerController do
   alias Archeto.Worker.Egress.SelfTest
   alias Archeto.Worker.Jail
   alias Archeto.Worker.MemoryScope.Diagnosis, as: MemoryDiagnosis
+  alias Archeto.Worker.OfflineCommand.Doctor, as: OfflineDoctor
 
   action_fallback(ArchetoWeb.Api.FallbackController)
 
@@ -161,6 +165,9 @@ defmodule ArchetoWeb.Api.ServerController do
       |> Map.put(:dbus_proxy, Jail.dbus_proxy())
     )
   end
+
+  # bd-766yji: run on demand, since it runs a command in the sandbox.
+  def offline_runner(conn, _params), do: json(conn, OfflineDoctor.report())
 
   # bd-5yydxh (G10): the "egress jail" self-test, run on demand. It starts a
   # proxy against a local stand-in and expects 1 allow and 1 deny, so it is

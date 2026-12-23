@@ -292,6 +292,7 @@ defmodule ArchetoWeb.ApiPolicy do
     {:get, "/api/server/agy_write_jail"} => :coordinator,
     {:get, "/api/server/agy_models"} => :coordinator,
     {:get, "/api/server/egress_jail"} => :coordinator,
+    {:get, "/api/server/offline_runner"} => :coordinator,
     {:get, "/api/server/guardrails"} => :coordinator,
     {:get, "/api/server/claude_credentials"} => :coordinator,
     {:get, "/api/server/grok_auth"} => :coordinator,

@@ -30,7 +30,9 @@ defmodule Archeto.NodeAgent.K8s.Controller do
       here runs on its own initiative: `reap{install, live_set}` only arrives from the
       primary, and only when it is the single primary (`SingleInstance.primary?/1`).
     * **Finished pods**: after `exit_ack`, a pod that exited 0 is deleted at once; a
-      failed one is kept `retain_failed_s` for `kubectl describe`/`logs`.
+      failed one is kept `retain_failed_s` for `kubectl describe`/`logs`. An offline
+      command's pod (bd-766yji) is deleted at once either way: its output was the
+      answer.
 
   ## The Lease
 
@@ -1315,12 +1317,18 @@ defmodule Archeto.NodeAgent.K8s.Controller do
   end
 
   defp retention_over?(state, entry) do
-    retain = if clean_exit?(entry), do: 0, else: retain_failed_s(state)
+    retain = if clean_exit?(entry) or offline_pod?(entry), do: 0, else: retain_failed_s(state)
     DateTime.diff(state.now_fun.(), entry.exited_at) >= retain
   end
 
   defp clean_exit?(%{exit: %{"status" => 0, "cancelled" => false}}), do: true
   defp clean_exit?(_), do: false
+
+  # Read from the pod, so a restarted controller knows it too.
+  defp offline_pod?(%{last_pod: pod}) when is_map(pod),
+    do: Labels.fetch(get_in(pod, ["metadata", "annotations"]), "offline") == "1"
+
+  defp offline_pod?(_entry), do: false
 
   # --- the sweeper ----------------------------------------------------------------
 
