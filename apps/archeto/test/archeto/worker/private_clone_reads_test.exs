@@ -4,16 +4,19 @@ defmodule Archeto.Worker.PrivateCloneReadsTest do
   worker's checkout, run against a private clone (git layout B) in the order
   they run it.
 
-  Neither looks the worker's commits up in the main repo by branch name:
-  ReviewGate runs every git command in the worker's checkout (or in a review
-  checkout cut from it), and the MergeQueue rebases and pushes there too, both
-  talking to `origin`. So a clone answers them itself, provided `origin` is
-  the forge, `origin/<base>` and the local `<base>` mean what they mean in a
-  linked worktree, and what they push lands on the forge, never in the main
-  repo. The readers that do look in the main repo (the Direct merger, the
-  conflict resolver's divergence check, a dispatched reviewer's never-pushed
-  fallback) are tested where they live: `completion_merge_test.exs`,
-  `merge_queue_conflict_test.exs`, `dispatch_test.exs`.
+  ReviewGate runs its git commands in the worker's checkout, and the MergeQueue
+  rebases and pushes there too, both talking to `origin`, so neither looks the
+  worker's commits up in the main repo by branch name. A clone answers them
+  itself, provided `origin` is the forge, `origin/<base>` and the local `<base>`
+  mean what they mean in a linked worktree, and what they push lands on the
+  forge, never in the main repo.
+
+  The one exception is the review checkout, cut from the main repo (bd-kt1ga7)
+  after the gate has pushed and synced the head there. The other readers of the
+  main repo (the Direct merger, the conflict resolver's divergence check, a
+  dispatched reviewer's never-pushed fallback) are tested where they live:
+  `completion_merge_test.exs`, `merge_queue_conflict_test.exs`,
+  `dispatch_test.exs`.
   """
   use ExUnit.Case, async: false
 
@@ -95,13 +98,14 @@ defmodule Archeto.Worker.PrivateCloneReadsTest do
     assert Worktree.remote_head(ctx.clone, @branch) == merged_head
     assert {:ok, ^merged_head} = PushState.reviewable_head(ctx.clone, @branch)
 
-    # The review checkout is cut from the clone at the head the forge carries,
-    # and registered in the clone, never in the main repo.
+    # The review checkout is at the head the forge carries, registered in the
+    # main repo and not in the clone: a worktree of the clone would reach its
+    # objects through an alternate the reviewer's jail hides (bd-kt1ga7).
     assert {:ok, %{path: review, head_sha: ^merged_head}} =
              Checkout.provision_branch(ctx.clone, @branch, prefix: "gate-review")
 
-    refute git!(ctx.checkout, ["worktree", "list", "--porcelain"]) =~ review
-    assert git!(ctx.clone, ["worktree", "list", "--porcelain"]) =~ review
+    assert git!(ctx.checkout, ["worktree", "list", "--porcelain"]) =~ review
+    refute git!(ctx.clone, ["worktree", "list", "--porcelain"]) =~ review
 
     # The reviewer's diff, and the verdict path's blank-diff and fingerprint
     # reads, see exactly the branch's own change.
@@ -112,7 +116,7 @@ defmodule Archeto.Worker.PrivateCloneReadsTest do
 
     assert :ok = Checkout.teardown(review)
     refute File.exists?(review)
-    refute git!(ctx.clone, ["worktree", "list", "--porcelain"]) =~ review
+    refute git!(ctx.checkout, ["worktree", "list", "--porcelain"]) =~ review
   end
 
   test "MergeQueue: reconcile and push reach the forge; LocalCompare in main reads the head by sha",

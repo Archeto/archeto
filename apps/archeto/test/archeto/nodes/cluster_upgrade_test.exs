@@ -16,6 +16,7 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
   @registry "registry.example.test/arbiter"
   @release "v9.9.9"
   @image "#{@registry}/controller:#{@release}"
+  @names_script Path.expand("../../../../../scripts/release-ghcr-names.sh", __DIR__)
 
   @moduletag :tmp_dir
 
@@ -46,6 +47,17 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
 
   defp restore(key, {:ok, v}), do: Application.put_env(:archeto, key, v)
   defp restore(key, :error), do: Application.delete_env(:archeto, key)
+
+  defp release_repo!(repo) do
+    previous = System.get_env("ARCHETO_RELEASE_REPO")
+    System.put_env("ARCHETO_RELEASE_REPO", repo)
+
+    on_exit(fn ->
+      if previous,
+        do: System.put_env("ARCHETO_RELEASE_REPO", previous),
+        else: System.delete_env("ARCHETO_RELEASE_REPO")
+    end)
+  end
 
   defp enroll!(name, kind) do
     {:ok, %{token: token}} = Nodes.mint_join_token([name: name, kind: kind], @operator)
@@ -257,6 +269,45 @@ defmodule Archeto.Nodes.ClusterUpgradeTest do
       assert row.upgrade_command ==
                "helm upgrade wardmast-node oci://ghcr.io/acme/charts/archeto-node " <>
                  "--version 9.9.9 -n ci-workers --reset-then-reuse-values --set image.tag=v9.9.9 --wait"
+    end
+
+    for {label, chart} <- [
+          {"the legacy chart", "oci://ghcr.io/wardmast/charts/wardmast-node"},
+          {"no chart", nil}
+        ] do
+      test "a helm install reporting #{label} moves to the repo owner's chart and controller" do
+        release_repo!("Acme-Org/arbiter")
+        node = enroll!("k3s", "cluster")
+
+        attach!(
+          node,
+          hello(%{
+            "namespace" => "ci-workers",
+            "install" => %{"method" => "helm", "release" => "mesaana", "chart" => unquote(chart)}
+          })
+        )
+
+        {out, 0} = System.cmd("bash", [@names_script, "Acme-Org"])
+        names = Map.new(Regex.scan(~r/^(\w+)=(.*)$/m, out), fn [_, k, v] -> {k, v} end)
+
+        assert row(node).upgrade_command ==
+                 "helm upgrade mesaana oci://#{names["CHART_REPO"]} --version 9.9.9 -n ci-workers " <>
+                   "--reset-then-reuse-values --set image.repository=#{names["CONTROLLER"]} " <>
+                   "--set chartRef=oci://#{names["CHART_REPO"]} --set image.tag=v9.9.9 --wait"
+      end
+    end
+
+    test "a legacy nodes.chart_ref is not repeated in the command" do
+      release_repo!("archeto/archeto")
+      {:ok, _} = Settings.set_nodes_chart_ref("oci://ghcr.io/wardmast/charts/wardmast-node")
+      on_exit(fn -> {:ok, _} = Settings.set_nodes_chart_ref(nil) end)
+
+      node = enroll!("k3s", "cluster")
+      attach!(node, hello(%{"install" => %{"method" => "helm"}}))
+
+      command = row(node).upgrade_command
+      assert command =~ " oci://ghcr.io/archeto/charts/archeto-node --version"
+      refute command =~ "wardmast/"
     end
 
     test "nodes.chart_ref wins over the chart the node reports" do

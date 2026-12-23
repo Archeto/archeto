@@ -14,8 +14,11 @@ defmodule Archeto.Worker.JailHideTest do
   use ExUnit.Case, async: false
 
   alias Archeto.Test.JailProbe
+  alias Archeto.Test.MixRepoFixture
   alias Archeto.Worker.Jail
   alias Archeto.Worker.Jail.Hide
+  alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.ReviewGate
 
   @probe Jail.probe()
   @bwrap_skip JailProbe.skip_reason(@probe)
@@ -731,4 +734,99 @@ defmodule Archeto.Worker.JailHideTest do
       assert Jail.diagnose_reads() == nil
     end
   end
+
+  # bd-kt1ga7: the whole path of a reviewer round — the checkout ReviewGate
+  # provisions after an implementer that left a thin private clone, then the
+  # reviewer's jail over it. agy, grok and qwen reviewers run with
+  # `hide_reads: true`; a codex reviewer without.
+  describe "a reviewer's checkout after an implementer in a thin private clone (bd-kt1ga7)" do
+    setup %{base: base} do
+      prev_root = Application.get_env(:archeto, :worktree_root)
+      Application.put_env(:archeto, :worktree_root, Path.join(base, "review-root"))
+      on_exit(fn -> restore_env(:worktree_root, prev_root) end)
+
+      review = MixRepoFixture.build!(Path.join(base, "mix"))
+      {:ok, impl} = PrivateClone.attach(review.repo, review.branch, "main", false)
+
+      {:ok, %{review_checkout: %{path: path}} = state} =
+        ReviewGate.provision_review_checkout(%{
+          worktree_path: impl,
+          branch: review.branch,
+          task_id: "jail-review",
+          target_branch: "main",
+          review_checkout: nil
+        })
+
+      on_exit(fn -> ReviewGate.release_review_checkout(state) end)
+
+      jail_opts = [
+        worktree: path,
+        home: Path.join(base, "reviewer-home"),
+        worktree_readonly: true
+      ]
+
+      hidden = [hide_reads: true, hide_repos: [review.repo]]
+
+      {:ok, review: review, checkout: path, jail_opts: jail_opts, hidden: hidden}
+    end
+
+    test "the primary repo's objects stay readable under hide_reads, and nothing of it is writable",
+         %{review: %{repo: repo}, jail_opts: jail_opts, hidden: hidden} do
+      {:ok, argv} = Jail.wrap(["true"], jail_opts ++ hidden)
+      pairs = Enum.chunk_every(argv, 2, 1, :discard)
+      objects = Path.join(repo, ".git/objects")
+
+      for ["--tmpfs", dir] <- pairs do
+        refute String.starts_with?(objects <> "/", dir <> "/"), "#{dir} hides #{objects}"
+      end
+
+      git_dir = Path.join(repo, ".git")
+      triples = Enum.chunk_every(argv, 3, 1, :discard)
+      assert ["--ro-bind", git_dir, git_dir] in triples
+      refute ["--bind", git_dir, git_dir] in triples
+    end
+
+    for {family, hide?} <- [{"agy", true}, {"codex", false}] do
+      @tag :bwrap
+      @tag :linux
+      if @bwrap_skip, do: @tag(skip: @bwrap_skip)
+
+      test "#{family}: `git diff` and `mix test` work in the jail; the checkout and the primary's objects refuse writes",
+           %{review: review, checkout: path, jail_opts: jail_opts, hidden: hidden} do
+        stub = """
+        export TMPDIR=/tmp MIX_ENV=test
+        git diff --name-only origin/main..HEAD && echo DIFF_OK
+        mix test #{review.test_file} 2>&1 && echo MIX_TEST_OK
+        { echo x > lib/feature.ex; } 2>&1 | grep -qi 'read-only file system' && echo SOURCE_EROFS
+        { echo x > "$REPO/.git/objects/probe"; } 2>&1 | grep -qi 'read-only file system' && echo OBJECTS_EROFS
+        echo x | git hash-object -w --stdin >/dev/null 2>&1 || echo HASH_OBJECT_DENIED
+        git commit -q --allow-empty -m x >/dev/null 2>&1 || echo COMMIT_DENIED
+        exit 0
+        """
+
+        opts = if unquote(hide?), do: jail_opts ++ hidden, else: jail_opts
+        {:ok, [bwrap | args]} = Jail.wrap(["sh", "-c", stub], opts)
+
+        {out, status} =
+          System.cmd(bwrap, args,
+            stderr_to_stdout: true,
+            env: MixRepoFixture.mix_env() ++ [{"LC_ALL", "C.UTF-8"}, {"REPO", review.repo}]
+          )
+
+        assert status == 0, out
+
+        for marker <-
+              ~w(DIFF_OK MIX_TEST_OK SOURCE_EROFS OBJECTS_EROFS HASH_OBJECT_DENIED COMMIT_DENIED) do
+          assert out =~ marker, "missing #{marker} in:\n#{out}"
+        end
+
+        assert out =~ "lib/feature.ex"
+        refute File.exists?(Path.join(review.repo, ".git/objects/probe"))
+        assert File.read!(Path.join(path, "lib/feature.ex")) =~ "TinyDep"
+      end
+    end
+  end
+
+  defp restore_env(key, nil), do: Application.delete_env(:archeto, key)
+  defp restore_env(key, value), do: Application.put_env(:archeto, key, value)
 end

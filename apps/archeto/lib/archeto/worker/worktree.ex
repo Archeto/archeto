@@ -3161,6 +3161,26 @@ defmodule Archeto.Worker.Worktree do
   end
 
   @doc """
+  Seed a reviewer's throwaway checkout, so it can run the branch's tests.
+
+  `source` (the implementer's tree) first: it holds what the branch's own
+  lockfile fetched. Then the repo `checkout` belongs to (`repo_path/1`) fills
+  what that lacks (bd-kt1ga7): the home clone of a run placed on a node is thin
+  and holds no deps at all. Neither copy overwrites what is already there (per
+  dep by default, per entry under `seed_paths`), and no `mix` runs on the host
+  here (it would evaluate the branch's `mix.exs` unsandboxed).
+  """
+  @spec seed_review_checkout(path(), path(), [String.t()] | nil) :: :ok
+  def seed_review_checkout(source, checkout, seed_paths \\ nil) do
+    :ok = seed_compiled_deps(source, checkout, seed_paths)
+
+    case repo_path(checkout) do
+      nil -> :ok
+      primary -> seed_compiled_deps(primary, checkout, seed_paths)
+    end
+  end
+
+  @doc """
   What `seed_compiled_deps/3` recorded as copied into `worktree_path`: the paths the
   primary-side checkout filter (`Archeto.Nodes.Checkout`, RW11) refuses to take back
   from a node.
