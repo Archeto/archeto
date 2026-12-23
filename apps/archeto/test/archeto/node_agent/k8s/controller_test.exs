@@ -578,6 +578,44 @@ defmodule Archeto.NodeAgent.K8s.ControllerTest do
       assert Controller.report(controller).runs == []
     end
 
+    # bd-766yji: an offline command's pod has no snapshotter, so nothing may hold its exit.
+    test "an offline command's exit is reported without a snapshotter to wait for", env do
+      controller = start_controller(env)
+
+      run =
+        assign!(controller, 1, %{
+          "mounts" => [
+            %{"kind" => "worktree", "path" => "/home/arbiter/worktrees/bd-1nfuq5"},
+            %{"kind" => "home", "path" => "/var/lib/arb/run/home"},
+            %{"kind" => "tmp", "path" => "/tmp"}
+          ],
+          "env" => %{"HEX_OFFLINE" => "1"},
+          "secrets" => %{},
+          "command" => ["sh", "-c", "exit 2"],
+          "checkout" => %{"branch" => "feature/x", "base" => "main", "read_only" => true},
+          "offline" => %{"timeout_s" => 90, "writable" => ["_build", "deps"]}
+        })
+
+      spec = stored_pod(env, pod_name(1))["spec"]
+      names = Enum.map(spec["initContainers"] ++ spec["containers"], & &1["name"])
+      assert names == ["seed", "worker"]
+
+      set_status(env, pod_name(1), terminated_status(2))
+      observed(run, :exit)
+
+      assert_receive {:run_push, ^run, "exit", %{"status" => 2} = exit}, 5_000
+      assert exit["cancelled"] == false
+
+      :ok = Controller.exit_ack(controller, run)
+      # Kept like any failed run, then removed: nothing of it stays behind.
+      advance(env, 300)
+      Controller.tick(controller)
+      assert [delete] = deletes(env)
+      assert delete.path =~ pod_name(1)
+      observed(run, :deleted)
+      assert Controller.report(controller).runs == []
+    end
+
     test "a failed pod is kept for retain_failed_s after its exit is acked", env do
       controller = start_controller(env)
       run = assign!(controller, 1)
