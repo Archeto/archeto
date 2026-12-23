@@ -80,6 +80,8 @@ defmodule ArchetoWeb.TaskDetailLive do
   alias Archeto.Tasks.EffectivePriority
   alias Archeto.Tasks.Floor
   alias Archeto.Tasks.Issue
+  alias Archeto.Tasks.StoryContext
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Issue.Version
   alias Archeto.Tasks.ParentRefs
   alias Archeto.Tasks.Workspace
@@ -243,6 +245,8 @@ defmodule ArchetoWeb.TaskDetailLive do
      |> assign(:floor_summary, nil)
      |> assign(:children_by_column, nil)
      |> assign(:epic_cost_rollup, nil)
+     |> assign(:story_unchecked, MapSet.new())
+     |> assign(:story_note, "")
      |> assign(:issue_label, "ticket")
      |> assign(:worker_label, "worker")
      |> assign(:workspace_label, "workspace")
@@ -406,6 +410,46 @@ defmodule ArchetoWeb.TaskDetailLive do
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, Attention.describe_error(reason))}
+    end
+  end
+
+  # bd-2jtoqw: the ticks and the note live in assigns, so a refresh from a
+  # child landing does not reset what the operator has chosen.
+  def handle_event("story_form_change", %{"story" => params}, socket) do
+    ticked = MapSet.new(story_children(params))
+
+    unchecked =
+      socket.assigns.story_rows
+      |> Enum.map(& &1.child_id)
+      |> Enum.reject(&MapSet.member?(ticked, &1))
+      |> MapSet.new()
+
+    {:noreply,
+     socket
+     |> assign(:story_unchecked, unchecked)
+     |> assign(:story_note, Map.get(params, "note", ""))}
+  end
+
+  # "Mark handled" names only the ticked children, so a landing that arrived
+  # after the page was drawn is never marked unseen.
+  def handle_event("mark_story_handled", %{"story" => params}, socket) do
+    note = String.trim(Map.get(params, "note", ""))
+    opts = [by: "operator", note: if(note != "", do: note)]
+    selection = {:children, story_children(params)}
+
+    case StoryContextUpdates.mark_handled(socket.assigns.task_id, selection, opts) do
+      {:ok, %{handled: handled}} ->
+        {:noreply,
+         socket
+         |> assign(story_unchecked: MapSet.new(), story_note: "")
+         |> put_flash(:info, "Marked handled: #{Enum.map_join(handled, ", ", & &1.child_id)}.")
+         |> refresh_all()}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, StoryContextUpdates.describe_error(reason))
+         |> refresh_all()}
     end
   end
 
@@ -1231,6 +1275,7 @@ defmodule ArchetoWeb.TaskDetailLive do
     |> assign(:load_tokens, %{})
     |> assign(task: nil, acceptance_items: [], implementer_pin: nil, workspace: nil, worker: nil)
     |> assign(:attention, nil)
+    |> assign(story_context: nil, story_rows: [])
     |> assign(:pair_session, nil)
     |> assign(runs: [], usage_by_run: %{}, issue_repo: nil, prior_mr_refs: [])
     |> assign(review_rounds: [], review_summary: nil)
@@ -1372,6 +1417,8 @@ defmodule ArchetoWeb.TaskDetailLive do
       workspace: fetch_workspace(task),
       worker: fetch_worker(task_id),
       attention: attention_for(task),
+      story_context: StoryContext.of_epic(task),
+      story_rows: story_rows(task),
       pair_session: live_pair_session(task_id)
     }
   end
@@ -1389,6 +1436,23 @@ defmodule ArchetoWeb.TaskDetailLive do
 
   defp refresh_pair(socket),
     do: assign(socket, :pair_session, live_pair_session(socket.assigns.task_id))
+
+  # bd-2jtoqw: the landed children the epic's story folder does not reflect yet,
+  # one row per child (its latest landing).
+  defp story_rows(%Issue{} = task) do
+    task
+    |> StoryContextUpdates.open_rows()
+    |> Enum.reverse()
+    |> Enum.uniq_by(& &1.child_id)
+    |> Enum.reverse()
+  end
+
+  defp story_rows(_task), do: []
+
+  # The ids ticked in the story form; the hidden blank keeps the list present
+  # when none are.
+  defp story_children(params),
+    do: params |> Map.get("children", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
 
   # bd-8nlez1: the ticket's attention — who has to act on it, and the note a
   # hand-off or an expired limit left — for the header's attention strip.
@@ -3662,6 +3726,23 @@ defmodule ArchetoWeb.TaskDetailLive do
                 </div>
               </.panel>
 
+              <%!-- bd-2jtoqw: the epic's story folder, and the landed children
+                   it does not reflect yet. --%>
+              <.panel
+                :if={@story_context}
+                id="panel-story-context"
+                title="STORY FOLDER"
+                class="order-5"
+              >
+                <.story_folder
+                  context={@story_context}
+                  due={@task.story_context_due}
+                  rows={@story_rows}
+                  unchecked={@story_unchecked}
+                  note={@story_note}
+                />
+              </.panel>
+
               <%!-- Design bd-2s901b §3: an epic-only mini-board, directly below
                    RELATIONSHIPS' flat Children rollup, that groups the same
                    children into the board's own five columns
@@ -4804,6 +4885,86 @@ defmodule ArchetoWeb.TaskDetailLive do
 
   defp attention_owner_label(:operator), do: "Needs you"
   defp attention_owner_label(_), do: "With the coordinator"
+
+  # bd-2jtoqw: the body of the epic's STORY FOLDER panel.
+  attr :context, :map, required: true
+  attr :due, :string, default: nil
+  attr :rows, :list, required: true
+  attr :unchecked, :any, required: true
+  attr :note, :string, required: true
+
+  defp story_folder(assigns) do
+    ~H"""
+    <p
+      id="story-context-ref"
+      class="text-[11px] font-[family-name:var(--font-mono)] text-[var(--text-label)] break-all"
+    >
+      {@context.repo}@{@context.ref}:{@context.path}
+    </p>
+    <p :if={@rows == []} id="story-context-clean" class="mt-2 text-[12px] text-[var(--text-label)]">
+      No landed child is waiting to be written up.
+    </p>
+    <form
+      :if={@rows != []}
+      id="story-updated-form"
+      phx-change="story_form_change"
+      phx-submit="mark_story_handled"
+      class="mt-2 flex flex-col gap-2"
+    >
+      <p :if={@due} id="story-context-due" class="text-[12px] text-[var(--text-title)]">{@due}</p>
+      <input type="hidden" name="story[children][]" value="" />
+      <ul class="flex flex-col gap-1">
+        <li
+          :for={row <- @rows}
+          id={"story-row-#{row.child_id}"}
+          class="flex items-center gap-2 text-[12px]"
+        >
+          <input
+            type="checkbox"
+            id={"story-check-#{row.child_id}"}
+            name="story[children][]"
+            value={row.child_id}
+            checked={not MapSet.member?(@unchecked, row.child_id)}
+            class="checkbox checkbox-sm"
+          />
+          <.link
+            navigate={~p"/tasks/#{row.child_id}"}
+            class="font-[family-name:var(--font-mono)] underline-offset-2 hover:underline"
+          >
+            {row.child_id}
+          </.link>
+          <span class="min-w-0 flex-1 truncate" title={row.child_title}>{row.child_title}</span>
+          <span
+            :if={row.pr_ref}
+            class="font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-label)] break-all"
+          >
+            {row.pr_ref}
+          </span>
+          <span class="text-[11px] text-[var(--text-label)] tabular-nums">
+            {Calendar.strftime(row.landed_at, "%Y-%m-%d %H:%M")}
+          </span>
+        </li>
+      </ul>
+      <.input
+        type="text"
+        id="story-updated-note"
+        name="story[note]"
+        label="Note (optional)"
+        value={@note}
+      />
+      <div>
+        <button
+          id="story-mark-handled"
+          type="submit"
+          phx-disable-with="Marking…"
+          class="rounded-[var(--radius-chip)] border border-solid border-[var(--border-default)] bg-[var(--surface-field)] px-2.5 py-1 text-[11.5px] font-medium transition-colors duration-150 hover:border-[var(--arb-attention-edge)] hover:text-[var(--arb-attention)]"
+        >
+          Mark handled
+        </button>
+      </div>
+    </form>
+    """
+  end
 
   # One column of the epic's "Children by column" mini-board (design
   # bd-2s901b §3). Rendered with a plain `<details>` rather than any
