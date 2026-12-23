@@ -41,6 +41,13 @@ defmodule Archeto.Sessions.Pair do
   and after the row is written, so a dispatch racing the open is caught on one
   side or the other.
 
+  ## Epics
+
+  An epic goes its own way (bd-3u5jb2, `Archeto.Sessions.EpicPair`): a branch
+  cut from its story branch, an `:epic_pair` token, no push credential, and a
+  Done that pushes to the story branch from the server, without ReviewGate or a
+  PR. It makes no claim on any worker.
+
   ## Ending without Done
 
   `close/2` ends the session and touches nothing else: the worktree, its
