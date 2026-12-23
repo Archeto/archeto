@@ -1,5 +1,5 @@
 {{- if include "archeto-node.bootstrap" . }}
-Wardmast node guardrails installed in namespace {{ .Release.Namespace }}:
+Archeto node guardrails installed in namespace {{ .Release.Namespace }}:
 PriorityClass, ResourceQuota, LimitRange and the four NetworkPolicies.
 {{- if eq .Values.mode "bootstrap" }}
 
@@ -9,7 +9,7 @@ Now have a namespace admin install the controller into the same namespace:
 {{- end }}
 {{- if include "archeto-node.node" . }}
 
-Wardmast node {{ include "archeto-node.nodeName" . }}: controller installed in namespace {{ .Release.Namespace }}.
+Archeto node {{ include "archeto-node.nodeName" . }}: controller installed in namespace {{ .Release.Namespace }}.
 
 ONE RELEASE PER NAMESPACE: every object name is fixed. The node name is the release name
 ({{ .Release.Name }}) unless node.name is set.
@@ -35,7 +35,11 @@ Next steps:
        arb node show {{ include "archeto-node.nodeName" . }}
 
 Helm owns the controller image: upgrade with
+{{- if and (eq .Chart.Name "archeto-node") (hasSuffix "/wardmast-node" .Values.chartRef) }}
+  helm upgrade {{ .Release.Name }} oci://ghcr.io/archeto/charts/archeto-node --version <VERSION> -n {{ .Release.Namespace }} --reset-then-reuse-values --set image.repository=ghcr.io/archeto/archeto-controller --set chartRef=oci://ghcr.io/archeto/charts/archeto-node --set image.tag=v<VERSION>
+{{- else }}
   helm upgrade {{ .Release.Name }} {{ .Values.chartRef }} --version <VERSION> -n {{ .Release.Namespace }} --reset-then-reuse-values
+{{- end }}
 
 `helm uninstall` removes the node's credential Secret. Revoke the node on the primary
 (`arb node revoke {{ include "archeto-node.nodeName" . }}`) so no credential row is left behind.
