@@ -261,9 +261,21 @@ defmodule Archeto.Worker.JailTest do
 
       refute {"/w/wt", "/w/wt"} in flag_pairs(argv, "--bind")
       assert {"/w/wt", "/w/wt"} in flag_pairs(argv, "--ro-bind")
-      # Everything else (agy HOME, git common dir) is unaffected.
+      # The agy HOME stays writable.
       assert {"/h/agy", "/h/agy"} in flag_pairs(argv, "--bind")
       assert ["--chdir", "/w/wt"] in Enum.chunk_every(argv, 2, 1)
+    end
+
+    test "worktree_readonly: true ro-binds the git common dir and own gitdir too (bd-kt1ga7)" do
+      spec = Map.put(@spec_linked, :worktree_readonly, true)
+      argv = Jail.argv(spec, ["codex"])
+      rw = flag_pairs(argv, "--bind")
+      ro = flag_pairs(argv, "--ro-bind")
+
+      # The primary repo's objects and refs: a reviewer only reads them.
+      assert {"/w/main/.git", "/w/main/.git"} in ro
+      assert {"/w/main/.git/worktrees/wt", "/w/main/.git/worktrees/wt"} in ro
+      refute Enum.any?(rw, fn {from, _} -> String.starts_with?(from, "/w/main") end)
     end
 
     test "worktree_scratch paths are bound writable after the read-only worktree (bd-97y349)" do
@@ -1347,20 +1359,6 @@ defmodule Archeto.Worker.JailTest do
       refute Enum.any?(argv, &(&1 =~ "PROXY"))
       refute "GIT_SSH_COMMAND" in argv
       assert Enum.take(argv, -2) == ["--", "true"]
-    end
-
-    test "git_writable: false binds no git directory writable", %{base: base} do
-      %{wt: wt, common: common, gitdir: gitdir} = git_repo!(base)
-      {:ok, argv} = Jail.wrap(["true"], worktree: wt, worktree_readonly: true)
-      assert {common, common} in flag_pairs(argv, "--bind")
-
-      {:ok, argv} =
-        Jail.wrap(["true"], worktree: wt, worktree_readonly: true, git_writable: false)
-
-      writable = flag_pairs(argv, "--bind")
-      refute {common, common} in writable
-      refute {gitdir, gitdir} in writable
-      assert {common, common} in flag_pairs(argv, "--ro-bind")
     end
 
     test "shared_tmp: false leaves the worker temp root read-only", %{base: base} do

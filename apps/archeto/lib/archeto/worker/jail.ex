@@ -18,7 +18,9 @@ defmodule Archeto.Worker.Jail do
   rule agy's native writes ignore. A read-only worktree still gets a writable
   `_build` and `deps` (bd-97y349, `worktree_scratch`): `--bind`s laid over the
   `--ro-bind`, so a reviewer can compile and run a targeted `mix test` while every
-  source file stays unmodifiable.
+  source file stays unmodifiable. The git common dir and own gitdir are
+  `--ro-bind`ed too (bd-kt1ga7): the reviewer commits nothing, so it cannot write
+  the repo's objects or refs.
 
   ## What is writable
 
@@ -54,7 +56,8 @@ defmodule Archeto.Worker.Jail do
       `:hide_reads`, since the clone borrows that repo's objects.
 
   Everything else in the git common dir (objects, refs, the own gitdir's
-  index/HEAD) stays writable, because committing needs it.
+  index/HEAD) stays writable, because committing needs it, except under
+  `:worktree_readonly`.
 
   ## Known, accepted gaps
 
@@ -201,8 +204,7 @@ defmodule Archeto.Worker.Jail do
           required(:git_dir) => String.t() | nil,
           required(:worktrees_dir?) => boolean(),
           required(:dot_git_file?) => boolean(),
-          optional(:main_repo) => String.t() | nil,
-          optional(:read_only?) => boolean()
+          optional(:main_repo) => String.t() | nil
         }
 
   @type spec :: %{
@@ -280,7 +282,8 @@ defmodule Archeto.Worker.Jail do
     * `:worktree_readonly` — bind the worktree `--ro-bind` instead of
       `--bind` (bd-3s82pf). For a worktree-backed review dispatch, this makes
       the reviewer's read-only posture an OS guarantee rather than a deny
-      rule agy's native `write_to_file` ignores.
+      rule agy's native `write_to_file` ignores. The git common dir and own
+      gitdir are bound read-only with it.
 
   `network: :offline` is `--unshare-net` alone: `lo` and nothing else, no proxy
   and no `socat`. The rest of an offline, credential-free run
@@ -289,7 +292,6 @@ defmodule Archeto.Worker.Jail do
     * `:clear_env` — start from an empty environment (`--clearenv`), then `:env`.
     * `:shared_tmp` — `false` leaves the worker temp root (`run_tmp_paths/0`)
       read-only.
-    * `:git_writable` — `false` binds no git directory writable.
     * `:blank_dirs` — directories blanked with a tmpfs before the worktree and
       git binds, which come back on top of them.
     * `:expose_paths` — paths bound back read-only over `:blank_dirs`.
@@ -319,7 +321,7 @@ defmodule Archeto.Worker.Jail do
         bwrap: bwrap_path(),
         worktree: worktree,
         home: Keyword.get(opts, :home),
-        git: read_only_git(git, Keyword.get(opts, :git_writable, true)),
+        git: git,
         writable_paths:
           shared_tmp(Keyword.get(opts, :shared_tmp, true)) ++
             writable_paths(Keyword.get(opts, :writable_paths, [])),
@@ -360,10 +362,6 @@ defmodule Archeto.Worker.Jail do
       {:ok, argv(spec, command) |> maybe_keyring_proxy(proxy)}
     end
   end
-
-  defp read_only_git(nil, _writable?), do: nil
-  defp read_only_git(git, false), do: Map.put(git, :read_only?, true)
-  defp read_only_git(git, _writable?), do: git
 
   defp shared_tmp(false), do: []
   defp shared_tmp(_), do: run_tmp_paths()
@@ -630,7 +628,7 @@ defmodule Archeto.Worker.Jail do
       if(Map.get(spec, :worktree_readonly, false), do: ro_bind(worktree), else: bind(worktree)),
       Enum.flat_map(Map.get(spec, :worktree_scratch, []), &bind/1),
       if(home, do: bind(home) ++ ["--setenv", "HOME", home], else: []),
-      git_args(Map.get(spec, :git), worktree),
+      git_args(Map.get(spec, :git), worktree, Map.get(spec, :worktree_readonly, false)),
       ssh_agent_args(Map.get(spec, :ssh_agent)),
       git_key_args(Map.get(spec, :git_ssh_key)),
       # After every writable bind and tmpfs, so none can cover them; `--ro-bind`,
@@ -987,15 +985,16 @@ defmodule Archeto.Worker.Jail do
 
   defp keyring_bus, do: Path.join(runtime_dir() || "/run/user/0", "bus")
 
-  defp git_args(nil, _worktree), do: []
+  defp git_args(nil, _worktree, _readonly?), do: []
 
-  # bd-766yji: nothing under git is writable.
-  defp git_args(%{read_only?: true, common_dir: common} = git, _worktree),
-    do: Enum.flat_map(Enum.reject([common, git.git_dir], &is_nil/1), &ro_bind/1)
+  # bd-kt1ga7: a read-only worktree (a reviewer) commits nothing, so the repo's
+  # objects and refs, and its own gitdir, are read-only with it. `git diff`,
+  # `log`, `show` and `status` all work against a read-only repo.
+  defp git_args(%{common_dir: common} = git, worktree, readonly?) do
+    git_bind = if readonly?, do: &ro_bind/1, else: &bind/1
 
-  defp git_args(%{common_dir: common} = git, worktree) do
     Enum.concat([
-      bind(common),
+      git_bind.(common),
       ro_bind(Path.join(common, "hooks")),
       ro_bind(Path.join(common, "config")),
       if(git.worktrees_dir?, do: ro_bind(Path.join(common, "worktrees")), else: []),
@@ -1004,7 +1003,8 @@ defmodule Archeto.Worker.Jail do
           []
 
         dir ->
-          bind(dir) ++ ["--ro-bind-try", Path.join(dir, "commondir"), Path.join(dir, "commondir")]
+          git_bind.(dir) ++
+            ["--ro-bind-try", Path.join(dir, "commondir"), Path.join(dir, "commondir")]
       end,
       if(git.dot_git_file?, do: ro_bind(Path.join(worktree, ".git")), else: []),
       clone_guard_args(git, common)

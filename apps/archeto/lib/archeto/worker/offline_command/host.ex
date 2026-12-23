@@ -102,7 +102,6 @@ defmodule Archeto.Worker.OfflineCommand.Host do
         scoped_git: true,
         clear_env: true,
         shared_tmp: false,
-        git_writable: false,
         blank_dirs: blanked,
         expose_paths: expose_paths(env, blanked) ++ Checkout.alternates(checkout, git),
         dirs: [@home],

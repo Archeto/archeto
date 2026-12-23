@@ -5963,7 +5963,9 @@ defmodule Archeto.Worker.DispatchTest do
       {:ok, ws} =
         Ash.update(ws, %{
           config: %{
-            "worker" => %{"repos" => %{"repo" => %{"seed_paths" => ["deps", "priv/plts"]}}}
+            "worker" => %{
+              "repos" => %{"repo" => %{"seed_paths" => ["deps", "priv/plts", "priv/cache"]}}
+            }
           }
         })
 
@@ -5976,6 +5978,11 @@ defmodule Archeto.Worker.DispatchTest do
       File.write!(Path.join(impl, "deps/jason/mix.exs"), "# dep\n")
       File.mkdir_p!(Path.join(impl, "priv/plts"))
       File.write!(Path.join(impl, "priv/plts/core.plt"), "plt")
+
+      # bd-kt1ga7: a seed path the implementer's tree lacks comes from the primary
+      # repo (the home clone of a run placed on a node holds none of them).
+      File.mkdir_p!(Path.join(repo, "priv/cache"))
+      File.write!(Path.join(repo, "priv/cache/x"), "primary\n")
 
       {:ok, result} =
         Dispatch.dispatch(task.id,
@@ -5992,6 +5999,7 @@ defmodule Archeto.Worker.DispatchTest do
 
       assert File.read!(Path.join(path, "deps/jason/mix.exs")) == "# dep\n"
       assert File.read!(Path.join(path, "priv/plts/core.plt")) == "plt"
+      assert File.read!(Path.join(path, "priv/cache/x")) == "primary\n"
     end
 
     test "tears the review checkout down when the dispatch fails after the agent spawns",

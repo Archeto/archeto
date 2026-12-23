@@ -3543,22 +3543,14 @@ defmodule Archeto.Worker.ReviewGate do
       {:ok, wt, branch} ->
         case Checkout.provision_branch(wt, branch, review_checkout_opts(state)) do
           {:ok, %{path: path, head_sha: sha}} ->
-            # The reviewer may run tests here. Seed the implementer's fetched
-            # and compiled deps (never the umbrella apps themselves — those
-            # compile fresh from the checked-out source) so a test run does not
-            # start from a cold `deps.get` + full dep compile. Copies, not
-            # symlinks: nothing the reviewer builds reaches the implementer's
-            # tree. Best-effort, and a no-op for a repo with no `deps`/`_build`.
-            #
-            # bd-2jerqw: `worker.repos.<repo>.seed_paths` applies here too, read
-            # from the implementer's tree `wt`, which was seeded by the same list.
+            # bd-2jerqw: `worker.repos.<repo>.seed_paths` applies here too.
             seed_paths =
               SeedPaths.resolve(
                 load_workspace(Map.get(state, :workspace_id)),
                 Map.get(state, :repo)
               )
 
-            :ok = Worktree.seed_compiled_deps(wt, path, seed_paths)
+            :ok = Worktree.seed_review_checkout(wt, path, seed_paths)
 
             Logger.info(
               "ReviewGate: round #{Map.get(state, :round)} for task=#{Map.get(state, :task_id)} " <>
@@ -11460,8 +11452,8 @@ defmodule Archeto.Worker.ReviewGate do
     only: `#{path}`, at commit `#{sha}` — the head of `origin/#{state.branch}` as
     it stood after the ReviewGate pushed it. It is not the implementer's
     worktree. Edit/Write are denied here and the source tree is read-only; do not
-    commit or push from it. `_build` and `deps` are writable (pre-seeded with the
-    implementer's compiled deps), so you may compile and run targeted tests in it,
+    commit or push from it. `_build` and `deps` are writable, pre-seeded with compiled
+    deps, so you may compile and run targeted tests in it,
     e.g. `#{test_command_example(state, "path/to/file_test.exs")}` (same timeout rule as below).
     It is deleted when this round ends.
 
