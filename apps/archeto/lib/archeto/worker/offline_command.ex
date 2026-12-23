@@ -122,7 +122,7 @@ defmodule Archeto.Worker.OfflineCommand do
   @script ~S"""
   printf '%s\n' "$0"
   cd -- "$1" || exit 126
-  exec timeout -k 5 "$2" sh -c "$3"
+  exec timeout -k 5 "$2" sh -c "$3" 2>&1
   """
 
   @doc false

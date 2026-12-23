@@ -11,8 +11,17 @@ defmodule Archeto.Worker.OfflineCommand.Podman do
   and `:deps_cache` (as `ContainerSpawn`).
   """
 
-  alias Archeto.Worker.{Container, ContainerSpawn, Jail, OfflineCommand, PrivateClone}
-  alias Archeto.Worker.{RunTmp, SeedPaths, TestServices}
+  alias Archeto.Worker.{
+    Container,
+    ContainerSpawn,
+    Jail,
+    OfflineCommand,
+    PrivateClone,
+    RunTmp,
+    SeedPaths,
+    TestServices
+  }
+
   alias Archeto.Worker.OfflineCommand.{Checkout, Cleanup, PortRunner}
 
   # `podman run --timeout` kills the container even if the server is gone; the

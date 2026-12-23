@@ -39,7 +39,7 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
         if os_pid, do: Cleanup.add(scope, :process, fn -> OsProcess.kill_tree(os_pid) end)
 
         deadline = System.monotonic_time(:millisecond) + Keyword.fetch!(opts, :deadline_ms)
-        result = collect(port, os_pid, deadline, opts, {:before, ""})
+        result = collect(port, os_pid, deadline, opts, new_buffer())
         Cleanup.drop(scope, :process)
         {:ok, result}
 
@@ -84,7 +84,7 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
 
     receive do
       {^port, {:data, chunk}} ->
-        collect(port, os_pid, deadline, opts, append(acc, chunk, opts))
+        collect(port, os_pid, deadline, opts, append(acc, chunk, Keyword.fetch!(opts, :token)))
 
       {^port, {:exit_status, status}} ->
         finish(acc, status, false)
@@ -113,19 +113,27 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
     end
   end
 
+  @typedoc "Output collected so far: `:after` once the marker has been seen."
+  @type buffer :: {:before | :after, binary()}
+
+  @doc false
+  @spec new_buffer() :: buffer()
+  def new_buffer, do: {:before, ""}
+
+  @doc false
   # Before the marker only what the sandbox itself says is kept; after it, the
   # command's output, trimmed to its tail as it grows.
-  defp append({:before, buffer}, chunk, opts) do
-    marker = Keyword.fetch!(opts, :token) <> "\n"
+  @spec append(buffer(), binary(), String.t()) :: buffer()
+  def append({:before, buffer}, chunk, token) do
     buffer = buffer <> chunk
 
-    case :binary.split(buffer, marker) do
-      [_noise, rest] -> append({:after, ""}, rest, opts)
+    case :binary.split(buffer, token <> "\n") do
+      [_noise, rest] -> append({:after, ""}, rest, token)
       [_] -> {:before, tail(buffer, @max_output)}
     end
   end
 
-  defp append({:after, buffer}, chunk, _opts) do
+  def append({:after, buffer}, chunk, _token) do
     buffer = buffer <> chunk
 
     if byte_size(buffer) > 2 * @max_output,
@@ -133,7 +141,9 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
       else: {:after, buffer}
   end
 
-  defp finish({phase, buffer}, status, deadline?) do
+  @doc false
+  @spec finish(buffer(), non_neg_integer(), boolean()) :: run()
+  def finish({phase, buffer}, status, deadline?) do
     %{
       exit_status: status,
       output: buffer |> tail(@max_output) |> String.replace_invalid(),

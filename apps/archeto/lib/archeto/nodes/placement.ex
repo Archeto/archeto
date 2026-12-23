@@ -1149,6 +1149,26 @@ defmodule Archeto.Nodes.Placement do
   # ---- reservations ----------------------------------------------------------
 
   @doc """
+  Reserve a slot for `key` on a node already chosen (`row`, its current placement
+  row), for a run that is not placed by `place/2` (`OfflineCommand.Remote`,
+  bd-766yji). Checked and taken under the placement lock; `release/1` gives it back.
+  """
+  @spec claim(String.t(), map()) :: :ok | {:error, :no_node_capacity}
+  def claim(key, row) when is_binary(key) and is_map(row) do
+    :global.trans(
+      {{__MODULE__, :place}, self()},
+      fn ->
+        taken = row.live + Map.get(reserved_counts(), row.id, 0)
+
+        if is_integer(row.max) and taken < Archeto.Nodes.Capacity.offered(row),
+          do: reserve(key, row.id),
+          else: {:error, :no_node_capacity}
+      end,
+      [node()]
+    )
+  end
+
+  @doc """
   Drop the calling process's reservation for `task_id` (a node slot or a slot of
   the primary's cap). A no-op when it holds none.
   """

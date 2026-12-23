@@ -846,45 +846,40 @@ defmodule Archeto.NodeAgent.RunSpec do
   defp offline(%{"offline" => _}), do: refuse({:bad_value, "offline"})
   defp offline(_spec), do: {:ok, nil}
 
-  defp offline_path?(path) when is_binary(path) and path != "" and byte_size(path) <= 200 do
+  @doc false
+  # Whether `offline.writable` may name `path`; `OfflineCommand.Remote` sends only these.
+  @spec offline_path?(term()) :: boolean()
+  def offline_path?(path) when is_binary(path) and path != "" and byte_size(path) <= 200 do
     Path.type(path) == :relative and not String.contains?(path, [":", ",", "\0", "\n"]) and
       not Enum.any?(Path.split(path), &(&1 in ["..", ".", ".git"]))
   end
 
-  defp offline_path?(_), do: false
+  def offline_path?(_), do: false
 
   # No credential, no way out and nothing written back.
   defp nothing_else(spec) do
-    mounts = spec["mounts"] || []
+    present = [
+      {"secrets", (spec["secrets"] || %{}) != %{}},
+      {"secret_files", (spec["secret_files"] || %{}) != %{}},
+      {"bridges", (spec["bridges"] || []) != []},
+      {"network", spec["network"] not in [nil, "none"]},
+      {"checkout", not match?(%{"read_only" => true}, spec["checkout"])}
+      | Enum.map(spec["mounts"] || [], &offline_mount/1)
+    ]
 
-    cond do
-      (spec["secrets"] || %{}) != %{} ->
-        offline_with("secrets")
-
-      (spec["secret_files"] || %{}) != %{} ->
-        offline_with("secret_files")
-
-      (spec["bridges"] || []) != [] ->
-        offline_with("bridges")
-
-      spec["network"] not in [nil, "none"] ->
-        offline_with("network")
-
-      not match?(%{"read_only" => true}, spec["checkout"]) ->
-        offline_with("checkout")
-
-      kind = Enum.find(["config_dir", "prompt"], &has_mount?(mounts, &1)) ->
-        offline_with("mounts." <> kind)
-
-      Enum.any?(mounts, &(&1["kind"] == "worktree" and &1["files"] not in [nil, %{}])) ->
-        offline_with("mounts.worktree.files")
-
-      true ->
-        :ok
+    case Enum.find(present, fn {_what, there?} -> there? end) do
+      nil -> :ok
+      {what, _} -> offline_with(what)
     end
   end
 
-  defp has_mount?(mounts, kind), do: Enum.any?(mounts, &(&1["kind"] == kind))
+  defp offline_mount(%{"kind" => kind}) when kind in ["config_dir", "prompt"],
+    do: {"mounts." <> kind, true}
+
+  defp offline_mount(%{"kind" => "worktree", "files" => files}),
+    do: {"mounts.worktree.files", files not in [nil, %{}]}
+
+  defp offline_mount(_mount), do: {"mounts", false}
   defp offline_with(what), do: refuse({:offline_with, what})
 
   defp refuse(reason), do: {:error, {:refused, reason}}

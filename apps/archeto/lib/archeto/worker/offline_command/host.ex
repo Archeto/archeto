@@ -10,8 +10,17 @@ defmodule Archeto.Worker.OfflineCommand.Host do
   Options: `:hide_repos` (as `Jail.wrap/2`; default every workspace repo).
   """
 
-  alias Archeto.Worker.{CredentialPaths, Jail, OfflineCommand, PathGuard, RunTmp, SeedPaths}
-  alias Archeto.Worker.{TestServices, Toolchain}
+  alias Archeto.Worker.{
+    CredentialPaths,
+    Jail,
+    OfflineCommand,
+    PathGuard,
+    RunTmp,
+    SeedPaths,
+    TestServices,
+    Toolchain
+  }
+
   alias Archeto.Worker.OfflineCommand.{Checkout, Cleanup, PortRunner}
 
   require Logger
