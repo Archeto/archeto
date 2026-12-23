@@ -342,10 +342,15 @@ defmodule Archeto.Tasks.StoryContextUpdatesTest do
       epic = epic!(ws)
       a = child!(ws, epic)
 
-      # A state write around Ash: the transition log has it, no hook ran.
+      # A state write around Ash: the transition log has it, no hook ran. The
+      # log copies `updated_at`, so stamp it as Ash does, to the microsecond:
+      # SQLite's own clock stops at the millisecond, which can put the close
+      # before the `parent_of` edge made just above.
+      now = NaiveDateTime.to_iso8601(NaiveDateTime.utc_now())
+
       Repo.query!(
         "UPDATE issues SET state = 'closed', close_reason = 'completed', " <>
-          "updated_at = #{sql_now()} WHERE id = '#{a.id}'"
+          "updated_at = '#{now}' WHERE id = '#{a.id}'"
       )
 
       assert rows(epic) == []
@@ -358,17 +363,6 @@ defmodule Archeto.Tasks.StoryContextUpdatesTest do
       AttentionSweep.run(workspace_id: ws.id)
       assert landed(epic) == [a.id]
     end
-  end
-
-  # The clock in the form each flavour's trigger copies into the log.
-  defp sql_now do
-    Map.fetch!(
-      %{
-        sqlite: "strftime('%Y-%m-%dT%H:%M:%f000', 'now')",
-        postgres: "(now() at time zone 'utc')"
-      },
-      Repo.adapter_flavour()
-    )
   end
 
   describe "mark_handled/3" do
