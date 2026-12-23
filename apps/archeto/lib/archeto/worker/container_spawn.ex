@@ -1711,8 +1711,8 @@ defmodule Archeto.Worker.ContainerSpawn do
     end
   end
 
-  # GH #1448: the push guard of a run that pushes for itself (`ClaudeSession`
-  # writes it into the checkout only then).
+  # GH #1448: the push guard (`ClaudeSession` writes it into the checkout of
+  # a node run).
   @hooks_dir ".arbiter/git-hooks"
 
   defp hook_files(worktree) do

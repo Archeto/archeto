@@ -14,7 +14,7 @@ defmodule Archeto.NodeAgent.PodChannel.BootBundle do
   | `secrets.env` | the spec's `secrets` as `export NAME='value'` lines (mode `0600`), as `Archeto.NodeAgent.Secrets.render/1` writes them |
   | `secret_files/<name>` | the spec's `secret_files` (bd-b2t0kw: agy's service-account key, its MCP config), mode `0600`; `seed` keeps them at `/run/arb/creds/<name>`, except on a pod with a memory config home (SI10: a Codex run's `CODEX_HOME`), where each is written at its `link` in that home, a regular file |
   | `secret_links` | one `<name> <link>` line per secret file that names a `link` (a path under the config dir). **No secret** |
-  | `worktree/<path>` | the spec's worktree seed files (`.mcp.json` with the worker-tier bearer, `.claude/skills/…`) |
+  | `worktree/<path>` | the spec's worktree seed files (`.mcp.json` with the worker-tier bearer, `.claude/skills/…`), mode `0600`; the push guard's `.arbiter/git-hooks/*` are `0755` |
   | `config_dir/<name>` | the spec's config-dir files (`settings.json`, `CLAUDE.md`) |
   | `prompt/<n>` | the spec's prompt mounts, in order |
   | `manifest.json` | the run id, checkout settings, bridge names, the session transcript to fetch (a resume) and where each prompt goes. **No secret.** |
@@ -92,11 +92,16 @@ defmodule Archeto.NodeAgent.PodChannel.BootBundle do
       if(links == [], do: [], else: [{"secret_links", Enum.join(links), 0o644}])
   end
 
+  # GH #1991: git ignores a hook that is not executable, and `seed` keeps the
+  # tar's mode (`Archeto.NodeAgent.Run` does the same for a machine node).
+  defp seed_mode("worktree", ".arbiter/git-hooks/" <> _), do: 0o755
+  defp seed_mode(_kind, _name), do: 0o600
+
   defp seed_files(mounts) do
     for %{kind: kind, files: files} <- mounts,
         kind in ["worktree", "config_dir"],
         {name, bytes} <- Enum.sort(files),
-        do: {"#{kind}/#{name}", bytes, 0o600}
+        do: {"#{kind}/#{name}", bytes, seed_mode(kind, name)}
   end
 
   defp prompts(prompts) do
