@@ -37,6 +37,24 @@ defmodule Archeto.NodeAgent.PodRuntimeHarness do
     }
   end
 
+  @doc """
+  The spec overrides of a run with reference mounts (bd-yonpn9): one `reference`
+  mount per name, for the seed to fetch through the controller.
+  """
+  def reference_spec(names) do
+    references =
+      for name <- names do
+        %{
+          "kind" => "reference",
+          "name" => name,
+          "path" => "/refs-of/" <> name,
+          "sha" => String.duplicate("d", 40)
+        }
+      end
+
+    %{"mounts" => [%{"kind" => "worktree", "path" => "/work/tree"} | references]}
+  end
+
   defmodule Primary do
     @moduledoc false
     @behaviour Plug
@@ -55,6 +73,20 @@ defmodule Archeto.NodeAgent.PodRuntimeHarness do
       case Keyword.get(opts, :session) do
         nil -> send_resp(conn, 404, ~s({"error":"This run resumes no session"}))
         path -> conn |> put_resp_content_type("application/x-ndjson") |> send_file(200, path)
+      end
+    end
+
+    # bd-yonpn9: `NodeCheckoutController`'s route. `references` is `name => archive`;
+    # any other name was not pinned for the run.
+    def call(%{method: "GET", path_info: ["nodes", "runs", run, "references", name]} = conn, opts) do
+      send(Keyword.fetch!(opts, :test), {:primary, :reference, run, name})
+
+      case Keyword.get(opts, :references, %{}) do
+        %{^name => path} ->
+          conn |> put_resp_content_type("application/gzip") |> send_file(200, path)
+
+        _ ->
+          send_resp(conn, 404, ~s({"error":"not_found"}))
       end
     end
 
@@ -142,7 +174,11 @@ defmodule Archeto.NodeAgent.PodRuntimeHarness do
       start_supervised!(
         {Bandit,
          plug:
-           {Primary, test: self(), bundle: fixture.bundle, session: Map.get(fixture, :session)},
+           {Primary,
+            test: self(),
+            bundle: fixture.bundle,
+            session: Map.get(fixture, :session),
+            references: Map.get(fixture, :references, %{})},
          scheme: :http,
          ip: @loopback,
          port: 0},

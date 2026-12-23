@@ -34,7 +34,10 @@ defmodule Archeto.NodeAgent.RunSpec do
   | `checkout` | optional (RW11): `%{"branch", "base", "interval_s"}`. The agent seeds the `worktree` mount as a shadow clone from the primary (`GET /nodes/runs/<run>/seed.bundle`), uploads a snapshot bundle every `interval_s` (default 300, 10..3600) and at exit. `"read_only": true` (a reviewer's clone, bd-cgdhlu) seeds the same way but uploads no bundle, only the session transcripts |
   | `extra_args` | must be absent or `[]`: there is no way to pass a flag |
 
-  Mount kinds: `worktree`, `home`, `config_dir`, `tmp` (directories the agent
+  Mount kinds: `reference` (bd-yonpn9: `name`, `sha`, optional `subpath`; a
+  read-only copy of another repository at a pinned commit, at most
+  16, which the agent downloads from `GET /nodes/runs/<run>/references/<name>`;
+  `Archeto.NodeAgent.ReferenceSpec`), `worktree`, `home`, `config_dir`, `tmp` (directories the agent
   owns under its own root, mounted at `path`; a `config_dir` with `"tmpfs": true`
   (SI8, Codex's `CODEX_HOME`) is a directory of its own on the node's tmpfs, with
   `sessions/` bound from disk), `cli` (`name`, `sha256`, `path`
@@ -59,6 +62,7 @@ defmodule Archeto.NodeAgent.RunSpec do
 
   alias Archeto.NodeAgent.CredentialWatch
   alias Archeto.NodeAgent.PullAuth
+  alias Archeto.NodeAgent.ReferenceSpec
 
   @derive {Inspect, except: [:secrets, :secret_files, :pull_auth]}
   defstruct [
@@ -85,7 +89,7 @@ defmodule Archeto.NodeAgent.RunSpec do
   @type t :: %__MODULE__{}
 
   @allowed_keys ~w(version run task name install image cwd mounts bridges env secrets secret_files limits network services command extra_args checkout pull_auth)
-  @mount_kinds ~w(worktree home config_dir tmp prompt)
+  @mount_kinds ~w(worktree home config_dir tmp prompt reference)
   @dir_kinds ~w(worktree home config_dir tmp)
   # Claude's generated settings and memory, and agy's (bd-b2t0kw: its config dir is
   # `$HOME/.gemini`, the posture at `antigravity-cli/settings.json`).
@@ -429,12 +433,41 @@ defmodule Archeto.NodeAgent.RunSpec do
       end
     end)
     |> case do
-      {:ok, acc} -> unique_kinds(Enum.reverse(acc))
+      {:ok, acc} -> checked_mounts(Enum.reverse(acc))
       error -> error
     end
   end
 
   defp mounts(_), do: refuse({:bad_value, "mounts"})
+
+  defp checked_mounts(mounts) do
+    with {:ok, mounts} <- unique_kinds(mounts),
+         :ok <- references(mounts) do
+      {:ok, mounts}
+    end
+  end
+
+  # bd-yonpn9: each reference is a directory of its own on the node (by name) and a
+  # mount point of its own (by path), never over or around the worktree.
+  defp references(mounts) do
+    refs = Enum.filter(mounts, &(&1.kind == "reference"))
+    worktrees = for %{kind: "worktree", path: path} <- mounts, do: path
+
+    cond do
+      length(refs) > ReferenceSpec.max_mounts() ->
+        refuse({:too_many, "reference mounts"})
+
+      length(Enum.uniq_by(refs, & &1.name)) != length(refs) or
+          length(Enum.uniq_by(refs, & &1.path)) != length(refs) ->
+        refuse({:duplicate_mount, "reference"})
+
+      Enum.any?(refs, fn ref -> Enum.any?(worktrees, &ReferenceSpec.overlaps?(ref.path, &1)) end) ->
+        refuse({:bad_path, "mounts.reference.path"})
+
+      true ->
+        :ok
+    end
+  end
 
   defp mount(%{"kind" => kind} = mount) when kind in @mount_kinds do
     with {:ok, path} <- path(mount["path"], "mounts.#{kind}.path"),
@@ -470,6 +503,19 @@ defmodule Archeto.NodeAgent.RunSpec do
   defp mount_for("worktree", path, %{"files" => files}) when is_map(files) do
     with {:ok, files} <- worktree_files(files),
          do: {:ok, %{kind: "worktree", path: path, files: files}}
+  end
+
+  defp mount_for("reference", path, mount) do
+    name = mount["name"]
+    sha = mount["sha"]
+    subpath = mount["subpath"]
+
+    cond do
+      not ReferenceSpec.name?(name) -> refuse({:bad_value, "mounts.reference.name"})
+      not ReferenceSpec.sha?(sha) -> refuse({:bad_value, "mounts.reference.sha"})
+      not ReferenceSpec.subpath?(subpath) -> refuse({:bad_value, "mounts.reference.subpath"})
+      true -> {:ok, %{kind: "reference", path: path, name: name, sha: sha, subpath: subpath}}
+    end
   end
 
   defp mount_for(kind, path, _mount) when kind in @dir_kinds, do: {:ok, %{kind: kind, path: path}}

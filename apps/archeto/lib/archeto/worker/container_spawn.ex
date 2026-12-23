@@ -245,6 +245,7 @@ defmodule Archeto.Worker.ContainerSpawn do
           required(:writable_paths) => [String.t()],
           required(:cli_mounts) => [{String.t(), String.t()}],
           required(:prompt_paths) => [String.t()],
+          optional(:references) => [Archeto.Worker.ReferenceMount.t()],
           required(:network) => keyword(),
           required(:env) => [{String.t(), String.t()}],
           optional(:credential_env_vars) => [String.t()],
@@ -389,6 +390,7 @@ defmodule Archeto.Worker.ContainerSpawn do
          writable_paths: Enum.uniq([tmp_dir | Map.get(policy.sandbox, :writable_paths, [])]),
          cli_mounts: cli_mounts,
          prompt_paths: prompt_paths(Keyword.get(opts, :argv)),
+         references: policy.references,
          network: network,
          env:
            Archeto.Forge.Trust.worker_env() ++
@@ -441,10 +443,6 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp with_reference_mounts(mounts, %{reference_paths: paths}),
     do: Keyword.update(mounts, :readonly_paths, paths, &(&1 ++ paths))
-
-  # References reach a node or a pod only with A2 (bd-6hu632).
-  defp no_references(%{reference_paths: []}), do: :ok
-  defp no_references(_policy), do: {:error, {:reference_remote_unsupported, "a node"}}
 
   defp with_research_mount(mounts, nil), do: mounts
 
@@ -1212,7 +1210,6 @@ defmodule Archeto.Worker.ContainerSpawn do
     material = Keyword.get(opts, :git_material)
 
     with :ok <- remote_provider(provider),
-         :ok <- no_references(policy),
          :ok <- container_backend(policy, provider),
          :ok <- no_ssh_agent(Keyword.get(opts, :projection)),
          {:ok, agy_key} <- agy_credential(provider, opts),
@@ -1256,6 +1253,7 @@ defmodule Archeto.Worker.ContainerSpawn do
          codex_auth: codex_auth,
          tmp_dir: tmp_dir,
          prompt_paths: prompt_paths(Keyword.get(opts, :argv)),
+         references: policy.references,
          network: network,
          env:
            endpoint_env(provider, opts) ++
@@ -2049,7 +2047,7 @@ defmodule Archeto.Worker.ContainerSpawn do
              ),
              %{"kind" => "tmp", "path" => request.tmp_dir}
            ] ++
-             prompts,
+             prompts ++ reference_mounts(request),
          "bridges" => bridges(request.network),
          "env" => Map.new(literal),
          "secrets" =>
@@ -2062,6 +2060,21 @@ defmodule Archeto.Worker.ContainerSpawn do
        |> put_checkout(request.checkout)
        |> put_pull_auth(request.image)
        |> put_secret_files(remote_secret_files(request))}
+    end
+  end
+
+  # bd-yonpn9: the node or pod fetches each reference from the primary and binds it
+  # read-only where the primary has it.
+  defp reference_mounts(request) do
+    for ref <- Map.get(request, :references, []) do
+      mount = %{
+        "kind" => "reference",
+        "name" => ref.name,
+        "path" => ref.mount_path,
+        "sha" => ref.sha
+      }
+
+      if ref.subpath, do: Map.put(mount, "subpath", ref.subpath), else: mount
     end
   end
 

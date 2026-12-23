@@ -283,8 +283,9 @@ defmodule Archeto.Agents.SecurityPolicy do
   @enforce_keys [:permissions, :sandbox]
   # `reference_paths` (bd-6hu632) is set per spawn, not by config: the read-only
   # reference mounts of this run, which every sandbox binds read-only and every
-  # adapter that needs it is told about.
-  defstruct [:permissions, :sandbox, reference_paths: []]
+  # adapter that needs it is told about. `references` (bd-yonpn9) are the same
+  # mounts in full, which a remote spec is written from.
+  defstruct [:permissions, :sandbox, reference_paths: [], references: []]
 
   @type mode :: :auto | :strict | :bypass
   @type filesystem :: :worktree | :none
@@ -301,6 +302,7 @@ defmodule Archeto.Agents.SecurityPolicy do
 
   @type t :: %__MODULE__{
           reference_paths: [String.t()],
+          references: [Archeto.Worker.ReferenceMount.t()],
           permissions: %{
             mode: mode(),
             allow: [String.t()],

@@ -9,6 +9,7 @@ defmodule Archeto.NodeAgent.PodChannel.PodPlug do
   | `GET /seed.bundle[?have=]` | `control` client certificate | stream the primary's seed bundle for the certificate's run |
   | `PUT /checkpoint` | `control` client certificate | forward a checkpoint bundle to `PUT /nodes/runs/:run/checkout` |
   | `GET /session` | `control` client certificate | stream the session transcript a resumed run continues from `GET /nodes/runs/:run/session` |
+  | `GET /reference/:name` | `control` client certificate | bd-yonpn9: stream the tar.gz of one of the run's read-only reference repos from `GET /nodes/runs/:run/references/:name`, which serves only what was pinned for the run |
   | `PUT /transcripts` | `control` client certificate | forward the transcripts tar to `PUT /nodes/runs/:run/transcripts` |
   | `PUT /credential` | `control` client certificate | SI10: forward the run's rotated login (Codex's `auth.json`, at most 64 KiB) to `PUT /nodes/runs/:run/credentials/<provider>`, for a run whose spec delivered one; the provider is the run table's (`Runs.credential/2`), never the request's |
   | `GET /commands[?wait=s]` | `control` client certificate | long-poll the run's command mailbox |
@@ -38,6 +39,7 @@ defmodule Archeto.NodeAgent.PodChannel.PodPlug do
 
   alias Archeto.NodeAgent.K8s.LogFollower
   alias Archeto.NodeAgent.PodChannel.{Runs, Upstream}
+  alias Archeto.NodeAgent.ReferenceSpec
 
   require Logger
 
@@ -56,34 +58,31 @@ defmodule Archeto.NodeAgent.PodChannel.PodPlug do
   @impl true
   def call(conn, opts) do
     conn = put_resp_header(conn, "cache-control", "no-store")
-
-    case {conn.method, conn.path_info} do
-      {"POST", ["boot"]} ->
-        boot(conn, opts)
-
-      {_, ["boot"]} ->
-        json(conn, 405, %{error: "method_not_allowed"})
-
-      {"GET", [route]} when route in ["seed.bundle", "session"] ->
-        control(conn, opts, &download(&1, &2, &3, route))
-
-      {"PUT", [route]} when route in ["checkpoint", "transcripts", "credential"] ->
-        control(conn, opts, &put_route(&1, &2, &3, route))
-
-      {"POST", ["events"]} ->
-        control(conn, opts, &events/3)
-
-      {"GET", ["commands"]} ->
-        control(conn, opts, &commands/3)
-
-      {_, [route]}
-      when route in ~w(seed.bundle session checkpoint transcripts credential commands events) ->
-        json(conn, 405, %{error: "method_not_allowed"})
-
-      _ ->
-        json(conn, 404, %{error: "not_found"})
-    end
+    route(conn, opts, conn.method, conn.path_info)
   end
+
+  defp route(conn, opts, "POST", ["boot"]), do: boot(conn, opts)
+
+  defp route(conn, _opts, _method, ["boot"]),
+    do: json(conn, 405, %{error: "method_not_allowed"})
+
+  defp route(conn, opts, "GET", [route]) when route in ["seed.bundle", "session"],
+    do: control(conn, opts, &download(&1, &2, &3, route))
+
+  defp route(conn, opts, method, ["reference", name]), do: reference(conn, opts, method, name)
+
+  defp route(conn, opts, "PUT", [route])
+       when route in ["checkpoint", "transcripts", "credential"],
+       do: control(conn, opts, &put_route(&1, &2, &3, route))
+
+  defp route(conn, opts, "POST", ["events"]), do: control(conn, opts, &events/3)
+  defp route(conn, opts, "GET", ["commands"]), do: control(conn, opts, &commands/3)
+
+  defp route(conn, _opts, _method, [route])
+       when route in ~w(seed.bundle session checkpoint transcripts credential commands events),
+       do: json(conn, 405, %{error: "method_not_allowed"})
+
+  defp route(conn, _opts, _method, _path), do: json(conn, 404, %{error: "not_found"})
 
   # ---- /boot -------------------------------------------------------------------------
 
@@ -151,6 +150,23 @@ defmodule Archeto.NodeAgent.PodChannel.PodPlug do
   # The transcript a resumed run continues (bd-4ic681): moved, not parsed, like the seed.
   defp session(conn, opts, run),
     do: Upstream.stream_session(Keyword.fetch!(opts, :config), run, conn)
+
+  # bd-yonpn9: the name is checked before it reaches a URL on the primary, which then
+  # serves it only if it was pinned for the certificate's run.
+  defp reference(conn, opts, method, name) do
+    cond do
+      not ReferenceSpec.name?(name) ->
+        json(conn, 404, %{error: "not_found"})
+
+      method != "GET" ->
+        json(conn, 405, %{error: "method_not_allowed"})
+
+      true ->
+        control(conn, opts, fn conn, opts, run ->
+          Upstream.stream_reference(Keyword.fetch!(opts, :config), run, name, conn)
+        end)
+    end
+  end
 
   defp put_route(conn, opts, run, "credential"), do: credential(conn, opts, run)
   defp put_route(conn, opts, run, route), do: upload(conn, opts, run, upload_kind(route))

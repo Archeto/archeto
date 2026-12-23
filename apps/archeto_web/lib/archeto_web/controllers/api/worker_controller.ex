@@ -371,8 +371,7 @@ defmodule ArchetoWeb.Api.WorkerController do
                 :reference_unsafe_path,
                 :reference_too_large,
                 :reference_build_failed,
-                :ambiguous_reference,
-                :reference_remote_unsupported
+                :ambiguous_reference
               ],
        do: {Archeto.Worker.ReferenceMounts.error_message(reason), %{task_id: task_id}}
 

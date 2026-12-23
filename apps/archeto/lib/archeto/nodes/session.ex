@@ -322,7 +322,8 @@ defmodule Archeto.Nodes.Session do
 
   `:credential` (`%{provider, source, mirror}`, SI9) makes the run's credential grant
   (see the moduledoc and `credential_grant/3`); `:checkout` is the context the upload
-  endpoints authorize against.
+  endpoints authorize against. The `reference` mounts of `spec` (bd-yonpn9) are the
+  directories the node may download (`reference_dir/3`).
   """
   @spec assign(pid(), String.t(), map(), pid(), keyword()) ::
           {:ok, term()} | {:error, term()}
@@ -358,6 +359,17 @@ defmodule Archeto.Nodes.Session do
   """
   @spec checkout_context(pid(), String.t()) :: {:ok, map()} | :error
   def checkout_context(pid, run), do: GenServer.call(pid, {:checkout_context, run})
+
+  @doc """
+  The primary's directory of the reference mount `name` of `run` (the `reference`
+  mounts of the spec `assign/5` or `adopt/5` was given, bd-yonpn9: a mount's `path`
+  is the same on both sides), or `:error` for a run this session does not
+  hold or a name that was not pinned for it. `ArchetoWeb.NodeCheckoutController`
+  authorizes `GET /nodes/runs/:run/references/:name` with it.
+  """
+  @spec reference_dir(pid(), String.t(), String.t()) :: {:ok, Path.t()} | :error
+  def reference_dir(pid, run, name) when is_binary(run) and is_binary(name),
+    do: GenServer.call(pid, {:reference_dir, run, name})
 
   @doc """
   The credential grant (SI9) that lets this node upload `run`'s `provider` login: `{:ok,
@@ -672,9 +684,14 @@ defmodule Archeto.Nodes.Session do
 
         now = state.clock.()
 
+        streams =
+          state.streams
+          |> RunStreams.open(run, handle, owner, from, bridges)
+          |> RunStreams.put_references(run, reference_map(spec))
+
         state = %{
           state
-          | streams: RunStreams.open(state.streams, run, handle, owner, from, bridges),
+          | streams: streams,
             checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout))
         }
 
@@ -696,6 +713,10 @@ defmodule Archeto.Nodes.Session do
     else
       _ -> {:reply, recovery_context(state, run), state}
     end
+  end
+
+  def handle_call({:reference_dir, run, name}, _from, state) do
+    {:reply, RunStreams.reference_dir(state.streams, run, name), state}
   end
 
   def handle_call({:credential_grant, run, provider}, _from, state) do
@@ -1299,7 +1320,9 @@ defmodule Archeto.Nodes.Session do
       state
       | held: held,
         streams:
-          RunStreams.adopt(state.streams, run, handle, owner, from, bridge_map(spec), next),
+          state.streams
+          |> RunStreams.adopt(run, handle, owner, from, bridge_map(spec), next)
+          |> RunStreams.put_references(run, reference_map(spec)),
         checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout)),
         adoptions:
           Map.put(state.adoptions, run, %{hold_left: hold_left, timer: timeout, ref: ref})
@@ -2339,6 +2362,12 @@ defmodule Archeto.Nodes.Session do
 
   defp put_checkout(checkouts, run, %{} = ctx), do: Map.put(checkouts, run, ctx)
   defp put_checkout(checkouts, _run, _none), do: checkouts
+
+  # `%{name => dir}` of the reference mounts a spec declares (bd-yonpn9).
+  defp reference_map(%{"mounts" => mounts}),
+    do: for(%{"kind" => "reference", "name" => n, "path" => p} <- mounts, into: %{}, do: {n, p})
+
+  defp reference_map(_spec), do: %{}
 
   # `%{name => path}` of the per-run sockets a spec declares.
   defp bridge_map(%{"bridges" => bridges}) when is_list(bridges) do

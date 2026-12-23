@@ -157,29 +157,10 @@ defmodule Archeto.Worker.RunReferences do
     end
   end
 
-  @doc """
-  `:ok` when a pass of `task_id`'s ticket may run on `node` (`nil` is the
-  primary). Node and pod transport of reference mounts is not built yet, so a
-  pass that would leave the primary with references is refused.
-  """
-  @spec ensure_local(String.t(), map() | nil) ::
-          :ok | {:error, {:reference_remote_unsupported, String.t()}}
-  def ensure_local(_task_id, nil), do: :ok
-
-  def ensure_local(task_id, node) do
-    case pinned(task_id) do
-      [] ->
-        :ok
-
-      _ ->
-        {:error, {:reference_remote_unsupported, Map.get(node, :name) || "a node"}}
-    end
-  end
-
-  @doc "`policy` with the mounts' paths, so every sandbox and adapter sees them."
+  @doc "`policy` with the mounts, so every sandbox, adapter and remote spec sees them."
   @spec apply_policy(struct(), [Archeto.Worker.ReferenceMount.t()]) :: struct()
   def apply_policy(policy, []), do: policy
 
   def apply_policy(policy, mounts),
-    do: %{policy | reference_paths: ReferenceMounts.paths(mounts)}
+    do: %{policy | reference_paths: ReferenceMounts.paths(mounts), references: mounts}
 end

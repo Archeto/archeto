@@ -74,6 +74,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   alias Archeto.NodeAgent.K8s.PodConfig
   alias Archeto.NodeAgent.K8s.PodScripts
   alias Archeto.NodeAgent.K8s.Quantity
+  alias Archeto.NodeAgent.ReferenceSpec
   alias Archeto.NodeAgent.RunSpec
   alias Archeto.Worker.TestServices
 
@@ -104,13 +105,14 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   @memory_re ~r/\A[1-9]\d*[bkmg]?\z/i
   @cpus_re ~r/\A\d+(\.\d+)?\z/
 
-  @mount_kinds ~w(worktree home config_dir tmp prompt)
+  @mount_kinds ~w(worktree home config_dir tmp prompt reference)
   @mount_fields %{
     "worktree" => [:kind, :path, :files],
     "home" => [:kind, :path],
     "config_dir" => [:kind, :path, :files, :session, :tmpfs],
     "tmp" => [:kind, :path],
-    "prompt" => [:kind, :path, :content]
+    "prompt" => [:kind, :path, :content],
+    "reference" => [:kind, :path, :name, :sha, :subpath]
   }
   @bridge_fields [:name, :path]
   @service_fields [:name, :image, :env, :command, :tmpfs, :ready, :worker_env, :uid]
@@ -131,7 +133,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   ]
   @reserved_env ~w(ARB_BOOT_NONCE ARB_BRIDGE_ADDR ARB_BRIDGES ARB_GATE_ADDR ARB_GATE_TIMEOUT_S ARB_SNAPSHOT_INTERVAL_S ARB_TERMINATION_GRACE_S ARB_RUN ARB_WORKTREE ARB_WORK_LIMIT_BYTES ARB_CONFIG_DIR ARB_CONFIG_HOME ARB_CREDENTIAL_LINK)
   # Fields whose *contents* are data (a prompt may discuss `spc_t`); their keys are still not scanned.
-  @data_keys ~w(env secrets command worker_env files content ready)
+  @data_keys ~w(env secrets command worker_env files content ready subpath)
 
   @type build_error :: {:bad_spec, term()} | {:bad_config, term()}
 
@@ -414,7 +416,8 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     case Enum.find(Map.keys(mount), &(&1 not in Map.fetch!(@mount_fields, kind))) do
       nil ->
         with {:ok, path} <- path(mount[:path]),
-             {:ok, planned} <- reserved(kind, %{kind: kind, path: path}) do
+             {:ok, planned} <- reserved(kind, %{kind: kind, path: path}),
+             {:ok, planned} <- reference(planned, mount) do
           config_home(planned, mount)
         end
 
@@ -445,6 +448,23 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
 
   defp config_home(planned, _mount), do: {:ok, planned}
 
+  # bd-yonpn9: a reference is a `refs/<name>` directory of the `work` volume, so its name
+  # must be one path segment.
+  defp reference(%{kind: "reference"} = planned, mount) do
+    name = Map.get(mount, :name)
+    sha = Map.get(mount, :sha)
+    subpath = Map.get(mount, :subpath)
+
+    cond do
+      not ReferenceSpec.name?(name) -> bad_spec({:bad_value, "mounts.reference.name"})
+      not ReferenceSpec.sha?(sha) -> bad_spec({:bad_value, "mounts.reference.sha"})
+      not ReferenceSpec.subpath?(subpath) -> bad_spec({:bad_value, "mounts.reference.subpath"})
+      true -> {:ok, Map.merge(planned, %{name: name, sha: sha, subpath: subpath})}
+    end
+  end
+
+  defp reference(planned, _mount), do: {:ok, planned}
+
   defp check_mounts(mounts) do
     worktrees = for %{kind: "worktree"} = m <- mounts, do: m.path
 
@@ -453,8 +473,29 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
          :ok <- at_most_one(mounts, "config_dir"),
          :ok <- clear_of_git(mounts, wt),
          :ok <- clear_of_config_home(mounts, wt),
+         :ok <- references(mounts, wt),
          :ok <- unique_paths(mounts) do
       {:ok, mounts}
+    end
+  end
+
+  # Never over or around the worktree: the snapshotter bundles that tree, and no
+  # reference may ride a checkpoint.
+  defp references(mounts, wt) do
+    refs = Enum.filter(mounts, &(&1.kind == "reference"))
+
+    cond do
+      length(refs) > ReferenceSpec.max_mounts() ->
+        bad_spec({:too_many, "reference mounts"})
+
+      length(Enum.uniq_by(refs, & &1.name)) != length(refs) ->
+        bad_spec({:duplicate_mount, "reference"})
+
+      ref = Enum.find(refs, &ReferenceSpec.overlaps?(&1.path, wt)) ->
+        bad_spec({:reserved_path, ref.path})
+
+      true ->
+        :ok
     end
   end
 
@@ -987,18 +1028,28 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
         %{"name" => "tmp", "mountPath" => path, "subPath" => "tmp-#{i}"}
       end
 
-    prompt =
-      if role == :worker do
-        for {%{path: path}, i} <-
-              run.mounts |> Enum.filter(&(&1.kind == "prompt")) |> Enum.with_index() do
-          %{"name" => "run", "mountPath" => path, "subPath" => "prompt-#{i}", "readOnly" => true}
-        end
-      else
-        []
+    tree ++ dirs ++ extra_tmp ++ worker_only_mounts(run, role)
+  end
+
+  # Prompt files seed wrote into `run`, and the reference copies it unpacked into
+  # `work/refs/<name>` (bd-yonpn9): the worker's only, read-only. The snapshotter
+  # mounts neither, so no reference is ever part of a checkpoint.
+  defp worker_only_mounts(run, :worker) do
+    prompts =
+      for {%{path: path}, i} <-
+            run.mounts |> Enum.filter(&(&1.kind == "prompt")) |> Enum.with_index() do
+        %{"name" => "run", "mountPath" => path, "subPath" => "prompt-#{i}", "readOnly" => true}
       end
 
-    tree ++ dirs ++ extra_tmp ++ prompt
+    references =
+      for %{kind: "reference", path: path, name: name} <- run.mounts do
+        %{"name" => "work", "mountPath" => path, "subPath" => "refs/#{name}", "readOnly" => true}
+      end
+
+    prompts ++ references
   end
+
+  defp worker_only_mounts(_run, _role), do: []
 
   defp dir_mounts(%{kind: "home", path: path}, _role),
     do: [%{"name" => "work", "mountPath" => path, "subPath" => "home"}]

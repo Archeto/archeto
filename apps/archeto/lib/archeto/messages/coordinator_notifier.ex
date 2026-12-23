@@ -1942,8 +1942,7 @@ defmodule Archeto.Messages.CoordinatorNotifier do
                 :reference_path_missing,
                 :reference_unsafe_path,
                 :reference_too_large,
-                :ambiguous_reference,
-                :reference_remote_unsupported
+                :ambiguous_reference
               ] do
     "fix the ticket's (or its epic's) `reference_repos` or the config it names, and the " <>
       "next tick will dispatch it."
