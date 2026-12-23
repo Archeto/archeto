@@ -31,6 +31,12 @@ defmodule Archeto.Worker.OfflineCommand do
   cannot be told. There is no unsandboxed fallback and no setting that adds one:
   without a usable bubblewrap the host backend answers
   `{:unavailable, :no_sandbox}`.
+
+  ## Known limits
+
+  On a cluster a command can still open TCP to the controller's ports 9443/9444,
+  which the pod's seed step needs; it has no client certificate and no DNS. The
+  operator accepted this on 2026-12-23, and `bd-qoqi3l` tracks removing it.
   """
 
   alias Archeto.Worker.Jail
