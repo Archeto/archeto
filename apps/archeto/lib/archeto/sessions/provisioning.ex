@@ -413,11 +413,11 @@ defmodule Archeto.Sessions.Provisioning do
     pair = Keyword.get(opts, :pair) || %{}
     hooks = Layout.git_hooks_dir(session.id)
 
-    with {:ok, env} <- pair_guard(session, hooks, pair) do
-      {:ok, Keyword.update(opts, :extra_env, env, &(&1 ++ env))}
-    else
+    case pair_guard(session, hooks, pair) do
+      {:ok, env} -> {:ok, Keyword.update(opts, :extra_env, env, &(&1 ++ env))}
       {:error, reason} -> {:error, {:pair_guard_failed, reason}}
     end
+  end
   end
 
   defp install_pair_guard(_session, opts), do: {:ok, opts}

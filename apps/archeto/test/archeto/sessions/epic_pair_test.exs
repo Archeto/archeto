@@ -423,9 +423,7 @@ defmodule Archeto.Sessions.EpicPairTest do
     script = File.read!(Layout.paths(session.id).launch_script)
     [head, _] = String.split(script, "# Mode A only", parts: 2)
 
-    System.cmd("sh", ["-c", head <> "\ncd '#{session.cwd}'\n" <> command],
-      stderr_to_stdout: true
-    )
+    System.cmd("sh", ["-c", head <> "\ncd '#{session.cwd}'\n" <> command], stderr_to_stdout: true)
   end
 
   # ---- Done ----------------------------------------------------------------

@@ -103,7 +103,8 @@ defmodule Archeto.MCP.EpicPairScopeTest do
       }
 
       for key <- [:workspace_id, :issue_id, :session_id] do
-        assert {:error, :invalid} = base |> Map.delete(key) |> Archeto.MCP.mint() |> Scope.from_token()
+        assert {:error, :invalid} =
+                 base |> Map.delete(key) |> Archeto.MCP.mint() |> Scope.from_token()
       end
     end
 

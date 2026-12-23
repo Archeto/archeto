@@ -59,7 +59,8 @@ defmodule Archeto.Sessions.EpicPair.Git do
   def take_head(scratch, worktree, branch) do
     refspec = "+refs/heads/#{branch}:#{@head}"
 
-    with {:ok, _} <- SafeGit.run(["fetch", "-q", "--no-tags", worktree, refspec], git_dir: scratch),
+    with {:ok, _} <-
+           SafeGit.run(["fetch", "-q", "--no-tags", worktree, refspec], git_dir: scratch),
          do: SafeGit.run(["rev-parse", "--verify", @head], git_dir: scratch)
   end
 

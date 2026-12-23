@@ -454,6 +454,7 @@ defmodule Archeto.MCP.Scope do
   def own_task(%__MODULE__{tier: :worker, task_id: bound}, nil), do: {:ok, bound}
   def own_task(%__MODULE__{tier: :worker, task_id: bound}, bound), do: {:ok, bound}
   def own_task(%__MODULE__{tier: :worker}, _other), do: {:error, :unauthorized}
+
   def own_task(%__MODULE__{tier: tier, issue_id: bound}, nil) when tier in @subtree_tiers,
     do: {:ok, bound}
 
@@ -496,7 +497,7 @@ defmodule Archeto.MCP.Scope do
   @spec subtree_member?(t(), String.t() | nil) :: boolean()
   def subtree_member?(%__MODULE__{tier: tier, issue_id: bound}, task_id)
       when tier in @subtree_tiers,
-    do: Archeto.Tasks.Dependencies.in_parent_subtree?(bound, task_id)
+      do: Archeto.Tasks.Dependencies.in_parent_subtree?(bound, task_id)
 
   def subtree_member?(%__MODULE__{}, _task_id), do: false
 end

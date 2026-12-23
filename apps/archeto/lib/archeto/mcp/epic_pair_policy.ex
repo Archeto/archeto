@@ -29,8 +29,7 @@ defmodule Archeto.MCP.EpicPairPolicy do
   # Reasons that differ from the refine tier's.
   @deny %{
     "pair_open" => "an epic pair session never opens another session",
-    "pair_end" =>
-      "ending a session without Done is the operator's and the coordinator's to do"
+    "pair_end" => "ending a session without Done is the operator's and the coordinator's to do"
   }
 
   @type decision :: :allow | {:deny, String.t()} | :undecided

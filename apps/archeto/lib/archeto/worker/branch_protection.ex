@@ -163,8 +163,7 @@ defmodule Archeto.Worker.BranchProtection do
             {:ok, gitlab_forge(entry.api_url || "https://#{host}/api/v4", stringify(entry))}
 
           kind == :github_app ->
-            {:ok,
-             %{kind: :github, api: trim(entry.api_url || "https://#{host}/api/v3"), tls: []}}
+            {:ok, %{kind: :github, api: trim(entry.api_url || "https://#{host}/api/v3"), tls: []}}
 
           true ->
             unsupported(host)
@@ -232,9 +231,9 @@ defmodule Archeto.Worker.BranchProtection do
         {:unknown,
          "no token: the repo's credential is for #{host}, and the remote is on #{remote_host}"}
   end
+
   defp mint_req([]), do: []
   defp mint_req(req), do: [req_options: req]
-
 
   defp own_token(workspace, repo, kind, remote, opts) do
     mint_opts =

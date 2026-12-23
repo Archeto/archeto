@@ -109,7 +109,6 @@ defmodule ArchetoWeb.EpicPairConfirmTest do
   end
 
   test "Done's outcomes are reported as what happened" do
-
     for {result, message} <- [
           {%{route: :pushed, sha: "abc123abc123abc123"}, "pushed to the story branch"},
           {%{route: :no_changes}, "nothing was pushed"}
