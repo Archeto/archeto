@@ -167,13 +167,7 @@ defmodule Archeto.Sessions.PairGuardTest do
     end
 
     test "the repo's own hooks still run behind the guard", %{git: git, worktree: wt, env: env} do
-      repo_hooks =
-        GitFixture.git!(git.checkout, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-path",
-          "hooks"
-        ])
+      repo_hooks = repo_hooks_dir(git)
 
       File.mkdir_p!(repo_hooks)
       marker = Path.join(git.root, "repo-pre-push-ran")
@@ -198,13 +192,7 @@ defmodule Archeto.Sessions.PairGuardTest do
     end
 
     test "a failing repo pre-push hook still fails the push", %{git: git, worktree: wt, env: env} do
-      repo_hooks =
-        GitFixture.git!(git.checkout, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-path",
-          "hooks"
-        ])
+      repo_hooks = repo_hooks_dir(git)
 
       File.mkdir_p!(repo_hooks)
       write_hook!(repo_hooks, "pre-push", "echo repo-hook-says-no >&2; exit 3")
@@ -229,6 +217,10 @@ defmodule Archeto.Sessions.PairGuardTest do
 
       repo_hooks = repo_hooks_dir(git)
       assert repo_hooks == Path.join(git.checkout, ".git/hooks")
+
+      # Fixture git drops the override too.
+      args = ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]
+      assert GitFixture.git!(git.checkout, args) == repo_hooks
 
       File.mkdir_p!(repo_hooks)
       marker = Path.join(git.root, "repo-pre-push-ran")

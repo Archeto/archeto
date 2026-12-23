@@ -120,10 +120,18 @@ defmodule Archeto.Test.GitFixture do
     git!(repo, ["rev-parse", "HEAD"])
   end
 
-  @doc "Run git in `repo`, raising on a non-zero exit. Returns trimmed output."
+  @doc """
+  Run git in `repo`, raising on a non-zero exit. Returns trimmed output.
+
+  Config inherited through the environment is dropped: a worker's
+  `core.hooksPath` would redirect the fixture to the worker's own hooks
+  (bd-v9ped4).
+  """
   @spec git!(String.t(), [String.t()]) :: String.t()
   def git!(repo, args) do
-    case System.cmd("git", ["-C", repo | args], stderr_to_stdout: true) do
+    env = [{"GIT_CONFIG_COUNT", nil}, {"GIT_CONFIG_PARAMETERS", nil}]
+
+    case System.cmd("git", ["-C", repo | args], env: env, stderr_to_stdout: true) do
       {out, 0} -> String.trim(out)
       {out, code} -> raise "git #{Enum.join(args, " ")} failed (#{code}): #{out}"
     end
