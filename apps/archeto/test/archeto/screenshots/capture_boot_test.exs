@@ -47,7 +47,9 @@ defmodule Archeto.Screenshots.CaptureBootTest do
         %{
           ui_paths: ["routes.txt"],
           start_cmd: "perl app.pl",
-          port_range: {33_000, 33_400},
+          # Below the ephemeral range (32768-60999), as `Config` requires: inside it, a client
+          # socket can take the port between the booter's free check and the app's `listen`.
+          port_range: {32_000, 32_400},
           ready: %{"path" => "/", "timeout_seconds" => 20, "expect" => "below_500"}
         },
         overrides
@@ -179,7 +181,7 @@ defmodule Archeto.Screenshots.CaptureBootTest do
     cfg =
       config(%{
         start_cmd: "echo $PORT > {{scratch}}/port.txt; exec perl app.pl",
-        port_range: {33_410, 33_420}
+        port_range: {32_410, 32_420}
       })
 
     # Record each boot's port by reading the file the start command wrote.
@@ -191,7 +193,7 @@ defmodule Archeto.Screenshots.CaptureBootTest do
     assert_received {:event, %{state: :ok}}
 
     # Both ports are free again: nothing is listening.
-    for port <- 33_410..33_420 do
+    for port <- 32_410..32_420 do
       assert {:error, _} = :gen_tcp.connect({127, 0, 0, 1}, port, [], 200)
     end
   end

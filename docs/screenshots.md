@@ -51,6 +51,13 @@ What `Screenshots.Delivery` does, in order, for a capture that produced pairs:
   `screenshot_public_repo_blocked` (public or unreadable repo without `hosting.public_repo_ok`) and
   `screenshot_hosting_blocked` (any other hosting failure). The ticket's attachments are still
   written. A delivery failure never fails a capture or a merge.
+* **Forge settings** are the repo's effective merge config (`merge.config`, with any
+  `merge.repos.<repo>` or `merge.config.repos.<repo>` override), the same ones the ReviewGate uses
+  to read the PR.
+* **Why a count is short.** The server log's `ScreenshotGate <task>: delivered %{...}` line carries
+  `unpublished`: each side that has no ticket attachment, with the reason (no image at that commit,
+  redirected, withheld by the data-safety scan, rejected by an image check, or refused by the
+  ticket). `attached: 0` is expected when every side is one of those.
 
 Every outcome is written to `capture.json` in the capture's output directory
 (`$TMPDIR/arbiter-review-screenshots/<task>/<head>/`): `state` (`ok`, `skipped`, `failed`),

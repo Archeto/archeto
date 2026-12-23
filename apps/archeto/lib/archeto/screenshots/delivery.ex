@@ -28,8 +28,14 @@ defmodule Archeto.Screenshots.Delivery do
 
   Everything published is the re-encoded bytes from step 2, never the file on disk.
 
-  `ctx`: `:task_id`, `:config` (`Archeto.Screenshots.Config`), and optionally `:adapter` and
-  `:mr_ref` (no PR yet: only the attachments are written).
+  `ctx`: `:task_id`, `:config` (`Archeto.Screenshots.Config`), and optionally `:adapter`,
+  `:mr_ref` (no PR yet: only the attachments are written), `:workspace` and `:repo`. The forge
+  adapters read their host, project and token from the calling process, so step 4 runs in a
+  process seeded from `workspace`'s effective merge config for `repo`
+  (`Archeto.Worker.ReviewCi.call/4`).
+
+  The summary's `unpublished` names every side that has no attachment and why (no image at that
+  commit, withheld, rejected, or the ticket refused it), so `attached: 0` is never unexplained.
 
   A forge or a ticket failure is recorded (attention cause, log) and reported in the result; it
   never turns a capture into a failure, and a delivery failure never fails a merge.
@@ -42,21 +48,28 @@ defmodule Archeto.Screenshots.Delivery do
   alias Archeto.Screenshots.Config
   alias Archeto.Screenshots.ImageGuard
   alias Archeto.Screenshots.Poster
+  alias Archeto.Tasks.Attention
   alias Archeto.Tasks.Issue
+  alias Archeto.Worker.ReviewCi
 
   @keep_head_sets 2
+  # One description read and write plus up to `max_images` uploads.
+  @post_timeout_ms 300_000
 
   @type ctx :: %{
           required(:task_id) => String.t(),
           required(:config) => Config.t(),
           optional(:adapter) => module() | nil,
-          optional(:mr_ref) => String.t() | nil
+          optional(:mr_ref) => String.t() | nil,
+          optional(:workspace) => Archeto.Tasks.Workspace.t() | nil,
+          optional(:repo) => String.t() | nil
         }
   @type summary :: %{
           posted: non_neg_integer() | nil,
           attached: non_neg_integer(),
           pruned: non_neg_integer(),
-          rejected: [String.t()]
+          rejected: [String.t()],
+          unpublished: [String.t()]
         }
 
   @spec deliver(Capture.result(), ctx()) ::
@@ -64,7 +77,7 @@ defmodule Archeto.Screenshots.Delivery do
   def deliver(%{pairs: pairs} = result, %{config: %Config{} = config} = ctx) do
     with :ok <- verify_scan(pairs) do
       prepared = prepare(pairs, config)
-      images = for {_slot, {:ok, checked}} <- slots(prepared), do: checked
+      images = for {_pair, _role, {:ok, checked}} <- slots(prepared), do: checked
 
       case check_caps(images, config) do
         :ok -> publish(result, ctx, prepared, config)
@@ -137,12 +150,10 @@ defmodule Archeto.Screenshots.Delivery do
 
   defp slot(side, _limits), do: {:text, Capture.side_text(side)}
 
+  # `{pair, role, slot}` per side. A shot has one pair per viewport and theme, so the pair travels
+  # with its slot: its id alone does not identify it.
   defp slots(prepared),
-    do:
-      Enum.flat_map(
-        prepared,
-        &[{{&1.pair.id, :before}, &1.before}, {{&1.pair.id, :after}, &1.after}]
-      )
+    do: Enum.flat_map(prepared, &[{&1.pair, :before, &1.before}, {&1.pair, :after, &1.after}])
 
   # ── 3. caps ──────────────────────────────────────────────────────────────
 
@@ -189,10 +200,36 @@ defmodule Archeto.Screenshots.Delivery do
       end)
 
     posted = post(ctx, result, pairs, config)
-    {attached, pruned} = attach(ctx.task_id, result, prepared)
+    {attached, pruned, refused} = attach(ctx.task_id, result, prepared)
 
-    rejected = for {{id, role}, {:rejected, why}} <- slots(prepared), do: "#{id} #{role}: #{why}"
-    {:ok, %{posted: posted, attached: attached, pruned: pruned, rejected: rejected}}
+    rejected =
+      for {pair, role, {:rejected, why}} <- slots(prepared), do: "#{pair.id} #{role}: #{why}"
+
+    {:ok,
+     %{
+       posted: posted,
+       attached: attached,
+       pruned: pruned,
+       rejected: rejected,
+       unpublished: unpublished(prepared, refused)
+     }}
+  end
+
+  # `refused`: `{pair, role, why}` for each image the ticket did not take.
+  defp unpublished(prepared, refused) do
+    for {pair, role, slot} <- slots(prepared),
+        why = why_unpublished(slot, pair, role, refused),
+        do: "#{pair.id} #{pair.viewport} #{pair.theme} #{role}: #{why}"
+  end
+
+  defp why_unpublished({:text, text}, _pair, _role, _refused), do: text
+  defp why_unpublished({:rejected, why}, _pair, _role, _refused), do: "image rejected: #{why}"
+
+  defp why_unpublished({:ok, _}, pair, role, refused) do
+    Enum.find_value(refused, fn
+      {^pair, ^role, why} -> "could not be attached: #{why}"
+      _ -> nil
+    end)
   end
 
   defp poster_cell({:ok, checked}), do: %{name: checked.name, data: checked.data}
@@ -213,9 +250,21 @@ defmodule Archeto.Screenshots.Delivery do
       }
       |> put_branch(config)
 
-    case Poster.post(adapter, ref, pairs, opts) do
-      {:ok, %{rows: rows}} -> rows
-      {:error, _reason} -> nil
+    post = fn -> Poster.post(adapter, ref, pairs, opts) end
+
+    case ReviewCi.call(Map.get(ctx, :workspace), Map.get(ctx, :repo), post, @post_timeout_ms) do
+      {:ok, {:ok, %{rows: rows}}} ->
+        rows
+
+      # The Poster has already recorded why.
+      {:ok, {:error, _reason}} ->
+        nil
+
+      {:error, why} ->
+        detail = "screenshots for #{ref}: the screenshots table could not be written: #{why}"
+        Logger.warning("Screenshots.Delivery #{ctx.task_id}: #{detail}")
+        Attention.raise_cause(ctx.task_id, :screenshot_hosting_blocked, detail)
+        nil
     end
   end
 
@@ -228,21 +277,35 @@ defmodule Archeto.Screenshots.Delivery do
     end
   end
 
+  # `{attached, pruned, refused}` (see `unpublished/2`).
   defp attach(task_id, result, prepared) do
-    with {:ok, %Issue{} = issue} <- Ash.get(Issue, task_id),
-         false <- already_attached?(task_id, result.head_sha) do
-      attached =
-        for {{id, role}, {:ok, checked}} <- slots(prepared),
-            pair = Enum.find(prepared, &(&1.pair.id == id)).pair,
-            reduce: 0 do
-          n -> n + attach_one(issue, result, pair, role, checked)
-        end
+    images = for {pair, role, {:ok, checked}} <- slots(prepared), do: {pair, role, checked}
 
-      {attached, Attachments.prune_capture_sets(task_id, keep: @keep_head_sets).pruned}
-    else
-      true -> {0, 0}
-      _ -> {0, 0}
+    case Ash.get(Issue, task_id) do
+      {:ok, %Issue{} = issue} ->
+        if already_attached?(task_id, result.head_sha),
+          do: {0, 0, refuse(images, "this head's set is already on the ticket")},
+          else: attach_images(issue, result, images)
+
+      _ ->
+        Logger.warning("Screenshots.Delivery #{task_id}: the ticket could not be read")
+        {0, 0, refuse(images, "the ticket could not be read")}
     end
+  end
+
+  defp refuse(images, why), do: for({pair, role, _checked} <- images, do: {pair, role, why})
+
+  defp attach_images(issue, result, images) do
+    refused =
+      Enum.flat_map(images, fn {pair, role, checked} ->
+        case attach_one(issue, result, pair, role, checked) do
+          :ok -> []
+          {:error, why} -> [{pair, role, why}]
+        end
+      end)
+
+    pruned = Attachments.prune_capture_sets(issue.id, keep: @keep_head_sets).pruned
+    {length(images) - length(refused), pruned, refused}
   end
 
   defp already_attached?(task_id, head_sha) do
@@ -269,14 +332,16 @@ defmodule Archeto.Screenshots.Delivery do
 
     case Attachments.create_capture(issue, attrs) do
       {:ok, _row} ->
-        1
+        :ok
 
       {:error, reason} ->
+        why = elem(reason, 1)
+
         Logger.warning(
-          "Screenshots.Delivery #{issue.id}: could not attach #{checked.name}: #{inspect(reason)}"
+          "Screenshots.Delivery #{issue.id}: could not attach #{checked.name}: #{why}"
         )
 
-        0
+        {:error, why}
     end
   end
 
