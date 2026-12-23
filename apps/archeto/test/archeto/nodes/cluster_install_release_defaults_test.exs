@@ -41,4 +41,14 @@ defmodule Archeto.Nodes.ClusterInstallReleaseDefaultsTest do
              "tag" => "1.2.3"
            }
   end
+
+  test "chart NOTES point a release still carrying the legacy chartRef at the archeto chart" do
+    # `helm template` does not print NOTES and `helm install --dry-run` needs a cluster.
+    notes =
+      File.read!(Path.expand("../../../../../charts/archeto-node/templates/NOTES.txt", __DIR__))
+
+    assert notes =~ "oci://ghcr.io/#{@owner}/charts/archeto-node"
+    assert notes =~ "--set image.repository=ghcr.io/#{@owner}/archeto-controller"
+    refute notes =~ "ghcr.io/wardmast/charts"
+  end
 end

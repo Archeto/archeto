@@ -251,7 +251,8 @@ defmodule Archeto.Nodes.Overview do
     with version when is_binary(version) <- Agent.release_tag() do
       ClusterInstall.helm_upgrade_command(
         install["release"] || @default_helm_release,
-        Settings.nodes_chart_ref() || install["chart"] || ClusterInstall.chart_ref(),
+        install["chart"],
+        Settings.nodes_chart_ref() || install["chart"],
         String.trim_leading(version, "v"),
         namespace(caps)
       )
