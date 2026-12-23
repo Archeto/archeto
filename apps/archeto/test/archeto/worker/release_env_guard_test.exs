@@ -69,6 +69,9 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-6hu632: `git cat-file --batch`, streaming blobs into reference mounts,
     # env via `ReleaseEnv.port_env/1`.
     "apps/archeto/lib/archeto/nodes/checkout/git.ex" => 1,
+    # bd-766yji: the offline command runner's sandbox client, env via
+    # `ReleaseEnv.port_env/1` over an otherwise emptied environment.
+    "apps/archeto/lib/archeto/worker/offline_command/port_runner.ex" => 1,
     "apps/archeto/lib/archeto/worker/claude_session.ex" => 1,
     "apps/archeto/lib/archeto/agents/preflight.ex" => 1,
     # bd-a2zrh0: the Claude control-channel probe (`initialize` / `get_usage`),
@@ -141,6 +144,10 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-5gvqgc: the write-jail probe runs the configured bwrap (a path, so
     # not a literal) around `sh`; `git rev-parse` is the only other spawn.
     "apps/archeto/lib/archeto/worker/jail.ex" => :scrubbed,
+    # bd-766yji: the sandbox client of the offline command runner (a port), and
+    # `git ls-files` for what to mask in its checkout.
+    "apps/archeto/lib/archeto/worker/offline_command/port_runner.ex" => :scrubbed,
+    "apps/archeto/lib/archeto/worker/offline_command/checkout.ex" => :pure_tool,
     # bd-bwlop5: the `keychain:` secret-ref backend reads one item via the OS
     # credential CLI (`security` / `secret-tool`) through `ReleaseEnv.cmd/3`.
     "apps/archeto/lib/archeto/secret_refs/keychain.ex" => :scrubbed,

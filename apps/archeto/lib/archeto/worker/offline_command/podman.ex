@@ -123,11 +123,14 @@ defmodule Archeto.Worker.OfflineCommand.Podman do
 
   # What the podman client itself needs; nothing is inherited into the container.
   defp client_env do
-    for name <- ~w(PATH HOME USER LOGNAME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME
-                   DBUS_SESSION_BUS_ADDRESS TMPDIR CONTAINERS_CONF CONTAINERS_STORAGE_CONF),
-        value = System.get_env(name),
-        value != nil,
-        do: {name, value}
+    inherited =
+      for name <- ~w(HOME USER LOGNAME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME
+                     DBUS_SESSION_BUS_ADDRESS TMPDIR CONTAINERS_CONF CONTAINERS_STORAGE_CONF),
+          value = System.get_env(name),
+          value != nil,
+          do: {name, value}
+
+    [{"PATH", PortRunner.server_path()} | inherited]
   end
 
   defp temp_dir(task_id, scope) do

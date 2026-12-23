@@ -6,6 +6,7 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
 
   alias Archeto.Worker.OfflineCommand.Cleanup
   alias Archeto.Worker.OsProcess
+  alias Archeto.Worker.ReleaseEnv
 
   @max_output 262_144
 
@@ -15,6 +16,15 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
           started?: boolean(),
           deadline?: boolean()
         }
+
+  @doc false
+  # The server's PATH without a release's own bin dirs (bd-2oelme), for the
+  # sandbox client and the command inside it.
+  @spec server_path() :: String.t()
+  def server_path do
+    cleaned = for {"PATH", path} when is_binary(path) <- ReleaseEnv.port_env([]), do: path
+    List.first(cleaned) || System.get_env("PATH") || "/usr/bin:/bin"
+  end
 
   @doc "How many bytes of output are kept (the tail)."
   @spec max_output() :: pos_integer()
@@ -52,12 +62,11 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
   defp open(executable, args, env) do
     keep = Map.new(env)
 
-    cleared =
-      for {name, _} <- System.get_env(),
-          not Map.has_key?(keep, name),
-          do: {String.to_charlist(name), false}
+    cleared = for {name, _} <- System.get_env(), not Map.has_key?(keep, name), do: {name, false}
 
-    set = for {name, value} <- keep, do: {String.to_charlist(name), String.to_charlist(value)}
+    port_env =
+      for {name, value} <- ReleaseEnv.port_env(cleared ++ Map.to_list(keep)),
+          do: {String.to_charlist(name), value && String.to_charlist(value)}
 
     {:ok,
      Port.open({:spawn_executable, executable}, [
@@ -66,7 +75,7 @@ defmodule Archeto.Worker.OfflineCommand.PortRunner do
        :stderr_to_stdout,
        :hide,
        args: args,
-       env: cleared ++ set
+       env: port_env
      ])}
   rescue
     error -> {:error, {:spawn_failed, Exception.message(error)}}

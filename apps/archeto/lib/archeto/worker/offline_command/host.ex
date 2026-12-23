@@ -85,7 +85,7 @@ defmodule Archeto.Worker.OfflineCommand.Host do
 
   # bwrap gets no more of the server's environment than it needs to start: its
   # own process inside the namespace keeps what it was executed with.
-  defp client_env, do: [{"PATH", System.get_env("PATH") || "/usr/bin:/bin"}]
+  defp client_env, do: [{"PATH", PortRunner.server_path()}]
 
   defp wrap(command, %{checkout: checkout} = request, opts, env, git, overlays, masked_dirs) do
     seed_paths = SeedPaths.resolve(request.workspace, request.repo)
@@ -143,7 +143,7 @@ defmodule Archeto.Worker.OfflineCommand.Host do
 
   defp env(checkout) do
     base =
-      [{"PATH", System.get_env("PATH") || "/usr/bin:/bin"}] ++
+      [{"PATH", PortRunner.server_path()}] ++
         case mix_home() do
           nil -> []
           dir -> [{"MIX_HOME", dir}]

@@ -87,6 +87,37 @@ defmodule Archeto.Worker.OfflineCommandTest do
     end
   end
 
+  # In a release, the server's PATH leads with the release's own `erl` and friends,
+  # and RELEASE_* would point a child BEAM at this node (bd-2oelme).
+  describe "a release server's environment" do
+    setup ctx do
+      root = Path.join(ctx.base, "release")
+      File.mkdir_p!(Path.join(root, "bin"))
+      prev = Map.new(["PATH", "RELEASE_ROOT"], &{&1, System.get_env(&1)})
+
+      on_exit(fn ->
+        for {name, value} <- prev do
+          if value, do: System.put_env(name, value), else: System.delete_env(name)
+        end
+      end)
+
+      System.put_env("RELEASE_ROOT", root)
+      System.put_env("PATH", Path.join(root, "bin") <> ":" <> prev["PATH"])
+      %{root: root}
+    end
+
+    test "does not reach the command or the sandbox client on the host", ctx do
+      jail!(ctx.bin)
+
+      assert {:ok, %{exit_status: 0, output: output}} =
+               host(ctx.checkout, ~S(echo "$PATH|${RELEASE_ROOT:-unset}"))
+
+      refute output =~ ctx.root
+      assert output =~ "|unset"
+      refute File.read!(Path.join(ctx.bin, "bwrap.env")) =~ ctx.root
+    end
+  end
+
   describe "host jail" do
     test "without bubblewrap it answers :no_sandbox and does not run the command", ctx do
       Application.put_env(:archeto, :worker_jail_available, false)
