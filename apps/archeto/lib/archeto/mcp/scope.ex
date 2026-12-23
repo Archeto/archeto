@@ -13,10 +13,10 @@ defmodule Archeto.MCP.Scope do
   ## Tiers
 
       %Archeto.MCP.Scope{
-        tier:         :worker | :coordinator | :refine,
+        tier:         :worker | :coordinator | :refine | :epic_pair,
         workspace_id: "uuid" | nil,    # worker/refine: the bound workspace; coordinator: nil (workspace-agnostic)
         task_id:      "bd-…" | nil,    # worker tier: the one task it may read/progress
-        issue_id:     "bd-…" | nil,    # refine tier: the bound issue whose subtree it may write
+        issue_id:     "bd-…" | nil,    # refine and epic_pair: the issue whose subtree it may write
         repo:         "shipyard" | nil,# worker tier: its repo
         session_id:   "uuid" | nil,    # browser-hosted session this token belongs to (revocable)
         can_dispatch:    false | true,    # coordinator-only; the recursion guardrail
@@ -32,6 +32,10 @@ defmodule Archeto.MCP.Scope do
   ticket's own scope, with the pair session's `session_id` making it revocable.
   | `:coordinator` | across any workspace on the installation | create/update/close tasks, deps (incl. `parent_of` grouping); dispatch | yes |
   | `:refine` | broadly across its **bound workspace** (tasks, graph reads, repos, skills, workspace config) | title/description/acceptance/typing/notes edits, `ticket_create`, dep edges and `ticket_promote` — **only inside the bound issue's `parent_of` subtree** | never |
+  | `:epic_pair` | the refine reads | the refine writes inside the epic's subtree; `ticket_promote` only per operator confirmation; `pair_done` for its own epic | never |
+
+  An epic pair session (bd-3u5jb2) is bound like a refine one but to an epic:
+  see `mint_epic_pair/4` and `Archeto.MCP.EpicPairPolicy`.
 
   ## The `:refine` tier (bd-3uy2hn)
 
@@ -72,6 +76,9 @@ defmodule Archeto.MCP.Scope do
 
   alias Archeto.MCP
 
+  # Bound to one ticket, writing only inside its `parent_of` subtree.
+  @subtree_tiers [:refine, :epic_pair]
+
   @enforce_keys [:tier]
   defstruct tier: nil,
             workspace_id: nil,
@@ -84,7 +91,7 @@ defmodule Archeto.MCP.Scope do
             depth: 0,
             permissions: []
 
-  @type tier :: :worker | :coordinator | :refine
+  @type tier :: :worker | :coordinator | :refine | :epic_pair
 
   @type t :: %__MODULE__{
           tier: tier(),
@@ -101,7 +108,7 @@ defmodule Archeto.MCP.Scope do
 
   @doc "The valid tier atoms."
   @spec tiers() :: [tier()]
-  def tiers, do: [:worker, :coordinator, :refine]
+  def tiers, do: [:worker, :coordinator, :refine, :epic_pair]
 
   # ---- minting ------------------------------------------------------------
 
@@ -248,6 +255,29 @@ defmodule Archeto.MCP.Scope do
   end
 
   @doc """
+  Mint the `:epic_pair`-tier token of a pair session on an epic (bd-3u5jb2,
+  design §6.2): bound to the workspace, the epic and the session, so it dies
+  with the session. A claim missing any of the three does not decode, and
+  `can_dispatch` is always off.
+  """
+  @spec mint_epic_pair(String.t(), String.t(), String.t(), keyword()) :: String.t()
+  def mint_epic_pair(session_id, workspace_id, epic_id, opts \\ [])
+      when is_binary(session_id) and session_id != "" and is_binary(workspace_id) and
+             workspace_id != "" and is_binary(epic_id) and epic_id != "" do
+    %{
+      tier: :epic_pair,
+      workspace_id: workspace_id,
+      issue_id: epic_id,
+      task_id: nil,
+      repo: nil,
+      session_id: session_id,
+      can_dispatch: false,
+      depth: Keyword.get(opts, :depth, 0)
+    }
+    |> MCP.mint(Keyword.drop(opts, [:repo, :permissions, :depth, :workspace_id, :can_dispatch]))
+  end
+
+  @doc """
   Mint the token a **pair session** holds (bd-7p6a9o): the ticket's own
   `:worker`-tier token — reads and progress on that one ticket, its mailbox,
   never dispatch — plus the `session_id` of the pair session, which makes it
@@ -367,6 +397,24 @@ defmodule Archeto.MCP.Scope do
      }}
   end
 
+  # An epic pair claim needs its session too: without the row to revoke, the
+  # token would outlive the session it was made for.
+  defp from_claims(%{tier: :epic_pair, workspace_id: ws, issue_id: epic, session_id: sid} = c)
+       when is_binary(ws) and ws != "" and is_binary(epic) and epic != "" and
+              is_binary(sid) and sid != "" do
+    {:ok,
+     %__MODULE__{
+       tier: :epic_pair,
+       workspace_id: ws,
+       task_id: nil,
+       issue_id: epic,
+       repo: nil,
+       session_id: sid,
+       can_dispatch: false,
+       depth: depth(c[:depth])
+     }}
+  end
+
   defp from_claims(_), do: {:error, :invalid}
 
   defp nilable_string(s) when is_binary(s) and s != "", do: s
@@ -406,11 +454,15 @@ defmodule Archeto.MCP.Scope do
   def own_task(%__MODULE__{tier: :worker, task_id: bound}, nil), do: {:ok, bound}
   def own_task(%__MODULE__{tier: :worker, task_id: bound}, bound), do: {:ok, bound}
   def own_task(%__MODULE__{tier: :worker}, _other), do: {:error, :unauthorized}
-  def own_task(%__MODULE__{tier: :refine, issue_id: bound}, nil), do: {:ok, bound}
 
-  def own_task(%__MODULE__{tier: :refine}, id) when is_binary(id) and id != "", do: {:ok, id}
+  def own_task(%__MODULE__{tier: tier, issue_id: bound}, nil) when tier in @subtree_tiers,
+    do: {:ok, bound}
 
-  def own_task(%__MODULE__{tier: :refine}, _), do: {:error, :missing}
+  def own_task(%__MODULE__{tier: tier}, id)
+      when tier in @subtree_tiers and is_binary(id) and id != "",
+      do: {:ok, id}
+
+  def own_task(%__MODULE__{tier: tier}, _) when tier in @subtree_tiers, do: {:error, :missing}
 
   def own_task(%__MODULE__{tier: :coordinator}, id) when is_binary(id) and id != "", do: {:ok, id}
   def own_task(%__MODULE__{tier: :coordinator}, _), do: {:error, :missing}
@@ -433,7 +485,7 @@ defmodule Archeto.MCP.Scope do
   def same_workspace?(%__MODULE__{}, _), do: false
 
   @doc """
-  Whether `task_id` lies inside a `:refine` scope's authority — the bound issue
+  Whether `task_id` lies inside a `:refine` or `:epic_pair` scope's authority — the bound issue
   itself, or a descendant reachable from it by `parent_of` edges.
 
   This is the write gate for the refine tier, and it is deliberately `false` for
@@ -443,8 +495,9 @@ defmodule Archeto.MCP.Scope do
   is the function to reach for; this one answers only the graph question.
   """
   @spec subtree_member?(t(), String.t() | nil) :: boolean()
-  def subtree_member?(%__MODULE__{tier: :refine, issue_id: bound}, task_id),
-    do: Archeto.Tasks.Dependencies.in_parent_subtree?(bound, task_id)
+  def subtree_member?(%__MODULE__{tier: tier, issue_id: bound}, task_id)
+      when tier in @subtree_tiers,
+      do: Archeto.Tasks.Dependencies.in_parent_subtree?(bound, task_id)
 
   def subtree_member?(%__MODULE__{}, _task_id), do: false
 end

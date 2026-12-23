@@ -46,7 +46,8 @@ defmodule ArchetoWeb.Api.WorkspaceController do
   # security posture) is `GET /api/workspaces/:id`, a coordinator read.
   defp render_list(conn, workspaces) do
     case conn.assigns[:mcp_scope] do
-      %Archeto.MCP.Scope{tier: tier, workspace_id: ws_id} when tier in [:worker, :refine] ->
+      %Archeto.MCP.Scope{tier: tier, workspace_id: ws_id}
+      when tier in [:worker, :refine, :epic_pair] ->
         render(conn, :summaries, workspaces: Enum.filter(workspaces, &(&1.id == ws_id)))
 
       _ ->

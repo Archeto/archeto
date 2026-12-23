@@ -94,6 +94,7 @@ defmodule Archeto.Sessions.Provisioning do
   alias Archeto.MCP.AgentConfig.Gemini, as: AgyMCP
   alias Archeto.Quota.GrantFile
   alias Archeto.Sessions.CoordinatorSkills
+  alias Archeto.Sessions.EpicPair
   alias Archeto.Sessions.FirstRun
   alias Archeto.Sessions.Instructions
   alias Archeto.Sessions.Layout
@@ -103,6 +104,7 @@ defmodule Archeto.Sessions.Provisioning do
   alias Archeto.Sessions.Provider
   alias Archeto.Sessions.RepoCheckout
   alias Archeto.Sessions.Session
+  alias Archeto.Worker.ReferenceMounts
 
   require Logger
 
@@ -213,6 +215,17 @@ defmodule Archeto.Sessions.Provisioning do
   # bd-98oj3s: a login session is unprivileged — never issued a token.
   def mint_token(%Session{kind: :login} = session, _opts) do
     raise ArgumentError, "session #{session.id} is a :login session; it is issued no MCP token"
+  end
+
+  # bd-3u5jb2: a pair session on an epic edits the epic's subtree, so it holds
+  # an `:epic_pair` token rather than a ticket's worker token. It must win over
+  # the pair clause below.
+  def mint_token(
+        %Session{kind: :pair, pair_context: %{"kind" => "epic"}, issue_id: epic_id} = session,
+        opts
+      )
+      when is_binary(epic_id) and epic_id != "" do
+    MCP.Scope.mint_epic_pair(session.id, session.workspace_id, epic_id, opts)
   end
 
   # bd-7p6a9o: a pair session works its ticket the way a worker does, so it
@@ -400,22 +413,33 @@ defmodule Archeto.Sessions.Provisioning do
     pair = Keyword.get(opts, :pair) || %{}
     hooks = Layout.git_hooks_dir(session.id)
 
-    case PairGuard.install_hooks(hooks, %{branch: Map.get(pair, :branch), worktree: session.cwd}) do
-      :ok ->
-        {:ok,
-         Keyword.update(
-           opts,
-           :extra_env,
-           PairGuard.git_env(hooks),
-           &(&1 ++ PairGuard.git_env(hooks))
-         )}
-
-      {:error, reason} ->
-        {:error, {:pair_guard_failed, reason}}
+    case pair_guard(session, hooks, pair) do
+      {:ok, env} -> {:ok, Keyword.update(opts, :extra_env, env, &(&1 ++ env))}
+      {:error, reason} -> {:error, {:pair_guard_failed, reason}}
     end
   end
 
   defp install_pair_guard(_session, opts), do: {:ok, opts}
+
+  # An epic pair session pushes nothing (bd-3u5jb2): every push is refused and
+  # the operator's credentials are taken out of its environment.
+  defp pair_guard(%Session{pair_context: %{"kind" => "epic"}} = session, hooks, _pair) do
+    empty = Path.join(Layout.session_dir(session.id), "no-credentials")
+
+    with :ok <- File.mkdir_p(empty),
+         :ok <- PairGuard.install_hooks(hooks, %{deny_all: true, worktree: session.cwd}) do
+      {:ok, PairGuard.no_push_env(hooks, empty)}
+    end
+  end
+
+  defp pair_guard(%Session{} = session, hooks, pair) do
+    ctx = %{branch: Map.get(pair, :branch), worktree: session.cwd}
+
+    with :ok <- PairGuard.install_hooks(hooks, ctx), do: {:ok, PairGuard.git_env(hooks)}
+  end
+
+  defp pair_deny_rules(%Session{pair_context: %{"kind" => "epic"}}, checkout, _opts),
+    do: PairGuard.deny_rules(%{deny_all: true, primary_checkout: checkout})
 
   defp pair_deny_rules(%Session{kind: :pair}, checkout, opts) do
     pair = Keyword.get(opts, :pair) || %{}
@@ -525,6 +549,8 @@ defmodule Archeto.Sessions.Provisioning do
       primary_checkout: checkout,
       # bd-7p6a9o: a pair session's own write scope, over the interactive floor.
       extra_deny: pair_deny_rules(session, checkout, opts),
+      # bd-3u5jb2: an epic pair session reads its reference mounts and may not edit them.
+      reference_paths: ReferenceMounts.paths(EpicPair.mounts(session)),
       # Pre-approve exactly the server `write_mcp_config/3` is about to declare,
       # and nothing when it is about to declare none (bd-5xlkkj). Without this a
       # first launch stops on "New MCP server found in this project: arbiter"
@@ -862,7 +888,11 @@ defmodule Archeto.Sessions.Provisioning do
           {"ARB_SESSION_ROOT", paths.root}
         ] ++ Keyword.get(opts, :extra_env, [])
 
-    exports = Enum.map_join(env, "\n", fn {k, v} -> "export #{k}=#{shell_quote(v)}" end)
+    exports =
+      Enum.map_join(env, "\n", fn
+        {k, nil} -> "unset #{k}"
+        {k, v} -> "export #{k}=#{shell_quote(v)}"
+      end)
 
     script = """
     #!/bin/sh

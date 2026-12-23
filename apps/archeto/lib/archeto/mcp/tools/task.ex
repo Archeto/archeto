@@ -11,6 +11,7 @@ defmodule Archeto.MCP.Tools.Task do
   alias Archeto.MCP.Scope
   alias Archeto.MCP.Tools
   alias Archeto.Params
+  alias Archeto.Sessions.PromotionGrants
   alias Archeto.Tasks.AssigneeCompat
   alias Archeto.Tasks.Attention
   alias Archeto.Tasks.BatchCreate
@@ -52,6 +53,9 @@ defmodule Archeto.MCP.Tools.Task do
   # through the transition tools), everything tracker- or assignment-shaped, and `pr_ref` /
   # `target_branch` / `pr_body` — a refine session shapes *what the work is*, not
   # who does it, where it lands, or whether it is done.
+  # The tiers bound to one ticket's subtree.
+  @subtree_tiers [:refine, :epic_pair]
+
   @refine_writable_fields ~w(title description acceptance notes append_notes qa_notes deployment_notes
                              issue_type difficulty priority repo verify_after_deploy reference_repos)
 
@@ -490,7 +494,7 @@ defmodule Archeto.MCP.Tools.Task do
     end)
   end
 
-  defp edge_hint(%Scope{tier: :refine}, message, issue, parent_id) do
+  defp edge_hint(%Scope{tier: tier}, message, issue, parent_id) when tier in @subtree_tiers do
     message <>
       " — it is filed in the workspace Backlog with no parent, which puts it outside this " <>
       "session's subtree: ask a coordinator to attach it with dep_add, or file it again once " <>
@@ -521,7 +525,7 @@ defmodule Archeto.MCP.Tools.Task do
   # already-tracked issue, so its children are context-only whatever the policy.
   defp put_tracker_parent(attrs, _scope, nil), do: attrs
 
-  defp put_tracker_parent(attrs, %Scope{tier: :refine}, parent_id) do
+  defp put_tracker_parent(attrs, %Scope{tier: tier}, parent_id) when tier in @subtree_tiers do
     attrs
     |> Map.put("parent_id", parent_id)
     |> Map.put("tracker_child_policy", :context_only)
@@ -533,7 +537,7 @@ defmodule Archeto.MCP.Tools.Task do
   # "file it unparented", which only a non-refine scope can ask for.
   defp create_parent(%Scope{} = scope, args, ws_id) do
     named = Tools.fetch_string(args, "parent_id")
-    requested = if scope.tier == :refine, do: named || scope.issue_id, else: named
+    requested = if scope.tier in @subtree_tiers, do: named || scope.issue_id, else: named
 
     if is_nil(requested) do
       {:ok, nil}
@@ -564,7 +568,7 @@ defmodule Archeto.MCP.Tools.Task do
   #
   # Works on both attr shapes in this module — string keys from `collect_attrs/2`
   # and atom keys from `progress_attrs/1`.
-  defp refine_field_gate(%Scope{tier: :refine}, attrs) do
+  defp refine_field_gate(%Scope{tier: tier} = scope, attrs) when tier in @subtree_tiers do
     case Enum.reject(Map.keys(attrs), &(to_string(&1) in @refine_writable_fields)) do
       [] ->
         {:ok, attrs}
@@ -572,7 +576,7 @@ defmodule Archeto.MCP.Tools.Task do
       refused ->
         {:error,
          {:unauthorized,
-          "a refine session may not write " <>
+          "#{Tools.session_noun(scope)} may not write " <>
             Enum.map_join(Enum.sort(refused), ", ", &to_string/1) <>
             " — it may set only: " <> Enum.join(@refine_writable_fields, ", ")}}
     end
@@ -582,16 +586,27 @@ defmodule Archeto.MCP.Tools.Task do
 
   # bd-6hu632: a refine session sets `reference_repos` on the children in its
   # subtree. Its own ticket's references are inherited by all of them.
-  defp refine_reference_gate(%Scope{tier: :refine, issue_id: id}, %{id: id}, %{
+  defp refine_reference_gate(%Scope{tier: tier, issue_id: id} = scope, %{id: id}, %{
          "reference_repos" => _
-       }) do
+       })
+       when tier in @subtree_tiers do
     {:error,
      {:unauthorized,
-      "a refine session may set reference_repos on the children in its subtree, " <>
+      "#{Tools.session_noun(scope)} may set reference_repos on the children in its subtree, " <>
         "not on its own ticket #{id}"}}
   end
 
   defp refine_reference_gate(%Scope{}, _issue, _attrs), do: :ok
+
+  # bd-3u5jb2: the epic's type and story binding are what its pair session and
+  # that session's Done are bound to; neither is the session's to move. The
+  # binding is already outside the writable fields.
+  defp epic_binding_gate(%Scope{tier: :epic_pair, issue_id: id}, %{id: id}, %{"issue_type" => _}) do
+    {:error,
+     {:unauthorized, "an epic pair session may not change the issue_type of its epic #{id}"}}
+  end
+
+  defp epic_binding_gate(%Scope{}, _issue, _attrs), do: :ok
 
   # bd-2jtoqw: the open landings behind an epic's reminder, which stay listed
   # while another cause is shown in its place.
@@ -622,7 +637,8 @@ defmodule Archeto.MCP.Tools.Task do
          {:ok, attrs} <- Tools.collect_attrs(args, task_update_spec()),
          {:ok, attrs} <- reject_tool_markup(attrs),
          {:ok, attrs} <- refine_field_gate(scope, attrs),
-         :ok <- refine_reference_gate(scope, issue, attrs) do
+         :ok <- refine_reference_gate(scope, issue, attrs),
+         :ok <- epic_binding_gate(scope, issue, attrs) do
       case {map_size(attrs), assignee_warnings} do
         {0, []} ->
           {:error, {:invalid, "provide at least one field to update"}}
@@ -805,28 +821,72 @@ defmodule Archeto.MCP.Tools.Task do
   def task_promote(%Scope{} = scope, args) do
     with {:ok, id} <- Tools.resolve_task_id(scope, args),
          {:ok, issue} <- Tools.fetch_task(scope, args, id),
-         :ok <- Tools.authorize_subtree(scope, issue.id) do
-      promote_args =
-        case Map.get(args, "acceptance_waived") do
-          reason when is_binary(reason) -> %{acceptance_waived: reason}
-          _ -> %{}
-        end
-
+         :ok <- Tools.authorize_subtree(scope, issue.id),
+         {:ok, promote_args} <- promote_args(scope, args),
+         {:ok, grant} <- take_promotion_grant(scope, issue) do
       case Ash.update(issue, promote_args, action: :promote_to_ready) do
         {:ok, promoted} ->
           {:ok, with_promotion_note(Tools.serialize_ticket(promoted, args), scope)}
 
         {:error, err} ->
+          restore_promotion_grant(scope, issue, grant)
           {:error, {:invalid, Tools.ash_error_message(err)}}
       end
     end
   end
 
+  # An epic pair confirmation is for promoting a ticket, not for waiving its
+  # acceptance: the operator who confirms does not see a waiver.
+  defp promote_args(%Scope{tier: :epic_pair}, %{"acceptance_waived" => reason})
+       when is_binary(reason),
+       do:
+         {:error,
+          {:unauthorized,
+           "an epic pair session may not waive acceptance; give the child acceptance criteria"}}
+
+  defp promote_args(%Scope{}, %{"acceptance_waived" => reason}) when is_binary(reason),
+    do: {:ok, %{acceptance_waived: reason}}
+
+  defp promote_args(%Scope{}, _args), do: {:ok, %{}}
+
+  # bd-3u5jb2 (operator ruling on design §9 question 5): an epic pair session
+  # takes a child out of Backlog only when the operator confirmed that one
+  # promotion (`Archeto.Sessions.PromotionGrants`). An already queued child is a
+  # no-op, which needs nothing.
+  defp take_promotion_grant(%Scope{tier: :epic_pair, issue_id: id}, %{id: id}) do
+    {:error,
+     {:unauthorized, "an epic pair session promotes the epic's children, not the epic #{id}"}}
+  end
+
+  defp take_promotion_grant(%Scope{tier: :epic_pair}, %{state: :queued}), do: {:ok, :none}
+
+  defp take_promotion_grant(%Scope{tier: :epic_pair} = scope, issue) do
+    case PromotionGrants.take(scope.session_id, issue.id) do
+      :ok ->
+        {:ok, :taken}
+
+      :error ->
+        {:error,
+         {:unauthorized,
+          "promoting #{issue.id} needs the operator's confirmation. When the operator tells you " <>
+            "to promote it, ask them to press Confirm promotion for #{issue.id} on the epic's " <>
+            "page (#{scope.issue_id}), then call ticket_promote again. Never promote on your " <>
+            "own initiative."}}
+    end
+  end
+
+  defp take_promotion_grant(%Scope{}, _issue), do: {:ok, :none}
+
+  defp restore_promotion_grant(%Scope{} = scope, issue, :taken),
+    do: PromotionGrants.grant(scope.session_id, issue.id)
+
+  defp restore_promotion_grant(%Scope{}, _issue, :none), do: :ok
+
   # The edges-before-promote rule, on the response of every refine-tier
   # promotion. Coordinators already own the scheduling doctrine; a refine session
   # is a fresh agent in a narrow scope, and the one ordering mistake it can make
   # that Archeto cannot undo is promoting before wiring.
-  defp with_promotion_note(result, %Scope{tier: :refine}),
+  defp with_promotion_note(result, %Scope{tier: tier}) when tier in @subtree_tiers,
     do: Map.put(result, :promotion_note, @edges_before_promote)
 
   defp with_promotion_note(result, %Scope{}), do: result

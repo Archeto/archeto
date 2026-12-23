@@ -70,7 +70,9 @@ defmodule ArchetoWeb.TaskDetailLive do
   alias Archeto.Mergers
   alias Archeto.Messages.Message
   alias Archeto.ReviewGate.Round
+  alias Archeto.Sessions.EpicPair
   alias Archeto.Sessions.Pair
+  alias Archeto.Sessions.PromotionGrants
   alias Archeto.Sessions.Refine
   alias Archeto.Skills.Selection
   alias Archeto.Tasks.Attention
@@ -240,6 +242,7 @@ defmodule ArchetoWeb.TaskDetailLive do
      )
      |> assign(:attachment_upload_form, to_form(%{}, as: :attachment_upload))
      |> assign(:pair_finishing, false)
+     |> assign(:epic_promotions, nil)
      |> assign(:parent_refs, [])
      |> assign(:priority_schedule, nil)
      |> assign(:floor_summary, nil)
@@ -695,6 +698,21 @@ defmodule ArchetoWeb.TaskDetailLive do
 
   def handle_event(event, _params, socket) when event in ~w(pair pair_end pair_done),
     do: {:noreply, socket}
+
+  # bd-3u5jb2: the operator's confirmation that the epic's pair session may
+  # promote this one ticket. Only this click makes one.
+  def handle_event("confirm_promotion", %{"id" => id}, %{assigns: %{task: %Issue{}}} = socket) do
+    socket =
+      case EpicPair.confirm_promotion(socket.assigns.task_id, id) do
+        :ok ->
+          put_flash(socket, :info, "Confirmed: the session may now promote #{id}, once.")
+
+        {:error, reason} ->
+          put_flash(socket, :error, confirmation_refusal(reason, id))
+      end
+
+    {:noreply, refresh_pair(socket)}
+  end
 
   def handle_event("promote_to_ready", _params, socket) do
     case socket.assigns.task do
@@ -1277,6 +1295,7 @@ defmodule ArchetoWeb.TaskDetailLive do
     |> assign(:attention, nil)
     |> assign(story_context: nil, story_rows: [])
     |> assign(:pair_session, nil)
+    |> assign(:epic_promotions, nil)
     |> assign(runs: [], usage_by_run: %{}, issue_repo: nil, prior_mr_refs: [])
     |> assign(review_rounds: [], review_summary: nil)
     |> assign(:relationship_groups, @empty_relationship_groups)
@@ -1419,9 +1438,17 @@ defmodule ArchetoWeb.TaskDetailLive do
       attention: attention_for(task),
       story_context: StoryContext.of_epic(task),
       story_rows: story_rows(task),
-      pair_session: live_pair_session(task_id)
+      pair_session: live_pair_session(task_id),
+      epic_promotions: epic_promotions(live_pair_session(task_id))
     }
   end
+
+  defp confirmation_refusal(:no_pair_session, _id),
+    do: "That epic has no live pair session to confirm a promotion for."
+
+  defp confirmation_refusal(:not_in_backlog, id), do: "#{id} is no longer in Backlog."
+  defp confirmation_refusal(:not_in_subtree, id), do: "#{id} is not under this epic."
+  defp confirmation_refusal(:issue_not_found, id), do: "#{id} does not exist."
 
   # bd-7p6a9o: the ticket's live pair session, which swaps the Pair button for
   # Done and End and steps Dispatch aside.
@@ -1434,8 +1461,29 @@ defmodule ArchetoWeb.TaskDetailLive do
     _ -> nil
   end
 
-  defp refresh_pair(socket),
-    do: assign(socket, :pair_session, live_pair_session(socket.assigns.task_id))
+  defp refresh_pair(socket) do
+    session = live_pair_session(socket.assigns.task_id)
+
+    socket
+    |> assign(:pair_session, session)
+    |> assign(:epic_promotions, epic_promotions(session))
+  end
+
+  # bd-3u5jb2: while an epic pair session lives, the Backlog tickets under the
+  # epic, each with whether its promotion is already confirmed. nil otherwise.
+  defp epic_promotions(nil), do: nil
+
+  defp epic_promotions(session) do
+    if EpicPair.epic?(session) do
+      for issue <- EpicPair.promotable(session.issue_id) do
+        %{
+          id: issue.id,
+          title: issue.title,
+          confirmed?: PromotionGrants.granted?(session.id, issue.id)
+        }
+      end
+    end
+  end
 
   # bd-2jtoqw: the landed children the epic's story folder does not reflect yet,
   # one row per child (its latest landing).
@@ -2672,6 +2720,7 @@ defmodule ArchetoWeb.TaskDetailLive do
               :if={@pair_session}
               id="task-pair-done"
               finishing={@pair_finishing}
+              epic={@task.issue_type == :epic}
               variant={if @task.state == :backlog, do: "secondary", else: "primary"}
             />
             <ArchetoWeb.PairEntry.end_button :if={@pair_session} id="task-pair-end" />
@@ -3724,6 +3773,47 @@ defmodule ArchetoWeb.TaskDetailLive do
                     No relationships recorded for this {@issue_label}.
                   </p>
                 </div>
+              </.panel>
+
+              <%!-- bd-3u5jb2: what the epic's live pair session may be allowed
+                   to promote. It cannot promote anything on its own. --%>
+              <.panel
+                :if={@epic_promotions}
+                id="panel-epic-pair-promotions"
+                title="PAIR SESSION PROMOTIONS"
+                class="order-5"
+              >
+                <p class="text-[11.5px] leading-[1.5] text-[var(--text-secondary)]">
+                  The pair session promotes a ticket out of Backlog only after you confirm it
+                  here. One confirmation allows one promotion, for 30 minutes.
+                </p>
+                <p
+                  :if={@epic_promotions == []}
+                  class="mt-2 text-[11.5px] italic text-[var(--text-label)]"
+                >
+                  Nothing under this epic is in Backlog.
+                </p>
+                <ul class="mt-2 flex flex-col gap-1">
+                  <li
+                    :for={ticket <- @epic_promotions}
+                    class="flex items-center justify-between gap-3"
+                  >
+                    <.link navigate={~p"/tasks/#{ticket.id}"} class="min-w-0 truncate text-xs">
+                      <span class="font-[family-name:var(--font-mono)]">{ticket.id}</span>
+                      {ticket.title}
+                    </.link>
+                    <ArchetoWeb.CoreComponents.Core.button
+                      id={"confirm-promotion-#{ticket.id}"}
+                      size="sm"
+                      variant="secondary"
+                      phx-click="confirm_promotion"
+                      phx-value-id={ticket.id}
+                      disabled={ticket.confirmed?}
+                    >
+                      {if ticket.confirmed?, do: "Confirmed", else: "Confirm promotion"}
+                    </ArchetoWeb.CoreComponents.Core.button>
+                  </li>
+                </ul>
               </.panel>
 
               <%!-- bd-2jtoqw: the epic's story folder, and the landed children

@@ -77,6 +77,18 @@ defmodule Archeto.Worker.WorktreeSweeperTest do
     refute File.exists?(scope)
   end
 
+  # bd-3u5jb2: which epic pair mounts are live is recorded in the database. This
+  # test has none, as when a read fails: nothing of theirs may be removed.
+  test "keeps epic pair mounts when the sessions cannot be read", ctx do
+    scope = Path.join([ctx.root, "_refs", "epic-pair-bd-1"])
+    File.mkdir_p!(scope)
+    File.write!(Path.join(scope, ".owner"), "999999999")
+
+    WorktreeSweeper.sweep_once(root: ctx.root, min_age_ms: 0)
+
+    assert File.dir?(scope)
+  end
+
   test "sweep_once honours min_age_ms", ctx do
     assert %{removed: []} = WorktreeSweeper.sweep_once(min_age_ms: 3_600_000)
     assert File.dir?(ctx.orphan)

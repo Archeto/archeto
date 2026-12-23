@@ -123,7 +123,14 @@ defmodule Archeto.Sessions.NoPtyHandleTest do
   # report linger status on the /sessions panel. It goes through
   # `ReleaseEnv.cmd/3`, spawns no PTY, holds no handle and returns before the
   # function does.
+  #
+  # The epic pair git (bd-3u5jb2) is exempt on the same terms.
+  # `Archeto.Worker.StoryBranchGit` fetches, rebases, checks and pushes the
+  # story branch when an epic pair session opens or says Done. It runs in the
+  # server, never in a session launch, spawns no PTY, holds no handle, and its
+  # tests push to real fixture repositories.
   @non_runner_spawn_sites %{
+    "apps/archeto/lib/archeto/worker/story_branch_git.ex" => ~s|ReleaseEnv.cmd("git",|,
     "apps/archeto/lib/archeto/sessions/readiness.ex" => ~s|ReleaseEnv.cmd(exe, ["show-user",|,
     "apps/archeto/lib/archeto/sessions/repo_checkout.ex" => ~s|System.cmd("git",|,
     "apps/archeto/lib/archeto/sessions/memory/staleness.ex" => ~s|System.cmd("git",|

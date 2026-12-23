@@ -582,6 +582,7 @@ defmodule Archeto.Sessions do
       _ = archive_session_jsonl(ended)
       _ = purge_transcript_pipe(ended)
       _ = RepoCheckout.teardown(ended)
+      _ = Archeto.Sessions.EpicPair.ended(ended)
       {:ok, ended}
     end
   end
@@ -940,7 +941,8 @@ defmodule Archeto.Sessions do
       can_dispatch: Keyword.get(opts, :can_dispatch, false),
       kind: Keyword.get(opts, :kind, :coordinator),
       login_account: Keyword.get(opts, :login_account),
-      launch_warning: Keyword.get(opts, :launch_warning)
+      launch_warning: Keyword.get(opts, :launch_warning),
+      pair_context: Keyword.get(opts, :pair_context)
     })
   end
 

@@ -110,10 +110,13 @@ defmodule Archeto.Tasks.StoryContext do
       else: :ok
   end
 
-  # What the forge calls the default branch (the checkout's `origin/HEAD`, else
-  # `main` and `master`), and the branch the workspace merges this repo's work
-  # into.
-  defp default_branches(workspace_id, repo) do
+  @doc """
+  What the forge calls the default branch (the checkout's `origin/HEAD`, else
+  `main` and `master`), and the branch the workspace merges this repo's work
+  into.
+  """
+  @spec default_branches(String.t() | nil, String.t()) :: [String.t()]
+  def default_branches(workspace_id, repo) do
     config = workspace_config(workspace_id)
 
     configured = [

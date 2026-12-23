@@ -18,6 +18,10 @@ defmodule ArchetoCli.Cmd.Pair do
   labelled `pair-authored` (after the ReviewGate's approval, when the
   workspace requires review) and the session ends.
 
+  On an epic with a `story_context` the session works on the story folder, and
+  Done pushes its commits to the story branch from the server, without review or
+  a PR. It pushes nothing itself.
+
   `archeto pair end <ticket>` ends the session and leaves everything else: a later
   pair session or a worker continues from the branch. Push before you end.
 
@@ -107,6 +111,20 @@ defmodule ArchetoCli.Cmd.Pair do
         "pair-authored, and goes through CI and the merge queue."
     )
 
+    print_session_end(data)
+  end
+
+  defp print_done(%{"route" => "pushed"} = data) do
+    IO.puts(
+      "Done: #{data["ticket_id"]}'s commits were pushed to the story branch " <>
+        "(#{String.slice(to_string(data["sha"]), 0, 12)})."
+    )
+
+    print_session_end(data)
+  end
+
+  defp print_done(%{"route" => "no_changes"} = data) do
+    IO.puts(data["message"] || "The session made no commits, so nothing was pushed.")
     print_session_end(data)
   end
 

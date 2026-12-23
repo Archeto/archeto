@@ -90,6 +90,7 @@ defmodule Archeto.Agents.Claude.ConfigDir.Interactive do
           primary_checkout: String.t() | nil,
           theme: String.t(),
           extra_deny: [String.t()],
+          reference_paths: [String.t()],
           mcp_servers: [String.t()],
           first_run_brief: String.t() | nil,
           first_run: boolean() | nil
@@ -114,6 +115,8 @@ defmodule Archeto.Agents.Claude.ConfigDir.Interactive do
       omits the rule.
     * `:theme` — default `#{@default_theme}`.
     * `:extra_deny` — additional Claude deny rules to union in.
+    * `:reference_paths` — read-only reference directories the session may
+      read and not edit (bd-3u5jb2).
     * `:mcp_servers` — the `.mcp.json` server keys to pre-approve, so first
       launch does not stop on "New MCP server found in this project". Defaults
       to `[Archeto.MCP.server_name/0]`; `[]` writes no pre-approval at all,
@@ -202,7 +205,8 @@ defmodule Archeto.Agents.Claude.ConfigDir.Interactive do
 
     %{
       policy
-      | permissions: %{policy.permissions | deny: policy.permissions.deny ++ extra}
+      | reference_paths: Keyword.get(opts, :reference_paths, []),
+        permissions: %{policy.permissions | deny: policy.permissions.deny ++ extra}
     }
     |> Security.settings()
     |> Map.put("skipAutoPermissionPrompt", true)
