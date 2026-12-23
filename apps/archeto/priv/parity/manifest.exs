@@ -232,6 +232,15 @@
       status: :partial,
       note: "Same handoff behaviour and divergences as ticket_handoff (D-T-13, D-T-28)."
     },
+    # bd-2jtoqw: the "story context update due" item is handled here.
+    %{
+      id: "tickets/mark_story_context_updated",
+      title: "Mark an epic's story context updates handled",
+      mcp: ["story_context_updated"],
+      cli: ["arb ticket story-updated"],
+      rest: ["POST /api/issues/:id/story_updated"],
+      status: :full
+    },
     # bd-7p6a9o: the pair session — a hands-on agent session bound to one ticket.
     %{
       id: "tickets/open_a_pair_session",

@@ -2219,7 +2219,8 @@ defmodule Archeto.Worker.Dispatch do
              :capability_missing,
              :below_floor,
              :slot_cap_full,
-             :ambiguous_reference
+             :ambiguous_reference,
+             :ambiguous_story_context
            ],
       do: :conflict
 

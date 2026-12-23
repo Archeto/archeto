@@ -22,6 +22,8 @@ defmodule Archeto.MCP.Tools.Task do
   alias Archeto.Tasks.Dependency
   alias Archeto.Tasks.EffectivePriority
   alias Archeto.Tasks.History
+  alias Archeto.Tasks.StoryContext
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.IssueSerializer
   alias Archeto.Tasks.Lifecycle.Projection
@@ -141,6 +143,11 @@ defmodule Archeto.MCP.Tools.Task do
         # bd-6hu632: what a dispatch would mount, epic entries included.
         |> Map.put(:reference_repos, issue.reference_repos || [])
         |> Map.merge(ReferenceRepos.payload(issue))
+        # bd-2jtoqw: the story folder a dispatch would mount, and an epic's
+        # open updates of it.
+        |> Map.put(:story_context, issue.story_context)
+        |> Map.merge(StoryContext.payload(issue))
+        |> put_story_updates(issue)
 
       # Strip pr_body from coordinator full-view (bandwidth; coordinators don't
       # need the body they didn't write). Worker full-view retains it so the
@@ -585,6 +592,18 @@ defmodule Archeto.MCP.Tools.Task do
   end
 
   defp refine_reference_gate(%Scope{}, _issue, _attrs), do: :ok
+
+  # bd-2jtoqw: the open landings behind an epic's reminder, which stay listed
+  # while another cause is shown in its place.
+  defp put_story_updates(result, %Issue{story_context: nil}), do: result
+
+  defp put_story_updates(result, %Issue{} = issue) do
+    Map.merge(result, %{
+      story_context_due: issue.story_context_due,
+      story_context_updates:
+        Enum.map(StoryContextUpdates.open_rows(issue), &StoryContextUpdates.payload/1)
+    })
+  end
 
   # ---- task_update --------------------------------------------------------
 
@@ -1353,6 +1372,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},
@@ -1379,6 +1399,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},
