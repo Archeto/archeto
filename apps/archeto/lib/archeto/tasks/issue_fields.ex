@@ -48,7 +48,7 @@ defmodule Archeto.Tasks.IssueFields do
 
   @shared ~w(title description acceptance notes qa_notes deployment_notes priority difficulty
              issue_type auto_close verify_after_deploy provider_constraint permissions tracker_type
-             tracker_ref tracker_context_type tracker_context_ref target_branch repo)
+             tracker_ref tracker_context_type tracker_context_ref target_branch repo reference_repos)
 
   @create @shared ++
             @request_flags ++

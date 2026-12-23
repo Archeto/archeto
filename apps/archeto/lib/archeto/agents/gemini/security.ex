@@ -470,10 +470,20 @@ defmodule Archeto.Agents.Gemini.Security do
     (@worker_bootstrap_allow ++
        @harmless_allow ++
        strict_working_set(policy, Keyword.get(opts, :worktree)) ++
+       reference_allow(policy) ++
        review_tracker_allow(perms) ++
        translate_all(perms.allow))
     |> finalize()
   end
+
+  # bd-6hu632: a `:strict` scope reads a reference mount only through an allow
+  # rule, written as the literal path (agy's path rules do not match globs). No
+  # `write_file` rule, and no `--add-dir`, which would make it part of the
+  # workspace. Outside `:strict` agy reads outside its workspace anyway.
+  defp reference_allow(%SecurityPolicy{permissions: %{mode: :strict}, reference_paths: paths}),
+    do: Enum.map(paths, &"read_file(#{&1})")
+
+  defp reference_allow(_policy), do: []
 
   # bd-cwe9n2: a worktree-backed review dispatch (`Dispatch.review_security_policy/2`
   # unions `Write` into `deny`) reads the PR through the tracker CLI. Under

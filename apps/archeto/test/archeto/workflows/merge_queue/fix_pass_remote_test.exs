@@ -17,7 +17,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
   alias Archeto.Worker
   alias Archeto.Worker.{BranchNamer, Watchdog, Worktree}
   alias Archeto.Workers.Run
-  alias Archeto.Workflows.MergeQueue.FixPassDispatcher
+  alias Archeto.Workflows.MergeQueue.{ConflictResolver, FixPassDispatcher}
 
   setup do
     tmp = Path.join(System.tmp_dir!(), "fpr-#{System.unique_integer([:positive])}")
@@ -269,6 +269,112 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
     assert %{state: :finished, outcome: :failed} = Worker.state(pid)
     assert fix_run!(ctx.issue.id).failure_reason =~ "push_failed"
     assert Worktree.remote_head(ctx.repo, ctx.branch) == intruder
+  end
+
+  describe "a ticket with reference repos (bd-6hu632)" do
+    defp pin_reference!(ctx) do
+      %{origin: origin, clone: clone} =
+        Archeto.Test.GitFixture.origin_and_clone(%{"plan.md" => "plan\n"})
+
+      put_app_env(:archeto, :repo_paths, %{"test/repo" => ctx.repo, "specs" => clone})
+      # The mounts are read-only trees; no worker removes them in the direct tests.
+      on_exit(fn -> Archeto.Worker.ReferenceMounts.remove(ctx.issue.id) end)
+
+      task =
+        Ash.update!(Ash.get!(Issue, ctx.issue.id), %{
+          reference_repos: [%{"repo" => "specs", "ref" => "main"}]
+        })
+
+      {:ok, mounts} = Archeto.Worker.RunReferences.resolve(task)
+      :ok = Archeto.Worker.RunReferences.record(task.id, mounts)
+      [%{sha: sha}] = mounts
+      %{sha: sha, origin: origin}
+    end
+
+    defp reference_dir(ctx),
+      do: Path.join(Archeto.Worker.ReferenceMounts.scope_dir(ctx.issue.id), "0-specs")
+
+    test "a fix pass that would run on a node is refused and starts no worker", ctx do
+      pin_reference!(ctx)
+
+      assert {:error, {:reference_remote_unsupported, "a"}} = dispatch(ctx, nodes: [node_row()])
+      assert Worker.whereis(ctx.issue.id) == nil
+      assert Registry.lookup(Placement.Registry, ctx.issue.id) == []
+    end
+
+    test "a conflict pass that would run on a node is refused and starts no worker", ctx do
+      pin_reference!(ctx)
+      # A target that moved, so there is something to resolve.
+      third_party_push!(ctx)
+
+      assert {:error, {:reference_remote_unsupported, "a"}} =
+               ConflictResolver.resolve(%{
+                 task_id: ctx.issue.id,
+                 workspace_id: ctx.ws.id,
+                 repo_path: ctx.repo,
+                 repo: "test/repo",
+                 start_claude: false,
+                 slot_admitted: true,
+                 placement_opts: [remote_available?: true, nodes: [node_row()]],
+                 image_opts: ok_publish()
+               })
+
+      assert Worker.whereis(ctx.issue.id) == nil
+    end
+
+    test "a fix pass on the primary mounts the pinned commit after the ref moved", ctx do
+      %{sha: sha, origin: origin} = pin_reference!(ctx)
+      Archeto.Test.GitFixture.commit!(origin, %{"later.md" => "later\n"}, "later")
+      test = self()
+
+      session_start = fn opts ->
+        send(test, {:spawned, opts})
+        {:ok, make_ref()}
+      end
+
+      %{worker_pid: pid} =
+        pass!(ctx,
+          nodes: [node_row(live: 2, max: 2)],
+          extra: %{start_claude: true, claude_command: ["true"], session_start: session_start}
+        )
+
+      assert_received {:spawned, opts}
+      dir = reference_dir(ctx)
+      assert File.read!(Path.join(dir, "plan.md")) == "plan\n"
+      refute File.exists?(Path.join(dir, "later.md"))
+      assert opts[:prompt] =~ dir
+      assert %{meta: %{reference_refs: [%{"sha" => ^sha}]}} = Worker.state(pid)
+      assert opts[:security] == nil or opts[:security].reference_paths == [dir]
+    end
+
+    test "a conflict pass's spawn carries the mounts to the sandbox and the adapter", ctx do
+      pin_reference!(ctx)
+      task = Ash.get!(Issue, ctx.issue.id)
+
+      context = %{
+        workspace: ctx.ws,
+        repo: "test/repo",
+        task: task,
+        branch: ctx.branch,
+        target_branch: "main"
+      }
+
+      assert {:ok, opts} =
+               ConflictResolver.session_opts(
+                 self(),
+                 ctx.repo,
+                 context,
+                 %{},
+                 :codex,
+                 nil,
+                 []
+               )
+
+      dir = reference_dir(ctx)
+      assert File.read!(Path.join(dir, "plan.md")) == "plan\n"
+      assert opts[:prompt] =~ dir
+      assert opts[:security].reference_paths == [dir]
+    end
   end
 
   # ---- fixtures -------------------------------------------------------------

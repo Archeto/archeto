@@ -121,11 +121,13 @@ defmodule Archeto.Worker.Dispatch do
   alias Archeto.Worker.Image.PublishLedger
   alias Archeto.Worker.PrivateClone
   alias Archeto.Worker.PromptBuilder
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.RepoCap
   alias Archeto.Worker.ResearchGrant
   alias Archeto.Worker.ResumeContext
   alias Archeto.Worker.ResumeSlot
   alias Archeto.Worker.RunProvenance
+  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.Sandbox
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.StopReason
@@ -278,8 +280,11 @@ defmodule Archeto.Worker.Dispatch do
          :ok <- ensure_floor(task, opts),
          :ok <- maybe_pause_gate(task, opts),
          :ok <- maybe_quota_gate(task, opts),
+         # bd-6hu632: before any slot, run row or container exists.
+         {:ok, opts} <- resolve_references(task, opts),
          :ok <- ensure_account_capacity(task, opts),
          {:ok, opts} <- ensure_node_capacity(task, opts),
+         :ok <- ensure_references_stay_local(task, opts),
          :ok <- ensure_migrations_up_to_date(),
          {:ok, opts} <- maybe_resolve_repo_for_real_work(task, opts),
          :ok <- ensure_repo_capacity(task, opts),
@@ -292,12 +297,72 @@ defmodule Archeto.Worker.Dispatch do
          {:ok, worktree_path} <- maybe_provision_worktree(task, opts),
          {:ok, task} <- transition_to_active(task, opts),
          {:ok, worker_pid} <- start_worker(task, worktree_path, opts) do
+      record_references(task, opts)
+
       task
       |> finish_dispatch(worker_pid, worktree_path, opts)
       |> drop_superseded_hold(task)
     else
       err -> err
     end
+  end
+
+  # bd-6hu632: the reference repos this run mounts, as `opts[:reference_mounts]`.
+  # A fresh implementer dispatch resolves them (`Tasks.ReferenceRepos`: fetch,
+  # pin, judge the trees); a resume, review or synthetic pass reads back what was
+  # pinned and never looks at a ref again. A workspace that only runs on nodes
+  # is refused here: nodes and pods get references with A2.
+  defp resolve_references(%Issue{} = task, opts) do
+    case references_for(task, opts) do
+      {:ok, []} ->
+        {:ok, opts}
+
+      {:ok, mounts} ->
+        if Placement.mode(load_workspace(task)) == :remote_only,
+          do: {:error, {:reference_remote_unsupported, "remote_only"}},
+          else: {:ok, Keyword.put(opts, :reference_mounts, mounts)}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp references_for(%Issue{} = task, opts) do
+    cond do
+      fresh_reference_dispatch?(task, opts) -> RunReferences.resolve(task)
+      # A review of a ticket no implementer pinned anything for resolves afresh.
+      Keyword.get(opts, :review) == true -> pinned_or_resolved(task, opts)
+      true -> {:ok, RunReferences.pinned(task.id, opts)}
+    end
+  end
+
+  defp pinned_or_resolved(task, opts) do
+    case RunReferences.pinned(task.id, opts) do
+      [] -> RunReferences.resolve(task)
+      pins -> {:ok, pins}
+    end
+  end
+
+  defp ensure_references_stay_local(%Issue{} = task, opts) do
+    with [_ | _] <- Keyword.get(opts, :reference_mounts, []),
+         %{} = node <- Keyword.get(opts, :node) do
+      Placement.release(task.id)
+      {:error, {:reference_remote_unsupported, Map.get(node, :name) || "a node"}}
+    else
+      _ -> :ok
+    end
+  end
+
+  defp fresh_reference_dispatch?(%Issue{id: id}, opts) do
+    Keyword.get(opts, :resume) != true and Keyword.get(opts, :review) != true and
+      Archeto.Worker.ReviewGate.base_task_id(id) == id
+  end
+
+  # The pins are the ticket's: reviewers and fix rounds read them from there.
+  defp record_references(%Issue{} = task, opts) do
+    if fresh_reference_dispatch?(task, opts),
+      do: RunReferences.record(task.id, Keyword.get(opts, :reference_mounts, [])),
+      else: :ok
   end
 
   # bd-6omte4: a dispatch that went ahead supersedes whatever the quota gate
@@ -2138,7 +2203,16 @@ defmodule Archeto.Worker.Dispatch do
     do: :busy
 
   def refusal_kind(reason)
-      when reason in [:no_repo_configured, :repo_not_found, :ambiguous_repo, :repo_unknown],
+      when reason in [
+             :no_repo_configured,
+             :repo_not_found,
+             :ambiguous_repo,
+             :repo_unknown,
+             :reference_repo_unknown,
+             :reference_path_missing,
+             :reference_unsafe_path,
+             :reference_too_large
+           ],
       do: :invalid
 
   def refusal_kind(reason)
@@ -2160,12 +2234,15 @@ defmodule Archeto.Worker.Dispatch do
              :cli_version,
              :capability_missing,
              :below_floor,
-             :slot_cap_full
+             :slot_cap_full,
+             :ambiguous_reference,
+             :reference_remote_unsupported
            ],
       do: :conflict
 
   # The registry or the repo's origin failed the image publish: an upstream failure.
   def refusal_kind(:image_publish_failed), do: :bad_gateway
+  def refusal_kind(:reference_fetch_failed), do: :bad_gateway
 
   def refusal_kind(_reason), do: :internal
 
@@ -4266,6 +4343,7 @@ defmodule Archeto.Worker.Dispatch do
     # bd-4p1vui: a Worker built to adopt a run a node kept across a restart
     # (`adopt/2`) takes that run's row over instead of creating one.
     base = put_if_present(base, :adopt, Keyword.get(opts, :adopt))
+    base = put_reference_refs(base, Keyword.get(opts, :reference_mounts, []))
 
     case worktree_path && resolve_repo_path(task, Keyword.get(opts, :repo)) do
       repo_path when is_binary(repo_path) ->
@@ -4331,6 +4409,11 @@ defmodule Archeto.Worker.Dispatch do
         base
     end
   end
+
+  defp put_reference_refs(meta, []), do: meta
+
+  defp put_reference_refs(meta, mounts),
+    do: Map.put(meta, :reference_refs, ReferenceMounts.refs(mounts))
 
   defp put_if_present(map, _key, nil), do: map
   defp put_if_present(map, _key, ""), do: map
@@ -4625,9 +4708,12 @@ defmodule Archeto.Worker.Dispatch do
   defp git_layout(%Issue{} = task, opts),
     do: task |> load_workspace() |> dispatch_policy(opts) |> GitLayout.for_policy()
 
-  defp resolve_repo_path(_task, nil), do: nil
+  # The one lookup of a `repo_paths` key to its local checkout; reference repos
+  # resolve through it too (bd-6hu632).
+  @doc false
+  def resolve_repo_path(_task, nil), do: nil
 
-  defp resolve_repo_path(%Issue{workspace_id: ws_id}, repo) when is_binary(repo) do
+  def resolve_repo_path(%Issue{workspace_id: ws_id}, repo) when is_binary(repo) do
     workspace_repo_path(ws_id, repo) || application_repo_path(repo) ||
       slug_repo_path(ws_id, repo)
   end
@@ -5108,7 +5194,7 @@ defmodule Archeto.Worker.Dispatch do
         # reviews) still need a real cwd for the agent port. `resolve_agent_cwd/3`
         # owns that fallback — and, since bd-9r1tta, owns making sure it isn't a
         # stale one.
-        case resolve_agent_cwd(task, worktree_path, opts) do
+        case resolve_agent_cwd(task, worktree_path, opts) |> with_reference_mounts(task) do
           {:error, reason} ->
             {:error, reason}
 
@@ -5192,6 +5278,20 @@ defmodule Archeto.Worker.Dispatch do
         end
     end
   end
+
+  # bd-6hu632: write the run's reference trees under its worker's scope.
+  defp with_reference_mounts({:ok, path, opts}, task) do
+    case RunReferences.build(task, task.id, Keyword.get(opts, :reference_mounts, [])) do
+      {:ok, mounts} ->
+        {:ok, path, Keyword.put(opts, :reference_mounts, mounts)}
+
+      {:error, reason} ->
+        Checkout.teardown(review_checkout_path(opts))
+        {:error, reason}
+    end
+  end
+
+  defp with_reference_mounts(error, _task), do: error
 
   # Where the token-bearing MCP config may be written: the branch worktree, or —
   # for a no-PR ticket with none — its isolated inspect checkout. Never the repo's
@@ -5671,7 +5771,11 @@ defmodule Archeto.Worker.Dispatch do
             base_policy =
               effective_base_policy(base_policy, raw_policy, initial_type, choice, opts)
 
-            policy = guardrail_floor(base_policy, workspace, choice, opts)
+            policy =
+              base_policy
+              |> guardrail_floor(workspace, choice, opts)
+              |> RunReferences.apply_policy(Keyword.get(opts, :reference_mounts, []))
+
             adapter = Agents.for_type(choice.type)
 
             # bd-ld8qde (G14): what this (provider, model) subject is given of the

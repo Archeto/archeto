@@ -271,6 +271,27 @@ defmodule Archeto.Agents.GeminiTest do
       refute "--dangerously-skip-permissions" in command
     end
 
+    test "reference mounts are bound read-only and never added with --add-dir (bd-6hu632)", %{
+      base: base,
+      worktree: worktree
+    } do
+      mount = Path.join(base, "refs/0-specs")
+      File.mkdir_p!(mount)
+      strict = %{policy(:strict) | reference_paths: [mount]}
+
+      assert {:ok, argv} = default_argv("p", security: strict, worktree_path: worktree)
+
+      {jail, command} = jail_and_command(argv)
+      assert ["--ro-bind", mount, mount] in Enum.chunk_every(jail, 3, 1)
+      refute "--add-dir" in command
+
+      %{"permissions" => %{"allow" => allow}} =
+        [worktree_path: worktree] |> ConfigDir.settings_path() |> File.read!() |> Jason.decode!()
+
+      assert "read_file(#{mount})" in allow
+      refute Enum.any?(allow, &String.starts_with?(&1, "write_file(#{mount}"))
+    end
+
     # bd-8oqkj2: the posture (`toolPermission` + `permissions.deny`) is a file in
     # the writable agy HOME; only the file is read-only, because agy writes other
     # files beside it (`cache/onboarding.json`).

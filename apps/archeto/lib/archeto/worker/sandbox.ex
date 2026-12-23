@@ -124,7 +124,15 @@ defmodule Archeto.Worker.Sandbox do
   @spec wrap(SecurityPolicy.t(), [String.t()], keyword()) ::
           {:ok, [String.t()]} | {:error, term()}
   def wrap(%SecurityPolicy{} = policy, command, opts) when is_list(command) and is_list(opts),
-    do: with({:ok, mod} <- module(policy), do: mod.wrap(command, opts))
+    do: with({:ok, mod} <- module(policy), do: mod.wrap(command, with_references(opts, policy)))
+
+  # bd-6hu632: the run's reference mounts are bound read-only, after every
+  # writable bind, so `sandbox.writable_paths` cannot re-open them. A mount that
+  # is missing makes the backend refuse to start.
+  defp with_references(opts, %SecurityPolicy{reference_paths: []}), do: opts
+
+  defp with_references(opts, %SecurityPolicy{reference_paths: paths}),
+    do: Keyword.update(opts, :readonly_paths, paths, &(&1 ++ paths))
 
   @doc """
   Tear down a run `wrap/3` set up under `policy`. A backend that was refused

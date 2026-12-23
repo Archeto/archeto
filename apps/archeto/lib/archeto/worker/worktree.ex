@@ -1384,6 +1384,83 @@ defmodule Archeto.Worker.Worktree do
   end
 
   @doc """
+  Fetch `ref` for a read-only reference (bd-6hu632) into the checkout at `path`
+  and return the commit it names. Uses the server's own git environment, so a
+  private `origin` authenticates as any other dispatch fetch does.
+
+  `ref` is a full commit SHA, a branch (`main` or `origin/main`) or a tag
+  (`v1` or `refs/tags/v1`). A ref the forge does not have is an error: a stale
+  local ref is never used.
+  """
+  @spec fetch_reference(path(), String.t()) ::
+          {:ok, String.t()} | {:error, {:fetch_failed, String.t()}}
+  def fetch_reference(path, ref) when is_binary(path) and is_binary(ref) do
+    cond do
+      Regex.match?(~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/, ref) -> fetch_commit(path, ref)
+      String.starts_with?(ref, "refs/tags/") -> fetch_tag(path, strip(ref, "refs/tags/"))
+      String.starts_with?(ref, "refs/heads/") -> fetch_branch(path, strip(ref, "refs/heads/"))
+      String.starts_with?(ref, "origin/") -> fetch_branch(path, strip(ref, "origin/"))
+      true -> fetch_branch_or_tag(path, ref)
+    end
+  end
+
+  defp strip(ref, prefix), do: String.replace_prefix(ref, prefix, "")
+
+  # A full SHA names one immutable commit, so a copy already here needs no fetch.
+  defp fetch_commit(path, sha) do
+    case peel(path, sha) do
+      {:ok, ^sha} ->
+        {:ok, sha}
+
+      _ ->
+        with :ok <- reference_fetch(path, sha), do: peel(path, sha)
+    end
+  end
+
+  defp fetch_branch(path, branch) do
+    tracking = "refs/remotes/origin/" <> branch
+
+    with :ok <- reference_fetch(path, "+refs/heads/#{branch}:#{tracking}"),
+         do: peel(path, tracking)
+  end
+
+  defp fetch_tag(path, tag) do
+    local = "refs/arbiter/reference-tags/" <> tag
+
+    with :ok <- reference_fetch(path, "+refs/tags/#{tag}:#{local}"),
+         do: peel(path, local)
+  end
+
+  defp fetch_branch_or_tag(path, ref) do
+    with {:error, {:fetch_failed, message}} = branch_error <- fetch_branch(path, ref) do
+      if message =~ "couldn't find remote ref" do
+        with {:error, _} <- fetch_tag(path, ref), do: branch_error
+      else
+        branch_error
+      end
+    end
+  end
+
+  defp reference_fetch(path, refspec) do
+    case run_git(["fetch", "--no-tags", "origin", refspec],
+           cd: path,
+           env: [{"GIT_TERMINAL_PROMPT", "0"}]
+         ) do
+      {:ok, _} -> :ok
+      {:error, {:git_failed, msg}} -> {:error, {:fetch_failed, msg}}
+    end
+  end
+
+  defp peel(path, rev) do
+    case run_git(["rev-parse", "--verify", "--quiet", "--end-of-options", rev <> "^{commit}"],
+           cd: path
+         ) do
+      {:ok, out} -> {:ok, String.trim(out)}
+      {:error, _} -> {:error, {:fetch_failed, "#{rev} is not a commit after the fetch"}}
+    end
+  end
+
+  @doc """
   Bring the local `branch` of the checkout at `path` to `remote_sha` when it is
   behind it, never discarding a commit (bd-bg87oz):
 

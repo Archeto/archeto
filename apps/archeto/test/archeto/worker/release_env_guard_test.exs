@@ -66,6 +66,9 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
   # way to tie a given occurrence to the scrub, so instead adding one forces
   # this number to change, and with it a fresh look at the new call.
   @port_open_allowlist %{
+    # bd-6hu632: `git cat-file --batch`, streaming blobs into reference mounts,
+    # env via `ReleaseEnv.port_env/1`.
+    "apps/archeto/lib/archeto/nodes/checkout/git.ex" => 1,
     "apps/archeto/lib/archeto/worker/claude_session.ex" => 1,
     "apps/archeto/lib/archeto/agents/preflight.ex" => 1,
     # bd-a2zrh0: the Claude control-channel probe (`initialize` / `get_usage`),
@@ -186,6 +189,8 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # RW11: the one place checkout sync spawns `git` (seed bundles, the quarantine
     # ingest, the node's snapshot): git only, hooks and user config disabled.
     "apps/archeto/lib/archeto/nodes/checkout/git.ex" => :pure_tool,
+    # bd-6hu632: the reference mount sweeper's `kill -0` owner check; nothing else.
+    "apps/archeto/lib/archeto/worker/reference_mounts.ex" => :pure_tool,
     # bd-cfktou: reads the worktree's git remotes with `git config`; nothing else.
     "apps/archeto/lib/archeto/worker/egress/jail_run.ex" => :pure_tool,
     # bd-46xndf: the doctor's rootless-podman readiness probes via `ReleaseEnv.cmd/3`.

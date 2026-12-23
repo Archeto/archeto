@@ -73,6 +73,8 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
   alias Archeto.Worker.GitCredential
   alias Archeto.Worker.GitLayout
   alias Archeto.Worker.PassPlacement
+  alias Archeto.Worker.ReferenceMounts
+  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.TargetBranch
   alias Archeto.Worker.Worktree
@@ -241,6 +243,7 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
              context.workspace || maybe_load_workspace(task.workspace_id)
            ),
          {:ok, node} <- place_pass(task, context, provider, args),
+         :ok <- RunReferences.ensure_local(task.id, node),
          {:ok, node} <- ensure_node_image(node, task, context, args),
          :ok <- host_fetch(context, host_git?(context, provider)),
          {:ok, worktree_path} <- create_worktree(context, node, provider),
@@ -695,6 +698,8 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
     # bd-8ikgoc: the node placement chose, so the registry counts the run there.
     meta = if node, do: Map.put(meta, :placed_node_id, node.id), else: meta
 
+    meta = RunReferences.put_meta(meta, task.id)
+
     # bd-741sid: an ordinary run on the ticket, registered under its id.
     opts = [
       task_id: task.id,
@@ -812,20 +817,25 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
   def session_opts(worker_pid, worktree_path, context, args, provider, node, extra) do
     mcp_opts = Keyword.get(extra, :mcp_opts, [])
 
-    ([
-       owner: worker_pid,
-       worktree_path: worktree_path,
-       git_credential: Keyword.get(extra, :git_credential)
-     ] ++
-       Keyword.take(mcp_opts, [:arb_token]) ++
-       container_opts(context, provider) ++ node_opts(node, context))
-    |> command_opts(
-      Map.put(context, :host_git, host_git?(context, provider)),
-      args,
-      worktree_path,
-      provider,
-      mcp_opts
-    )
+    with {:ok, references} <- pass_references(context) do
+      ([
+         owner: worker_pid,
+         worktree_path: worktree_path,
+         git_credential: Keyword.get(extra, :git_credential)
+       ] ++
+         Keyword.take(mcp_opts, [:arb_token]) ++
+         container_opts(context, provider) ++ node_opts(node, context))
+      |> RunReferences.apply_opts(references)
+      |> command_opts(
+        context
+        |> Map.put(:host_git, host_git?(context, provider))
+        |> Map.put(:references, references),
+        args,
+        worktree_path,
+        provider,
+        mcp_opts
+      )
+    end
   end
 
   # bd-bg87oz: `ClaudeSession` hands the run to `Executor.Node` when the opts name a `:node`.
@@ -882,7 +892,7 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
          opts
          |> Keyword.put(:command, cmd)
          |> Keyword.put(:provider, Atom.to_string(provider))
-         |> Keyword.put(:prompt, prompt_for(context))}
+         |> Keyword.put(:prompt, pass_prompt(context))}
 
       _ ->
         if context.workspace do
@@ -890,10 +900,14 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
         end
 
         adapter = Agents.for_type(provider)
-        prompt = prompt_for(context)
+        prompt = pass_prompt(context)
 
         agent_opts = agent_opts(opts, context, worktree_path, mcp_opts)
-        argv_opts = pass_argv_security(agent_opts, context, provider)
+
+        argv_opts =
+          agent_opts
+          |> pass_argv_security(context, provider)
+          |> RunReferences.apply_opts(Map.get(context, :references, []))
 
         case adapter.default_argv(prompt, argv_opts) do
           {:ok, argv} ->
@@ -924,6 +938,16 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
       Keyword.put(agent_opts, :security, policy)
     end
   end
+
+  # bd-6hu632: the commits the implementer's dispatch pinned, built under the
+  # pass's registry key (the ticket id), whose worker removes them when it ends.
+  defp pass_references(%{task: %{id: task_id}}),
+    do: RunReferences.prepare_pinned(task_id, task_id)
+
+  defp pass_prompt(context),
+    do:
+      prompt_for(context) <>
+        ReferenceMounts.prompt_section(Map.get(context, :references, []))
 
   defp safe_spawn_env(adapter, agent_opts) do
     if function_exported?(adapter, :spawn_env, 1) do

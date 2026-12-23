@@ -33,6 +33,7 @@ defmodule ArchetoWeb.Api.IssueJSON do
     |> Map.put(:spend, Map.get(assigns, :spend))
     |> Map.put(:epic_rollup, epic_rollup)
     |> Map.put(:dependencies, rendered_deps)
+    |> Map.merge(Archeto.Tasks.ReferenceRepos.payload(issue))
     |> put_lifecycle(Map.get(assigns, :lifecycle))
     # ES4: `priority` is the own priority; these say what the ticket is
     # scheduled as (`Archeto.Tasks.EffectivePriority.fields/1`).

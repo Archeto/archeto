@@ -60,6 +60,23 @@ defmodule Archeto.Worker.WorktreeSweeperTest do
     assert File.exists?(Path.join(ctx.db, ".s.PGSQL.5432.lock"))
   end
 
+  # bd-6hu632: reference mounts live under `<root>/_refs/<pass>`; a crash leaves
+  # them behind, read-only.
+  test "sweep_once removes abandoned reference mounts once they are old enough", ctx do
+    scope = Path.join(ctx.root, "_refs/bd-crashed")
+    mount = Path.join(scope, "0-specs")
+    File.mkdir_p!(mount)
+    File.write!(Path.join(mount, "spec.md"), "spec\n")
+    File.chmod!(mount, 0o555)
+    on_exit(fn -> File.chmod(mount, 0o755) end)
+
+    assert %{references: []} = WorktreeSweeper.sweep_once(min_age_ms: 3_600_000)
+    assert File.exists?(mount)
+
+    assert %{references: [^scope]} = WorktreeSweeper.sweep_once(min_age_ms: 0)
+    refute File.exists?(scope)
+  end
+
   test "sweep_once honours min_age_ms", ctx do
     assert %{removed: []} = WorktreeSweeper.sweep_once(min_age_ms: 3_600_000)
     assert File.dir?(ctx.orphan)

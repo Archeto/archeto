@@ -17,6 +17,7 @@ defmodule Archeto.MCP.Tools.Worker do
   alias Archeto.Worker
   alias Archeto.Worker.Dispatch
   alias Archeto.Worker.Dispatch.Params
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.ReviewGate
   alias Archeto.Workers.Current
   alias Archeto.Workers.Runs
@@ -676,7 +677,8 @@ defmodule Archeto.MCP.Tools.Worker do
   defp dispatch_error_message({:cli_version, _provider, phrase}),
     do: "#{phrase} — dispatch refused; it will go through once the CLI is upgraded"
 
-  defp dispatch_error_message(other), do: "dispatch failed: #{inspect(other)}"
+  defp dispatch_error_message(other),
+    do: ReferenceMounts.error_message(other) || "dispatch failed: #{inspect(other)}"
 
   # bd-8lq2g7: `{:worker_active, …}` is rendered from the /2 arity so the message
   # can name the parked worker and its subordinate passes, rather than issuing

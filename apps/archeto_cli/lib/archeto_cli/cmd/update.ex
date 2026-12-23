@@ -56,6 +56,7 @@ defmodule ArchetoCli.Cmd.Update do
                       [--require-provider P | --exclude-provider P |
                        --clear-provider-constraint]
                       [--permission P] [--remove-permission P]
+                      [--ref-repo <repo>@<ref> ... | --clear-ref-repos]
                       [--resume-review] [--json]
 
   Every flag maps one-to-one onto a field MCP `ticket_update` and
@@ -131,6 +132,10 @@ defmodule ArchetoCli.Cmd.Update do
   until the operator grants it; removing `phi_data` is operator-only.
   Coordinator/operator only.
 
+  `--ref-repo <repo>@<ref>` (bd-6hu632, repeatable) REPLACES the repos the
+  ticket's runs get read-only; `--clear-ref-repos` empties the list.
+  Coordinator/operator only.
+
   `--resume-review` clears a ReviewPatrol engagement's per-engagement circuit
   breaker (bd-1atwts), letting the engagement post again after a coordinator
   has adjudicated a review loop. It calls the typed
@@ -170,7 +175,7 @@ defmodule ArchetoCli.Cmd.Update do
   alias ArchetoCli.{AcceptanceFlags, ArgParser, Bulk}
   alias ArchetoCli.{Client, Cmd.Doctor, Cmd.Migrate, Cmd.Restart, Cmd.Start, Output}
   alias ArchetoCli.Cmd.Update.{Formatter, Git}
-  alias ArchetoCli.{PermissionFlags, ProviderConstraintFlags}
+  alias ArchetoCli.{PermissionFlags, ProviderConstraintFlags, ReferenceRepoFlags}
 
   # The branch `arb update` fast-forwards. Matches the repo's integration
   # branch (`main`); a deploy is always a pull of merged work into it.
@@ -212,7 +217,8 @@ defmodule ArchetoCli.Cmd.Update do
   # bd-13pqcp: `--require-provider` / `--exclude-provider` / `--clear-provider-constraint`.
   @all_edit_switches @edit_switches ++
                        AcceptanceFlags.switches() ++
-                       ProviderConstraintFlags.switches() ++ PermissionFlags.switches()
+                       ProviderConstraintFlags.switches() ++
+                       PermissionFlags.switches() ++ ReferenceRepoFlags.switches()
 
   @doc "Every edit switch `arb ticket update` takes (read by the field-exposure guard test)."
   @spec edit_switches() :: keyword()
@@ -418,6 +424,7 @@ defmodule ArchetoCli.Cmd.Update do
       |> put_bool_if("verify_after_deploy", opts[:verify_after_deploy])
       |> Map.merge(ProviderConstraintFlags.payload(opts))
       |> Map.merge(PermissionFlags.update_payload(opts))
+      |> Map.merge(ReferenceRepoFlags.payload(opts))
 
     resume? = opts[:resume_review] == true
 

@@ -297,6 +297,20 @@ defmodule Archeto.Agents.ClaudeTest do
       refute "--permission-mode" in argv
     end
 
+    test "reference mounts are file access and a deny rule, never --add-dir (bd-6hu632)" do
+      mount = "/srv/worktrees/_refs/bd-1/0-specs"
+      policy = %{Archeto.Agents.SecurityPolicy.base() | reference_paths: [mount]}
+
+      assert {:ok, argv} = Claude.default_argv("the prompt", security: policy)
+
+      refute "--add-dir" in argv
+      index = Enum.find_index(argv, &(&1 == "--settings"))
+      %{"permissions" => permissions} = argv |> Enum.at(index + 1) |> Jason.decode!()
+
+      assert permissions["additionalDirectories"] == [mount]
+      assert "Edit(/#{mount}/**)" in permissions["deny"]
+    end
+
     # -- bd-7e8ezw: the injected MCP config is passed explicitly ------------
     #
     # Claude Code applies the MAIN checkout's `.claude/settings.local.json` to

@@ -48,6 +48,9 @@ defmodule Archeto.Tasks.IssueSerializer do
       # bd-54m4vv: the declared permissions (canonical, sorted). A `requested`
       # one is carried but not in force — see `Archeto.Tasks.Permissions`.
       permissions: issue.permissions || [],
+      # bd-6hu632: the ticket's own entries; inherited ones are on the
+      # single-ticket read (`effective_reference_repos`).
+      reference_repos: issue.reference_repos || [],
       awaiting_verification_at: iso(issue.awaiting_verification_at),
       verification_outcome: str(issue.verification_outcome),
       verification_evidence: issue.verification_evidence,

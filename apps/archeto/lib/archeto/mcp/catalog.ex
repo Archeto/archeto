@@ -178,6 +178,23 @@ defmodule Archeto.MCP.Catalog do
                      ~s/"ok" | "refused" | "not_found", reason?, ticket?}], counts: {total, ok, refused, / <>
                      "not_found}}` in input order — `ticket` is the single-id reply, `reason` explains a " <>
                      "refusal. The single-id form is unchanged."
+  # bd-6hu632: `reference_repos` on `ticket_create` / `ticket_update`.
+  @reference_repos_schema %{
+    "type" => "array",
+    "description" =>
+      "Repos the ticket's runs get read-only, pinned at dispatch: `[{repo, ref}]`, where " <>
+        "`repo` is a configured `repo_paths` key and `ref` a branch, tag or full commit SHA. " <>
+        "REPLACES the list; `[]` clears it. An epic's entries are inherited by its children " <>
+        "(see `effective_reference_repos` on `ticket_show`). A worker cannot set them; a " <>
+        "refine session sets them on the children in its subtree only.",
+    "items" => %{
+      "type" => "object",
+      "properties" => %{"repo" => %{"type" => "string"}, "ref" => %{"type" => "string"}},
+      "required" => ["repo", "ref"],
+      "additionalProperties" => false
+    }
+  }
+
   @bulk_ids_schema %{
     "type" => "array",
     "items" => %{"type" => "string"},
@@ -244,7 +261,9 @@ defmodule Archeto.MCP.Catalog do
           "reason, cause, since, note} or null) and `close_reason`. `priority` is the own " <>
           "priority; `effective_priority` is what the ticket is scheduled as (an epic " <>
           "floor can lift it), `priority_via` the epic supplying that floor (or null) and " <>
-          "`priority_lift` `applied` | `capped` | null. A worker reads its " <>
+          "`priority_lift` `applied` | `capped` | null. `effective_reference_repos` is what " <>
+          "a dispatch would mount (own entries, then inherited ones, each with `source`); " <>
+          "`reference_repos_error` says why it could not. A worker reads its " <>
           "own ticket (the `id` argument may be omitted); a coordinator must pass the `id`. " <>
           "Pass `full: true` to include review fields (notes, qa_notes, deployment_notes, " <>
           "pr_body, pr_ref, tracker_ref, target_branch, repo, auto_close, " <>
@@ -683,6 +702,7 @@ defmodule Archeto.MCP.Catalog do
                 "prompt. No assignment check, no write-back."
           },
           "target_branch" => %{"type" => "string"},
+          "reference_repos" => @reference_repos_schema,
           "repo" => %{
             "type" => "string",
             "description" =>
@@ -891,6 +911,7 @@ defmodule Archeto.MCP.Catalog do
           "tracker_context_ref" => %{"type" => "string"},
           "pr_ref" => %{"type" => "string"},
           "target_branch" => %{"type" => "string"},
+          "reference_repos" => @reference_repos_schema,
           "repo" => %{
             "type" => "string",
             "description" =>

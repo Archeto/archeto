@@ -337,6 +337,12 @@ defmodule ArchetoCli.Cmd.Worker do
     if run["cli_set"], do: IO.puts("CLI set:    #{run["cli_set"]}")
     if run["image_fallback"], do: IO.puts("Fallback:   #{run["image_fallback"]}")
     if run["harness_version"], do: IO.puts("Harness:    #{run["harness_version"]}")
+    Enum.each(run["reference_refs"] || [], &emit_reference/1)
+  end
+
+  # bd-6hu632: the commit each read-only reference mount was built from.
+  defp emit_reference(ref) do
+    IO.puts("Reference:  #{ref["repo"]}@#{ref["ref"]} (#{String.slice(ref["sha"] || "", 0, 12)})")
   end
 
   defp emit_show(snap, :json), do: IO.puts(Jason.encode!(snap))

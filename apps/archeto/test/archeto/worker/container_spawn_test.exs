@@ -139,6 +139,21 @@ defmodule Archeto.Worker.ContainerSpawnTest do
     end
   end
 
+  describe "prepare/1 reference mounts (bd-6hu632)" do
+    test "are read-only binds at the same path", ctx do
+      mount = Path.join(ctx.dir, "_refs/bd-1/0-specs")
+      File.mkdir_p!(mount)
+      policy = %{podman_policy() | reference_paths: [mount]}
+
+      assert {:ok, request} = ContainerSpawn.prepare(Keyword.put(ctx.opts, :policy, policy))
+
+      assert mount in request.mounts[:readonly_paths]
+      assert {:ok, %{sandbox: _} = port_args} = {:ok, port_args(ctx, request)}
+      assert {:ok, wrapped} = ContainerSpawn.wrap_port(port_args)
+      assert "#{mount}:#{mount}:ro" in mounts(wrapped.argv)
+    end
+  end
+
   describe "prepare/1 takes the published image (SI-L, bd-4cq0qt)" do
     @digest String.duplicate("9", 64)
     @published "registry.example.com/arbiter/vstim/worker@sha256:" <> @digest

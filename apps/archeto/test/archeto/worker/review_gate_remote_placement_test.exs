@@ -193,21 +193,6 @@ defmodule Archeto.Worker.ReviewGateRemotePlacementTest do
 
     defp starts(counter), do: Agent.get(counter, & &1)
 
-    defp escalations(rig, ctx) do
-      "admiral"
-      |> Archeto.Messages.Message.inbox(workspace_id: ctx.ws.id)
-      |> Enum.filter(&(&1.directive_ref == rig.task.id))
-    end
-
-    # The reviewer runs this gate's passes register: ids of the form `<task>#...`.
-    defp reviewer_runs(rig) do
-      prefix = rig.task.id <> "#"
-
-      Run
-      |> Ash.read!()
-      |> Enum.filter(&String.starts_with?(&1.task_id, prefix))
-    end
-
     test "an unschedulable refusal is held and retried; the review runs once capacity exists",
          ctx do
       ctx = Map.put(ctx, :ws, workspace!("prefer_remote"))
@@ -488,6 +473,45 @@ defmodule Archeto.Worker.ReviewGateRemotePlacementTest do
     end
   end
 
+  describe "a ticket with reference repos (bd-6hu632)" do
+    test "a reviewer that would run on a node is refused, not run without them", ctx do
+      ctx = Map.put(ctx, :ws, workspace!("prefer_remote"))
+      rig = rig(ctx, "feature/rp-ref-1")
+      pin_reference!(ctx, rig)
+
+      gate =
+        start_gate(rig, ctx,
+          command: [@probe, ctx.log],
+          placement_opts: placement([node_row("a")])
+        )
+
+      assert_gate_reports(gate, rig)
+
+      assert passes(ctx) == 0
+      assert Ash.get!(Issue, rig.task.id).attention_cause == :reviewer_failed
+      assert [escalation] = escalations(rig, ctx)
+      assert escalation.body =~ "reference_remote_unsupported"
+    end
+
+    test "a reviewer on the primary records the pins on its run", ctx do
+      ctx = Map.put(ctx, :ws, workspace!("prefer_remote"))
+      rig = rig(ctx, "feature/rp-ref-2")
+      sha = pin_reference!(ctx, rig)
+
+      gate =
+        start_gate(rig, ctx,
+          command: [@probe, ctx.log],
+          placement_opts: placement([node_row("a", live: 2, max: 2)])
+        )
+
+      assert_gate_reports(gate, rig)
+
+      assert passes(ctx) == 1
+      assert [run] = reviewer_runs(rig)
+      assert [%{"repo" => "specs", "sha" => ^sha}] = run.reference_refs
+    end
+  end
+
   # ---- helpers -----------------------------------------------------------------
 
   defp assert_gate_reports(gate, _rig) do
@@ -547,6 +571,38 @@ defmodule Archeto.Worker.ReviewGateRemotePlacementTest do
 
   defp git(args, repo), do: System.cmd("git", ["-C", repo | args], stderr_to_stdout: true)
   defp git!(args, repo), do: {_, 0} = git(args, repo)
+
+  # A `specs` repo next to the task's, referenced by the ticket and pinned the
+  # way a fresh dispatch leaves it.
+  defp pin_reference!(ctx, rig) do
+    %{clone: clone} = Archeto.Test.GitFixture.origin_and_clone(%{"plan.md" => "plan\n"})
+    put_app_env(:archeto, :repo_paths, %{"trib/repo" => ctx.repo, "specs" => clone})
+
+    task =
+      Ash.update!(Ash.get!(Issue, rig.task.id), %{
+        reference_repos: [%{"repo" => "specs", "ref" => "main"}]
+      })
+
+    {:ok, mounts} = Archeto.Worker.RunReferences.resolve(task)
+    :ok = Archeto.Worker.RunReferences.record(task.id, mounts)
+    [%{sha: sha}] = mounts
+    sha
+  end
+
+  defp escalations(rig, ctx) do
+    "admiral"
+    |> Archeto.Messages.Message.inbox(workspace_id: ctx.ws.id)
+    |> Enum.filter(&(&1.directive_ref == rig.task.id))
+  end
+
+  # The reviewer runs this gate's passes register: ids of the form `<task>#...`.
+  defp reviewer_runs(rig) do
+    prefix = rig.task.id <> "#"
+
+    Run
+    |> Ash.read!()
+    |> Enum.filter(&String.starts_with?(&1.task_id, prefix))
+  end
 
   defp init_repo(dir) do
     repo = Path.join(dir, "repo")

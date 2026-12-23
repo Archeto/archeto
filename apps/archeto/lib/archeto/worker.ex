@@ -1765,7 +1765,8 @@ defmodule Archeto.Worker do
       role: role_tag_to_role(role_tag),
       provider: provider,
       provider_fallback: provider_fallback,
-      resume_fallback: resume_fallback
+      resume_fallback: resume_fallback,
+      reference_refs: reference_refs_from_meta(state.meta)
     }
 
     # bd-40pzpj: what provider routing chose, and why — absent unless the
@@ -1787,6 +1788,16 @@ defmodule Archeto.Worker do
       log_run_warning("create", state.task_id, e)
       state
   end
+
+  defp reference_refs_from_meta(%{reference_refs: [_ | _] = refs}), do: refs
+  defp reference_refs_from_meta(_meta), do: nil
+
+  # bd-6hu632: the run's reference mounts go when the run does. A run that had
+  # none never touches the directory.
+  defp remove_reference_mounts(%State{meta: %{reference_refs: [_ | _]}} = state),
+    do: Archeto.Worker.ReferenceMounts.remove(state.registry_key || state.task_id)
+
+  defp remove_reference_mounts(_state), do: :ok
 
   # bd-4p1vui (§10.4.6 F12): the process adopting the run for this Worker
   # (`meta[:adopt][:adopter]`, `Dispatch.adopt/2`'s caller), watched until a session
@@ -1924,12 +1935,15 @@ defmodule Archeto.Worker do
   # nil — the original create failed, so there's nothing to update and the
   # warning was already logged at that time.
   defp record_run_finished(%State{run_id: nil} = state) do
+    remove_reference_mounts(state)
     Logger.debug("Worker.record_run_finished/1 skipped (no run_id) for task=#{state.task_id}")
 
     :ok
   end
 
   defp record_run_finished(%State{run_id: run_id} = state) do
+    remove_reference_mounts(state)
+
     # Extract the model from meta, checking both potential sources
     meta = state.meta || %{}
     model = Map.get(meta, :model)
@@ -11228,6 +11242,9 @@ defmodule Archeto.Worker do
     # event didn't land either — so even a session killed before printing
     # cost still leaves a row (tokens, no dollar figure) instead of nothing.
     flush_unterminated_sessions(state)
+
+    # bd-6hu632: after the agent is dead, so nothing is reading them.
+    remove_reference_mounts(state)
 
     # Explicitly unregister so callers that ask `whereis/1` immediately after
     # `GenServer.stop/1` see `nil` deterministically. Registry's own

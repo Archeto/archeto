@@ -19,6 +19,10 @@ defmodule Archeto.Worker.WorktreeSweeper do
   repo is left at their leaf (`PrivateClone.sweep_pins/2`), for the main repos
   the clones under the root name plus the `:repo_paths` app config.
 
+  Reference mounts (bd-6hu632, `<root>/_refs/<pass>`) are removed when their run
+  ends; the ones a crash left are removed here once no live worker owns them
+  (`Archeto.Worker.ReferenceMounts.sweep/2`).
+
   Filesystem only: it never reads or writes the database, so unlike the
   session reapers it is not gated on being the primary instance — a second
   instance sweeping the same root finds the same dead leaves, or none.
@@ -41,6 +45,7 @@ defmodule Archeto.Worker.WorktreeSweeper do
 
   alias Archeto.Tasks.RepoConfig
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.Worktree
 
   @default_interval_ms 60 * 60_000
@@ -49,7 +54,8 @@ defmodule Archeto.Worker.WorktreeSweeper do
   @type result :: %{
           removed: [Worktree.path()],
           failed: [{Worktree.path(), term()}],
-          unpinned: [String.t()]
+          unpinned: [String.t()],
+          references: [Worktree.path()]
         }
 
   @doc false
@@ -92,7 +98,11 @@ defmodule Archeto.Worker.WorktreeSweeper do
     end)
     |> then(&%{removed: Enum.reverse(&1.removed), failed: Enum.reverse(&1.failed)})
     |> Map.put(:unpinned, unpin(repos, root))
+    |> Map.put(:references, sweep_references(root, min_age_ms))
   end
+
+  defp sweep_references(root, min_age_ms),
+    do: ReferenceMounts.sweep(Path.join(root, "_refs"), min_age_ms: min_age_ms)
 
   defp pin_repos(root) do
     configured =
@@ -155,7 +165,7 @@ defmodule Archeto.Worker.WorktreeSweeper do
   rescue
     e ->
       Logger.warning("WorktreeSweeper: sweep failed: #{Exception.message(e)}")
-      %{removed: [], failed: [], unpinned: []}
+      %{removed: [], failed: [], unpinned: [], references: []}
   end
 
   defp schedule(ms), do: Process.send_after(self(), :sweep, ms)

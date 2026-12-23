@@ -64,6 +64,8 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
   alias Archeto.Worker.GitCredential
   alias Archeto.Worker.GitLayout
   alias Archeto.Worker.PassPlacement
+  alias Archeto.Worker.ReferenceMounts
+  alias Archeto.Worker.RunReferences
   alias Archeto.Worker.SeedPaths
   alias Archeto.Worker.Withholding
   alias Archeto.Worker.Worktree
@@ -257,6 +259,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
              context.workspace || maybe_load_workspace(task.workspace_id)
            ),
          {:ok, node} <- place_pass(task, context, provider, args),
+         :ok <- RunReferences.ensure_local(task.id, node),
          {:ok, node} <- ensure_node_image(node, task, context, args),
          {:ok, worktree_path} <- create_worktree(context, node, provider),
          {:ok, node, seed} <- seed_node(node, worktree_path, context),
@@ -595,6 +598,8 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
     # bd-4y9dno: the host push of a pass for a waiting MR skips CI.
     meta = if context.ci_skip, do: Map.put(meta, :ci_skip, context.ci_skip), else: meta
 
+    meta = RunReferences.put_meta(meta, task.id)
+
     # bd-741sid: registered under the ticket id, like every run on the ticket.
     opts = [
       task_id: task.id,
@@ -687,27 +692,29 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
           #
           # bd-9cygoo (G16): the pass pushes, so it needs a repo-scoped git
           # credential (or an explicit legacy opt-in) like any other implementer.
-          case GitCredential.plan(context.workspace, context.repo,
-                 role: :implementer,
-                 guarded?: Archeto.Guardrails.guarded?() or projection.guarded?,
-                 host_pushes?: container_pass?(context, provider)
-               ) do
-            {:ok, git_credential} ->
-              session_opts =
-                ([
-                   owner: worker_pid,
-                   worktree_path: worktree_path,
-                   projection: projection,
-                   git_credential: git_credential
-                 ] ++
-                   Keyword.take(mcp_opts, [:arb_token]) ++
-                   container_opts(context, provider) ++ node_opts(node, context))
-                |> add_command_or_prompt(context, args, worktree_path, provider, mcp_opts)
-
-              session_opts
-
-            {:error, _reason} = error ->
-              error
+          with {:ok, git_credential} <-
+                 GitCredential.plan(context.workspace, context.repo,
+                   role: :implementer,
+                   guarded?: Archeto.Guardrails.guarded?() or projection.guarded?,
+                   host_pushes?: container_pass?(context, provider)
+                 ),
+               {:ok, references} <- pass_references(context) do
+            ([
+               owner: worker_pid,
+               worktree_path: worktree_path,
+               projection: projection,
+               git_credential: git_credential
+             ] ++
+               Keyword.take(mcp_opts, [:arb_token]) ++
+               container_opts(context, provider) ++ node_opts(node, context))
+            |> RunReferences.apply_opts(references)
+            |> add_command_or_prompt(
+              Map.put(context, :references, references),
+              args,
+              worktree_path,
+              provider,
+              mcp_opts
+            )
           end
         end
 
@@ -794,7 +801,7 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
          opts
          |> Keyword.put(:command, cmd)
          |> Keyword.put(:provider, Atom.to_string(provider))
-         |> Keyword.put(:prompt, prompt_for(context))}
+         |> Keyword.put(:prompt, pass_prompt(context))}
 
       _ ->
         if context.workspace do
@@ -802,10 +809,14 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
         end
 
         adapter = Agents.for_type(provider)
-        prompt = prompt_for(context)
+        prompt = pass_prompt(context)
 
         agent_opts = agent_opts(opts, context, worktree_path, mcp_opts)
-        argv_opts = pass_argv_security(agent_opts, context, provider)
+
+        argv_opts =
+          agent_opts
+          |> pass_argv_security(context, provider)
+          |> RunReferences.apply_opts(Map.get(context, :references, []))
 
         case adapter.default_argv(prompt, argv_opts) do
           {:ok, argv} ->
@@ -836,6 +847,16 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
       Keyword.put(agent_opts, :security, policy)
     end
   end
+
+  # bd-6hu632: the commits the implementer's dispatch pinned, built under the
+  # pass's registry key (the ticket id), whose worker removes them when it ends.
+  defp pass_references(%{task: %{id: task_id}}),
+    do: RunReferences.prepare_pinned(task_id, task_id)
+
+  defp pass_prompt(context),
+    do:
+      prompt_for(context) <>
+        ReferenceMounts.prompt_section(Map.get(context, :references, []))
 
   defp safe_spawn_env(adapter, agent_opts) do
     if function_exported?(adapter, :spawn_env, 1) do

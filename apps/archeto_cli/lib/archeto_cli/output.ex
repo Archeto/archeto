@@ -222,6 +222,7 @@ defmodule ArchetoCli.Output do
         {"Difficulty", difficulty_label(issue["difficulty"])},
         {"Providers", provider_constraint_label(issue["provider_constraint"])},
         {"Permissions", permissions_label(issue)},
+        {"References", references_label(issue)},
         {"Estimate", estimate_label(issue["estimate"])},
         {"Spend", spend_label(issue["spend"])},
         {"Type", issue["issue_type"]},
@@ -415,6 +416,19 @@ defmodule ArchetoCli.Output do
     do: "exclude " <> Enum.join(list, ", ")
 
   defp provider_constraint_label(_), do: nil
+
+  # bd-6hu632: what a dispatch would mount, inherited entries named by their epic.
+  defp references_label(%{"reference_repos_error" => error}) when is_binary(error), do: error
+
+  defp references_label(%{"effective_reference_repos" => [_ | _] = entries}),
+    do: Enum.map_join(entries, ", ", &reference_entry/1)
+
+  defp references_label(_), do: nil
+
+  defp reference_entry(%{"repo" => repo, "ref" => ref, "epic_id" => epic}) when is_binary(epic),
+    do: "#{repo}@#{ref} (from #{epic})"
+
+  defp reference_entry(%{"repo" => repo, "ref" => ref}), do: "#{repo}@#{ref}"
 
   # bd-54m4vv: the permissions a ticket declares; an operator-grant one the
   # coordinator only requested is marked, since it gives no reach yet.

@@ -126,7 +126,8 @@ defmodule Archeto.Workers.Run do
         :harness_version,
         :image_ref,
         :image_fallback,
-        :cli_set
+        :cli_set,
+        :reference_refs
       ]
     end
 
@@ -404,6 +405,14 @@ defmodule Archeto.Workers.Run do
                     "run: a non-failure completion note (e.g. arb done fired with a " <>
                     "background task still RUNNING). Nil otherwise — check `outcome` to " <>
                     "tell which case applies."
+    end
+
+    attribute :reference_refs, {:array, :map} do
+      public? true
+
+      description "The read-only reference repos this run mounted (bd-6hu632): " <>
+                    "`name`, `repo`, `ref`, `sha`, `subpath`, `source` and `report` " <>
+                    "per mount. Nil when the run had none."
     end
 
     attribute :resumed_from_run_id, :uuid do

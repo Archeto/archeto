@@ -83,6 +83,7 @@ defmodule Archeto.Workers.Serializer do
       exit_status: Map.get(meta, :exit_status),
       exited_at: iso(Map.get(meta, :exited_at)),
       result: Map.get(meta, :result),
+      reference_refs: (run && run.reference_refs) || Map.get(meta, :reference_refs),
       # bd-8wdrql: what the pre-push recipe ran for this run, per attempt.
       pre_push_checks: pre_push_checks(Map.get(current, :run_id)),
       # bd-ap53dg: commits the preserved worktree holds that no remote has.
@@ -303,7 +304,9 @@ defmodule Archeto.Workers.Serializer do
       cli_set: r.cli_set,
       harness_version: r.harness_version,
       session_id: r.session_id,
-      resumed_from_run_id: r.resumed_from_run_id
+      resumed_from_run_id: r.resumed_from_run_id,
+      # bd-6hu632: the commits the run's reference mounts were built from.
+      reference_refs: r.reference_refs
     })
   end
 

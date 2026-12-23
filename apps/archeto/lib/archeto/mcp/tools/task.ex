@@ -27,6 +27,7 @@ defmodule Archeto.MCP.Tools.Task do
   alias Archeto.Tasks.Lifecycle.Projection
   alias Archeto.Tasks.Permissions
   alias Archeto.Tasks.Rank
+  alias Archeto.Tasks.ReferenceRepos
   alias Archeto.Tasks.Verification
   alias Archeto.Tasks.WorkerFiling
   alias Archeto.Trackers.Sync
@@ -50,7 +51,7 @@ defmodule Archeto.MCP.Tools.Task do
   # `target_branch` / `pr_body` — a refine session shapes *what the work is*, not
   # who does it, where it lands, or whether it is done.
   @refine_writable_fields ~w(title description acceptance notes append_notes qa_notes deployment_notes
-                             issue_type difficulty priority repo verify_after_deploy)
+                             issue_type difficulty priority repo verify_after_deploy reference_repos)
 
   # bd-13pqcp: `provider_constraint` (where a ticket may run) is deliberately in
   # neither list above — not a worker's progress field, not a refine session's:
@@ -137,6 +138,9 @@ defmodule Archeto.MCP.Tools.Task do
         # ES4: `priority` stays the own priority; these say how the ticket is
         # actually scheduled when an epic floor lifts it.
         |> Map.merge(EffectivePriority.fields(issue))
+        # bd-6hu632: what a dispatch would mount, epic entries included.
+        |> Map.put(:reference_repos, issue.reference_repos || [])
+        |> Map.merge(ReferenceRepos.payload(issue))
 
       # Strip pr_body from coordinator full-view (bandwidth; coordinators don't
       # need the body they didn't write). Worker full-view retains it so the
@@ -569,6 +573,19 @@ defmodule Archeto.MCP.Tools.Task do
 
   defp refine_field_gate(%Scope{}, attrs), do: {:ok, attrs}
 
+  # bd-6hu632: a refine session sets `reference_repos` on the children in its
+  # subtree. Its own ticket's references are inherited by all of them.
+  defp refine_reference_gate(%Scope{tier: :refine, issue_id: id}, %{id: id}, %{
+         "reference_repos" => _
+       }) do
+    {:error,
+     {:unauthorized,
+      "a refine session may set reference_repos on the children in its subtree, " <>
+        "not on its own ticket #{id}"}}
+  end
+
+  defp refine_reference_gate(%Scope{}, _issue, _attrs), do: :ok
+
   # ---- task_update --------------------------------------------------------
 
   @doc """
@@ -595,7 +612,8 @@ defmodule Archeto.MCP.Tools.Task do
          {:ok, args} <- edit_permissions(issue, args),
          {:ok, attrs} <- Tools.collect_attrs(args, task_update_spec()),
          {:ok, attrs} <- reject_tool_markup(attrs),
-         {:ok, attrs} <- refine_field_gate(scope, attrs) do
+         {:ok, attrs} <- refine_field_gate(scope, attrs),
+         :ok <- refine_reference_gate(scope, issue, attrs) do
       case {map_size(attrs), assignee_warnings} do
         {0, []} ->
           {:error, {:invalid, "provide at least one field to update"}}
@@ -1334,6 +1352,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"verify_after_deploy", :boolean},
       {"provider_constraint", :map},
       {"permissions", :string_list},
+      {"reference_repos", :map_list},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},
@@ -1359,6 +1378,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"verify_after_deploy", :boolean},
       {"provider_constraint", :map},
       {"permissions", :string_list},
+      {"reference_repos", :map_list},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},

@@ -205,6 +205,22 @@ defmodule Archeto.Agents.CodexTest do
       assert "--" in rest
     end
 
+    test "a reference mount is never writable in Codex's sandbox (bd-6hu632)", %{tmp: tmp} do
+      _codex = stub_codex(tmp)
+      mount = Path.join(tmp, "refs/0-specs")
+
+      for mode <- [:auto, :strict] do
+        policy =
+          SecurityPolicy.merge(SecurityPolicy.base(), %{permissions: %{mode: mode}})
+          |> Map.put(:reference_paths, [mount])
+
+        assert {:ok, argv} = Codex.default_argv("p", security: policy, worktree_path: tmp)
+
+        refute "--add-dir" in argv
+        refute Enum.any?(argv, &String.contains?(&1, mount))
+      end
+    end
+
     test ":bypass security mode bypasses approvals and the sandbox", %{tmp: tmp} do
       _codex = stub_codex(tmp)
 

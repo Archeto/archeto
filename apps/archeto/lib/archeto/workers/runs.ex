@@ -83,7 +83,8 @@ defmodule Archeto.Workers.Runs do
     :image_ref,
     :image_fallback,
     :cli_set,
-    :harness_version
+    :harness_version,
+    :reference_refs
   ]
 
   @type filters :: %{
