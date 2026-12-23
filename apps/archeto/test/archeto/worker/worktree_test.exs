@@ -906,6 +906,33 @@ defmodule Archeto.Worker.WorktreeTest do
       assert File.stat!(hooks).inode == File.stat!(custom).inode
     end
 
+    # bd-v9ped4: a worker's env names its own push guard's hooks dir.
+    test "a core.hooksPath inherited through GIT_CONFIG_* is not the checkout's", %{
+      repo: repo,
+      tmp: tmp
+    } do
+      expected = Worktree.hooks_dir(repo)
+
+      pairs = [
+        {"GIT_CONFIG_COUNT", "1"},
+        {"GIT_CONFIG_KEY_0", "core.hooksPath"},
+        {"GIT_CONFIG_VALUE_0", Path.join(tmp, "outer-hooks")}
+      ]
+
+      prior = Enum.map(pairs, fn {key, _} -> {key, System.get_env(key)} end)
+
+      on_exit(fn ->
+        Enum.each(prior, fn
+          {key, nil} -> System.delete_env(key)
+          {key, value} -> System.put_env(key, value)
+        end)
+      end)
+
+      System.put_env(pairs)
+
+      assert Worktree.hooks_dir(repo) == expected
+    end
+
     test "nil for a path that does not exist, or no path", %{tmp: tmp} do
       assert Worktree.hooks_dir(Path.join(tmp, "missing")) == nil
       assert Worktree.hooks_dir(nil) == nil
