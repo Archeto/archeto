@@ -328,7 +328,12 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     "apps/archeto/lib/archeto/screenshots/capture/shooter/cdp.ex" => :scrubbed,
     # bd-5eegxz: capture work-dir cleanup. `chmod -R u+rwX` (through `ReleaseEnv.cmd/3`) makes a
     # read-only leftover tree (a deps cache copy) removable before `File.rm_rf`.
-    "apps/archeto/lib/archeto/screenshots/capture/workdir.ex" => :scrubbed
+    "apps/archeto/lib/archeto/screenshots/capture/workdir.ex" => :scrubbed,
+    # bd-3u5jb2: the epic pair's server-side fetch / check / push of the story
+    # branch: `git` through `ReleaseEnv.cmd/3`.
+    "apps/archeto/lib/archeto/worker/story_branch_git.ex" => :scrubbed,
+    # bd-3u5jb2: branch protection check: one `git config --get remote.origin.url`.
+    "apps/archeto/lib/archeto/worker/branch_protection.ex" => :pure_tool
   }
 
   # Spawn primitives that run a command of their own choosing. Rule 1 inspects

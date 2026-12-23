@@ -21,7 +21,6 @@ defmodule Archeto.Sessions.EpicPair do
 
   alias Archeto.Mergers
   alias Archeto.Sessions
-  alias Archeto.Sessions.EpicPair.Git
   alias Archeto.Sessions.Pair
   alias Archeto.Sessions.PodMode
   alias Archeto.Sessions.PromotionGrants
@@ -41,6 +40,7 @@ defmodule Archeto.Sessions.EpicPair do
   alias Archeto.Worker.GitCredential
   alias Archeto.Worker.HostCredential
   alias Archeto.Worker.ReferenceMounts
+  alias Archeto.Worker.StoryBranchGit, as: Git
   alias Archeto.Worker.Worktree
   alias Archeto.Workers.Run
 

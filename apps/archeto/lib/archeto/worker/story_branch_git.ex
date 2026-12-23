@@ -1,4 +1,4 @@
-defmodule Archeto.Sessions.EpicPair.Git do
+defmodule Archeto.Worker.StoryBranchGit do
   @moduledoc """
   The git an epic pair session's open and Done run on the server (bd-3u5jb2,
   `docs/design/story-planning-support.md` §6.4).

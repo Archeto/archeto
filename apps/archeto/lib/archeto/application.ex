@@ -187,9 +187,7 @@ defmodule Archeto.Application do
       # one still running at shutdown, and a dead server's at boot. Before the TaskSupervisor,
       # so it is stopped after the capture tasks that own them.
       Archeto.Screenshots.Capture.Services.Reaper,
-      {Task.Supervisor, name: Archeto.TaskSupervisor},
-      # bd-3u5jb2: the operator's confirmations for epic pair promotions.
-      Archeto.Sessions.PromotionGrants
+      {Task.Supervisor, name: Archeto.TaskSupervisor}
     ] ++
       migration_gate(auto_start?) ++
       [
@@ -197,6 +195,8 @@ defmodule Archeto.Application do
         # (RW6, docs/design/remote-workers.md §3, §10.1). Sessions read the Repo,
         # so this follows the migration gate.
         Archeto.Nodes.Supervisor,
+        # bd-3u5jb2: the operator's confirmations for epic pair promotions.
+        Archeto.Sessions.PromotionGrants,
         # Opt-in crash reporting (PKG 17, bd-8j363w). Reads Settings after the
         # migration gate; completely inert unless an API key is configured AND
         # the operator has opted in.
