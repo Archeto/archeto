@@ -81,6 +81,46 @@ defmodule Archeto.Worker.OfflineCommandPodmanTest do
     assert output =~ "MARKER_ABSENT"
   end
 
+  test "untracked secrets in the checkout cannot be read", ctx do
+    secrets = ~w(.mcp.json .env .env.local .arbiter/mcp.json .claude/settings.local.json)
+
+    for rel <- secrets do
+      path = Path.join(ctx.checkout, rel)
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, @token)
+    end
+
+    url = "https://user:#{@token}@example.invalid/r.git"
+    OfflineFakes.git!(ctx.checkout, ["config", "remote.origin.url", url])
+    OfflineFakes.git!(ctx.checkout, ["config", "http.extraheader", "AUTHORIZATION: #{@token}"])
+
+    command = "cat #{Enum.join(secrets, " ")} .git/config 2>&1; echo READ_DONE"
+
+    assert {:ok, %{exit_status: 0, output: output}} = run(ctx.checkout, command)
+    # `.git/config` itself was read, so the refute below is about its content.
+    assert output =~ "example.invalid"
+    assert output =~ "READ_DONE"
+    refute output =~ @token
+
+    for rel <- secrets, do: assert(File.read!(Path.join(ctx.checkout, rel)) == @token)
+  end
+
+  # Absence only: a stand-in cannot be planted in the operator's real home.
+  test "no SSH, AWS or kube credentials, in the container's home or the server's", ctx do
+    command = """
+    for home in "$HOME" '#{System.user_home!()}' /root; do
+      for dir in .ssh .aws .kube; do
+        [ -n "$(ls -A "$home/$dir" 2>/dev/null)" ] && echo "FOUND $home/$dir"
+      done
+    done
+    echo LOOKED
+    """
+
+    assert {:ok, %{exit_status: 0, output: output}} = run(ctx.checkout, command)
+    assert output =~ "LOOKED"
+    refute output =~ "FOUND"
+  end
+
   test "the source tree is read-only and _build is writable", ctx do
     command = """
     touch lib/new 2>/dev/null && echo SRC_WRITTEN || echo SRC_READ_ONLY
