@@ -566,19 +566,23 @@ defmodule Archeto.Worker.ReferenceMounts do
   `:min_age_ms`, and owned by no live run. A scope belongs to the BEAM that
   built it (its OS pid is recorded); one of this BEAM's is live while a worker
   is registered under it (`:live_scopes`, by default the registry), one of
-  another BEAM's while that process runs.
+  another BEAM's while that process runs. `:keep` names scopes to leave
+  whoever built them: those of live epic pair sessions, which outlive a server
+  restart (bd-3u5jb2).
   """
   @spec sweep(String.t(), keyword()) :: [String.t()]
   def sweep(root \\ root(), opts \\ []) do
     min_age_ms = Keyword.get(opts, :min_age_ms, @default_sweep_age_ms)
     cutoff = System.os_time(:second) - div(min_age_ms, 1000)
     live = opts |> Keyword.get_lazy(:live_scopes, &live_scopes/0) |> MapSet.new()
+    keep = opts |> Keyword.get(:keep, []) |> MapSet.new()
 
     case File.ls(root) do
       {:ok, names} ->
         for name <- Enum.sort(names),
             dir = Path.join(root, name),
             old?(dir, cutoff),
+            not MapSet.member?(keep, name),
             not live?(dir, name, live) do
           Logger.info("ReferenceMounts: removing abandoned reference mounts at #{dir}")
           :ok = RunTmp.force_rm_rf(dir)

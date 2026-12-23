@@ -146,6 +146,7 @@ defmodule Archeto.MCP.Catalog do
 
   alias Archeto.Guardrails.Events
   alias Archeto.Guardrails.SelfGrant
+  alias Archeto.MCP.EpicPairPolicy
   alias Archeto.MCP.RefinePolicy
   alias Archeto.MCP.Scope
   alias Archeto.MCP.Tools
@@ -1269,7 +1270,9 @@ defmodule Archeto.MCP.Catalog do
           "the ticket — no worker starts on it while the session lives. A live session is " <>
           "reopened, never duplicated (`reopened: true`). Backlog, Ready and In-progress " <>
           "tickets only, and never while a worker drives the ticket. The session opens in the " <>
-          "dashboard's dock. CLI twin: `archeto pair <ticket>`.",
+          "dashboard's dock. An epic with a `story_context` gets the story variant instead " <>
+          "(bd-3u5jb2): a branch cut from the story branch, the code repos mounted read-only, " <>
+          "a token for the epic's subtree, and no push credential. CLI twin: `archeto pair <ticket>`.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
@@ -1291,7 +1294,10 @@ defmodule Archeto.MCP.Catalog do
           "releasing its claim. A refused Done (`uncommitted`, `no commits`, a red pre-push " <>
           "step with its output) leaves the session live to fix and retry. The coordinator may " <>
           "call it with `id`; inside a pair session, the session's own token calls it with no " <>
-          "`id`, on the operator's word. No other worker token may. Waits up to four minutes; " <>
+          "`id`, on the operator's word. No other worker token may. On an epic pair session " <>
+          "Done instead has the server push the commits to the story branch (only the story " <>
+          "folder, only an unprotected branch, never forced), without review or a PR. " <>
+          "Waits up to four minutes; " <>
           "past that it answers `route: running` and Done carries on. CLI twin: " <>
           "`archeto pair done <ticket>`.",
       input_schema: %{
@@ -4640,6 +4646,10 @@ defmodule Archeto.MCP.Catalog do
   # A deprecated alias is visible exactly where its `ticket_*` target is: it
   # carries the target's `:tiers`, and the refine table is keyed by the target.
   defp visible?(%Scope{tier: :refine}, tool), do: RefinePolicy.allow?(canonical_name(tool.name))
+
+  defp visible?(%Scope{tier: :epic_pair}, tool),
+    do: EpicPairPolicy.allow?(canonical_name(tool.name))
+
   defp visible?(%Scope{tier: tier}, tool), do: tier in tool.tiers
 
   @doc """
@@ -4708,6 +4718,12 @@ defmodule Archeto.MCP.Catalog do
     if RefinePolicy.allow?(tool.name),
       do: :ok,
       else: {:error, RefinePolicy.denial_message(tool.name)}
+  end
+
+  defp permitted(%Scope{tier: :epic_pair}, tool) do
+    if EpicPairPolicy.allow?(tool.name),
+      do: :ok,
+      else: {:error, EpicPairPolicy.denial_message(tool.name)}
   end
 
   defp permitted(%Scope{tier: tier}, tool) do

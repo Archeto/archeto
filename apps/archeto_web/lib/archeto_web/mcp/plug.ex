@@ -120,7 +120,7 @@ defmodule ArchetoWeb.MCP.Plug do
         # (it is a keepalive + notification channel keyed by mcp-session-id),
         # but a worker token has no use for it and is kept out.
         case authenticate(conn) do
-          {:ok, %Scope{tier: tier} = scope} when tier in [:coordinator, :refine] ->
+          {:ok, %Scope{tier: tier} = scope} when tier in [:coordinator, :refine, :epic_pair] ->
             open_sse(conn, scope)
 
           {:ok, %Scope{}} ->

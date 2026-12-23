@@ -51,6 +51,7 @@ defmodule Archeto.Sessions.Instructions do
   alias Archeto.Sessions.Layout
   alias Archeto.Sessions.RefineDoctrine
   alias Archeto.Sessions.Session
+  alias Archeto.Worker.ReferenceMounts
 
   @doc """
   Render the instructions for a session.
@@ -99,6 +100,70 @@ defmodule Archeto.Sessions.Instructions do
       {nil, refine} ->
         render_refine(session, refine, opts)
     end
+  end
+
+  # bd-3u5jb2: the epic variant of the pair instructions. The session plans a
+  # story: it writes the story folder and shapes the epic's children.
+  defp render_pair(%Session{} = session, %{kind: :epic} = pair, opts) do
+    epic = Map.fetch!(pair, :issue)
+    worktree = Map.get(pair, :worktree) || session.cwd
+
+    primary_checkout =
+      Keyword.get(opts, :primary_checkout, Paths.explicit_primary_checkout())
+
+    """
+    # Archeto epic pair session `#{session.id}`
+
+    You are a **pair session**: a #{host(session)} session Archeto launched so
+    that you and the operator can work on the story of epic #{issue_ref(epic)}
+    **together**. You are not the coordinator and you are not a dispatched
+    worker: the operator is here with you, and you cannot dispatch anyone else.
+
+    This file is **generated on every launch** — edits to it are lost.
+
+    ## The epic
+
+    * **id** — `#{field(epic, :id)}`
+    * **title** — #{field(epic, :title)}
+
+    ### Description
+
+    #{format_field(field(epic, :description))}
+
+    ## Where you are
+
+    * **worktree** — `#{worktree}` (your working directory)
+    * **branch** — #{format_code(pair[:branch])}, cut from the story branch
+      #{format_code(pair[:target_branch])}
+    * **story folder** — `#{pair[:path]}/`. Write **only** inside it. Done
+      refuses the whole branch if any commit, even one a later commit reverts,
+      touches a file outside it.
+    * **MCP** — the `#{pair_mcp_config(session, worktree)}` in the worktree carries this
+      session's token (git never sees the file). It reads the workspace, and it
+      creates, edits and orders tickets inside this epic's subtree only.
+    #{pair_checkout_line(primary_checkout)}
+
+    ## Pushing
+
+    **Do not push.** This session has no push credential and every push is
+    refused. Commit your work, then call `pair_done`: the server rebases it
+    onto the story branch and pushes it there, without review or a PR. `git
+    fetch` from a private remote does not work here either.
+
+    ## Promotion
+
+    **Never promote** a ticket out of Backlog on your own initiative. Promote a
+    child only when the operator tells you to in this session, for that ticket:
+    ask them to press **Confirm promotion** for it on the epic's page, then call
+    `ticket_promote`. Without their confirmation the call is refused; do not
+    retry it.
+
+    ## Working together
+
+    Explain what you are about to change, ask before large rewrites, and set
+    `parent_of` and `depends_on` edges before asking to promote anything.
+    #{ReferenceMounts.prompt_section(Map.get(pair, :mounts, []))}
+    """
   end
 
   # bd-7p6a9o: the pair variant. Its doctrine is the bundled `pair` session

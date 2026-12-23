@@ -41,6 +41,13 @@ defmodule Archeto.Sessions.Pair do
   and after the row is written, so a dispatch racing the open is caught on one
   side or the other.
 
+  ## Epics
+
+  An epic goes its own way (bd-3u5jb2, `Archeto.Sessions.EpicPair`): a branch
+  cut from its story branch, an `:epic_pair` token, no push credential, and a
+  Done that pushes to the story branch from the server, without ReviewGate or a
+  PR. It makes no claim on any worker.
+
   ## Ending without Done
 
   `close/2` ends the session and touches nothing else: the worktree, its
@@ -52,6 +59,7 @@ defmodule Archeto.Sessions.Pair do
   require Logger
 
   alias Archeto.Sessions
+  alias Archeto.Sessions.EpicPair
   alias Archeto.Sessions.Refine
   alias Archeto.Sessions.Session
   alias Archeto.Tasks.Issue
@@ -59,6 +67,7 @@ defmodule Archeto.Sessions.Pair do
   alias Archeto.Worker
   alias Archeto.Worker.Dispatch
   alias Archeto.Worker.PrepushCheck
+  alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.Worktree
   alias Archeto.Workers.Run
 
@@ -165,6 +174,7 @@ defmodule Archeto.Sessions.Pair do
     cond do
       not eligible?(issue) -> {:error, :not_pairable}
       blank?(issue.workspace_id) -> {:error, :no_workspace}
+      issue.issue_type == :epic -> EpicPair.open(issue, opts)
       true -> open_eligible(issue, opts)
     end
   end
@@ -282,6 +292,25 @@ defmodule Archeto.Sessions.Pair do
     }
   end
 
+  def done_summary(ticket_id, %{route: :no_changes} = result) do
+    %{
+      ticket_id: ticket_id,
+      route: :no_changes,
+      session_end: session_end(Map.get(result, :session)),
+      message: "The session made no commits, so nothing was pushed."
+    }
+  end
+
+  def done_summary(ticket_id, %{route: :pushed} = result) do
+    %{
+      ticket_id: ticket_id,
+      route: :pushed,
+      sha: result.sha,
+      run_id: result.run_id,
+      session_end: session_end(Map.get(result, :session))
+    }
+  end
+
   def done_summary(ticket_id, result) do
     %{
       ticket_id: ticket_id,
@@ -325,6 +354,60 @@ defmodule Archeto.Sessions.Pair do
   def describe_error(:no_pair_session), do: "That ticket has no live pair session."
   def describe_error(:finish_in_progress), do: "Done is already running for that ticket."
 
+  def describe_error(:epic_missing_story_context),
+    do:
+      "That epic has no story_context (repo, branch and folder), so there is no story to " <>
+        "pair on. Set it first."
+
+  def describe_error({:story_branch_missing, ref}),
+    do:
+      "The story branch `#{ref}` does not exist on origin. Archeto never creates it: push it " <>
+        "first, or correct the epic's story_context."
+
+  def describe_error({:story_fetch_failed, ref, message}),
+    do: "Could not fetch the story branch `#{ref}`: #{message}"
+
+  def describe_error({:protected_branch, ref, why}),
+    do:
+      "Refused: the server will not push `#{ref}`, which is protected (#{why}). A story " <>
+        "branch is pushed without review, so it must be unprotected."
+
+  def describe_error({:branch_protection_unknown, ref, why}),
+    do:
+      "Refused: Archeto could not tell whether `#{ref}` is protected (#{why}), and pushes " <>
+        "only a branch known to be unprotected."
+
+  def describe_error({:story_push_credential_missing, repo}),
+    do:
+      "Refused: `#{repo}` has no scoped push credential. Configure one in the workspace's " <>
+        "`git_credentials.repos.#{repo}`, or set `legacy_operator: true` there to push as " <>
+        "yourself."
+
+  def describe_error({:story_push_credential_unusable, repo, message}),
+    do: "Refused: the push credential of `#{repo}` cannot be used: #{message}"
+
+  def describe_error({:sessions_unsupported, message}), do: message
+
+  def describe_error(:story_context_changed),
+    do:
+      "Done refused: the epic's story_context changed since this session opened. Close the " <>
+        "session and open a new one."
+
+  def describe_error({:rebase_conflict, ref}),
+    do:
+      "Done refused: rebasing onto `origin/#{ref}` conflicts. The rebase was aborted; rebase " <>
+        "in the session, resolve, commit, and run Done again."
+
+  def describe_error({:outside_story_context_path, files}),
+    do:
+      "Done refused: commits touch files outside the story folder (#{Enum.join(files, ", ")}). " <>
+        "Every commit must stay inside it, so take them out of the branch history."
+
+  def describe_error({:story_push_failed, message}),
+    do:
+      "Done refused: the push was rejected, and Archeto never forces it. If the story branch " <>
+        "moved, run Done again.\n\n#{message}"
+
   def describe_error({:not_finishable, state}),
     do: "That ticket is #{state}; Done finishes a Backlog, Ready or In-progress ticket."
 
@@ -363,7 +446,8 @@ defmodule Archeto.Sessions.Pair do
   def describe_error(%{__exception__: true} = error),
     do: "Could not open a pair session: #{Exception.message(error)}"
 
-  def describe_error(reason), do: "Pair session error: #{inspect(reason)}"
+  def describe_error(reason),
+    do: ReferenceMounts.error_message(reason) || "Pair session error: #{inspect(reason)}"
 
   @doc "The session's display name — `Pair <id>: <title>`."
   @spec display_name(Issue.t()) :: String.t()
@@ -498,6 +582,12 @@ defmodule Archeto.Sessions.Pair do
   end
 
   defp do_finish(%Session{} = session, opts) do
+    if EpicPair.epic?(session),
+      do: EpicPair.finish(session, opts),
+      else: finish_ticket(session, opts)
+  end
+
+  defp finish_ticket(%Session{} = session, opts) do
     with {:ok, issue} <- fetch_issue(session.issue_id),
          :ok <- finishable(issue),
          {:ok, checkout} <- Dispatch.ticket_checkout(issue),
@@ -621,10 +711,11 @@ defmodule Archeto.Sessions.Pair do
     end
   end
 
+  @doc false
   # Done releases the claim by ending the session. A session ending itself
   # (the agent called `pair_done`) is given a moment for the answer to reach
   # it before its pane goes.
-  defp end_session(%Session{id: id} = session, opts) do
+  def end_session(%Session{id: id} = session, opts) do
     if Keyword.get(opts, :caller_session_id) == id do
       delay = Keyword.get(opts, :self_end_delay_ms, @self_end_delay_ms)
 

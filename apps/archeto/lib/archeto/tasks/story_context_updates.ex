@@ -43,7 +43,9 @@ defmodule Archeto.Tasks.StoryContextUpdates do
   # Bounds a walk over a `parent_of` graph that data could have made cyclic.
   @max_depth 32
 
-  @type selection :: :all | {:children, [String.t()]}
+  # `{:rows, ids}` names rows by their own ids, for an epic pair Done (bd-3u5jb2);
+  # no caller's arguments produce it.
+  @type selection :: :all | {:children, [String.t()]} | {:rows, [String.t()]}
 
   # ---- recording -----------------------------------------------------------
 
@@ -475,6 +477,8 @@ defmodule Archeto.Tasks.StoryContextUpdates do
   end
 
   defp select(open, :all), do: {:ok, open}
+
+  defp select(open, {:rows, ids}), do: {:ok, Enum.filter(open, &(&1.id in ids))}
 
   defp select(_open, {:children, []}), do: {:error, :nothing_selected}
 

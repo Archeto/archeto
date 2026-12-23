@@ -117,6 +117,14 @@ defmodule ArchetoWeb.Api.McpController do
           "a refine-tier token cannot mint new tokens — it would widen, not narrow, its scope"
         )
 
+      # The same for an epic pair session, which edits one epic's subtree only.
+      %Scope{tier: :epic_pair} ->
+        ErrorResponse.send_error(
+          conn,
+          :forbidden,
+          "an epic pair-tier token cannot mint new tokens — it would widen, not narrow, its scope"
+        )
+
       %Scope{} = caller ->
         workspace_id =
           narrow_workspace(caller.workspace_id, nilable_param(params, "workspace_id"))

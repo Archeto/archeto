@@ -1054,6 +1054,37 @@ and the credential dirs from an agy worker, see "Hidden read paths" below)
 and the guardrail-profile work (bd-8apkz6). Until then treat any worker with shell
 access as able to reach everything the operator's account can read.
 
+## Epic pair sessions: no push credential, and what that does not stop (bd-3u5jb2)
+
+A pair session on an epic with a `story_context` pushes nothing. When it says
+Done, the server pushes its commits to the story branch, without review or a PR
+(`Archeto.Sessions.EpicPair`, `docs/design/story-planning-support.md` §6).
+
+**What the server checks before that push**, in a bare repo it has just created:
+the branch is neither a default nor a merge target branch and the forge reports
+it unprotected (both at open and immediately before the push; a forge that
+cannot be asked counts as protected); the repo has a scoped push credential or
+an explicit `legacy_operator: true`; every commit, one by one, touches only
+paths under the story folder; no commit carries injected agent config or a
+session token; and the push is never forced. It goes to the `origin` URL
+recorded when the session opened, so re-pointing the worktree's remote changes
+nothing.
+
+**What the session holds**: an `:epic_pair` token (the epic's subtree only,
+revoked with the session), a `pre-push` hook and a deny rule that refuse every
+push, and a launch environment with an `ssh` that offers no identity, an empty
+`credential.helper`, no agent socket, askpass or prompt, blank `GH_TOKEN` /
+`GITHUB_TOKEN` / `GITLAB_TOKEN` (and the enterprise GitHub names), and `gh` and
+`glab` pointed at an empty config directory. So `git fetch` from a private
+remote does not work in the session either.
+
+**Accepted residual** (operator ruling on design §9 question 7): none of this is
+a boundary. The session is a process of the operator's own user on the host. It
+can undo its environment, read `~/.ssh` or ask the keyring, and push with the
+operator's own credential. It can also edit the repo's shared git config, which
+the server's git in that worktree reads. The same is true of a ticket pair
+session. Only a jailed or containerized session would remove it.
+
 ## Hidden read paths in the agy jail (bd-3q2djr, G3)
 
 `--ro-bind / /` leaves every file the operator can read readable inside the

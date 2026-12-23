@@ -20,14 +20,18 @@ defmodule ArchetoWeb.PairEntry do
   alias Archeto.Sessions
   alias Archeto.Sessions.Pair
   alias Archeto.Tasks.Issue
+  alias Archeto.Tasks.StoryContext
 
   @doc """
   Whether `issue` should be offered *Pair on this ticket*: the predicate
   `Archeto.Sessions.Pair.open/2` enforces, so the button never appears where
-  the server would refuse it.
+  the server would refuse it. An epic also needs a `story_context` (bd-3u5jb2).
   """
   @spec eligible?(Issue.t() | nil) :: boolean()
-  defdelegate eligible?(issue), to: Pair
+  def eligible?(%Issue{issue_type: :epic} = epic),
+    do: Pair.eligible?(epic) and StoryContext.of_epic(epic) != nil
+
+  def eligible?(issue), do: Pair.eligible?(issue)
 
   @doc "Launch or reopen `issue`'s pair session, open it in the dock, and say which."
   @spec open(Phoenix.LiveView.Socket.t(), Issue.t()) :: Phoenix.LiveView.Socket.t()
@@ -74,6 +78,23 @@ defmodule ArchetoWeb.PairEntry do
           "pair-authored, and goes through CI and the merge queue."
       )
 
+  def done_result(socket, {:ok, %{route: :pushed, sha: sha}}),
+    do:
+      put_flash(
+        socket,
+        :info,
+        "Done: the session's commits were pushed to the story branch " <>
+          "(#{String.slice(sha, 0, 12)}), and the session has ended."
+      )
+
+  def done_result(socket, {:ok, %{route: :no_changes}}),
+    do:
+      put_flash(
+        socket,
+        :info,
+        "The session made no commits, so nothing was pushed. It has ended."
+      )
+
   def done_result(socket, {:ok, _result}),
     do:
       put_flash(
@@ -108,6 +129,7 @@ defmodule ArchetoWeb.PairEntry do
   @doc "*Done* — the pair session's finish. Disabled while one is running."
   attr :id, :string, required: true
   attr :finishing, :boolean, default: false
+  attr :epic, :boolean, default: false, doc: "an epic pair session, whose Done pushes the story"
 
   attr :variant, :string,
     default: "primary",
@@ -123,7 +145,7 @@ defmodule ArchetoWeb.PairEntry do
       variant={@variant}
       phx-click="pair_done"
       disabled={@finishing}
-      title="Commit gate, then the PR (pair-authored), ReviewGate, CI and the merge queue"
+      title={done_title(@epic)}
       {@rest}
     >
       <:icon><ArchetoWeb.CoreComponents.Core.icon name="hero-check-circle-mini" /></:icon>
@@ -152,6 +174,12 @@ defmodule ArchetoWeb.PairEntry do
     </ArchetoWeb.CoreComponents.Core.button>
     """
   end
+
+  defp done_title(true),
+    do: "Push the session's commits to the story branch, without review or a PR"
+
+  defp done_title(false),
+    do: "Commit gate, then the PR (pair-authored), ReviewGate, CI and the merge queue"
 
   defp opened_message(true), do: "Reopened this ticket's pair session in the dock."
 

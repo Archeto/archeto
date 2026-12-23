@@ -145,6 +145,40 @@ defmodule ArchetoCli.Cmd.PairTest do
     end
   end
 
+  describe "archeto pair done on an epic (bd-3u5jb2)" do
+    defp stub_done(data) do
+      stub_routes([
+        {{"post", "/api/issues/bd-009/pair/done"},
+         fn conn ->
+           Req.Test.json(conn, %{"data" => Map.put(data, "ticket_id", "bd-009")})
+         end}
+      ])
+    end
+
+    test "says the story branch was pushed, and names no PR" do
+      stub_done(%{"route" => "pushed", "sha" => "0123456789abcdef", "session_end" => "ended"})
+
+      {out, _err, 0} = capture(fn -> Pair.run(["done", "bd-009"]) end)
+
+      assert out =~ "pushed to the story branch"
+      assert out =~ "0123456789ab"
+      refute out =~ "PR"
+    end
+
+    test "says nothing was pushed when the session made no commits" do
+      stub_done(%{
+        "route" => "no_changes",
+        "session_end" => "ended",
+        "message" => "The session made no commits, so nothing was pushed."
+      })
+
+      {out, _err, 0} = capture(fn -> Pair.run(["done", "bd-009"]) end)
+
+      assert out =~ "nothing was pushed"
+      refute out =~ "PR"
+    end
+  end
+
   describe "archeto pair end <ticket>" do
     test "ends the session and says the worktree and branch are kept" do
       stub_routes([
