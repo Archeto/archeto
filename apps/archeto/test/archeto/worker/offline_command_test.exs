@@ -270,9 +270,12 @@ defmodule Archeto.Worker.OfflineCommandTest do
 
       assert {:ok, %{exit_status: 0}} = host(ctx.checkout, "true")
 
-      # The argv binds a redacted copy over the config; the copy is gone afterwards.
+      # The argv binds a redacted copy over the config, after the jail's own
+      # read-only bind of it (the last bind wins); the copy is gone afterwards.
       argv = argv(ctx.bin)
-      [source] = for ["--ro-bind", src, ^config] <- Enum.chunk_every(argv, 3, 1), do: src
+      sources = for ["--ro-bind", src, ^config] <- Enum.chunk_every(argv, 3, 1), do: src
+      source = List.last(sources)
+      refute source == config
       refute File.exists?(source)
       assert File.read!(config) =~ "ghs_sekret"
     end
