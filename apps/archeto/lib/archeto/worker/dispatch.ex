@@ -5552,13 +5552,14 @@ defmodule Archeto.Worker.Dispatch do
 
   # The reviewer runs tests here, so it gets the same seeded deps/_build (and
   # `worker.repos.<repo>.seed_paths`) ReviewGate's own `gate-review-*` checkout
-  # gets. The source is the task's implementer worktree when one exists (the
-  # tree that was seeded and compiled), else the repo checkout. Best-effort and
-  # a no-op when the source has nothing to copy.
+  # gets (`Worktree.seed_review_checkout/3`). The source is the task's
+  # implementer worktree when one exists (the tree that was seeded and
+  # compiled), else the repo checkout. Best-effort and a no-op when there is
+  # nothing to copy.
   defp seed_review_checkout(%Issue{} = task, repo_path, branch, path, opts) do
     implementer_wt = Worktree.worktree_path(branch)
     source = if File.dir?(implementer_wt), do: implementer_wt, else: repo_path
-    :ok = Worktree.seed_compiled_deps(source, path, seed_paths(task, Keyword.get(opts, :repo)))
+    :ok = Worktree.seed_review_checkout(source, path, seed_paths(task, Keyword.get(opts, :repo)))
   end
 
   # `BranchNamer.derive/1` raises for an issue with no recognisable type or ref
