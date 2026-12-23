@@ -256,14 +256,21 @@ Browsers that open the same server see the usual login page.
 
 ## macOS app
 
-PKG 27 (bd-5oa113). The `desktop-macos` job in `.github/workflows/release.yml`
-turns a tagged release into `Archeto-<version>-macos-arm64[-label].dmg`, attached
-to the same GitHub Release as the tarballs. It needs `build` and `build-macos`
-and nothing needs it, so a failure turns the run red but never holds back the
-other artifacts.
+PKG 27 (bd-5oa113). The last steps of the `build-macos` job in
+`.github/workflows/release.yml` turn a tagged release into
+`Archeto-<version>-macos-arm64[-label].dmg`, attached to the same GitHub Release
+as the tarballs. They run after the arm64 tarball is published, so a failure
+there turns the run red (and skips the Homebrew render) but never holds back the
+tarballs, the image or the chart.
+
+They are not a separate job on purpose (bd-91in9l, #2001). A second `macos-15`
+job needs a second arm64 runner, and GitHub often had none: the job ended
+`cancelled` with no runner, no steps and no log, annotated "The job was not
+acquired by Runner of type hosted even after multiple attempts". The same can
+still happen to `build-macos` itself; re-running the failed jobs recovers it.
 
 **Intel Macs (PKG 29, bd-8hri27).** The `desktop-macos-intel` job runs the same
-steps on `macos-15-intel` against the `darwin-x86_64` release from
+.dmg steps on `macos-15-intel` against the `darwin-x86_64` release from
 `build-macos-intel` and publishes `Archeto-<version>-macos-x86_64[-label].dmg`.
 It is a separate .dmg rather than a universal app: each download carries one
 architecture's OTP release (a universal app would ship both), and there is no

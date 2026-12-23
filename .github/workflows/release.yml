@@ -860,10 +860,10 @@ jobs:
   # Linux job created.
   #
   # It `needs: build` so the release already exists (two jobs racing to create
-  # it would fail one of them), and nothing needs *it*: publish-oci depends on
-  # `build` only, so a broken macOS build can never hold back the Linux
-  # tarball, the controller image or the chart. It does turn the run red, which
-  # is the signal to fix it before the next tag.
+  # it would fail one of them). publish-oci depends on `build` only, so a broken
+  # macOS build can never hold back the Linux tarball, the controller image or
+  # the chart. It does turn the run red, which is the signal to fix it before
+  # the next tag. The job also builds the arm64 desktop .dmg (its last steps).
   #
   # Differences from `build`, each deliberate:
   #   - no container: macOS has no ubi8 baseline; portability is instead the
@@ -881,7 +881,7 @@ jobs:
   #   - no escript, migration manifest, container inputs: `build` publishes
   #     those once; they are platform-independent.
   build-macos:
-    name: Build OTP Release (macOS arm64)
+    name: Build OTP Release and desktop app (macOS arm64)
     needs: build
     runs-on: macos-15
     timeout-minutes: 90
@@ -1069,42 +1069,32 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # macOS desktop app (bd-5oa113, PKG 27, docs/desktop-shell.md): the Tauri shell
-  # with the darwin-arm64 release from `build-macos` bundled inside, packaged as
-  # Archeto-<version>-macos-arm64[...].dmg and attached to the same GitHub Release.
-  #
-  # Signing is opt-in by secret. With APPLE_CERTIFICATE (+ _PASSWORD) the app and
-  # every Mach-O file in it are signed with that Developer ID; with APPLE_ID,
-  # APPLE_PASSWORD (app-specific) and APPLE_TEAM_ID on top, the app and .dmg are
-  # notarised and stapled and verified with codesign/spctl. Without any of them
-  # the job still produces a .dmg, named ...-unsigned.dmg, so a fork or a repo
-  # that never enrolled in the Apple Developer Program keeps releasing. A
-  # half-set secret fails the job (package-macos.sh) rather than downgrade silently.
-  #
-  # The .app is smoke-tested before it is published, from the .dmg itself: it must
-  # start the bundled release with its data home under
-  # ~/Library/Application Support/Wardmast (a private HOME stands in, the app is
-  # given no WARDMAST_DATA_HOME so its own default is what runs), open the
-  # dashboard, and stop the release on Quit.
-  #
-  # Like build-macos, nothing needs this job: a failure turns the run red but
-  # never holds back the tarballs, the image or the chart.
-  desktop-macos:
-    name: Desktop app (macOS arm64 .dmg)
-    needs: [build, build-macos]
-    runs-on: macos-15
-    timeout-minutes: 90
-
-    permissions:
-      contents: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select the pinned Rust toolchain
-        run: |
-          rustup toolchain install "${RUST_VERSION}" --profile minimal
-          rustup default "${RUST_VERSION}"
+      # ---- macOS desktop app (bd-5oa113, PKG 27, docs/desktop-shell.md) ----
+      # The Tauri shell with the darwin-arm64 release published above bundled
+      # inside, packaged as Archeto-<version>-macos-arm64[...].dmg and attached to
+      # the same GitHub Release.
+      #
+      # These are steps of this job, not a job of their own (bd-91in9l, #2001): a
+      # second macos-15 job has to be handed a second arm64 runner, and GitHub
+      # often had none ("The job was not acquired by Runner of type hosted even
+      # after multiple attempts"), which cancelled it with no log and skipped the
+      # Homebrew render. The tarball is published first, so a failure below never
+      # holds it back; it does fail this job and so skips the Homebrew render.
+      #
+      # Signing is opt-in by secret. With APPLE_CERTIFICATE (+ _PASSWORD) the app
+      # and every Mach-O file in it are signed with that Developer ID; with
+      # APPLE_ID, APPLE_PASSWORD (app-specific) and APPLE_TEAM_ID on top, the app
+      # and .dmg are notarised and stapled and verified with codesign/spctl.
+      # Without any of them a .dmg is still produced, named ...-unsigned.dmg, so a
+      # fork or a repo that never enrolled in the Apple Developer Program keeps
+      # releasing. A half-set secret fails the job (package-macos.sh) rather than
+      # downgrade silently.
+      #
+      # The .app is smoke-tested before it is published, from the .dmg itself: it
+      # must start the bundled release with its data home under
+      # ~/Library/Application Support/Wardmast (a private HOME stands in, the app
+      # is given no WARDMAST_DATA_HOME so its own default is what runs), open the
+      # dashboard, and stop the release on Quit.
 
       - uses: actions/cache@v4
         with:
@@ -1189,8 +1179,13 @@ jobs:
           RELEASE_NODE: desktop_smoke
           PHX_SERVER: "true"
         run: |
+          # This job built the release, so its Erlang and Elixir are on PATH; take
+          # them off, as on a user's Mac (before HOME changes below).
+          PATH="$(tr ':' '\n' <<<"${PATH}" | grep -v -x -e "${HOME}/otp/bin" -e "${HOME}/elixir/bin" | paste -sd: -)"
+          export PATH
           export HOME="${RUNNER_TEMP}/smoke-home"
           mkdir -p "${HOME}"
+          unset MIX_ENV ELIXIR_ERL_OPTIONS ARB_BUILD_RELEASE_REPO
           unset WARDMAST_DATA_HOME ARB_DATA_HOME DATABASE_PATH
           dmg="$(ls "${RUNNER_TEMP}"/dmg/*.dmg)"
           mkdir -p "${RUNNER_TEMP}/mnt"
@@ -1221,7 +1216,7 @@ jobs:
           # download page) look for Wardmast-<version>-*; same bytes, same digest.
           scripts/release-desktop-legacy-names.sh "${RUNNER_TEMP}"/dmg/Archeto-*.dmg
 
-      - name: Publish to GitHub Release
+      - name: Publish the .dmg to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
@@ -1232,13 +1227,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # macOS Intel desktop app (bd-8hri27, PKG 29): the same shell and packaging
-  # path as `desktop-macos`, built natively on the Intel runner with the
-  # darwin-x86_64 release from `build-macos-intel` bundled inside, published as
+  # path as the arm64 .dmg steps of `build-macos`, built natively on the Intel
+  # runner with the darwin-x86_64 release from `build-macos-intel` bundled
+  # inside, published as
   # Archeto-<version>-macos-x86_64[...].dmg (+ .sha256). A separate .dmg rather
   # than a universal .app: each download stays at one architecture's release
   # (a universal app would carry both OTP releases, roughly doubling it), and no
   # cross-compiling or lipo of the Erlang runtime is needed. Same opt-in signing
-  # (APPLE_* secrets; unsigned otherwise). Nothing needs this job.
+  # (APPLE_* secrets; unsigned otherwise). Only `homebrew` needs this job.
   desktop-macos-intel:
     name: Desktop app (macOS Intel x86_64 .dmg)
     needs: [build, build-macos-intel]
@@ -1386,7 +1382,7 @@ jobs:
   # for linuxdeploy. Both artifacts are smoke-tested before publishing (the
   # extracted .deb with release/ chmod'd read-only, and the AppImage directly).
   #
-  # Like desktop-macos, nothing needs this job: a failure turns the run red but
+  # Like the macOS .dmg builds, a failure turns the run red but
   # never blocks or removes the server tarball, container images or macOS builds.
   desktop-linux:
     name: Desktop app (Linux x86_64 .deb, .rpm & AppImage)
@@ -1521,8 +1517,8 @@ jobs:
   # with the HOMEBREW_TAP_DEPLOY_KEY secret; see docs/release-process.md.
   homebrew:
     name: Render Homebrew cask and formula
-    needs: [build, desktop-macos, desktop-macos-intel]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.desktop-macos.result == 'success' && needs.desktop-macos-intel.result == 'success' }}
+    needs: [build, build-macos, desktop-macos-intel]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build-macos.result == 'success' && needs.desktop-macos-intel.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
