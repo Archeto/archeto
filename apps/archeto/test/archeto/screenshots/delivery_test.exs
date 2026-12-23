@@ -1,6 +1,8 @@
 defmodule Archeto.Screenshots.DeliveryTest do
   use Archeto.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias Archeto.Attachments
   alias Archeto.Attachments.Attachment
   alias Archeto.Repo
@@ -35,6 +37,14 @@ defmodule Archeto.Screenshots.DeliveryTest do
       Agent.update(agent(), &%{&1 | description: body})
       :ok
     end
+  end
+
+  # A forge whose call takes its process down (an exit, which no `rescue` sees).
+  defmodule ExitingForge do
+    @moduledoc false
+    def host_images(_ref, _images, _opts), do: {:ok, %{}}
+    def get_description(_ref), do: exit(:forge_gone)
+    def update_description(_ref, _body), do: :ok
   end
 
   defp chunk(type, data), do: <<byte_size(data)::32, type::binary, data::binary, 0::32>>
@@ -344,6 +354,22 @@ defmodule Archeto.Screenshots.DeliveryTest do
       assert Ash.get!(Issue, c.issue.id).attention_cause == :screenshot_hosting_blocked
     end
 
+    test "a forge call that dies raises hosting_blocked and still attaches", c do
+      assert {:ok, %{posted: nil, attached: 3}} =
+               Delivery.deliver(result(c.issue, c.out), ctx(c.issue, %{adapter: ExitingForge}))
+
+      assert Ash.get!(Issue, c.issue.id).attention_cause == :screenshot_hosting_blocked
+    end
+
+    test "an unreadable ticket attaches nothing and says so", c do
+      context = ctx(c.issue, %{task_id: "dlv-gone", mr_ref: nil})
+
+      assert {:ok, %{attached: 0, unpublished: unpublished}} =
+               Delivery.deliver(result(c.issue, c.out), context)
+
+      assert Enum.count(unpublished, &(&1 =~ "the ticket could not be read")) == 3
+    end
+
     test "both causes are owned by the coordinator" do
       table = Archeto.Tasks.Lifecycle.Attention.table()
 
@@ -384,6 +410,55 @@ defmodule Archeto.Screenshots.DeliveryTest do
       end
 
       assert Repo.get!(Attachment, hand.id).pruned_at == nil
+    end
+  end
+
+  describe "what was not published is said" do
+    test "every side without an attachment is named, with why", c do
+      res = result(c.issue, c.out)
+      [edit, settings] = res.pairs
+      edit = %{edit | before: %{status: :withheld, rule: "email-domain"}}
+      res = %{res | pairs: [edit, settings]}
+
+      assert {:ok, %{attached: 2, unpublished: unpublished}} =
+               Delivery.deliver(res, ctx(c.issue))
+
+      assert unpublished == [
+               "edit-modal desktop light before: withheld by the data-safety scan: email-domain",
+               "settings desktop light before: new at this commit"
+             ]
+    end
+
+    test "an attachment the ticket refuses is named too", c do
+      Application.put_env(:archeto, :attachments,
+        root: Path.join(c.out, "a"),
+        max_ticket_files: 1
+      )
+
+      assert {:ok, %{attached: 1, unpublished: unpublished}} =
+               Delivery.deliver(result(c.issue, c.out), ctx(c.issue))
+
+      assert Enum.count(unpublished, &(&1 =~ "could not be attached")) == 2
+    end
+
+    test "pairs of one shot at two viewports keep their own viewport and label", c do
+      res = result(c.issue, c.out)
+      [desktop, _] = res.pairs
+      other = hd(result(c.issue, Path.join(c.out, "m"), salt: "mobile").pairs)
+      mobile = %{other | viewport: "mobile", label: "edit-modal · mobile · light"}
+
+      assert {:ok, %{attached: 4}} =
+               Delivery.deliver(%{res | pairs: [desktop, mobile]}, ctx(c.issue))
+
+      assert c.issue
+             |> attachments()
+             |> Enum.map(&{&1.viewport, &1.role, &1.caption})
+             |> Enum.sort() == [
+               {"desktop", "after", "edit-modal · desktop · light"},
+               {"desktop", "before", "edit-modal · desktop · light"},
+               {"mobile", "after", "edit-modal · mobile · light"},
+               {"mobile", "before", "edit-modal · mobile · light"}
+             ]
     end
   end
 
@@ -490,6 +565,152 @@ defmodule Archeto.Screenshots.DeliveryTest do
 
       assert {:run, job} = ScreenshotGate.plan(state, workspace)
       ScreenshotGate.run(job)
+    end
+
+    # bd-2al7ft (post-merge failure): the adapters read their config from the process
+    # dictionary, which the capture task never had, so a real MR got
+    # `GitLab config missing "host"`. These run the real adapter against a workspace shaped like
+    # the one that failed, with no `ci_adapter` override.
+    @gitlab_merge %{
+      "strategy" => "gitlab",
+      "config" => %{
+        "host" => "gitlab.com",
+        "project_id" => 55_399_962,
+        "credentials_ref" => "secret:gitlab_token"
+      }
+    }
+
+    defp forge_workspace(merge, secrets) do
+      n = System.unique_integer([:positive])
+
+      {:ok, ws} =
+        Ash.create(Workspace, %{
+          name: "forge-ws-#{n}",
+          prefix: "fw#{n}",
+          config: %{
+            "merge" => merge,
+            "worker" => %{
+              "repos" => %{
+                "tonic" => %{
+                  "screenshots" => %{"ui_paths" => ["web/**"], "start_cmd" => "true"}
+                }
+              }
+            }
+          },
+          secrets: secrets
+        })
+
+      # Re-read, as the gate does: secrets come back as the stored ciphertext.
+      Ash.get!(Workspace, ws.id)
+    end
+
+    defp run_forge_gate(c, workspace, pr_ref) do
+      state = %{c.state | repo: "tonic", pr_ref: pr_ref} |> Map.delete(:ci_adapter)
+      log = capture_log(fn -> send(self(), run_gate(state, workspace, %{dom_text: c.dom})) end)
+      assert_received {:ok, %{pairs: [_]}}
+      log
+    end
+
+    defp stub_gitlab(project) do
+      test = self()
+      base = "/api/v4/projects/#{project}"
+      uploads = base <> "/uploads"
+      mr = base <> "/merge_requests/598"
+
+      Req.Test.stub(Archeto.Mergers.Gitlab.HTTP, fn conn ->
+        case {conn.method, conn.request_path} do
+          {"GET", ^base} ->
+            Req.Test.json(conn, %{"visibility" => "private"})
+
+          {"POST", ^uploads} ->
+            send(test, {:upload, Plug.Conn.get_req_header(conn, "private-token")})
+
+            conn
+            |> Plug.Conn.put_status(201)
+            |> Req.Test.json(%{"url" => "/uploads/s/#{System.unique_integer([:positive])}.png"})
+
+          {"GET", ^mr} ->
+            Req.Test.json(conn, %{"description" => "Worker summary"})
+
+          {"PUT", ^mr} ->
+            {:ok, body, conn} = Plug.Conn.read_body(conn)
+            send(test, {:description, Jason.decode!(body)["description"]})
+            Req.Test.json(conn, %{})
+        end
+      end)
+    end
+
+    test "delivers to a GitLab MR with the workspace's merge config and secret", c do
+      workspace = forge_workspace(@gitlab_merge, %{"gitlab_token" => "tok-ws"})
+      stub_gitlab(55_399_962)
+
+      log = run_forge_gate(c, workspace, "!598")
+
+      refute log =~ "config missing"
+      assert_received {:upload, ["tok-ws"]}
+      assert_received {:upload, ["tok-ws"]}
+      assert_received {:description, description}
+      assert description =~ "/uploads/s/"
+      assert length(attachments(c.issue)) == 2
+    end
+
+    test "a repo's own project_id override is the one delivered to", c do
+      merge = put_in(@gitlab_merge, ["config", "repos"], %{"tonic" => %{"project_id" => 777}})
+      workspace = forge_workspace(merge, %{"gitlab_token" => "tok-ws"})
+      stub_gitlab(777)
+
+      run_forge_gate(c, workspace, "!598")
+
+      assert_received {:description, description}
+      assert description =~ "/uploads/s/"
+    end
+
+    test "a merge.repos override that picks the forge for the repo is honoured", c do
+      merge = %{"strategy" => "direct", "repos" => %{"tonic" => @gitlab_merge}}
+      workspace = forge_workspace(merge, %{"gitlab_token" => "tok-ws"})
+      stub_gitlab(55_399_962)
+
+      run_forge_gate(c, workspace, "!598")
+
+      assert_received {:description, description}
+      assert description =~ "/uploads/s/"
+    end
+
+    test "delivers to a GitHub PR with the workspace's merge config", c do
+      merge = %{
+        "strategy" => "github",
+        "config" => %{
+          "owner" => "octo",
+          "repo" => "widget",
+          "credentials_ref" => "secret:github_token"
+        }
+      }
+
+      workspace = forge_workspace(merge, %{"github_token" => "gh-ws"})
+      test = self()
+
+      Req.Test.stub(Archeto.Mergers.Github.HTTP, fn conn ->
+        case {conn.method, conn.request_path} do
+          # A public repo: nothing is uploaded, which is enough to prove the config was read.
+          {"GET", "/repos/octo/widget"} ->
+            Req.Test.json(conn, %{"private" => false, "visibility" => "public"})
+
+          {"GET", "/repos/octo/widget/pulls/7"} ->
+            Req.Test.json(conn, %{"body" => "Worker summary"})
+
+          {"PATCH", "/repos/octo/widget/pulls/7"} ->
+            {:ok, body, conn} = Plug.Conn.read_body(conn)
+            send(test, {:description, Jason.decode!(body)["body"]})
+            Req.Test.json(conn, %{})
+        end
+      end)
+
+      log = run_forge_gate(c, workspace, "#7")
+
+      assert_received {:description, description}
+      assert description =~ "public_repo_blocked"
+      assert length(attachments(c.issue)) == 2
+      refute log =~ "config missing"
     end
 
     test "a successful capture posts its pairs and attaches every image", c do

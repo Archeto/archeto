@@ -320,11 +320,12 @@ defmodule Archeto.Worker.ReviewCi do
   Run `fun` against the forge for `repo` in `workspace`: in a short-lived
   process, so the adapter's per-process config (`Mergers.prepare_with_repo/2`)
   never lands in the caller and a hung request is bounded by `@poll_timeout_ms`.
-  `{:ok, fun_result}` or `{:error, why}` — the call never raises.
+  `{:ok, fun_result}` or `{:error, why}` — the call never raises. `timeout_ms`
+  is for a `fun` that is more than one request (an image upload batch).
   """
-  @spec call(Workspace.t() | nil, String.t() | nil, (-> term())) ::
+  @spec call(Workspace.t() | nil, String.t() | nil, (-> term()), timeout()) ::
           {:ok, term()} | {:error, String.t()}
-  def call(workspace, repo, fun) when is_function(fun, 0) do
+  def call(workspace, repo, fun, timeout_ms \\ @poll_timeout_ms) when is_function(fun, 0) do
     # The task is linked to the caller, so a raise inside it must come back as a
     # value — an exit signal would take the gate down with the forge call.
     task =
@@ -339,7 +340,7 @@ defmodule Archeto.Worker.ReviewCi do
         end
       end)
 
-    case Task.yield(task, @poll_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do
       {:ok, outcome} -> outcome
       {:exit, reason} -> {:error, "forge call crashed: #{inspect(reason)}"}
       nil -> {:error, "forge call timed out"}
