@@ -39,7 +39,9 @@ defmodule ArchetoCli.Cmd.StoryUpdated do
   end
 
   defp parse_id([id]), do: id
-  defp parse_id(_), do: Output.die("story-updated takes exactly one positional argument: the epic id")
+
+  defp parse_id(_),
+    do: Output.die("story-updated takes exactly one positional argument: the epic id")
 
   defp body(children, all?, note) do
     selection =

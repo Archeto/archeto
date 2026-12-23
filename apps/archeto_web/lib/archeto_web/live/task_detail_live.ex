@@ -80,10 +80,10 @@ defmodule ArchetoWeb.TaskDetailLive do
   alias Archeto.Tasks.EffectivePriority
   alias Archeto.Tasks.Floor
   alias Archeto.Tasks.Issue
-  alias Archeto.Tasks.StoryContext
-  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Issue.Version
   alias Archeto.Tasks.ParentRefs
+  alias Archeto.Tasks.StoryContext
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Workspace
   alias Archeto.Trackers
   alias Archeto.Usage

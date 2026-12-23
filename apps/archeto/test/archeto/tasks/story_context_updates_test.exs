@@ -232,7 +232,8 @@ defmodule Archeto.Tasks.StoryContextUpdatesTest do
       close!(child!(ws, epic))
       scope = %Archeto.MCP.Scope{tier: :coordinator, workspace_id: ws.id, can_dispatch: true}
 
-      {:ok, _} = Archeto.MCP.Catalog.call(scope, "coordinator_inbox_clear", %{"task_id" => epic.id})
+      {:ok, _} =
+        Archeto.MCP.Catalog.call(scope, "coordinator_inbox_clear", %{"task_id" => epic.id})
 
       assert {:ok, %{attention: items}} =
                Archeto.MCP.Catalog.call(scope, "coordinator_inbox", %{})

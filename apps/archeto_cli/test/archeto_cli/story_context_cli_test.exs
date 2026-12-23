@@ -49,7 +49,9 @@ defmodule ArchetoCli.StoryContextCliTest do
     ])
 
     {_out, _err, 0} =
-      capture(fn -> Update.edit_issue(["bd-1", "--story-context", "specs:story/auth:plans/auth"]) end)
+      capture(fn ->
+        Update.edit_issue(["bd-1", "--story-context", "specs:story/auth:plans/auth"])
+      end)
 
     assert_received {:sent, %{"story_context" => context}}
     assert context == @context

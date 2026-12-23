@@ -181,7 +181,13 @@ defmodule ArchetoCli.Cmd.Update do
   alias ArchetoCli.{AcceptanceFlags, ArgParser, Bulk}
   alias ArchetoCli.{Client, Cmd.Doctor, Cmd.Migrate, Cmd.Restart, Cmd.Start, Output}
   alias ArchetoCli.Cmd.Update.{Formatter, Git}
-  alias ArchetoCli.{PermissionFlags, ProviderConstraintFlags, ReferenceRepoFlags, StoryContextFlags}
+
+  alias ArchetoCli.{
+    PermissionFlags,
+    ProviderConstraintFlags,
+    ReferenceRepoFlags,
+    StoryContextFlags
+  }
 
   # The branch `arb update` fast-forwards. Matches the repo's integration
   # branch (`main`); a deploy is always a pull of merged work into it.

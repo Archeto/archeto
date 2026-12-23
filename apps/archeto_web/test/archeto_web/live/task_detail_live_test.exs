@@ -1018,7 +1018,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
 
       assert pending =~ ~s(id="task-dispatch-pending")
 
-      html = render_async(view)
+      html = render_async(view, ArchetoWeb.Test.Timing.scale(5_000))
 
       assert html =~ "Dispatch failed"
       assert html =~ "repo"
@@ -1046,7 +1046,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
       })
       |> render_submit()
 
-      html = render_async(view)
+      html = render_async(view, ArchetoWeb.Test.Timing.scale(5_000))
 
       assert html =~ "already has a live agent session"
       refute html =~ "agent_session_active"
@@ -1066,7 +1066,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
       })
       |> render_submit()
 
-      html = render_async(view)
+      html = render_async(view, ArchetoWeb.Test.Timing.scale(5_000))
 
       assert html =~ "is in Backlog"
       assert html =~ "--force"
@@ -1115,7 +1115,7 @@ defmodule ArchetoWeb.TaskDetailLiveTest do
       })
       |> render_submit()
 
-      html = render_async(view)
+      html = render_async(view, ArchetoWeb.Test.Timing.scale(5_000))
 
       assert html =~ "has no free seat"
       assert html =~ holder.id

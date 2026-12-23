@@ -134,7 +134,9 @@ defmodule Archeto.MCP.StoryContextToolsTest do
       assert Enum.map(result.handled, & &1.child_id) == [a.id]
       assert Enum.map(result.open, & &1.child_id) == [b.id]
 
-      assert {:ok, result} = call(c, "story_context_updated", %{"epic_id" => epic.id, "all" => true})
+      assert {:ok, result} =
+               call(c, "story_context_updated", %{"epic_id" => epic.id, "all" => true})
+
       assert Enum.map(result.handled, & &1.child_id) == [b.id]
       assert result.open == []
       assert Ash.get!(Issue, epic.id).story_context_due == nil

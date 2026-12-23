@@ -22,14 +22,14 @@ defmodule Archeto.MCP.Tools.Task do
   alias Archeto.Tasks.Dependency
   alias Archeto.Tasks.EffectivePriority
   alias Archeto.Tasks.History
-  alias Archeto.Tasks.StoryContext
-  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.IssueSerializer
   alias Archeto.Tasks.Lifecycle.Projection
   alias Archeto.Tasks.Permissions
   alias Archeto.Tasks.Rank
   alias Archeto.Tasks.ReferenceRepos
+  alias Archeto.Tasks.StoryContext
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Verification
   alias Archeto.Tasks.WorkerFiling
   alias Archeto.Trackers.Sync

@@ -64,7 +64,12 @@ defmodule Archeto.Tasks.StoryContextTest do
       before = DateTime.utc_now()
 
       epic =
-        epic!(ws, %{repo: "specs", ref: "origin/story/auth", path: "plans/auth/", bound_at: "1999"})
+        epic!(ws, %{
+          repo: "specs",
+          ref: "origin/story/auth",
+          path: "plans/auth/",
+          bound_at: "1999"
+        })
 
       assert %{
                "repo" => "specs",
