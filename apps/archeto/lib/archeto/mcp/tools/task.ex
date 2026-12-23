@@ -28,6 +28,8 @@ defmodule Archeto.MCP.Tools.Task do
   alias Archeto.Tasks.Permissions
   alias Archeto.Tasks.Rank
   alias Archeto.Tasks.ReferenceRepos
+  alias Archeto.Tasks.StoryContext
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Verification
   alias Archeto.Tasks.WorkerFiling
   alias Archeto.Trackers.Sync
@@ -141,6 +143,11 @@ defmodule Archeto.MCP.Tools.Task do
         # bd-6hu632: what a dispatch would mount, epic entries included.
         |> Map.put(:reference_repos, issue.reference_repos || [])
         |> Map.merge(ReferenceRepos.payload(issue))
+        # bd-2jtoqw: the story folder a dispatch would mount, and an epic's
+        # open updates of it.
+        |> Map.put(:story_context, issue.story_context)
+        |> Map.merge(StoryContext.payload(issue))
+        |> Map.merge(StoryContextUpdates.read_fields(issue))
 
       # Strip pr_body from coordinator full-view (bandwidth; coordinators don't
       # need the body they didn't write). Worker full-view retains it so the
@@ -586,6 +593,8 @@ defmodule Archeto.MCP.Tools.Task do
 
   defp refine_reference_gate(%Scope{}, _issue, _attrs), do: :ok
 
+  # bd-2jtoqw: the open landings behind an epic's reminder, which stay listed
+  # while another cause is shown in its place.
   # ---- task_update --------------------------------------------------------
 
   @doc """
@@ -1353,6 +1362,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},
@@ -1379,6 +1389,7 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
       {"tracker_context_type", {:enum, Issue.tracker_types()}},

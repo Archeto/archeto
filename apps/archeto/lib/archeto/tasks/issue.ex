@@ -190,7 +190,8 @@ defmodule Archeto.Tasks.Issue do
         :skills,
         :provider_constraint,
         :permissions,
-        :reference_repos
+        :reference_repos,
+        :story_context
       ]
 
       # `review_count` / `review_cap_escalated` / `circuit_breaker_tripped` /
@@ -229,6 +230,7 @@ defmodule Archeto.Tasks.Issue do
       change {Archeto.Tasks.Issue.Changes.InheritTrackerType, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeProviderConstraint, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeStoryContext, []}
 
       # bd-9dwbvt: bind a repo at creation time — explicit, else the
       # workspace's only repo, else its `default_repo`, else a validation
@@ -294,7 +296,8 @@ defmodule Archeto.Tasks.Issue do
         :skills,
         :provider_constraint,
         :permissions,
-        :reference_repos
+        :reference_repos,
+        :story_context
       ]
 
       require_atomic? false
@@ -302,6 +305,7 @@ defmodule Archeto.Tasks.Issue do
       # bd-7u1b6n: a changed `repo` must be a configured `repo_paths` key.
       change {Archeto.Tasks.Issue.Changes.ResolveRepo, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeStoryContext, []}
 
       # bd-54m4vv (G12): a change to `permissions` is authority-checked and
       # audited in `permission_events`; an update that leaves it alone is not.
@@ -446,6 +450,8 @@ defmodule Archeto.Tasks.Issue do
       change fn changeset, _context ->
         Ash.Changeset.after_transaction(changeset, fn
           _changeset, {:ok, issue} ->
+            # bd-2jtoqw: a merged child parked for verification has landed.
+            Archeto.Tasks.StoryContextUpdates.record_landing(issue.id)
             Archeto.Tasks.Issue.broadcast_lifecycle(:awaiting_verification, issue)
             {:ok, issue}
 
@@ -741,6 +747,9 @@ defmodule Archeto.Tasks.Issue do
       change fn changeset, _context ->
         Ash.Changeset.after_transaction(changeset, fn
           _changeset, {:ok, issue} ->
+            # bd-2jtoqw: before the rollup, so an epic waiting on its story
+            # folder sees this child's row and does not close.
+            Archeto.Tasks.StoryContextUpdates.record_landing(issue.id)
             Archeto.Tasks.Issue.maybe_auto_close_parents(issue)
             Archeto.Tasks.Issue.broadcast_lifecycle(:closed, issue)
             {:ok, issue}
@@ -1042,6 +1051,37 @@ defmodule Archeto.Tasks.Issue do
     update :record_merge_watch do
       require_atomic? false
       accept [:merge_watch]
+    end
+
+    # bd-2jtoqw: the "story context update due" sentence of an epic, rebuilt
+    # from its open `story_context_updates` rows by
+    # `Archeto.Tasks.StoryContextUpdates` under the epic's writer lock. Not an
+    # edit of the ticket, so `updated_at` stays. Once nothing is open, a
+    # hand-off made for this attention goes with it.
+    update :record_story_context_due do
+      require_atomic? false
+      accept [:story_context_due]
+
+      change atomic_update(:updated_at, expr(updated_at))
+
+      change fn changeset, _context ->
+        if Ash.Changeset.get_attribute(changeset, :story_context_due) == nil and
+             changeset.data.attention_owner_cause == :story_context_update_due do
+          Ash.Changeset.force_change_attributes(changeset, %{
+            attention_owner: nil,
+            attention_owner_cause: nil,
+            attention_note: nil,
+            attention_owner_since: nil
+          })
+        else
+          changeset
+        end
+      end
+
+      change after_action(fn _, issue, _ ->
+               Archeto.Tasks.Issue.broadcast_lifecycle(:updated, issue)
+               {:ok, issue}
+             end)
     end
 
     # bd-741sid: the ReviewGate round state. No broadcast.
@@ -2126,6 +2166,29 @@ defmodule Archeto.Tasks.Issue do
       """
     end
 
+    attribute :story_context, :map do
+      allow_nil? true
+      public? true
+
+      description """
+      Epics only: the planning folder `{"repo", "ref", "path", "bound_at"}` on a
+      story branch (bd-2jtoqw, `docs/design/story-planning-support.md` §3.1).
+      Children inherit it and mount it read-only, read first. `bound_at` is
+      written by the server.
+      """
+    end
+
+    attribute :story_context_due, :string do
+      allow_nil? true
+      public? true
+
+      description """
+      The "story context update due" sentence of an epic with open
+      `story_context_updates` rows (§5); nil when none. Written only by
+      `Archeto.Tasks.StoryContextUpdates`.
+      """
+    end
+
     attribute :skills, :map do
       allow_nil? true
       public? true
@@ -2515,7 +2578,8 @@ defmodule Archeto.Tasks.Issue do
 
   @doc """
   If `parent` has `auto_close` set, is still open, and all its (≥1) `:parent_of`
-  children are closed, close it with reason "all children closed". Returns the
+  children are closed, close it with reason "all children closed". An epic with
+  a story context also waits for its open story updates. Returns the
   (possibly updated) parent task. Safe to call repeatedly.
 
   Closing the parent runs the normal `:close` action — including this same
@@ -2539,6 +2603,11 @@ defmodule Archeto.Tasks.Issue do
         parent
 
       parent.child_closed < parent.child_total ->
+        parent
+
+      # bd-2jtoqw: an epic with a story context waits until every landing has
+      # been handled; `story_context_updated` closes it then.
+      Archeto.Tasks.StoryContextUpdates.holding_auto_close?(parent) ->
         parent
 
       true ->

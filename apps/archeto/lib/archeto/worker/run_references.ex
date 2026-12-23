@@ -15,6 +15,7 @@ defmodule Archeto.Worker.RunReferences do
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.PullRequest
   alias Archeto.Tasks.ReferenceRepos
+  alias Archeto.Tasks.StoryContext
   alias Archeto.Worker.Dispatch
   alias Archeto.Worker.ReferenceMounts
   alias Archeto.Worker.ReviewGate
@@ -28,13 +29,21 @@ defmodule Archeto.Worker.RunReferences do
   @spec repo_path_fun(Issue.t()) :: ReferenceMounts.repo_path_fun()
   def repo_path_fun(%Issue{} = task), do: &Dispatch.resolve_repo_path(task, &1)
 
-  @doc "Resolve the ticket's effective references: fetch, pin and judge each tree."
+  @doc """
+  Resolve the ticket's effective references: fetch, pin and judge each tree. The
+  story folder of its epic (bd-2jtoqw, `Archeto.Tasks.StoryContext`) comes
+  first and is read first.
+  """
   @spec resolve(Issue.t()) :: {:ok, [Archeto.Worker.ReferenceMount.t()]} | {:error, term()}
   def resolve(%Issue{} = task) do
-    with {:ok, entries} <- ReferenceRepos.effective(task) do
-      ReferenceMounts.resolve(entries, repo_path_fun(task))
+    with {:ok, story} <- StoryContext.effective(task),
+         {:ok, entries} <- ReferenceRepos.effective(task) do
+      ReferenceMounts.resolve(story_entries(story) ++ entries, repo_path_fun(task))
     end
   end
+
+  defp story_entries(nil), do: []
+  defp story_entries(story), do: [StoryContext.reference_entry(story)]
 
   @doc """
   The mounts pinned for `task_id` (a synthetic pass id is read back to its
