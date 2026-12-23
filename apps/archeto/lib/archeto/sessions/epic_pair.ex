@@ -28,6 +28,7 @@ defmodule Archeto.Sessions.EpicPair do
   alias Archeto.Sessions.Refine
   alias Archeto.Sessions.Session
   alias Archeto.Tasks.Dependencies
+  alias Archeto.Tasks.Dependency
   alias Archeto.Tasks.Issue
   alias Archeto.Tasks.IssueRepo
   alias Archeto.Tasks.ReferenceRepos
@@ -405,6 +406,35 @@ defmodule Archeto.Sessions.EpicPair do
       {:error, :no_pair_session} = error -> error
       {:error, _} -> {:error, :issue_not_found}
     end
+  end
+
+  @doc """
+  The Backlog tickets under the epic — what `confirm_promotion/2` accepts —
+  by id.
+  """
+  @spec promotable(String.t()) :: [Issue.t()]
+  def promotable(epic_id) when is_binary(epic_id) do
+    ids = descendant_ids([epic_id], MapSet.new([epic_id]), [])
+
+    Issue
+    |> Ash.Query.filter(id in ^ids and state == :backlog)
+    |> Ash.Query.sort(id: :asc)
+    |> Ash.read!()
+  end
+
+  # Level by level down `parent_of`, never revisiting, so a cycle ends.
+  defp descendant_ids([], _seen, acc), do: acc
+
+  defp descendant_ids(parents, seen, acc) do
+    children =
+      Dependency
+      |> Ash.Query.filter(type == :parent_of and from_issue_id in ^parents)
+      |> Ash.read!()
+      |> Enum.map(& &1.to_issue_id)
+      |> Enum.uniq()
+      |> Enum.reject(&MapSet.member?(seen, &1))
+
+    descendant_ids(children, Enum.into(children, seen), children ++ acc)
   end
 
   defp live_epic_session(epic_id) do

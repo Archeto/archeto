@@ -672,6 +672,44 @@ defmodule Archeto.Sessions.EpicPairTest do
     end
   end
 
+  describe "pair_done from inside the session" do
+    # The tool passes no options, so the fixture's URL rewrite rides the
+    # server's own environment.
+    setup ctx do
+      Enum.each(ctx.git_env, fn {name, value} -> System.put_env(name, value) end)
+      on_exit(fn -> Enum.each(ctx.git_env, fn {name, _} -> System.delete_env(name) end) end)
+    end
+
+    defp session_scope(session) do
+      {:ok, scope} = session |> Provisioning.mint_token() |> Scope.from_token()
+      scope
+    end
+
+    test "finishes its own epic", ctx do
+      %{session: session} = open!(ctx)
+
+      assert {:ok, %{route: :no_changes, session_end: :deferred}} =
+               Archeto.MCP.Tools.Pair.pair_done(session_scope(session), %{})
+    end
+
+    test "never another ticket's session", ctx do
+      %{session: session} = open!(ctx)
+      other = ctx |> workspace!() |> epic!()
+      {:ok, _} = open(other)
+      scope = session_scope(session)
+
+      # Same workspace, so only the session binding can refuse it.
+      sibling = epic!(Ash.get!(Workspace, scope.workspace_id), %{title: "Another epic"})
+      {:ok, _} = open(sibling)
+
+      assert {:error, {:unauthorized, message}} =
+               Archeto.MCP.Tools.Pair.pair_done(scope, %{"id" => sibling.id})
+
+      assert message =~ "own"
+      assert live?(sibling)
+    end
+  end
+
   # ---- the end of a session ------------------------------------------------
 
   describe "ending the session" do

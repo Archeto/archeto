@@ -9,7 +9,8 @@ defmodule Archeto.MCP.Tools.Pair do
   Opening and ending are coordinator calls. `pair_done` is also open to the
   pair session's own ticket-scoped token — the agent finishing the session it
   is in, at the operator's word — and to no other worker token: a worker-tier
-  caller must carry the live pair session's id.
+  caller must carry the live pair session's id. An epic pair session's token
+  (bd-3u5jb2) is held to the same rule, for its own epic.
   """
 
   alias Archeto.MCP.Scope
@@ -22,7 +23,7 @@ defmodule Archeto.MCP.Tools.Pair do
   # pre-push recipe's usual budget. Done carries on regardless.
   @done_wait_ms 240_000
 
-  @not_your_session "only the coordinator, or the ticket's live pair session itself, may run Done " <>
+  @not_your_session "only the coordinator, or the ticket's own live pair session, may run Done " <>
                       "on a pair session"
 
   @doc "Open — or reopen — the ticket's pair session, and put it in the dock."
@@ -68,18 +69,26 @@ defmodule Archeto.MCP.Tools.Pair do
 
   # A worker-tier token may finish only the pair session it belongs to: the
   # pair session's own token carries that session's id (`Scope.mint_pair/4`); a
-  # dispatched worker's carries none.
-  defp authorize_done(%Scope{tier: :worker, session_id: sid}, issue_id) when is_binary(sid) do
+  # dispatched worker's carries none. An epic pair token likewise, and only for
+  # its own epic (bd-3u5jb2). No other tier but the coordinator runs Done.
+  defp authorize_done(%Scope{tier: :coordinator}, _issue_id), do: :ok
+
+  defp authorize_done(%Scope{tier: :worker, session_id: sid}, issue_id) when is_binary(sid),
+    do: own_session(sid, issue_id)
+
+  defp authorize_done(%Scope{tier: :epic_pair, session_id: sid, issue_id: issue_id}, issue_id)
+       when is_binary(sid),
+       do: own_session(sid, issue_id)
+
+  defp authorize_done(%Scope{}, _issue_id),
+    do: {:error, {:unauthorized, @not_your_session}}
+
+  defp own_session(sid, issue_id) do
     case Pair.live_session(issue_id) do
       {:ok, %{id: ^sid}} -> :ok
       _ -> {:error, {:unauthorized, @not_your_session}}
     end
   end
-
-  defp authorize_done(%Scope{tier: :worker}, _issue_id),
-    do: {:error, {:unauthorized, @not_your_session}}
-
-  defp authorize_done(_scope, _issue_id), do: :ok
 
   defp refusal(reason), do: {:error, {kind(reason), Pair.describe_error(reason)}}
 
