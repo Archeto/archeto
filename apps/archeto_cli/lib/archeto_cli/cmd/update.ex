@@ -57,6 +57,7 @@ defmodule ArchetoCli.Cmd.Update do
                        --clear-provider-constraint]
                       [--permission P] [--remove-permission P]
                       [--ref-repo <repo>@<ref> ... | --clear-ref-repos]
+                      [--story-context <repo>:<ref>:<path> | --clear-story-context]
                       [--resume-review] [--json]
 
   Every flag maps one-to-one onto a field MCP `ticket_update` and
@@ -136,6 +137,11 @@ defmodule ArchetoCli.Cmd.Update do
   ticket's runs get read-only; `--clear-ref-repos` empties the list.
   Coordinator/operator only.
 
+  `--story-context <repo>:<ref>:<path>` (bd-2jtoqw, epics only) sets the planning
+  folder the epic's children read first: a `repo_paths` key, a story branch (not
+  the default branch) and a folder below the repo root, outside `.git`, `.github`
+  and `.gitlab`. `--clear-story-context` removes it. Coordinator/operator only.
+
   `--resume-review` clears a ReviewPatrol engagement's per-engagement circuit
   breaker (bd-1atwts), letting the engagement post again after a coordinator
   has adjudicated a review loop. It calls the typed
@@ -175,7 +181,7 @@ defmodule ArchetoCli.Cmd.Update do
   alias ArchetoCli.{AcceptanceFlags, ArgParser, Bulk}
   alias ArchetoCli.{Client, Cmd.Doctor, Cmd.Migrate, Cmd.Restart, Cmd.Start, Output}
   alias ArchetoCli.Cmd.Update.{Formatter, Git}
-  alias ArchetoCli.{PermissionFlags, ProviderConstraintFlags, ReferenceRepoFlags}
+  alias ArchetoCli.{PermissionFlags, ProviderConstraintFlags, ReferenceRepoFlags, StoryContextFlags}
 
   # The branch `arb update` fast-forwards. Matches the repo's integration
   # branch (`main`); a deploy is always a pull of merged work into it.
@@ -218,7 +224,8 @@ defmodule ArchetoCli.Cmd.Update do
   @all_edit_switches @edit_switches ++
                        AcceptanceFlags.switches() ++
                        ProviderConstraintFlags.switches() ++
-                       PermissionFlags.switches() ++ ReferenceRepoFlags.switches()
+                       PermissionFlags.switches() ++
+                       ReferenceRepoFlags.switches() ++ StoryContextFlags.switches()
 
   @doc "Every edit switch `arb ticket update` takes (read by the field-exposure guard test)."
   @spec edit_switches() :: keyword()
@@ -425,6 +432,7 @@ defmodule ArchetoCli.Cmd.Update do
       |> Map.merge(ProviderConstraintFlags.payload(opts))
       |> Map.merge(PermissionFlags.update_payload(opts))
       |> Map.merge(ReferenceRepoFlags.payload(opts))
+      |> Map.merge(StoryContextFlags.payload(opts))
 
     resume? = opts[:resume_review] == true
 

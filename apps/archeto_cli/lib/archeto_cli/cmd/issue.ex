@@ -38,6 +38,8 @@ defmodule ArchetoCli.Cmd.Issue do
       archeto ticket permit   <id> <permission> [--deny] [--reason "<why>"]
       archeto ticket handoff  <id> --note "<what the operator has to do>"
       archeto ticket handback <id> [--note "<what changed>"]
+      archeto ticket story-updated <epic> --child <id> ... | --all [--note "<text>"]
+                           (the story folder now reflects these landed children)
       archeto ticket claim    <issue#> [--force] [--repo <repo>]
       archeto ticket claim    (--epic <id> | --query <q>) [--yes] [--force] [--repo <repo>]
       archeto ticket sync     [--dry]
@@ -92,6 +94,7 @@ defmodule ArchetoCli.Cmd.Issue do
       ["permit" | rest] -> Cmd.Permit.run(rest)
       ["handoff" | rest] -> Cmd.Handoff.run(:operator, rest)
       ["handback" | rest] -> Cmd.Handoff.run(:coordinator, rest)
+      ["story-updated" | rest] -> Cmd.StoryUpdated.run(rest)
       ["claim" | rest] -> Cmd.Claim.run(rest)
       ["sync" | rest] -> Cmd.Sync.run(rest)
       ["sync-upstream-close" | rest] -> Cmd.SyncUpstreamClose.run(rest)
@@ -107,7 +110,7 @@ defmodule ArchetoCli.Cmd.Issue do
     end
   end
 
-  @subcommands ~w(list show create update close reopen promote demote rank verify resolve permit handoff handback claim sync sync-upstream-close ready dispatch attach attachments attachment-get)
+  @subcommands ~w(list show create update close reopen promote demote rank verify resolve permit handoff handback story-updated claim sync sync-upstream-close ready dispatch attach attachments attachment-get)
 
   @doc "Every verb `arb ticket` (and its deprecated alias `arb issue`) accepts."
   @spec subcommands() :: [String.t()]
