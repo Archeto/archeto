@@ -147,7 +147,7 @@ defmodule Archeto.MCP.Tools.Task do
         # open updates of it.
         |> Map.put(:story_context, issue.story_context)
         |> Map.merge(StoryContext.payload(issue))
-        |> put_story_updates(issue)
+        |> Map.merge(StoryContextUpdates.read_fields(issue))
 
       # Strip pr_body from coordinator full-view (bandwidth; coordinators don't
       # need the body they didn't write). Worker full-view retains it so the
@@ -595,16 +595,6 @@ defmodule Archeto.MCP.Tools.Task do
 
   # bd-2jtoqw: the open landings behind an epic's reminder, which stay listed
   # while another cause is shown in its place.
-  defp put_story_updates(result, %Issue{story_context: nil}), do: result
-
-  defp put_story_updates(result, %Issue{} = issue) do
-    Map.merge(result, %{
-      story_context_due: issue.story_context_due,
-      story_context_updates:
-        Enum.map(StoryContextUpdates.open_rows(issue), &StoryContextUpdates.payload/1)
-    })
-  end
-
   # ---- task_update --------------------------------------------------------
 
   @doc """

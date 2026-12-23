@@ -24,6 +24,7 @@ defmodule Archeto.Tasks.StoryContextUpdates do
   children landing at once lose neither.
   """
 
+  alias Archeto.Params
   alias Archeto.Repo
   alias Archeto.Repo.WriterLock
   alias Archeto.Tasks.Dependency
@@ -374,6 +375,45 @@ defmodule Archeto.Tasks.StoryContextUpdates do
   end
 
   # ---- handling ------------------------------------------------------------
+
+  @doc """
+  The `t:selection/0` a caller's arguments name: `children` (ids) or
+  `all: true`, exactly one of them. String-keyed, as MCP and REST pass them.
+  """
+  @spec selection(map()) :: {:ok, selection()} | {:error, {:invalid, String.t()}}
+  def selection(args) when is_map(args) do
+    with {:ok, all?} <- Params.fetch_bool(args, "all", false),
+         {:ok, children} <- named_children(args) do
+      case {all?, children} do
+        {true, nil} -> {:ok, :all}
+        {false, [_ | _]} -> {:ok, {:children, children}}
+        _ -> {:error, {:invalid, "pass either `children` (ticket ids) or `all: true`"}}
+      end
+    end
+  end
+
+  defp named_children(args) do
+    case Map.get(args, "children") do
+      nil ->
+        {:ok, nil}
+
+      ids ->
+        if is_list(ids) and Enum.all?(ids, &is_binary/1),
+          do: {:ok, ids},
+          else: {:error, {:invalid, "`children` must be an array of ticket ids"}}
+    end
+  end
+
+  @doc "The fields a single-ticket read adds for a ticket with its own story context."
+  @spec read_fields(Issue.t()) :: map()
+  def read_fields(%Issue{story_context: nil}), do: %{}
+
+  def read_fields(%Issue{} = issue) do
+    %{
+      story_context_due: issue.story_context_due,
+      story_context_updates: Enum.map(open_rows(issue), &payload/1)
+    }
+  end
 
   @doc """
   Mark the open rows of `epic_id` handled — `:all` of them, or those of the
