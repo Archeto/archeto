@@ -472,6 +472,37 @@ defmodule Archeto.Worker.DepsCacheTest do
       assert runs() == []
     end
 
+    # bd-766yji: an offline run seeds from the base branch, so no code of the branch
+    # under test runs in the seed job, which has network.
+    test ":ref keys and exports that commit's tree instead of HEAD", ctx do
+      base = ctx.checkout |> GitFixture.git!(["rev-parse", "HEAD"]) |> String.trim()
+      base_lock = File.read!(Path.join(ctx.checkout, "mix.lock"))
+      File.write!(Path.join(ctx.checkout, "mix.lock"), "%{branch: true}\n")
+      GitFixture.git!(ctx.checkout, ["commit", "-q", "-am", "branch lock"])
+      test = self()
+
+      # What the seed job would have run `mix` on.
+      runner = fn podman, args, opts ->
+        if match?(["run" | _], args) do
+          work = args |> Enum.drop_while(&(&1 != "-w")) |> Enum.at(1)
+          send(test, {:exported_lock, File.read!(Path.join(work, "mix.lock"))})
+        end
+
+        ctx.runner.(podman, args, opts)
+      end
+
+      opts = Keyword.merge(ctx.opts, ref: base, runner: runner)
+      assert {:ok, %{seeded?: true}} = DepsCache.seed_checkout(ctx.checkout, @image_a, opts)
+      assert_received {:exported_lock, ^base_lock}
+    end
+
+    test ":ref that the checkout does not have seeds nothing", ctx do
+      opts = [ref: "refs/remotes/origin/nope"] ++ ctx.opts
+
+      assert {:error, :no_lockfile} = DepsCache.seed_checkout(ctx.checkout, @image_a, opts)
+      assert runs() == []
+    end
+
     test "a checkout with no mix.lock has nothing to cache", ctx do
       GitFixture.git!(ctx.checkout, ["rm", "-q", "mix.lock"])
       GitFixture.git!(ctx.checkout, ["commit", "-q", "-m", "no lock"])

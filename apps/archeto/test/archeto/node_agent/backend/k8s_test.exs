@@ -175,7 +175,9 @@ defmodule Archeto.NodeAgent.Backend.K8sTest do
                # bd-671hxe: a run the restarted primary holds is left running for a new Worker
                # to adopt (`adopt{run}`), or for the `quiesce` that collects it
                "run_hold" => "quiesce",
-               "run_adopt" => "attach"
+               "run_adopt" => "attach",
+               # bd-766yji: command-only pods
+               "offline_command" => true
              }
 
       # SI10: so placement may send a Codex run to a cluster node (SI11's check)

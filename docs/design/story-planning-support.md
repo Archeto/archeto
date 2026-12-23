@@ -330,6 +330,10 @@ Rules for all three:
 - A repo that declares test services needs them in the same network namespace. Podman and cluster pods can provide that. The host jail answers `{:unavailable, :needs_test_services}`.
 - `run_tests` and the pre-push gate keep the paths they use today.
 
+Known limits:
+
+- **A cluster pod can reach the controller's ports** (operator-accepted, 2026-12-23). The command can open TCP to 9443/9444, because the NetworkPolicy is per pod and `seed` needs them. It has no client certificate and no DNS. Removing the route is tracked in `bd-qoqi3l`.
+
 ### 4.4 `human: true` items (ticket B2)
 
 Some items need a person. The reviewer does not judge them, and the merge waits for the operator.

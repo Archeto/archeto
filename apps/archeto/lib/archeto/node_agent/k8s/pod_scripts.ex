@@ -189,6 +189,32 @@ defmodule Archeto.NodeAgent.K8s.PodScripts do
   exit "$status"
   """
 
+  # bd-766yji: a command-only run mounts its tree read-only but for a few paths.
+  # They are made here, after the checkout and before anything runs in it: a link
+  # the branch put at (or above) one would otherwise make its target writable.
+  @writable ~S"""
+  cd "$ARB_WORK_ROOT/wt"
+  set -f
+  for rel; do
+    dir=.
+    IFS=/
+    for part in $rel; do
+      dir=$dir/$part
+      if [ -L "$dir" ]; then rm -f "$dir"; fi
+      [ -e "$dir" ] || mkdir "$dir"
+    done
+    unset IFS
+  done
+  """
+
+  @doc "The step that makes a command-only run's writable paths (`sh -c … sh <paths>`)."
+  @spec writable() :: String.t()
+  def writable, do: @writable
+
+  @doc "The seed init container's script for a command-only run: gate, seed, then `writable/0`."
+  @spec seed_offline() :: String.t()
+  def seed_offline, do: @gate <> "/opt/arbiter/bin/seed\n" <> @writable
+
   @doc "The seed init container's script (gate first)."
   @spec seed() :: String.t()
   def seed, do: @seed

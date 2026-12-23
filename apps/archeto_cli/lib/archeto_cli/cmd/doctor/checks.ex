@@ -106,6 +106,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       {"agy_ssh_transport", :sandboxes, "agy_jail", {:provider, "gemini"},
        plain(&check_agy_ssh_transport/0)},
       {"egress_jail", :sandboxes, nil, :egress, &check_egress_jail/1},
+      {"offline_runner", :sandboxes, nil, :always, plain(&check_offline_runner/0)},
       {"podman_sandbox", :sandboxes, nil, :podman, &check_podman_sandbox/1},
       {"sandbox_family_overrides", :sandboxes, nil, :always, &check_sandbox_family_overrides/1},
       {"sandbox_backend_key", :sandboxes, nil, :always, plain(&SandboxKey.check/0)},
@@ -299,6 +300,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
     "agy_jail_keyring" => "agy jail keyring proxy",
     "agy_ssh_transport" => "agy ssh transport",
     "egress_jail" => "egress jail",
+    "offline_runner" => "offline command runner",
     "podman_sandbox" => "podman sandbox readiness",
     "worker_memory" => "worker memory cap",
     "worker_jail_unmask" => "worker jail unmask"
@@ -1234,6 +1236,75 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
 
       other ->
         unknown_result("egress jail", other)
+    end
+  end
+
+  # bd-766yji: whether the offline, credential-free command runner works, via
+  # `Archeto.Worker.OfflineCommand.Doctor`. Never a FAIL: nothing that dispatches
+  # or merges depends on it.
+  defp check_offline_runner do
+    case Client.get("/api/server/offline_runner") do
+      {:ok, %{"host" => %{} = host, "podman" => %{} = podman} = body} ->
+        offline_runner_result(host, podman, Map.get(body, "nodes") || [])
+
+      {:error, %Client.Error{kind: :http, status: status} = err} when status >= 500 ->
+        server_error_result("offline command runner", err)
+
+      other ->
+        unknown_result("offline command runner", other)
+    end
+  end
+
+  defp offline_runner_result(host, podman, nodes) do
+    here? = host["available"] == true or podman["available"] == true
+    refused = Enum.reject(nodes, & &1["available"])
+
+    nodes_detail =
+      if nodes == [], do: [], else: ["nodes: " <> Enum.map_join(nodes, ", ", &offline_node/1)]
+
+    detail =
+      [
+        "host jail: " <> offline_backend(host, "works"),
+        "podman: " <> offline_backend(podman, "ready")
+      ] ++ nodes_detail
+
+    %Result{
+      name: "offline command runner",
+      status: if(here? and refused == [], do: :ok, else: :warn),
+      detail: Enum.join(detail, "; "),
+      hint: offline_hint(here?, host, refused),
+      blocks_readiness: false
+    }
+  end
+
+  defp offline_backend(%{"available" => true}, ok), do: ok
+  defp offline_backend(backend, _ok), do: "unavailable (#{backend["message"]})"
+
+  defp offline_node(%{"available" => true, "name" => name}), do: "#{name} ready"
+
+  defp offline_node(%{"name" => name} = node) do
+    why =
+      case node["reason"] do
+        "node_lacks_offline_command" -> "agent too old"
+        "node_network_unenforced" -> "NetworkPolicy not enforced"
+        _ -> "not ready"
+      end
+
+    "#{name}: #{why}"
+  end
+
+  defp offline_hint(false, host, _refused),
+    do:
+      host["fix"] ||
+        "Make bubblewrap usable (installed, user and network namespaces allowed), " <>
+          "or set up rootless podman."
+
+  defp offline_hint(true, _host, []), do: nil
+
+  defp offline_hint(true, _host, refused) do
+    case Enum.find(refused, &(&1["reason"] == "node_lacks_offline_command")) do
+      %{"name" => name} -> "Run `archeto node upgrade #{name}`."
+      nil -> "See `archeto node list` for the node's state."
     end
   end
 

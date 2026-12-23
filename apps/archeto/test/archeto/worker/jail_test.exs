@@ -1349,6 +1349,191 @@ defmodule Archeto.Worker.JailTest do
 
   # ---- real bwrap ----------------------------------------------------------
 
+  describe "wrap/2 offline options (bd-766yji)" do
+    test "network: :offline is --unshare-net alone: no socat, no proxy, no ssh", %{base: base} do
+      %{wt: wt} = git_repo!(base)
+      {:ok, argv} = Jail.wrap(["true"], worktree: wt, network: :offline)
+
+      assert "--unshare-net" in argv
+      refute Enum.any?(argv, &(&1 =~ "socat"))
+      refute Enum.any?(argv, &(&1 =~ "PROXY"))
+      refute "GIT_SSH_COMMAND" in argv
+      assert Enum.take(argv, -2) == ["--", "true"]
+    end
+
+    test "shared_tmp: false leaves the worker temp root read-only", %{base: base} do
+      %{wt: wt} = git_repo!(base)
+      [root] = Jail.run_tmp_paths()
+
+      {:ok, argv} = Jail.wrap(["true"], worktree: wt)
+      assert {root, root} in flag_pairs(argv, "--bind-try")
+
+      {:ok, argv} = Jail.wrap(["true"], worktree: wt, shared_tmp: false)
+      refute {root, root} in flag_pairs(argv, "--bind-try")
+    end
+
+    test "blank dirs come before the worktree, overlays and masked dirs after it", %{base: base} do
+      %{wt: wt} = git_repo!(base)
+      masked = Path.join(wt, ".codex")
+
+      {:ok, argv} =
+        Jail.wrap(["true"],
+          worktree: wt,
+          worktree_readonly: true,
+          clear_env: true,
+          blank_dirs: [base],
+          expose_paths: ["/opt/tool"],
+          dirs: ["/tmp/home"],
+          overlays: [{"/dev/null", Path.join(wt, ".env")}],
+          masked_dirs: [masked]
+        )
+
+      at = fn words ->
+        argv |> Enum.chunk_every(length(words), 1) |> Enum.find_index(&(&1 == words))
+      end
+
+      blank = at.(["--tmpfs", base])
+      tree = at.(["--ro-bind", wt, wt])
+
+      assert at.(["--clearenv"]) < blank
+      assert blank < at.(["--ro-bind-try", "/opt/tool", "/opt/tool"])
+      assert blank < tree
+      assert at.(["--dir", "/tmp/home"])
+      assert tree < at.(["--ro-bind", "/dev/null", Path.join(wt, ".env")])
+      assert tree < at.(["--tmpfs", masked, "--remount-ro", masked])
+    end
+  end
+
+  # bd-766yji: the acceptance behaviour of the host backend, against a real bwrap.
+  describe "real bwrap: the offline command runner" do
+    if @bwrap_skip, do: @describetag(skip: @bwrap_skip)
+
+    @describetag :bwrap
+
+    setup %{base: base} do
+      # config/test.exs pins the jail off, and the runner asks `available?/0`,
+      # which honours that: lift it so these reach the real bwrap.
+      prev = Application.get_env(:archeto, :worker_jail_available)
+      Application.delete_env(:archeto, :worker_jail_available)
+      Jail.reset()
+
+      on_exit(fn ->
+        restore_env(:worker_jail_available, prev)
+        Jail.reset()
+      end)
+
+      assert Jail.status() == :ok
+
+      checkout = Path.join(base, "checkout")
+      File.mkdir_p!(Path.join(checkout, "lib"))
+      File.write!(Path.join(checkout, "lib/a.ex"), "source\n")
+      git!(base, ["init", "-q", checkout])
+      git!(checkout, ["add", "-A"])
+      git!(checkout, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"])
+
+      marker =
+        Path.join(System.user_home!(), "arb-offline-secret-#{System.unique_integer([:positive])}")
+
+      File.write!(marker, "home-secret-456")
+      System.put_env("ARB_OFFLINE_REAL_TOKEN", "env-secret-123")
+
+      on_exit(fn ->
+        File.rm(marker)
+        System.delete_env("ARB_OFFLINE_REAL_TOKEN")
+      end)
+
+      %{checkout: checkout, marker: marker}
+    end
+
+    defp offline(checkout, command, timeout_s \\ 60) do
+      Archeto.Worker.OfflineCommand.run(
+        %{checkout: checkout, command: command, timeout_s: timeout_s, placement: :host},
+        hide_repos: []
+      )
+    end
+
+    test "a connection fails, to the host's loopback or anywhere", %{checkout: checkout} do
+      {:ok, listener} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(listener)
+
+      for target <- ["127.0.0.1/#{port}", "1.1.1.1/53"] do
+        assert {:ok, %{exit_status: status, output: out}} =
+                 offline(checkout, "bash -c 'exec 3<>/dev/tcp/#{target}' && echo CONNECTED")
+
+        assert status != 0, out
+        refute out =~ "CONNECTED\n"
+      end
+
+      :gen_tcp.close(listener)
+    end
+
+    # Planted stand-ins only, and the command reports markers rather than what it
+    # read: were the sandbox broken, this output must not carry a real secret.
+    test "the environment and the operator's home hold no secret", ctx do
+      command = """
+      env | grep -q env-secret-123 && echo ENV_LEAK
+      tr '\\0' '\\n' < /proc/1/environ 2>/dev/null | grep -q env-secret-123 && echo PROC_LEAK
+      test -e #{ctx.marker} && echo HOME_VISIBLE
+      echo "HOME=$HOME ENTRIES=$(ls -A "$HOME" | wc -l)"
+      echo END
+      """
+
+      assert {:ok, %{output: out}} = offline(ctx.checkout, command)
+      assert out =~ "END"
+      assert out =~ "HOME=/tmp/home ENTRIES=0"
+      refute out =~ "_LEAK"
+      refute out =~ "HOME_VISIBLE"
+      JailProbe.evidence("offline env and home", out)
+    end
+
+    test "the source tree and git are read-only; _build is writable", %{checkout: checkout} do
+      command = """
+      { echo x > lib/a.ex; } 2>/dev/null && echo SOURCE_WRITTEN
+      { echo x > new.txt; } 2>/dev/null && echo NEW_WRITTEN
+      { echo x > .git/hooks/pre-commit; } 2>/dev/null && echo HOOK_WRITTEN
+      mkdir -p _build/test && echo built > _build/test/out && echo BUILD_OK
+      cat lib/a.ex
+      git log --oneline | wc -l
+      """
+
+      assert {:ok, %{exit_status: 0, output: out}} = offline(checkout, command)
+      assert out =~ "BUILD_OK"
+      assert out =~ "source"
+      refute out =~ "_WRITTEN"
+      assert File.read!(Path.join(checkout, "lib/a.ex")) == "source\n"
+      assert File.read!(Path.join(checkout, "_build/test/out")) == "built\n"
+      refute File.exists?(Path.join(checkout, "new.txt"))
+    end
+
+    test "a command over its limit is stopped with its children", %{checkout: checkout} do
+      command = "(while :; do echo . >> _build/beat; sleep 0.1; done) & wait"
+
+      assert {:ok, %{timed_out?: true}} = offline(checkout, command, 2)
+
+      beat = Path.join(checkout, "_build/beat")
+      size = File.stat!(beat).size
+
+      receive do
+      after
+        600 -> assert File.stat!(beat).size == size
+      end
+    end
+
+    test "a child left running after the command exits is stopped too", %{checkout: checkout} do
+      command = "(while :; do echo . >> _build/beat; sleep 0.1; done) >/dev/null 2>&1 & sleep 0.3"
+
+      assert {:ok, %{exit_status: 0, timed_out?: false}} = offline(checkout, command)
+
+      beat = Path.join(checkout, "_build/beat")
+      size = File.stat!(beat).size
+
+      receive do
+      after
+        600 -> assert File.stat!(beat).size == size
+      end
+    end
+  end
+
   describe "real bwrap with a stub command" do
     if @bwrap_skip, do: @describetag(skip: @bwrap_skip)
 

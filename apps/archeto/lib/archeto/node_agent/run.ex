@@ -84,12 +84,15 @@ defmodule Archeto.NodeAgent.Run do
 
   alias Archeto.Nodes.StdoutFrame
   alias Archeto.Worker.{Container, DepsCache, DepsSeedWatch, TestServices}
+  alias Archeto.Worker.OfflineCommand.Checkout, as: OfflineCheckout
   alias Archeto.Worker.ReleaseEnv
 
   require Logger
 
   @frame_bytes 16 * 1024
   @window_bytes 256 * 1024
+  # Added to an offline command's limit for `podman run --timeout`.
+  @offline_timeout_grace_s 60
   @default_retention_ms 30 * 60_000
   # SI9a: how long `terminate/2` waits on a last credential upload (inside the run
   # supervisor's 5-s shutdown; past it the watch finishes it and removes the home itself).
@@ -443,6 +446,7 @@ defmodule Archeto.NodeAgent.Run do
          :ok <- seed_worktree_files(spec, dirs),
          :ok <- ensure_image(spec, opts),
          :ok <- seed_deps(spec, dirs, config, opts),
+         writable = offline_writable(spec, dirs),
          {:ok, prompts} <- prompt_files(spec, run_dir),
          :ok <- seed_config(spec, dirs),
          :ok <- seed_session(spec, config, dirs, opts),
@@ -455,6 +459,7 @@ defmodule Archeto.NodeAgent.Run do
          {:ok, argv} <-
            build_argv(spec, opts, %{
              dirs: dirs,
+             writable: writable,
              config: config,
              prompts: prompts,
              references: references,
@@ -586,6 +591,7 @@ defmodule Archeto.NodeAgent.Run do
   defp run_config(state), do: Keyword.fetch!(state.opts, :config)
 
   defp schedule_checkpoint(%{spec: %{checkout: nil}} = state), do: state
+  defp schedule_checkpoint(%{spec: %{offline: %{}}} = state), do: state
 
   defp schedule_checkpoint(%{spec: %{checkout: %{interval_ms: ms}}} = state) do
     if state.cp_timer, do: Process.cancel_timer(state.cp_timer)
@@ -595,6 +601,7 @@ defmodule Archeto.NodeAgent.Run do
   # One upload at a time, off the run process: a checkpoint of a 256 MiB bundle
   # must not hold up a cancel or an ack.
   defp checkpoint(%{spec: %{checkout: nil}} = state), do: state
+  defp checkpoint(%{spec: %{offline: %{}}} = state), do: state
   defp checkpoint(%{cp_task: %Task{}} = state), do: state
 
   defp checkpoint(state) do
@@ -659,6 +666,8 @@ defmodule Archeto.NodeAgent.Run do
   # The container is gone: the last snapshot, before the exit is reported, so the
   # primary has the work by the time its owner hears the run ended.
   defp final_checkout(%{spec: %{checkout: nil}} = state), do: state
+  # A command-only run has no work and no transcript to hand back.
+  defp final_checkout(%{spec: %{offline: %{}}} = state), do: state
 
   defp final_checkout(state) do
     if state.cp_task, do: Task.shutdown(state.cp_task, :brutal_kill)
@@ -713,7 +722,7 @@ defmodule Archeto.NodeAgent.Run do
 
         case seed_layer(spec, shadow, seed_opts, opts) do
           :installed -> exclude_deps(shadow)
-          :fallback -> seed_job(seed, spec, shadow, seed_opts)
+          :fallback -> seed_from(seed_ref(spec), seed, spec, shadow, seed_opts)
         end
     end
   end
@@ -742,6 +751,20 @@ defmodule Archeto.NodeAgent.Run do
   end
 
   defp seed_layer(_spec, _shadow, _seed_opts, _opts), do: :fallback
+
+  # bd-766yji: the seed job has network. An offline command's run may seed only from
+  # its base branch, never from the branch it is about to check; with no base, not at all.
+  defp seed_ref(%RunSpec{offline: nil}), do: {:ok, []}
+
+  defp seed_ref(%RunSpec{checkout: %{base: base}}) when is_binary(base),
+    do: {:ok, [ref: "refs/remotes/origin/" <> base]}
+
+  defp seed_ref(_spec), do: :none
+
+  defp seed_from({:ok, ref}, seed, spec, shadow, seed_opts),
+    do: seed_job(seed, spec, shadow, seed_opts ++ ref)
+
+  defp seed_from(:none, _seed, _spec, _shadow, _seed_opts), do: :ok
 
   # Today's path: a networked seed job in the run's image, keyed by the checkout's own lock.
   defp seed_job(seed, spec, shadow, seed_opts) do
@@ -1101,13 +1124,42 @@ defmodule Archeto.NodeAgent.Run do
       |> Enum.reject(fn {_k, v} -> is_nil(v) end)
 
     command = if secrets_file, do: Container.secrets_wrapper(spec.command), else: spec.command
+    wrap_opts = offline_opts(wrap_opts, spec, parts)
+
     # bd-9rrrgk: what `Archeto.NodeAgent.Exec` rebuilds a container from afterwards.
-    Exec.remember(spec.run, wrap_opts, gate_placeholders(spec, parts, run_dirs))
+    # A command-only run has no gate to run after it.
+    if is_nil(spec.offline),
+      do: Exec.remember(spec.run, wrap_opts, gate_placeholders(spec, parts, run_dirs))
 
     case Container.wrap(command, wrap_opts) do
       {:ok, argv} -> {:ok, argv}
       {:error, reason} -> {:error, {:unschedulable, {:wrap, reason}}}
     end
+  end
+
+  # bd-766yji: a command-only run's writable directories, inside the shadow. The
+  # shadow is branch content: a symlink in one of them is not followed.
+  defp offline_writable(%{offline: nil}, _dirs), do: []
+
+  defp offline_writable(%{offline: %{writable: paths}}, %{"worktree" => %{host: shadow}}),
+    do: OfflineCheckout.shadow_dirs(shadow, paths)
+
+  # The tree read-only but for those, and a limit of podman's own that holds even
+  # if this agent dies.
+  defp offline_opts(wrap_opts, %{offline: nil}, _parts), do: wrap_opts
+
+  defp offline_opts(wrap_opts, %{offline: %{timeout_s: seconds}}, parts) do
+    %{dirs: %{"worktree" => %{host: host, container: container}}, writable: writable} = parts
+    mounts = Map.new(writable, &{Path.join(host, &1), Path.join(container, &1)})
+
+    wrap_opts
+    |> Keyword.update(:writable_paths, Map.keys(mounts), &(Enum.sort(Map.keys(mounts)) ++ &1))
+    |> Keyword.update(:mount_map, mounts, &Map.merge(&1, mounts))
+    |> Keyword.merge(
+      worktree_readonly: true,
+      label_disable: true,
+      run_timeout_s: seconds + @offline_timeout_grace_s
+    )
   end
 
   # bd-1zp3ji: the shadow's `.git/objects/info/alternates` names the node store's
@@ -1240,6 +1292,12 @@ defmodule Archeto.NodeAgent.Run do
     state
   end
 
+  # A command-only run leaves no work to keep: everything of it goes.
+  defp retain(%{spec: %{offline: %{}}} = state) do
+    cleanup_all(state)
+    %{state | phase: :retained}
+  end
+
   defp retain(state) do
     if state.cp_task, do: Task.shutdown(state.cp_task, :brutal_kill)
     if state.cp_timer, do: Process.cancel_timer(state.cp_timer)
@@ -1322,6 +1380,16 @@ defmodule Archeto.NodeAgent.Run do
 
     Secrets.remove(runtime_dir(state.opts), state.spec.run, keep_config_home: true)
     release_bridges(state)
+    remove_offline_run_dir(state)
+    :ok
+  end
+
+  # bd-766yji: a command-only run's directory (its shadow checkout with it) goes
+  # with the run. `File.rm_rf/1` follows no symlink.
+  defp remove_offline_run_dir(%{spec: %{offline: nil}}), do: :ok
+
+  defp remove_offline_run_dir(state) do
+    _ = File.rm_rf(Path.join([run_config(state).node_home, "runs", state.spec.run]))
     :ok
   end
 

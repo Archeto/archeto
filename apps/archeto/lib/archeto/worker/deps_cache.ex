@@ -552,11 +552,13 @@ defmodule Archeto.Worker.DepsCache do
   `image_tag` on this machine, so a node run gets every compiled dependency (NIFs
   included) of its own lockfile with no fetch at run time, the way a primary-local
   container run does. Pass `:root` and `:scratch` to keep the cache under the node's
-  home; the options are `seed_worktree/3`'s otherwise.
+  home; the options are `seed_worktree/3`'s otherwise. `:ref` keys and builds from
+  that commit instead of `HEAD`: an offline run names its base branch, so no code of
+  the branch under test runs in the seed job.
   """
   @spec seed_checkout(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def seed_checkout(worktree, image_tag, opts \\ []) do
-    with {:ok, key} <- key_at(worktree, "HEAD", image_tag, opts) do
+    with {:ok, key} <- key_at(worktree, Keyword.get(opts, :ref, "HEAD"), image_tag, opts) do
       install_cache(ensure_key(worktree, key, opts), worktree, opts)
     end
   end

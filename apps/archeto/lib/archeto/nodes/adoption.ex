@@ -23,8 +23,10 @@ defmodule Archeto.Nodes.Adoption do
   uncancelled, for the collect that follows.
 
   `:adopt_timeout_ms` bounds the whole adoption, not only the node's answer: the egress
-  run, the image plan and its publication come before the node is even asked (§10.4.6
-  F12). An adopter cut off before its Worker's session attached the run is undone by
+  run and the rest of the primary's half come before the node is even asked (§10.4.6
+  F12). No image is planned or published for an adoption (bd-5wehpj): the run's container
+  already has one, and its row's `image_ref` names it. An adopter cut off before its
+  Worker's session attached the run is undone by
   `abandon_unattached/1`, so no Worker is left adopting it; one whose session attached it
   owns the run and is left to finish.
   """

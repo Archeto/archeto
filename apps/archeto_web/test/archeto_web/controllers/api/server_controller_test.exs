@@ -68,6 +68,38 @@ defmodule ArchetoWeb.Api.ServerControllerTest do
   # bd-8xy1mf: `arb server doctor` needs the host's own can-jail-agy answer
   # even when no workspace currently resolves `:strict` — this endpoint
   # exposes `Archeto.Worker.Jail.diagnose/0` for that.
+  # bd-766yji: whether the offline command runner works on this host.
+  describe "GET /api/server/offline_runner" do
+    setup do
+      keys = [:worker_jail_available, :worker_container_available]
+      prev = Map.new(keys, &{&1, Application.fetch_env(:archeto, &1)})
+
+      on_exit(fn ->
+        for {key, value} <- prev do
+          case value do
+            {:ok, v} -> Application.put_env(:archeto, key, v)
+            :error -> Application.delete_env(:archeto, key)
+          end
+        end
+      end)
+
+      Application.put_env(:archeto, :worker_jail_available, false)
+      Application.put_env(:archeto, :worker_container_available, false)
+    end
+
+    test "reports the host, podman and the connected nodes", %{conn: conn} do
+      resp = conn |> get("/api/server/offline_runner") |> json_response(200)
+
+      assert %{
+               "host" => %{"available" => false, "message" => host},
+               "podman" => %{"available" => false, "message" => podman},
+               "nodes" => []
+             } = resp
+
+      assert is_binary(host) and is_binary(podman)
+    end
+  end
+
   describe "GET /api/server/agy_write_jail" do
     setup do
       prev = Application.get_env(:archeto, :worker_jail_available)

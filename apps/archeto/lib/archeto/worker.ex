@@ -3333,7 +3333,20 @@ defmodule Archeto.Worker do
     {provider, config_dir, session_config} = spawn
     if node_id && run_id, do: backfill_run_fields(run_id, %{node_id: node_id}, task_id)
     backfill_session_dispatch(run_id, task_id, provider, config_dir, session_config)
+    backfill_session_provenance(run_id, task_id, session_config)
     stamp_run_node(run_id, task_id, port)
+  end
+
+  # SI3 / bd-5wehpj: what the spawn runs in, written while the run is live and not only when
+  # it finishes: a restart adopts live rows, and `Nodes.Adoption` reads `image_ref` off them
+  # (without it the adoption has no image to take, and a re-open has to compose one).
+  defp backfill_session_provenance(run_id, task_id, session_config) do
+    provenance =
+      session_config
+      |> Map.take([:image_ref, :image_fallback, :cli_set, :harness_version])
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+
+    if run_id && provenance != %{}, do: backfill_run_fields(run_id, provenance, task_id)
   end
 
   # A remote session counts its stdout from where its stream started: 0 for a placement,
