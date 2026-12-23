@@ -342,8 +342,10 @@ defmodule Archeto.Worker.CliSet.Watcher do
     state = drop_unneeded(state, needed)
     pending = Enum.filter(needed, &should_attempt?(state, &1.key))
 
-    if pending == [] and needed != [] do
-      {:unchanged, state}
+    # Only permanent failures are left: nothing to attempt, and the pass stays open.
+    # With none, a pass with nothing pending still completes (its last retry was dropped).
+    if pending == [] and map_size(state.failed) > 0 do
+      {:unchanged, schedule_or_finish(state, set.hash)}
     else
       started = System.monotonic_time(:millisecond)
 

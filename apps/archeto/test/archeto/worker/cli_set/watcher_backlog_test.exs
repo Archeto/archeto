@@ -155,8 +155,11 @@ defmodule Archeto.Worker.CliSet.WatcherBacklogTest do
   test "a retry is dropped once its ticket no longer needs the image", %{
     ws: ws,
     ledger: ledger,
-    opts: opts
+    opts: opts,
+    tmp_dir: tmp
   } do
+    # The main checkout stays needed, and succeeds, while the worktree keeps failing.
+    main = checkout!(ledger, Path.join(tmp, "main-checkout"))
     issue = ws |> ticket!("closes while retrying") |> put_state!(:active)
     run = run!(issue, :working)
     path = worktree!(ledger, issue)
@@ -164,16 +167,20 @@ defmodule Archeto.Worker.CliSet.WatcherBacklogTest do
     opts =
       Keyword.merge(opts,
         retry_schedule_ms: :infinity,
-        publish: fn _ctx -> {:error, %Req.TransportError{reason: :nxdomain}} end
+        publish: fn
+          %{repo_path: ^main} -> {:ok, %{ref: "r"}}
+          _ctx -> {:error, %Req.TransportError{reason: :nxdomain}}
+        end
       )
 
     pid = start_supervised!({Watcher, opts})
 
     ExUnit.CaptureLog.capture_log(fn ->
-      assert {:republished, [_]} = Watcher.run_now(pid)
+      assert {:republished, [_, _]} = Watcher.run_now(pid)
     end)
 
-    assert Map.has_key?(Watcher.status(pid).retries, {"arbiter", path})
+    assert %{retries: retries, last_hash: nil} = Watcher.status(pid)
+    assert Map.keys(retries) == [{"arbiter", path}]
 
     Ash.update!(run, %{state: :finished, outcome: :succeeded})
     put_state!(issue, :closed)
@@ -183,5 +190,6 @@ defmodule Archeto.Worker.CliSet.WatcherBacklogTest do
     assert retries == %{}
     assert failed == %{}
     assert is_binary(hash)
+    assert Watcher.run_now(pid) == :unchanged
   end
 end
