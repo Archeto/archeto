@@ -21,12 +21,15 @@ defmodule Archeto.Worker.ReferenceMountsCodexSandboxTest do
     wt = Path.join(base, "wt")
     mount = Path.join(base, "_refs/bd-1/0-specs")
     codex_home = Path.join(base, "codex-home")
-    Enum.each([wt, mount, codex_home], &File.mkdir_p!/1)
+    # As a worker's: `TMPDIR` is writable under `workspace-write`, so it is set to
+    # a directory of its own rather than inherited.
+    tmp = Path.join(base, "tmp")
+    Enum.each([wt, mount, codex_home, tmp], &File.mkdir_p!/1)
     file = Path.join(mount, "spec.md")
     File.write!(file, "committed\n")
     on_exit(fn -> File.rm_rf!(base) end)
 
-    %{wt: wt, mount: mount, spec_file: file, codex_home: codex_home}
+    %{wt: wt, mount: mount, spec_file: file, codex_home: codex_home, tmp: tmp}
   end
 
   test "a write into the mount fails while the worktree stays writable", ctx do
@@ -45,7 +48,7 @@ defmodule Archeto.Worker.ReferenceMountsCodexSandboxTest do
         codex,
         ["sandbox", "-c", ~s(sandbox_mode="workspace-write"), "--", "sh", "-c", script],
         cd: ctx.wt,
-        env: [{"M", ctx.mount}, {"CODEX_HOME", ctx.codex_home}],
+        env: [{"M", ctx.mount}, {"CODEX_HOME", ctx.codex_home}, {"TMPDIR", ctx.tmp}],
         stderr_to_stdout: true
       )
 

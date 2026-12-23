@@ -138,6 +138,7 @@ ExUnit.start(
         :live_systemd,
         :live_claude,
         :live_codex,
+        :live_agy,
         :live_ollama,
         :systemd_user,
         :podman,
