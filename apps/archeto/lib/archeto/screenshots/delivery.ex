@@ -335,7 +335,7 @@ defmodule Archeto.Screenshots.Delivery do
         :ok
 
       {:error, reason} ->
-        why = if is_tuple(reason), do: elem(reason, 1), else: inspect(reason)
+        why = elem(reason, 1)
 
         Logger.warning(
           "Screenshots.Delivery #{issue.id}: could not attach #{checked.name}: #{why}"
