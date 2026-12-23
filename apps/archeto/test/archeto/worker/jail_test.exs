@@ -1411,6 +1411,19 @@ defmodule Archeto.Worker.JailTest do
     @describetag :bwrap
 
     setup %{base: base} do
+      # config/test.exs pins the jail off, and the runner asks `available?/0`,
+      # which honours that: lift it so these reach the real bwrap.
+      prev = Application.get_env(:archeto, :worker_jail_available)
+      Application.delete_env(:archeto, :worker_jail_available)
+      Jail.reset()
+
+      on_exit(fn ->
+        restore_env(:worker_jail_available, prev)
+        Jail.reset()
+      end)
+
+      assert Jail.status() == :ok
+
       checkout = Path.join(base, "checkout")
       File.mkdir_p!(Path.join(checkout, "lib"))
       File.write!(Path.join(checkout, "lib/a.ex"), "source\n")
