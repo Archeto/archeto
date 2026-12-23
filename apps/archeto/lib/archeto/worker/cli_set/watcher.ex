@@ -365,7 +365,13 @@ defmodule Archeto.Worker.CliSet.Watcher do
   # no later success would clear its coordinator notice.
   defp drop_unneeded(state, needed) do
     keys = Enum.map(needed, & &1.key)
-    state = %{state | retries: Map.take(state.retries, keys), failed: Map.take(state.failed, keys)}
+
+    state = %{
+      state
+      | retries: Map.take(state.retries, keys),
+        failed: Map.take(state.failed, keys)
+    }
+
     unresolved = MapSet.difference(MapSet.new(keys), state.succeeded)
 
     # A notice can outlive `failed` (a new set empties it), so it remembers its own keys.
