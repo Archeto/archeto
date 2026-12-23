@@ -44,11 +44,11 @@ defmodule Archeto.Screenshots.Delivery do
   require Logger
 
   alias Archeto.Attachments
-  alias Archeto.Tasks.Attention
   alias Archeto.Screenshots.Capture
   alias Archeto.Screenshots.Config
   alias Archeto.Screenshots.ImageGuard
   alias Archeto.Screenshots.Poster
+  alias Archeto.Tasks.Attention
   alias Archeto.Tasks.Issue
   alias Archeto.Worker.ReviewCi
 

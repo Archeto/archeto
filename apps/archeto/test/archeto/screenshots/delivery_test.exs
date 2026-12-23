@@ -9,6 +9,7 @@ defmodule Archeto.Screenshots.DeliveryTest do
   alias Archeto.Screenshots.Config
   alias Archeto.Screenshots.Delivery
   alias Archeto.Tasks.Issue
+  alias Archeto.Tasks.Lifecycle.Attention, as: LifecycleAttention
   alias Archeto.Tasks.Workspace
 
   @moduletag :tmp_dir
@@ -371,11 +372,11 @@ defmodule Archeto.Screenshots.DeliveryTest do
     end
 
     test "both causes are owned by the coordinator" do
-      table = Archeto.Tasks.Lifecycle.Attention.table()
+      table = LifecycleAttention.table()
 
       for cause <- [:screenshot_hosting_blocked, :screenshot_public_repo_blocked] do
         assert Enum.any?(table, &(&1.cause == cause and &1.owner == :coordinator))
-        assert cause in Archeto.Tasks.Lifecycle.Attention.causes()
+        assert cause in LifecycleAttention.causes()
       end
     end
   end
