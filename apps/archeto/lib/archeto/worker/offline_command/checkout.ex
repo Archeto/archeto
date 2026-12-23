@@ -61,6 +61,36 @@ defmodule Archeto.Worker.OfflineCommand.Checkout do
     end)
   end
 
+  @doc """
+  The writable directories of a **throwaway** copy of a checkout (a node's shadow
+  clone), made as needed: each of `paths` (relative, already validated) that can
+  be a real directory inside `root`. A symlink on the way is replaced; a path
+  through a regular file is skipped. Parents come first.
+  """
+  @spec shadow_dirs(String.t(), [String.t()]) :: [String.t()]
+  def shadow_dirs(root, paths) do
+    paths
+    |> Enum.sort()
+    |> Enum.uniq()
+    |> Enum.filter(fn rel ->
+      Enum.reduce_while(Path.split(rel), root, fn segment, dir ->
+        path = Path.join(dir, segment)
+
+        case real_shadow_dir(path) do
+          :ok -> {:cont, path}
+          _ -> {:halt, false}
+        end
+      end) != false
+    end)
+  end
+
+  defp real_shadow_dir(path) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :regular}} -> :error
+      _ -> real_dir(path)
+    end
+  end
+
   defp within?(path, parent), do: path == parent or String.starts_with?(path, parent <> "/")
 
   defp safe_seed?(checkout, rel) do

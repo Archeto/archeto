@@ -910,6 +910,86 @@ defmodule Archeto.NodeAgent.RunTest do
     end
   end
 
+  # bd-766yji: a command-only run. No network, no secrets, the tree read-only but
+  # for what the spec names, and nothing of it left on the node afterwards.
+  describe "offline command runs" do
+    defp offline_spec(run, overrides \\ %{}) do
+      spec(
+        run,
+        Map.merge(
+          %{
+            "mounts" => [
+              %{"kind" => "worktree", "path" => "/work/tree"},
+              %{"kind" => "home", "path" => "/work/home"},
+              %{"kind" => "tmp", "path" => "/work/tmp"}
+            ],
+            "env" => %{"HEX_OFFLINE" => "1"},
+            "secrets" => %{},
+            "network" => "none",
+            "command" => ["sh", "-c", "true"],
+            "checkout" => %{"branch" => "feature/x", "read_only" => true},
+            "offline" => %{"timeout_s" => 7, "writable" => ["_build", "deps", "priv/plts"]}
+          },
+          overrides
+        )
+      )
+    end
+
+    defp offline_opts(opts, test) do
+      Keyword.merge(opts,
+        deps_cache: false,
+        checkout_fun: fn config, _co, shadow ->
+          File.mkdir_p!(Path.join(shadow, ".git/info"))
+          File.mkdir_p!(Archeto.NodeAgent.Checkout.store_objects(config))
+          # A branch that points a writable path somewhere else.
+          File.ln_s!(config.node_home, Path.join(shadow, "deps"))
+          send(test, {:shadow, shadow})
+          {:ok, %{known: []}}
+        end
+      )
+    end
+
+    test "the tree is read-only but for the writable paths, and nothing is left", ctx do
+      %{opts: opts, stub: stub, home: home} = ctx
+      assert {:ok, "off1"} = Runs.assign(offline_spec("off1"), offline_opts(opts, self()))
+      assert %{"status" => 0} = wait_event("off1", "exit")
+
+      argv = File.read!(Path.join(stub, "run.argv")) |> String.split("\n", trim: true)
+      tree = Path.join([home, "runs", "off1", "worktree"])
+
+      assert "#{tree}:/work/tree:ro" in argv
+
+      for rel <- ["_build", "deps", "priv/plts"] do
+        assert "#{tree}/#{rel}:/work/tree/#{rel}:rw" in argv
+      end
+
+      assert "--network=none" in argv
+      assert "label=disable" in argv
+      assert Enum.at(argv, Enum.find_index(argv, &(&1 == "--timeout")) + 1) == "67"
+      refute Enum.any?(argv, &(&1 =~ "/run/arbiter/secrets.env"))
+
+      # The run's directory goes with the run; the node's other files stay.
+      refute File.exists?(Path.join([home, "runs", "off1"]))
+      assert File.dir?(home)
+    end
+
+    test "a cancelled run leaves nothing either", %{opts: opts, stub: stub, home: home} do
+      StubPodman.write_mode(stub, "hang")
+      assert {:ok, "off2"} = Runs.assign(offline_spec("off2"), offline_opts(opts, self()))
+      wait_event("off2", "run.ready")
+
+      Run.cancel("off2", "deadline")
+      wait_event("off2", "exit")
+
+      refute File.exists?(Path.join([home, "runs", "off2"]))
+    end
+
+    test "the node advertises that it runs them" do
+      assert %{"caps" => %{"offline_command" => true}} =
+               Archeto.NodeAgent.Protocol.hello(%Config{node_home: System.tmp_dir!()}, %{})
+    end
+  end
+
   describe "deps for a checkout run (bd-4uom27)" do
     defp checkout_spec(run) do
       spec(run, %{"checkout" => %{"branch" => "feature/x", "read_only" => true}})

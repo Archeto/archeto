@@ -45,6 +45,81 @@ defmodule Archeto.NodeAgent.RunSpecTest do
     assert Enum.map(s.mounts, & &1.kind) == ["worktree", "home"]
   end
 
+  # bd-766yji: a command-only run with no network, no credentials and a read-only
+  # tree (`Archeto.Worker.OfflineCommand`). An agent that predates the key refuses
+  # the whole spec (`{:unknown_field, "offline"}`), so it cannot run one writable.
+  describe "offline runs (bd-766yji)" do
+    defp offline_spec(overrides \\ %{}) do
+      spec(
+        Map.merge(
+          %{
+            "secrets" => %{},
+            "network" => "none",
+            "command" => ["sh", "-c", "true"],
+            "checkout" => %{"branch" => "feature/x", "base" => "main", "read_only" => true},
+            "offline" => %{"timeout_s" => 60, "writable" => ["_build", "deps", "priv/plts"]}
+          },
+          overrides
+        )
+      )
+    end
+
+    test "is accepted with its limit and writable paths" do
+      assert {:ok, %RunSpec{offline: offline}} = RunSpec.validate(offline_spec())
+      assert offline == %{timeout_s: 60, writable: ["_build", "deps", "priv/plts"]}
+      assert {:ok, %RunSpec{offline: nil}} = RunSpec.validate(spec())
+    end
+
+    test "carries no credential, no bridge, no network and no writable tree" do
+      for {overrides, reason} <- [
+            {%{"secrets" => %{"T" => "x"}}, {:offline_with, "secrets"}},
+            {%{"bridges" => [%{"name" => "proxy", "path" => "/run/p.sock"}]},
+             {:offline_with, "bridges"}},
+            {%{"network" => "pasta"}, {:offline_with, "network"}},
+            {%{"checkout" => %{"branch" => "b", "base" => "main"}}, {:offline_with, "checkout"}},
+            {%{"checkout" => nil}, {:offline_with, "checkout"}},
+            {%{
+               "mounts" => [
+                 %{"kind" => "worktree", "path" => "/work/tree"},
+                 %{"kind" => "config_dir", "path" => "/work/config"}
+               ]
+             }, {:offline_with, "mounts.config_dir"}},
+            {%{
+               "mounts" => [
+                 %{
+                   "kind" => "worktree",
+                   "path" => "/work/tree",
+                   "files" => %{".mcp.json" => Base.encode64("{}")}
+                 }
+               ]
+             }, {:offline_with, "mounts.worktree.files"}}
+          ] do
+        assert {:error, {:refused, ^reason}} = RunSpec.validate(offline_spec(overrides))
+      end
+    end
+
+    test "a limit or a writable path out of bounds is refused" do
+      for offline <- [
+            %{"timeout_s" => 0, "writable" => []},
+            %{"timeout_s" => 3601, "writable" => []},
+            %{"writable" => []},
+            %{"timeout_s" => 5, "writable" => ["/etc"]},
+            %{"timeout_s" => 5, "writable" => ["../x"]},
+            %{"timeout_s" => 5, "writable" => ["a/../../x"]},
+            %{"timeout_s" => 5, "writable" => [".git/hooks"]},
+            %{"timeout_s" => 5, "writable" => ["a:b"]},
+            %{"timeout_s" => 5, "writable" => [""]},
+            %{"timeout_s" => 5, "writable" => "deps"},
+            %{"timeout_s" => 5, "writable" => [], "extra" => 1},
+            "yes"
+          ] do
+        assert {:error, {:refused, {:bad_value, "offline" <> _}}} =
+                 RunSpec.validate(offline_spec(%{"offline" => offline})),
+               inspect(offline)
+      end
+    end
+  end
+
   # bd-4ic681: a session resume's transcript, fetched from the primary into the run's
   # config dir before the container starts. The spec names it; it never carries it.
   describe "config dir session (bd-4ic681)" do

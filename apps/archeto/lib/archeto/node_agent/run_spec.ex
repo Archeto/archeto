@@ -33,6 +33,7 @@ defmodule Archeto.NodeAgent.RunSpec do
   | `command` | the argv run inside the container |
   | `checkout` | optional (RW11): `%{"branch", "base", "interval_s"}`. The agent seeds the `worktree` mount as a shadow clone from the primary (`GET /nodes/runs/<run>/seed.bundle`), uploads a snapshot bundle every `interval_s` (default 300, 10..3600) and at exit. `"read_only": true` (a reviewer's clone, bd-cgdhlu) seeds the same way but uploads no bundle, only the session transcripts |
   | `extra_args` | must be absent or `[]`: there is no way to pass a flag |
+  | `offline` | optional (bd-766yji, `Archeto.Worker.OfflineCommand`): `%{"timeout_s" => 1..3600, "writable" => [paths]}`, a command-only run. The agent mounts the tree read-only but for `writable` (relative paths under it, made if missing) and stops the command after `timeout_s`. Only with a `read_only` checkout, `network: "none"`, and no `secrets`, `secret_files`, `bridges`, `config_dir`, `prompt` or worktree `files`. An agent that predates the key refuses the whole spec, so none runs it writable |
 
   Mount kinds: `worktree`, `home`, `config_dir`, `tmp` (directories the agent
   owns under its own root, mounted at `path`; a `config_dir` with `"tmpfs": true`
@@ -72,6 +73,7 @@ defmodule Archeto.NodeAgent.RunSpec do
     :network,
     :checkout,
     :pull_auth,
+    :offline,
     mounts: [],
     bridges: [],
     env: %{},
@@ -84,7 +86,7 @@ defmodule Archeto.NodeAgent.RunSpec do
 
   @type t :: %__MODULE__{}
 
-  @allowed_keys ~w(version run task name install image cwd mounts bridges env secrets secret_files limits network services command extra_args checkout pull_auth)
+  @allowed_keys ~w(version run task name install image cwd mounts bridges env secrets secret_files limits network services command extra_args checkout pull_auth offline)
   @mount_kinds ~w(worktree home config_dir tmp prompt)
   @dir_kinds ~w(worktree home config_dir tmp)
   # Claude's generated settings and memory, and agy's (bd-b2t0kw: its config dir is
@@ -159,7 +161,8 @@ defmodule Archeto.NodeAgent.RunSpec do
          {:ok, services} <- services(spec["services"] || []),
          {:ok, command} <- command(spec["command"]),
          {:ok, checkout} <- checkout(spec["checkout"]),
-         :ok <- needs_kinds(mounts, ["worktree"]) do
+         :ok <- needs_kinds(mounts, ["worktree"]),
+         {:ok, offline} <- offline(spec) do
       {:ok,
        %__MODULE__{
          run: run,
@@ -178,7 +181,8 @@ defmodule Archeto.NodeAgent.RunSpec do
          network: network,
          services: services,
          command: command,
-         checkout: checkout
+         checkout: checkout,
+         offline: offline
        }}
     end
   end
@@ -816,6 +820,72 @@ defmodule Archeto.NodeAgent.RunSpec do
   end
 
   defp command(_), do: refuse({:missing, "command"})
+
+  # bd-766yji: see the `offline` row of the moduledoc. Checked against the raw
+  # spec, after every field has passed its own validation.
+  @max_offline_timeout_s 3_600
+  @max_offline_writable 32
+
+  defp offline(%{"offline" => nil}), do: {:ok, nil}
+
+  defp offline(%{"offline" => %{"timeout_s" => seconds, "writable" => writable} = offline} = spec)
+       when map_size(offline) == 2 do
+    cond do
+      not (is_integer(seconds) and seconds in 1..@max_offline_timeout_s) ->
+        refuse({:bad_value, "offline.timeout_s"})
+
+      not (is_list(writable) and length(writable) <= @max_offline_writable and
+               Enum.all?(writable, &offline_path?/1)) ->
+        refuse({:bad_value, "offline.writable"})
+
+      true ->
+        with :ok <- nothing_else(spec), do: {:ok, %{timeout_s: seconds, writable: writable}}
+    end
+  end
+
+  defp offline(%{"offline" => _}), do: refuse({:bad_value, "offline"})
+  defp offline(_spec), do: {:ok, nil}
+
+  defp offline_path?(path) when is_binary(path) and path != "" and byte_size(path) <= 200 do
+    Path.type(path) == :relative and not String.contains?(path, [":", ",", "\0", "\n"]) and
+      not Enum.any?(Path.split(path), &(&1 in ["..", ".", ".git"]))
+  end
+
+  defp offline_path?(_), do: false
+
+  # No credential, no way out and nothing written back.
+  defp nothing_else(spec) do
+    mounts = spec["mounts"] || []
+
+    cond do
+      (spec["secrets"] || %{}) != %{} ->
+        offline_with("secrets")
+
+      (spec["secret_files"] || %{}) != %{} ->
+        offline_with("secret_files")
+
+      (spec["bridges"] || []) != [] ->
+        offline_with("bridges")
+
+      spec["network"] not in [nil, "none"] ->
+        offline_with("network")
+
+      not match?(%{"read_only" => true}, spec["checkout"]) ->
+        offline_with("checkout")
+
+      kind = Enum.find(["config_dir", "prompt"], &has_mount?(mounts, &1)) ->
+        offline_with("mounts." <> kind)
+
+      Enum.any?(mounts, &(&1["kind"] == "worktree" and &1["files"] not in [nil, %{}])) ->
+        offline_with("mounts.worktree.files")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp has_mount?(mounts, kind), do: Enum.any?(mounts, &(&1["kind"] == kind))
+  defp offline_with(what), do: refuse({:offline_with, what})
 
   defp refuse(reason), do: {:error, {:refused, reason}}
 end
