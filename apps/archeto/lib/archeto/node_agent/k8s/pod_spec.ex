@@ -35,6 +35,18 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   | `--init` | `tini` as the entrypoint |
   | `--security-opt label=disable` | not carried over: no `seLinuxOptions`; a spec asking for one is `bad_spec` |
 
+  ## A command-only run (bd-766yji)
+
+  A spec with `offline` runs a command nobody vouches for
+  (`Archeto.Worker.OfflineCommand`), so its pod differs: the tree and `.git` are
+  `readOnly` but for the `writable` sub-paths (made, and any link there replaced,
+  by `seed`); the `worker` container mounts neither `run` nor `ca`, so it holds no
+  certificate and no secret, and runs the command without the entry wrapper; there
+  is no `snapshotter` and no event feed (the controller reads the pod log); and
+  `activeDeadlineSeconds` follows the command's limit. The NetworkPolicy is the
+  install's: the controller's ports stay reachable, as `seed` needs them, but
+  nothing in the command's container can authenticate to them.
+
   ## What is refused
 
   `{:error, {:bad_spec, reason}}` for anything the builder cannot represent or
@@ -249,6 +261,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
          run: spec.run,
          task: spec.task,
          interval: interval,
+         offline: spec.offline,
          credential_link: credential_link(spec, mounts)
        }}
     end
@@ -337,7 +350,9 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     annotations = annotations(run)
 
     annotations =
-      if cfg.event_feed, do: Labels.put(annotations, @events_annotation, "1"), else: annotations
+      if cfg.event_feed and is_nil(run.offline),
+        do: Labels.put(annotations, @events_annotation, "1"),
+        else: annotations
 
     case annotations do
       empty when map_size(empty) == 0 -> meta
@@ -694,7 +709,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
       "spec" =>
         %{
           "restartPolicy" => "Never",
-          "activeDeadlineSeconds" => cfg.max_wall_s + @deadline_slack_s,
+          "activeDeadlineSeconds" => wall_s(run, cfg) + @deadline_slack_s,
           "terminationGracePeriodSeconds" => cfg.timeouts["grace_s"],
           "serviceAccountName" => @service_account,
           "automountServiceAccountToken" => false,
@@ -766,9 +781,15 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   defp put_unless_empty(map, _key, value) when value in [[], %{}, "", nil], do: map
   defp put_unless_empty(map, key, value), do: Map.put(map, key, value)
 
+  defp wall_s(%{offline: %{timeout_s: seconds}}, cfg), do: min(seconds, cfg.max_wall_s)
+  defp wall_s(_run, cfg), do: cfg.max_wall_s
+
   # The init pass is sequential (§8.2): seed → services → snapshotter, then the worker.
+  # A command-only run has nothing to snapshot.
   defp init_containers(run, cfg) do
-    [seed(run, cfg)] ++ Enum.map(run.services, &service(&1, run, cfg)) ++ [snapshotter(run, cfg)]
+    [seed(run, cfg)] ++
+      Enum.map(run.services, &service(&1, run, cfg)) ++
+      if(run.offline, do: [], else: [snapshotter(run, cfg)])
   end
 
   defp hardening(uid \\ nil) do
@@ -787,7 +808,7 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
       "name" => "seed",
       "image" => run.image,
       "imagePullPolicy" => "IfNotPresent",
-      "command" => ["sh", "-c", PodScripts.seed()] |> escape(),
+      "command" => escape(seed_command(run)),
       # A failed seed says why in its exit (`PodState`), not only in a pod log nobody reads.
       "terminationMessagePolicy" => "FallbackToLogsOnError",
       "env" =>
@@ -829,6 +850,11 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
           )
     }
   end
+
+  defp seed_command(%{offline: %{writable: paths}}),
+    do: ["sh", "-c", PodScripts.seed_offline(), "sh" | paths]
+
+  defp seed_command(_run), do: ["sh", "-c", PodScripts.seed()]
 
   # SI10: `seed` writes the run's `secret_files` into the memory config home (at their links),
   # not `/run/arb/creds` with links from the disk config dir.
@@ -888,6 +914,21 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     bytes
   end
 
+  defp worker(%{offline: %{}} = run, cfg) do
+    %{
+      "name" => "worker",
+      "image" => run.image,
+      "imagePullPolicy" => "IfNotPresent",
+      "command" => escape(["tini", "--" | run.command]),
+      "workingDir" => run.cwd,
+      "env" => env_list(offline_env(run)),
+      "securityContext" => hardening(),
+      "resources" => worker_resources(run, cfg),
+      "volumeMounts" =>
+        sort_mounts(offline_work_mounts(run) ++ [%{"name" => "tmp", "mountPath" => "/tmp"}])
+    }
+  end
+
   defp worker(run, cfg) do
     %{
       "name" => "worker",
@@ -910,7 +951,32 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     }
   end
 
-  defp worker_env(run, cfg) do
+  # The command's environment: what a worker's has, without the controller's.
+  defp offline_env(run) do
+    base_env(run)
+    |> then(&if(path = mount_path(run, "home"), do: Map.put(&1, "HOME", path), else: &1))
+  end
+
+  # The tree and everything in `.git` read-only, then the writable paths over it.
+  defp offline_work_mounts(run) do
+    wt = worktree(run)
+
+    read_only =
+      Enum.map(work_mounts(run, :worker), fn
+        %{"mountPath" => path} = mount when path == wt -> Map.put(mount, "readOnly", true)
+        %{"subPath" => "wt/.git"} = mount -> Map.put(mount, "readOnly", true)
+        mount -> mount
+      end)
+
+    writable =
+      for rel <- run.offline.writable do
+        %{"name" => "work", "mountPath" => "#{wt}/#{rel}", "subPath" => "wt/#{rel}"}
+      end
+
+    read_only ++ writable
+  end
+
+  defp base_env(run) do
     service_env = for s <- run.services, {k, v} <- s.worker_env, into: %{}, do: {k, v}
 
     # Hex and rebar archives live in the image's MIX_HOME (read-only, outside the
@@ -922,6 +988,10 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
     }
     |> Map.merge(run.env)
     |> Map.merge(service_env)
+  end
+
+  defp worker_env(run, cfg) do
+    base_env(run)
     |> Map.put("ARB_BRIDGE_ADDR", cfg.bridge_addr)
     |> Map.put("ARB_BRIDGES", Enum.join(run.bridges, " "))
     |> then(&if(cfg.event_feed, do: Map.put(&1, "ARB_EVENTS", "1"), else: &1))
