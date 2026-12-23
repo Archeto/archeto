@@ -342,6 +342,28 @@ defmodule Archeto.Sessions.EpicPairTest do
 
   # ---- what the session holds ----------------------------------------------
 
+  describe "opening again on the reused worktree" do
+    test "moves it to the story branch's current tip", ctx do
+      %{epic: epic, session: first} = open!(ctx)
+      {:ok, _} = Pair.close(epic.id, runner: SessionRunnerStub)
+      tip = upstream!(ctx.git, %{"#{@folder}/plan.md" => "theirs\n"})
+
+      assert {:ok, %{session: second}} = open(epic)
+      assert second.cwd == first.cwd
+      assert GitFixture.git!(second.cwd, ["rev-parse", "HEAD"]) == tip
+    end
+
+    test "keeps commits that were never pushed", ctx do
+      %{epic: epic, session: first} = open!(ctx)
+      sha = GitFixture.commit!(first.cwd, %{"#{@folder}/notes.md" => "mine\n"}, "notes")
+      {:ok, _} = Pair.close(epic.id, runner: SessionRunnerStub)
+      upstream!(ctx.git, %{"#{@folder}/plan.md" => "theirs\n"})
+
+      assert {:ok, %{session: second}} = open(epic)
+      assert GitFixture.git!(second.cwd, ["rev-parse", "HEAD"]) == sha
+    end
+  end
+
   describe "the session" do
     test "holds an epic-pair token for this epic", ctx do
       %{epic: epic, session: session} = open!(ctx)

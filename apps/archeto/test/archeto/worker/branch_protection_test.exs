@@ -325,6 +325,9 @@ defmodule Archeto.Worker.BranchProtectionTest do
       stub_credentials()
       assert check(ws, @gitlab) == :unprotected
       assert_received {:forge, "gitlab.com", _, _, ["glpat-fine"]}
+
+      stub_forge(branch: %{"name" => @ref, "protected" => true})
+      assert {:protected, _why} = check(ws, @gitlab)
     end
   end
 
