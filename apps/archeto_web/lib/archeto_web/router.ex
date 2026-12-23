@@ -298,6 +298,8 @@ defmodule ArchetoWeb.Router do
     post("/issues/:id/handback", IssueController, :handback)
     # G15b (bd-lozakf): grant or deny a requested permission.
     post("/issues/:id/permission", IssueController, :permission)
+    # bd-2jtoqw: an epic's landed children are reflected in its story folder.
+    post("/issues/:id/story_updated", IssueController, :story_updated)
     # bd-7p6a9o: the ticket's pair session — open (or reopen), Done, end.
     post("/issues/:id/pair", IssueController, :pair_open)
     post("/issues/:id/pair/done", IssueController, :pair_done)

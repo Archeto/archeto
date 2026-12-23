@@ -160,6 +160,7 @@ defmodule ArchetoWeb.ApiPolicy do
     {:post, "/api/issues/:id/handoff"} => :coordinator,
     {:post, "/api/issues/:id/handback"} => :coordinator,
     {:post, "/api/issues/:id/permission"} => :coordinator,
+    {:post, "/api/issues/:id/story_updated"} => :coordinator,
     # bd-7p6a9o: opening, finishing and ending a pair session are the
     # operator's and the coordinator's. The pair session's own token finishes
     # its session through MCP `pair_done`, never over REST.

@@ -277,7 +277,7 @@ defmodule Archeto.Tasks.Attention do
         }
 
   @doc """
-  Every open ticket with attention, oldest first. Opts: `:workspace_id`
+  Every ticket with attention, oldest first. Opts: `:workspace_id`
   (nil: every workspace), `:owner` (`:coordinator` / `:operator`; nil: both),
   `:workers`, `:now`, `:resume_queued` and `:issues` (the tickets to read,
   instead of the open ones).
@@ -342,9 +342,14 @@ defmodule Archeto.Tasks.Attention do
     end
   end
 
+  # Open work, plus the epics that are not yet at work but have a story update
+  # due (bd-2jtoqw).
   defp open_tickets(workspace_id) do
     Issue
-    |> Ash.Query.filter(state in ^@open_states)
+    |> Ash.Query.filter(
+      state in ^@open_states or
+        (state in [:backlog, :queued] and not is_nil(story_context_due))
+    )
     |> then(fn q ->
       if workspace_id, do: Ash.Query.filter(q, workspace_id == ^workspace_id), else: q
     end)

@@ -223,6 +223,8 @@ defmodule ArchetoCli.Output do
         {"Providers", provider_constraint_label(issue["provider_constraint"])},
         {"Permissions", permissions_label(issue)},
         {"References", references_label(issue)},
+        {"Story folder", story_context_label(issue)},
+        {"Story update", issue["story_context_due"]},
         {"Estimate", estimate_label(issue["estimate"])},
         {"Spend", spend_label(issue["spend"])},
         {"Type", issue["issue_type"]},
@@ -424,6 +426,14 @@ defmodule ArchetoCli.Output do
     do: Enum.map_join(entries, ", ", &reference_entry/1)
 
   defp references_label(_), do: nil
+
+  # bd-2jtoqw: the planning folder a dispatch would mount.
+  defp story_context_label(%{"story_context_error" => error}) when is_binary(error), do: error
+
+  defp story_context_label(%{"effective_story_context" => %{} = context}),
+    do: "#{context["repo"]}@#{context["ref"]}:#{context["path"]}"
+
+  defp story_context_label(_), do: nil
 
   defp reference_entry(%{"repo" => repo, "ref" => ref, "epic_id" => epic}) when is_binary(epic),
     do: "#{repo}@#{ref} (from #{epic})"

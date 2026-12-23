@@ -403,6 +403,8 @@ defmodule Archeto.Board.Snapshot do
     :attention_owner_cause,
     :attention_note,
     :attention_owner_since,
+    # bd-2jtoqw: an epic's derived "story context update due".
+    :story_context_due,
     :description,
     :acceptance,
     :notes,

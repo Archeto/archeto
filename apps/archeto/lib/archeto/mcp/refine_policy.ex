@@ -104,6 +104,8 @@ defmodule Archeto.MCP.RefinePolicy do
     "ticket_close" => @deny_reason_lifecycle,
     "ticket_reopen" => @deny_reason_lifecycle,
     "ticket_verify" => @deny_reason_lifecycle,
+    "story_context_updated" =>
+      "marking a story folder updated is coordinator or operator authority",
     "ticket_demote" => @deny_reason_lifecycle,
     "ticket_sync_upstream_close" => @deny_reason_lifecycle,
     "ticket_sync_lifecycle" => @deny_reason_lifecycle,
