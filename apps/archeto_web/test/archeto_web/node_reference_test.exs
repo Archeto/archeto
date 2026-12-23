@@ -9,6 +9,7 @@ defmodule ArchetoWeb.NodeReferenceTest do
 
   import ArchetoWeb.NodeFixtures
 
+  alias Archeto.NodeAgent.{Config, References}
   alias Archeto.Nodes
   alias Archeto.Nodes.{RateLimit, Registry, Session}
   alias Archeto.Test.ReferenceTree
@@ -46,6 +47,7 @@ defmodule ArchetoWeb.NodeReferenceTest do
       pid: pid,
       mine: mine,
       auth: auth(credential),
+      credential: credential,
       other_auth: auth(other_credential)
     }
   end
@@ -136,6 +138,34 @@ defmodule ArchetoWeb.NodeReferenceTest do
 
   test "needs a node credential", _c do
     assert download(@run, "0-specs", []).status == 401
+  end
+
+  # The node agent's own download and unpack, against this route: the two halves
+  # agree on the URL, the credential and the archive.
+  test "the node agent seeds its run directory from this route", c do
+    config = %Config{
+      node_home: c.tmp,
+      credential: c.credential,
+      primary_url: "http://www.example.com",
+      req_options: [plug: @endpoint]
+    }
+
+    mount = %{kind: "reference", name: "0-specs", path: c.mine}
+
+    assert {:ok, [{host, path}]} =
+             References.seed(config, @run, [mount], Path.join(c.tmp, "node-run"), [])
+
+    assert path == c.mine
+    assert ReferenceTree.snapshot(host) == ReferenceTree.snapshot(c.mine)
+
+    assert {:error, {"1-client", {:http, 404}}} =
+             References.seed(
+               config,
+               @run,
+               [%{mount | name: "1-client"}],
+               Path.join(c.tmp, "node-run-2"),
+               []
+             )
   end
 
   test "a run the node no longer holds has no references", c do
