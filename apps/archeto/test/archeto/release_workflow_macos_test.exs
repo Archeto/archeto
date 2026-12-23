@@ -78,6 +78,48 @@ defmodule Archeto.ReleaseWorkflowMacosTest do
     assert env["MIX_ENV"] == "prod"
   end
 
+  # bd-91in9l (#2001): GitHub cancels a macos-15 job it cannot find a runner for
+  # ("The job was not acquired by Runner of type hosted"), which repeatedly hit a
+  # second arm64 job building the .dmg. The release takes one arm64 runner only.
+  test "the release asks for exactly one arm64 macOS runner", %{jobs: jobs} do
+    assert for({id, %{"runs-on" => "macos-15"}} <- jobs, do: id) == ["build-macos"]
+  end
+
+  test "build-macos builds the .dmg after publishing the tarball", %{jobs: jobs} do
+    steps = jobs["build-macos"]["steps"]
+    index = fn name -> Enum.find_index(steps, &(&1["name"] == name)) end
+
+    tarball = index.("Publish to GitHub Release")
+    package = Enum.find_index(steps, &((&1["run"] || "") =~ "desktop/scripts/package-macos.sh"))
+    dmg = index.("Publish the .dmg to GitHub Release")
+
+    # Tarball first: a broken desktop build must not hold it back.
+    assert tarball && package && dmg
+    assert tarball < package and package < dmg
+    assert Enum.at(steps, dmg)["with"]["files"] =~ "*.dmg.sha256"
+  end
+
+  test "the .dmg smoke test hides the build toolchain from the app", %{jobs: jobs} do
+    smoke =
+      Enum.find(
+        jobs["build-macos"]["steps"],
+        &((&1["run"] || "") =~ "desktop/scripts/smoke.sh")
+      )
+
+    # The job that built the release has Erlang and Elixir on PATH; a user's Mac
+    # does not, and the app must not borrow them.
+    assert smoke["run"] =~ ~s(grep -v -x -e "${HOME}/otp/bin" -e "${HOME}/elixir/bin")
+    # Nor the job's build-time environment.
+    assert smoke["run"] =~ "unset MIX_ENV ELIXIR_ERL_OPTIONS ARB_BUILD_RELEASE_REPO\n"
+  end
+
+  test "the Homebrew render needs both .dmg builds to have succeeded", %{jobs: jobs} do
+    job = jobs["homebrew"]
+    assert job["needs"] == ["build", "build-macos", "desktop-macos-intel"]
+    assert job["if"] =~ "needs.build-macos.result == 'success'"
+    assert job["if"] =~ "needs.desktop-macos-intel.result == 'success'"
+  end
+
   test "build-macos-intel publishes a darwin-x86_64 tarball from an Intel runner", %{jobs: jobs} do
     job = jobs["build-macos-intel"]
     assert job["runs-on"] == "macos-15-intel"
