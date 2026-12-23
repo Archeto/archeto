@@ -43,6 +43,8 @@ defmodule Archeto.Tasks do
     resource Archeto.Tasks.TicketTransition
     # bd-54m4vv: append-only trail of ticket-declared permissions (G12).
     resource Archeto.Tasks.PermissionEvent
+    # bd-2jtoqw: the landings under an epic with a story context.
+    resource Archeto.Tasks.StoryContextUpdate
   end
 
   require Ash.Query

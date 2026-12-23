@@ -380,6 +380,11 @@ defmodule Archeto.Worker.ReferenceMounts do
   def error_message({:reference_build_failed, repo, reason}),
     do: "could not build the reference mount of #{inspect(repo)}: #{inspect(reason)}"
 
+  def error_message({:ambiguous_story_context, epic_ids}),
+    do:
+      "the story context is ambiguous: epics #{Enum.join(epic_ids, ", ")} are equally near " <>
+        "and name different ones; make them agree or drop one of the `parent_of` links"
+
   def error_message({:ambiguous_reference, repo, epic_ids}),
     do:
       "the reference #{inspect(repo)} is ambiguous: epics #{Enum.join(epic_ids, ", ")} name " <>
