@@ -606,10 +606,9 @@ defmodule Archeto.NodeAgent.K8s.ControllerTest do
       assert_receive {:run_push, ^run, "exit", %{"status" => 2} = exit}, 5_000
       assert exit["cancelled"] == false
 
+      # A failed agent run's pod is kept for `describe`/`logs`; a command's is not:
+      # its output is the answer, and nothing of it stays behind.
       :ok = Controller.exit_ack(controller, run)
-      # Kept like any failed run, then removed: nothing of it stays behind.
-      advance(env, 300)
-      Controller.tick(controller)
       assert [delete] = deletes(env)
       assert delete.path =~ pod_name(1)
       observed(run, :deleted)

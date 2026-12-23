@@ -96,6 +96,9 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
   @seed_root "/arb/work"
   @run_dir "/run/arb"
   @events_annotation "events"
+  # bd-766yji: an offline command's pod, which the controller deletes once its exit is
+  # acked, whatever it exited with.
+  @offline_annotation "offline"
   @ca_dir "/etc/arb/ca"
   @service_tmpfs_size "256Mi"
   @run_size "64Mi"
@@ -347,12 +350,12 @@ defmodule Archeto.NodeAgent.K8s.PodSpec do
 
   # bd-1nl506: the controller reads this pod's output from its event feed, not its log.
   defp put_annotations(meta, run, cfg) do
-    annotations = annotations(run)
-
     annotations =
-      if cfg.event_feed and is_nil(run.offline),
-        do: Labels.put(annotations, @events_annotation, "1"),
-        else: annotations
+      cond do
+        run.offline -> Labels.put(annotations(run), @offline_annotation, "1")
+        cfg.event_feed -> Labels.put(annotations(run), @events_annotation, "1")
+        true -> annotations(run)
+      end
 
     case annotations do
       empty when map_size(empty) == 0 -> meta
