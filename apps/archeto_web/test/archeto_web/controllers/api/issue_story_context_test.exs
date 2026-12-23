@@ -81,6 +81,42 @@ defmodule ArchetoWeb.Api.IssueStoryContextTest do
     refute Map.has_key?(body, "story_context_updates")
   end
 
+  test "story_context is set with POST and PATCH, on epics only", %{conn: conn, ws: ws} do
+    conn = coordinator(conn)
+
+    created =
+      conn
+      |> post("/api/issues", %{
+        title: "another story",
+        issue_type: "epic",
+        workspace_id: ws.id,
+        story_context: @story_context
+      })
+      |> json_response(201)
+
+    assert created["story_context"]["path"] == "planning/one"
+
+    patched =
+      conn
+      |> patch("/api/issues/#{created["id"]}", %{
+        story_context: %{@story_context | "path" => "planning/two"}
+      })
+      |> json_response(200)
+
+    assert patched["story_context"]["path"] == "planning/two"
+
+    refused =
+      conn
+      |> post("/api/issues", %{
+        title: "not an epic",
+        workspace_id: ws.id,
+        story_context: @story_context
+      })
+      |> json_response(422)
+
+    assert inspect(refused["error"]) =~ "epic"
+  end
+
   test "story_context can be cleared with PATCH", %{conn: conn, epic: epic} do
     body =
       conn

@@ -78,6 +78,22 @@ defmodule Archeto.Tasks.StoryContextUpdatesTest do
     |> Enum.filter(&(&1.ticket_id == epic.id))
   end
 
+  describe "two children landing at the same moment" do
+    # The committing-connections twin, for Postgres, is
+    # `Archeto.Tasks.StoryContextUpdatesRaceTest`.
+    test "lose neither", %{ws: ws} do
+      epic = epic!(ws)
+      children = for _ <- 1..2, do: ws |> child!(epic) |> put_state!(:active)
+
+      children
+      |> Enum.map(fn child -> Task.async(fn -> close!(child) end) end)
+      |> Task.await_many(30_000)
+
+      assert Enum.sort(landed(epic)) == Enum.sort(Enum.map(children, & &1.id))
+      assert reload(epic).story_context_due =~ "2 children landed"
+    end
+  end
+
   describe "the reminder item" do
     for state <- [:backlog, :queued, :active] do
       test "three children landing on an epic in #{state} give one item naming all three",

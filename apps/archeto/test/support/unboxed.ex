@@ -84,7 +84,7 @@ defmodule Archeto.Test.Unboxed do
       Repo.query!("DELETE FROM dependencies WHERE id::text = ANY($1)", [dep_ids])
 
       delete_keyed!(
-        ~w(issue_id task_id ticket_id version_source_id),
+        ~w(issue_id task_id ticket_id version_source_id epic_id child_id),
         [workspace_id | ids],
         ~w(issues workspaces dependencies)
       )
