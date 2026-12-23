@@ -687,10 +687,10 @@ defmodule Archeto.Worker.ClaudeSession do
 
   # bd-4p1vui (docs/design/remote-workers.md §10.4.3): `opts[:adopt]` (from
   # `Archeto.Worker.Dispatch.adopt/2`) names a run the node kept across a primary restart.
-  # The primary half ran above exactly as for a placement (egress for this owner, the
-  # image plan, the published CLI, the request a later re-open places from), and instead
-  # of starting a container the node hands that run over. Its run id is the row's (the
-  # adopting Worker has none until the session attaches).
+  # The primary half ran above as for a placement (egress for this owner, the CLI set, the
+  # request a later re-open places from), except that no image is planned or published
+  # (bd-5wehpj), and instead of starting a container the node hands that run over. Its run
+  # id is the row's (the adopting Worker has none until the session attaches).
   defp adopted_run_id(%{run_id: run_id}) when is_binary(run_id), do: run_id
   defp adopted_run_id(_adopt), do: nil
 
@@ -751,12 +751,14 @@ defmodule Archeto.Worker.ClaudeSession do
 
     result =
       PlacementWatch.step(attempt, :assign, fn ->
-        with {:ok, spec} <- ContainerSpawn.remote_spec(remote.request, port_args, remote.run_id),
+        # An adopted run whose row had no image ref left it unresolved (bd-5wehpj).
+        with {:ok, request} <- ContainerSpawn.ensure_image(remote.request),
+             {:ok, spec} <- ContainerSpawn.remote_spec(request, port_args, remote.run_id),
              {:ok, prepared} <-
                Archeto.Worker.Executor.Node.prepare(remote.node, spec,
                  owner: owner,
-                 checkout: ContainerSpawn.checkout_context(remote.request, spec),
-                 credential: ContainerSpawn.credential_grant(remote.request)
+                 checkout: ContainerSpawn.checkout_context(request, spec),
+                 credential: ContainerSpawn.credential_grant(request)
                ),
              {:ok, handle} <- Archeto.Worker.Executor.Node.open(prepared) do
           {:ok, handle}

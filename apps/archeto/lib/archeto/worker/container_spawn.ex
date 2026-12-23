@@ -1283,6 +1283,10 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   # SI4: the CLI set a pulled image must carry (`arbiter.cli-set`, checked by the node):
   # the publish result's, else (a publisher that reported none) the set it was built from.
+  # A deferred image (`ensure_image/1`) keeps the set for when it is resolved.
+  defp pulled_set(%{deferred: deferred} = image, set),
+    do: %{image | deferred: Map.put(deferred, :set8, set.set8)}
+
   defp pulled_set(%{pull: _} = image, set), do: Map.put_new(image, :cli_set, set.set8)
   defp pulled_set(image, _set), do: image
 
@@ -1368,15 +1372,22 @@ defmodule Archeto.Worker.ContainerSpawn do
       else: {:error, {:provider_not_remote, provider}}
   end
 
+  # bd-5wehpj: a run being adopted already has its pod, so already has its image. Adopting
+  # it never waits on an image plan or publish (a recompose after a restart takes about a
+  # minute and outlasts the adopt timeout).
   defp remote_image(opts, worktree, node) do
-    case {adopted_image(Keyword.get(opts, :adopt)), explicit_image(opts)} do
-      {ref, _explicit} when is_binary(ref) ->
-        {:ok, adopted_image_spec(ref, Keyword.get(opts, :adopt), node, opts)}
+    case Keyword.get(opts, :adopt) do
+      nil -> placed_image(opts, worktree, node)
+      adopt -> {:ok, adopted_image(adopt, opts, worktree, node)}
+    end
+  end
 
-      {nil, tag} when is_binary(tag) ->
+  defp placed_image(opts, worktree, node) do
+    case explicit_image(opts) do
+      tag when is_binary(tag) ->
         registry_image(%{tag: tag, plan: nil}, node, %{}, opts)
 
-      {nil, nil} ->
+      nil ->
         case PrivateClone.main_repo(worktree) do
           repo_path when is_binary(repo_path) -> plan_image(opts, repo_path, node)
           _ -> {:error, {:image_unavailable, {:not_a_private_clone, worktree}}}
@@ -1384,16 +1395,55 @@ defmodule Archeto.Worker.ContainerSpawn do
     end
   end
 
-  # bd-5wehpj: a run being adopted already has its pod, so already has its image: the
-  # digest-pinned ref its row recorded when it was placed. Adopting it never waits on an
-  # image plan or publish (a recompose after a restart takes about a minute and outlasts the
-  # adopt timeout). A row with no pinned ref (a run from before provenance) composes as a
-  # placement does.
-  defp adopted_image(%{image_ref: ref}) when is_binary(ref) do
-    if String.contains?(ref, "@sha256:"), do: ref
+  # The row's digest-pinned ref, else (a run placed by a server that had not recorded it) an
+  # image left unresolved: the node ignores it on adopt, and a re-open resolves it then
+  # (`ensure_image/1`).
+  defp adopted_image(adopt, opts, worktree, node) do
+    case adopt do
+      %{image_ref: ref} when is_binary(ref) ->
+        if String.contains?(ref, "@sha256:"),
+          do: adopted_image_spec(ref, adopt, node, opts),
+          else: deferred_image(opts, worktree, node)
+
+      _ ->
+        deferred_image(opts, worktree, node)
+    end
   end
 
-  defp adopted_image(_adopt), do: nil
+  @image_opts [:workspace, :repo, :image, :publish, :plan, :image_source, :provider]
+
+  defp deferred_image(opts, worktree, node) do
+    %{
+      tag: nil,
+      ref: nil,
+      plan: nil,
+      deferred: %{opts: Keyword.take(opts, @image_opts), worktree: worktree, node: node}
+    }
+  end
+
+  @doc """
+  Resolve the image of a `prepare_remote/1` request that adopted a run with no recorded
+  image ref (bd-5wehpj), composing and publishing it as a placement would. A later open
+  places the run again, so it needs one; any other request is returned as it is.
+  """
+  @spec ensure_image(map()) :: {:ok, map()} | {:error, term()}
+  def ensure_image(%{image: %{deferred: deferred}} = request) do
+    %{opts: opts, worktree: worktree, node: node, set8: set8} = deferred
+
+    with {:ok, image} <- placed_image(opts, worktree, node) do
+      image = pulled_set(image, %{set8: set8})
+
+      {:ok,
+       %{
+         request
+         | image: image,
+           image_ref: image_ref(image),
+           cli_set: Map.get(image, :cli_set) || set8
+       }}
+    end
+  end
+
+  def ensure_image(request), do: {:ok, request}
 
   # The adopted run keeps what a placement would have recorded alongside the ref: a machine
   # node that pulls needs the pull credential, `insecure` flag, provider and CLI set again
