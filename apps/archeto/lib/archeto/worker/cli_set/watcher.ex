@@ -14,6 +14,12 @@ defmodule Archeto.Worker.CliSet.Watcher do
   so a repo nobody has used for a fortnight is left for its next dispatch.
   A bump with identical bytes moves nothing.
 
+  Entries for a run's checkout under the worktree root are republished only while
+  that ticket has a live or queued run (`Watcher.Backlog`, bd-0bywqw). The pass
+  logs how many republishes it queued, and again when it completes. Placement does
+  not go through this process: a run being placed calls the publisher itself, so
+  its image is composed at once, ahead of whatever the pass still has queued.
+
   Transient failures (podman exit 125 with a registry ping, DNS or connection
   error, registry reachability failure, or a timeout) are retried with backoff
   (`1m`, `5m`, `15m`, then `1h` capped). Non-transient failures (auth or 4xx
@@ -41,6 +47,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
   alias Archeto.Quota
   alias Archeto.Settings
   alias Archeto.Worker.CliSet
+  alias Archeto.Worker.CliSet.Watcher.Backlog
   alias Archeto.Worker.Image.Publisher
   alias Archeto.Worker.Image.Publisher.Pipeline
   alias Archeto.Worker.Image.PublishLedger
@@ -324,16 +331,68 @@ defmodule Archeto.Worker.CliSet.Watcher do
   defp run_for_set(%{opts: opts} = state, set, _source) do
     ledger = Keyword.take(opts, [:ledger, :now])
     entries = PublishLedger.recent(Keyword.get(opts, :days, @days), ledger)
-    pending = Enum.filter(entries, &should_attempt?(state, &1.key))
 
-    if pending == [] and entries != [] do
-      {:unchanged, state}
+    case Backlog.needed(entries) do
+      {:ok, needed} -> run_pass(state, set, needed, length(entries) - length(needed))
+      {:error, reason} -> {{:error, reason}, state}
+    end
+  end
+
+  defp run_pass(state, set, needed, skipped) do
+    state = drop_unneeded(state, needed)
+    pending = Enum.filter(needed, &should_attempt?(state, &1.key))
+
+    # Only permanent failures are left: nothing to attempt, and the pass stays open.
+    # With none, a pass with nothing pending still completes (its last retry was dropped).
+    if pending == [] and map_size(state.failed) > 0 do
+      {:unchanged, schedule_or_finish(state, set.hash)}
     else
+      started = System.monotonic_time(:millisecond)
+
+      Logger.info(
+        "CliSet.Watcher: queued #{count(length(pending), "republish", "republishes")} " <>
+          "(skipped #{count(skipped, "worktree", "worktrees")} with no live or queued run)"
+      )
+
       {results, state} = republish(pending, state)
+      log_pass_complete(results, state, started)
       state = schedule_or_finish(state, set.hash)
       {{:republished, results}, state}
     end
   end
+
+  # A retry or failure for an entry nobody needs any more would hold the pass open, and
+  # no later success would clear its coordinator notice.
+  defp drop_unneeded(state, needed) do
+    keys = Enum.map(needed, & &1.key)
+
+    state = %{
+      state
+      | retries: Map.take(state.retries, keys),
+        failed: Map.take(state.failed, keys)
+    }
+
+    unresolved = MapSet.difference(MapSet.new(keys), state.succeeded)
+
+    # A notice can outlive `failed` (a new set empties it), so it remembers its own keys.
+    state.notices
+    |> Enum.filter(fn {_notice_key, notice} -> MapSet.disjoint?(notice.keys, unresolved) end)
+    |> Enum.reduce(state, fn {notice_key, _notice}, acc -> clear_notice(acc, notice_key) end)
+  end
+
+  defp log_pass_complete(results, state, started) do
+    queued = length(results)
+    succeeded = Enum.count(results, fn {key, _} -> MapSet.member?(state.succeeded, key) end)
+    secs = div(System.monotonic_time(:millisecond) - started, 1000)
+
+    Logger.info(
+      "CliSet.Watcher: republish pass complete: #{queued} queued, #{succeeded} succeeded, " <>
+        "#{queued - succeeded} not done, in #{secs}s"
+    )
+  end
+
+  defp count(1, one, _many), do: "1 #{one}"
+  defp count(n, _one, many), do: "#{n} #{many}"
 
   defp should_attempt?(state, key) do
     cond do
@@ -589,7 +648,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
 
   defp maybe_notify_coordinator(state, notice_key, key, ctx, ref, host, reason) do
     if Map.has_key?(state.notices, notice_key) do
-      state
+      update_in(state.notices[notice_key].keys, &MapSet.put(&1, key))
     else
       repo = elem(key, 0) || Map.get(ctx, :repo) || "unknown"
       ws_id = resolve_workspace_id(ctx)
@@ -615,8 +674,12 @@ defmodule Archeto.Worker.CliSet.Watcher do
              subject: subject,
              body: body
            }) do
-        {:ok, msg} -> %{state | notices: Map.put(state.notices, notice_key, msg.id)}
-        _ -> state
+        {:ok, msg} ->
+          notice = %{id: msg.id, keys: MapSet.new([key])}
+          %{state | notices: Map.put(state.notices, notice_key, notice)}
+
+        _ ->
+          state
       end
     end
   rescue
@@ -651,7 +714,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
       {nil, _} ->
         state
 
-      {msg_id, notices} ->
+      {%{id: msg_id}, notices} ->
         _ = Message.mark_cleared(msg_id)
         %{state | notices: notices}
     end

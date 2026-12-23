@@ -194,7 +194,10 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
       task_id: state.task_id,
       config: config,
       adapter: adapter,
-      mr_ref: Map.get(state, :pr_ref)
+      mr_ref: Map.get(state, :pr_ref),
+      # The adapter's host, project and token come from these (the repo's effective merge config).
+      workspace: workspace_struct(workspace),
+      repo: Map.get(state, :repo)
     }
 
     {:run, Map.put(job, :delivery, delivery)}
@@ -272,16 +275,12 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   end
 
   # bd-3glf2a: the branch whose lockfile the offline deps cache trusts (`merge.base`, else main).
-  defp default_branch(workspace, state) do
-    ws =
-      case workspace do
-        %Workspace{} -> workspace
-        %{config: %{} = config} -> %Workspace{config: config}
-        _ -> nil
-      end
+  defp default_branch(workspace, state),
+    do: Mergers.base_branch(workspace_struct(workspace), Map.get(state, :repo)) || "main"
 
-    Mergers.base_branch(ws, Map.get(state, :repo)) || "main"
-  end
+  defp workspace_struct(%Workspace{} = workspace), do: workspace
+  defp workspace_struct(%{config: %{} = config}), do: %Workspace{config: config}
+  defp workspace_struct(_), do: nil
 
   # The plan the commit gate checked (stored outside the worktree) feeds the capture, so a plan
   # edited after `arb done` is not the one shot; no stored copy falls back to the live file.
@@ -357,8 +356,10 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   defp deliver({:ok, result}, %{} = delivery) do
     case Delivery.deliver(result, delivery) do
       {:ok, summary} ->
+        # The whole summary: `unpublished` is why a count is short of the pairs.
         Logger.info(
-          "ScreenshotGate #{delivery.task_id}: delivered #{inspect(Map.drop(summary, [:rejected]))}"
+          "ScreenshotGate #{delivery.task_id}: delivered " <>
+            inspect(summary, limit: :infinity, printable_limit: :infinity)
         )
 
       {:error, reason} ->
