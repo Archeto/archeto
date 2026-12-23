@@ -418,7 +418,6 @@ defmodule Archeto.Sessions.Provisioning do
       {:error, reason} -> {:error, {:pair_guard_failed, reason}}
     end
   end
-  end
 
   defp install_pair_guard(_session, opts), do: {:ok, opts}
 
