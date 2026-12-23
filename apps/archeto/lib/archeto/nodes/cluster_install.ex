@@ -8,7 +8,7 @@ defmodule Archeto.Nodes.ClusterInstall do
     * `plan/2` — the form values to the Helm install (KH9: the namespace, the join Secret,
       `helm install` fed by `GET /nodes/join/values.yaml`) and, when `nodes.registry` is set,
       the raw manifest URL, the `kubectl apply` command and the controller image.
-    * `helm_upgrade_command/4` — the `helm upgrade` a Helm-installed node needs instead.
+    * `helm_upgrade_command/5` — the `helm upgrade` a Helm-installed node needs instead.
     * `set_image_command/2` — the exact `kubectl set image` an `outdated` cluster node
       needs when its Role cannot patch its own Deployment.
     * `controller_facts/1` — what the enrolled controller itself asks for at boot
@@ -390,16 +390,66 @@ defmodule Archeto.Nodes.ClusterInstall do
   The one command that moves a Helm-installed cluster node to chart `version` (KH8). Helm
   owns that Deployment, so `kubectl set image` on it would fight the release.
 
+  `installed_chart` is what the node reports, `chart` the one to upgrade to. A release still
+  on the pre-rename `wardmast-node` chart (not published for this repo) is moved to the
+  `archeto-node` chart of the running server's repo owner. `--reset-then-reuse-values` keeps
+  the old `image.repository` and `chartRef`, so both are set too. An unreported chart is
+  treated the same way.
+
   `--set image.tag=v<version>` is required: the values `arb node add --format values`
   renders pin `image.tag`, and `--reset-then-reuse-values` keeps that pin, so without the
   override the chart upgrades but the controller image stays on the old version. Pinning is
   kept (reproducible installs); the override is the migration for existing installs.
   """
-  @spec helm_upgrade_command(String.t(), String.t(), String.t(), String.t()) :: String.t()
-  def helm_upgrade_command(release, chart, version, namespace),
-    do:
-      "helm upgrade #{release} #{chart} --version #{version} -n #{namespace} " <>
-        "--reset-then-reuse-values --set image.tag=v#{version} --wait"
+  @spec helm_upgrade_command(
+          String.t(),
+          String.t() | nil,
+          String.t() | nil,
+          String.t(),
+          String.t()
+        ) ::
+          String.t()
+  def helm_upgrade_command(release, installed_chart, chart, version, namespace) do
+    owner = release_owner()
+
+    chart =
+      if is_nil(chart) or legacy_chart?(chart),
+        do: mirrored("oci://ghcr.io/#{owner}/charts/archeto-node"),
+        else: chart
+
+    switch =
+      if is_nil(installed_chart) or String.ends_with?(installed_chart, "/wardmast-node") do
+        repository = mirrored("ghcr.io/#{owner}/archeto-controller")
+        "--set image.repository=#{repository} --set chartRef=#{chart} "
+      else
+        ""
+      end
+
+    "helm upgrade #{release} #{chart} --version #{version} -n #{namespace} " <>
+      "--reset-then-reuse-values #{switch}--set image.tag=v#{version} --wait"
+  end
+
+  # The pre-rename chart on GHCR; an operator's own mirror is theirs to name.
+  defp legacy_chart?(chart),
+    do: Regex.match?(~r{\Aoci://ghcr\.io/[^/]+/charts/wardmast-node\z}, chart)
+
+  # The GHCR owner release CI publishes under (`scripts/release-ghcr-names.sh`). The repo
+  # can come from the environment and ends up in a shell command, hence the pattern.
+  defp release_owner do
+    with repo when is_binary(repo) <- Archeto.Version.release_repo(),
+         [_, owner] <- Regex.run(~r{\A([A-Za-z0-9_.-]+)/}, repo) do
+      String.downcase(owner)
+    else
+      _ -> "archeto"
+    end
+  end
+
+  defp mirrored(ref) do
+    case Archeto.BoundaryMode.resolve_managed_image(ref) do
+      {:ok, resolved} -> resolved
+      {:error, _} -> ref
+    end
+  end
 
   @doc """
   KH13 (§20.10): one command per registry that names a pull secret, creating it with a
