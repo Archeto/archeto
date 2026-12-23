@@ -304,6 +304,7 @@ defmodule Archeto.Worker.ReferenceMountsTest do
       {{:reference_too_large, "specs", 268_435_457}, :invalid, "268435457"},
       {{:reference_too_large, "specs", {:mounts, 17}}, :invalid, "17"},
       {{:ambiguous_reference, "specs", ["bd-a", "bd-b"]}, :conflict, "bd-a, bd-b"},
+      {{:ambiguous_story_context, ["bd-a", "bd-b"]}, :conflict, "bd-a, bd-b"},
       {{:reference_build_failed, "specs", :enospc}, :internal, "enospc"}
     ]
 
@@ -311,7 +312,7 @@ defmodule Archeto.Worker.ReferenceMountsTest do
       for {reason, kind, detail} <- @refusals do
         message = ReferenceMounts.error_message(reason)
         assert message =~ detail, "#{inspect(reason)}: #{message}"
-        assert message =~ "reference"
+        assert message =~ "reference" or message =~ "story context"
         assert Dispatch.refusal_kind(reason) == kind, inspect(reason)
       end
     end

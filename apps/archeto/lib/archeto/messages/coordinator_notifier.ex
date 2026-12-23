@@ -1948,6 +1948,11 @@ defmodule Archeto.Messages.CoordinatorNotifier do
       "next tick will dispatch it."
   end
 
+  defp dispatch_stuck_action({:ambiguous_story_context, _epic_ids}) do
+    "make the epics' `story_context` agree, or drop one `parent_of` link, and the next " <>
+      "tick will dispatch it."
+  end
+
   defp dispatch_stuck_action(_reason) do
     "this may be transient (quota, network) — inspect the error above; if it recurs it " <>
       "likely needs a config or account fix."

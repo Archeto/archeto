@@ -46,6 +46,7 @@ defmodule Archeto.Tasks.Lifecycle.Attention do
   | `:screenshot_public_repo_blocked` | | coordinator | `:screenshot_hosting` |
   | `:no_eligible_model` | | coordinator | `:guardrail` |
   | `:permission_requested` | | coordinator | `:permission_grant` |
+  | `:story_context_update_due` | | coordinator | `:story_context_update` |
 
   ## Where the cause comes from
 
@@ -62,7 +63,12 @@ defmodule Archeto.Tasks.Lifecycle.Attention do
       run on the ticket is still live: a failed run with a follow-up round
       under way is the machine's turn, not anyone's attention.
 
-  Every other ticket has no attention (`nil`).
+  Every other ticket has no attention (`nil`), except an epic that is not
+  closed and has a `story_context_due` sentence (bd-2jtoqw,
+  `docs/design/story-planning-support.md` §5): in any state it gets
+  `:story_context_update_due`, with that sentence as the reason. A stored cause
+  and the other derived causes come first. Nothing stores it: it is there
+  while the epic has an open story update.
 
   ## Hand-offs in flight (bd-1u15tl)
 
@@ -149,7 +155,9 @@ defmodule Archeto.Tasks.Lifecycle.Attention do
           {:no_eligible_model, nil, :coordinator, :guardrail,
            "no attached model is eligible for it under the guardrail profiles"},
           {:permission_requested, nil, :coordinator, :permission_grant,
-           "its worker asked for a permission it was not given"}
+           "its worker asked for a permission it was not given"},
+          {:story_context_update_due, nil, :coordinator, :story_context_update,
+           "children landed since the story folder was last updated"}
         ] ++
           for(
             reason <- ReviewPark.park_reasons(),
@@ -181,15 +189,29 @@ defmodule Archeto.Tasks.Lifecycle.Attention do
   """
   @spec of(map(), facts()) :: t() | nil
   def of(ticket, facts) when is_map(ticket) and is_map(facts) do
-    case Map.get(facts, :state) do
-      state when state in [:active, :merging, :verifying] ->
-        case stored(ticket) || derived(state, facts) do
-          nil -> nil
-          {cause, detail, since} -> cause |> build(detail, since, facts) |> moved(ticket)
-        end
+    found =
+      case Map.get(facts, :state) do
+        state when state in [:active, :merging, :verifying] ->
+          stored(ticket) || derived(state, facts) || story_update(ticket)
 
-      _ ->
-        nil
+        state when state in [:backlog, :queued] ->
+          story_update(ticket)
+
+        _ ->
+          nil
+      end
+
+    case found do
+      nil -> nil
+      {cause, detail, since} -> cause |> build(detail, since, facts) |> moved(ticket)
+    end
+  end
+
+  # bd-2jtoqw: only an epic ever has the sentence.
+  defp story_update(ticket) do
+    case present(Map.get(ticket, :story_context_due)) do
+      nil -> nil
+      due -> {:story_context_update_due, due, nil}
     end
   end
 

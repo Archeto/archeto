@@ -40,6 +40,7 @@ defmodule Archeto.MCP.Catalog do
   | `epic_floor` | coordinator | `Ash.update(issue, …, action: :set_floor)` (ES2, bd-3e7inj) |
   | `ticket_handoff` | coordinator | `Archeto.Tasks.Attention.hand_off/3` to the operator (bd-8nlez1) |
   | `ticket_handback` | coordinator | `Archeto.Tasks.Attention.hand_off/3` back to the coordinator (bd-8nlez1) |
+  | `story_context_updated` | coordinator | `Archeto.Tasks.StoryContextUpdates.mark_handled/3` (bd-2jtoqw: landed children reflected in an epic's story folder) |
   | `pair_open` | coordinator | `Archeto.Sessions.Pair.open/2` — the ticket's pair session (bd-7p6a9o) |
   | `pair_done` | worker (the pair session's own token only), coordinator | `Archeto.Sessions.Pair.finish/2` — Done: commit gate, then the worker completion path (bd-7p6a9o) |
   | `pair_end` | coordinator | `Archeto.Sessions.Pair.close/2` — end without Done, worktree and branch left (bd-7p6a9o) |
@@ -195,6 +196,23 @@ defmodule Archeto.MCP.Catalog do
     }
   }
 
+  # bd-2jtoqw: `story_context` on `ticket_create` / `ticket_update`.
+  @story_context_schema %{
+    "type" => ["object", "null"],
+    "description" =>
+      "Epics only: the planning folder on a story branch, `{repo, ref, path}`. `repo` is a " <>
+        "configured `repo_paths` key, `ref` a branch other than the repo's default branch, " <>
+        "`path` a folder below the repo root and outside `.git`, `.github` and `.gitlab`. " <>
+        "The epic's children get it mounted read-only and are told to read it first, and each " <>
+        "child that lands raises a \"story context update due\" item on the epic (handle it " <>
+        "with `story_context_updated`). `null` or `{}` removes it. Coordinator only.",
+    "properties" => %{
+      "repo" => %{"type" => "string"},
+      "ref" => %{"type" => "string"},
+      "path" => %{"type" => "string"}
+    }
+  }
+
   @bulk_ids_schema %{
     "type" => "array",
     "items" => %{"type" => "string"},
@@ -263,7 +281,9 @@ defmodule Archeto.MCP.Catalog do
           "floor can lift it), `priority_via` the epic supplying that floor (or null) and " <>
           "`priority_lift` `applied` | `capped` | null. `effective_reference_repos` is what " <>
           "a dispatch would mount (own entries, then inherited ones, each with `source`); " <>
-          "`reference_repos_error` says why it could not. A worker reads its " <>
+          "`reference_repos_error` says why it could not. `effective_story_context` is the " <>
+          "planning folder a dispatch would mount (an epic's `story_context`, inherited), " <>
+          "`story_context_updates` an epic's open ones. A worker reads its " <>
           "own ticket (the `id` argument may be omitted); a coordinator must pass the `id`. " <>
           "Pass `full: true` to include review fields (notes, qa_notes, deployment_notes, " <>
           "pr_body, pr_ref, tracker_ref, target_branch, repo, auto_close, " <>
@@ -703,6 +723,7 @@ defmodule Archeto.MCP.Catalog do
           },
           "target_branch" => %{"type" => "string"},
           "reference_repos" => @reference_repos_schema,
+          "story_context" => @story_context_schema,
           "repo" => %{
             "type" => "string",
             "description" =>
@@ -912,6 +933,7 @@ defmodule Archeto.MCP.Catalog do
           "pr_ref" => %{"type" => "string"},
           "target_branch" => %{"type" => "string"},
           "reference_repos" => @reference_repos_schema,
+          "story_context" => @story_context_schema,
           "repo" => %{
             "type" => "string",
             "description" =>
@@ -1208,6 +1230,34 @@ defmodule Archeto.MCP.Catalog do
         "additionalProperties" => false
       },
       handler: &Tools.ticket_handback/2
+    },
+    %{
+      name: "story_context_updated",
+      tiers: @coordinator,
+      description:
+        "Mark an epic's \"story context update due\" item handled (bd-2jtoqw): the story folder " <>
+          "now reflects these landed children. Pass `children` (ticket ids) or `all: true`. " <>
+          "Returns every landing it marked (`handled`) and every one still open (`open`), so " <>
+          "a child that landed since you last looked is visible. A child without an open row is " <>
+          "an error that lists the open ones. When none is left the item clears and an " <>
+          "`auto_close` epic whose children are all closed closes. CLI twin: " <>
+          "`archeto ticket story-updated <epic>`.",
+      input_schema: %{
+        "type" => "object",
+        "properties" => %{
+          "epic_id" => %{"type" => "string", "description" => "The epic (required)."},
+          "children" => %{
+            "type" => "array",
+            "items" => %{"type" => "string"},
+            "description" => "Landed child ids to mark handled (this or `all`)."
+          },
+          "all" => %{"type" => "boolean", "description" => "Mark every open child handled."},
+          "note" => %{"type" => "string", "description" => "What changed (optional)."}
+        },
+        "required" => ["epic_id"],
+        "additionalProperties" => false
+      },
+      handler: &Tools.story_context_updated/2
     },
     %{
       name: "pair_open",

@@ -45,6 +45,7 @@ defmodule Archeto.MCP.Tools do
       `installation_config_*`
     * `Archeto.MCP.Tools.PermissionRequest` — `permission_request`
     * `Archeto.MCP.Tools.PermissionGrant` — `ticket_permission_grant`
+    * `Archeto.MCP.Tools.StoryContext` — `story_context_updated`
     * `Archeto.MCP.Tools.Messaging` — `inbox_check` / `coordinator_inbox` /
       `message_send` / `notify_list`
     * `Archeto.MCP.Tools.Worker` — the `worker_*` lifecycle family, `run_log_list`,
@@ -1920,6 +1921,7 @@ defmodule Archeto.MCP.Tools do
   defdelegate task_reopen(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate task_sync_lifecycle(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate task_verify(scope, args), to: Archeto.MCP.Tools.Task
+  defdelegate story_context_updated(scope, args), to: Archeto.MCP.Tools.StoryContext
   defdelegate task_promote(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate task_demote(scope, args), to: Archeto.MCP.Tools.Task
   defdelegate task_rank(scope, args), to: Archeto.MCP.Tools.Task

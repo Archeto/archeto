@@ -287,7 +287,9 @@ defmodule Archeto.Board.Autopilot do
     :reference_path_missing,
     :reference_unsafe_path,
     :reference_too_large,
-    :ambiguous_reference
+    :ambiguous_reference,
+    # bd-2jtoqw: two equally near epics name different story folders.
+    :ambiguous_story_context
   ]
 
   # Dispatch error shapes whose refusal already paged the coordinator from

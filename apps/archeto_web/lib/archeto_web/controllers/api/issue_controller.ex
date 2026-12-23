@@ -68,6 +68,7 @@ defmodule ArchetoWeb.Api.IssueController do
   alias Archeto.Tasks.PermissionDecision
   alias Archeto.Tasks.Permissions
   alias Archeto.Tasks.ReadyHolds
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Verification
   alias Archeto.Usage.Estimate
   alias Archeto.Workers.Current
@@ -889,6 +890,32 @@ defmodule ArchetoWeb.Api.IssueController do
              reason: params["reason"]
            ) do
       json(conn, decided)
+    end
+  end
+
+  @doc """
+  Mark an epic's landed children as reflected in its story folder (bd-2jtoqw)
+  — what `arb ticket story-updated` wraps; the twin of MCP
+  `story_context_updated`. Body: `children` (ids) or `all: true`, and an
+  optional `note`. Returns what it handled and what is still open.
+  """
+  def story_updated(conn, %{"id" => id} = params) do
+    opts = [
+      by: Params.actor_label(conn.assigns[:mcp_scope]),
+      note: if(is_binary(params["note"]), do: params["note"])
+    ]
+
+    with {:ok, issue} <- Ash.get(Issue, id),
+         {:ok, selection} <- params |> StoryContextUpdates.selection() |> Params.to_rest(),
+         {:ok, result} <- mark_story_updated(issue, selection, opts) do
+      json(conn, result)
+    end
+  end
+
+  defp mark_story_updated(issue, selection, opts) do
+    case StoryContextUpdates.mark_handled(issue.id, selection, opts) do
+      {:ok, result} -> {:ok, result}
+      {:error, reason} -> {:error, {:invalid, StoryContextUpdates.describe_error(reason)}}
     end
   end
 

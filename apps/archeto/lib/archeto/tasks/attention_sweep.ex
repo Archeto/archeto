@@ -40,6 +40,10 @@ defmodule Archeto.Tasks.AttentionSweep do
   survive a restart. The baseline sweep records them too — the span opens at
   the first sighting this process could make.
 
+  Before reading the items, each sweep adds the story-context landings no hook
+  recorded (`Archeto.Tasks.StoryContextUpdates.reconcile/0`, bd-2jtoqw), so a
+  crash between a close and its hook does not lose a reminder.
+
   `run/1` is one sweep, with an injectable clock (`:now`) and first-seen map
   (`:seen`), and is what the tests drive. Only the primary instance sweeps.
 
@@ -57,6 +61,7 @@ defmodule Archeto.Tasks.AttentionSweep do
   alias Archeto.Tasks.Attention
   alias Archeto.Tasks.AttentionLimits
   alias Archeto.Tasks.AttentionSpans
+  alias Archeto.Tasks.StoryContextUpdates
   alias Archeto.Tasks.Workspace
 
   @default_interval_ms 60_000
@@ -84,6 +89,8 @@ defmodule Archeto.Tasks.AttentionSweep do
   def run(opts \\ []) do
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
     seen = Keyword.get(opts, :seen, %{})
+
+    StoryContextUpdates.reconcile()
 
     all_items =
       opts
