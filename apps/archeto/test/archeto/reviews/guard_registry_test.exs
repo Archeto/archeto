@@ -38,6 +38,9 @@ defmodule Archeto.Reviews.GuardRegistryTest do
      "bd-7wwz1f: after N failing-check follow-ups for one MR with no head change, mails the " <>
        "coordinator once instead of filing another; nothing is refused or failed"},
     # --- review_gate.ex ---
+    {Archeto.Worker.ReviewGate, :open_gate, 1,
+     "bd-6hu632: the gate-opening half of handle_continue/2; it only routes a conflicting " <>
+       "branch to the capped conflict-resolve pass (bd-7m4c5m) and refuses nothing itself"},
     {Archeto.Worker.ReviewGate, :finish_conflict_pass, 1,
      "bd-7m4c5m: a conflict-resolve pass that left the branch conflicting parks the gate once " <>
        "as a conflict; passes are capped at @max_conflict_passes and book no review round"},
