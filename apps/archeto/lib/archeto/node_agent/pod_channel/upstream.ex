@@ -3,6 +3,7 @@ defmodule Archeto.NodeAgent.PodChannel.Upstream do
   The controller's leg to the primary for the checkout and transcript traffic
   (`docs/design/remote-workers.md` §16 K§10.1, K§10.3): the same routes and node
   credential the machine agent uses (`GET /nodes/runs/:run/seed.bundle`,
+  `GET /nodes/runs/:run/references/:name` (bd-yonpn9),
   `PUT /nodes/runs/:run/checkout`, `PUT /nodes/runs/:run/transcripts`, and, SI10, a
   Codex run's rotated login to `PUT /nodes/runs/:run/credentials/<provider>`).
 
@@ -38,6 +39,15 @@ defmodule Archeto.NodeAgent.PodChannel.Upstream do
   @spec stream_session(Config.t(), String.t(), Plug.Conn.t()) :: Plug.Conn.t()
   def stream_session(%Config{} = config, run, conn),
     do: stream_download(config, run, "session", [], conn)
+
+  @doc """
+  Stream the tar.gz of the reference mount `name` of `run`
+  (`GET /nodes/runs/:run/references/:name`, bd-yonpn9) into `conn`, as
+  `stream_seed/4` streams the bundle. `name` is a `ReferenceSpec.name?/1`.
+  """
+  @spec stream_reference(Config.t(), String.t(), String.t(), Plug.Conn.t()) :: Plug.Conn.t()
+  def stream_reference(%Config{} = config, run, name, conn),
+    do: stream_download(config, run, "references/" <> name, [], conn)
 
   defp stream_download(%Config{} = config, run, route, params, conn) do
     request =

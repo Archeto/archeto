@@ -112,6 +112,8 @@ defmodule ArchetoWeb.Router do
     put("/runs/:run/transcripts", NodeCheckoutController, :transcripts)
     # bd-4ic681: the session transcript a resumed run continues.
     get("/runs/:run/session", NodeCheckoutController, :session)
+    # bd-yonpn9: a read-only reference repo of the run, as a tar.gz.
+    get("/runs/:run/references/:name", NodeCheckoutController, :reference)
     # SI9 (§21.3.3): a Codex run's rotated login, carried back under its credential grant.
     put("/runs/:run/credentials/codex", NodeCredentialController, :codex)
   end

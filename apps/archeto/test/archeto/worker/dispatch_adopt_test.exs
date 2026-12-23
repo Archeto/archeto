@@ -14,7 +14,7 @@ defmodule Archeto.Worker.DispatchAdoptTest do
   alias Archeto.Nodes
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.Worker
-  alias Archeto.Worker.{ClaudeSession, Dispatch}
+  alias Archeto.Worker.{ClaudeSession, Dispatch, ReferenceMounts, RunReferences}
   alias Archeto.Workers.Run
 
   require Ash.Query
@@ -154,6 +154,42 @@ defmodule Archeto.Worker.DispatchAdoptTest do
 
     assert %{state: :working, outcome: nil, config_dir: "/old/primary/claude-config"} =
              Ash.get!(Run, row.id)
+  end
+
+  # bd-yonpn9: the node keeps its copy; the primary rebuilds its own, so a re-open
+  # carries the mounts and the node's download stays authorized.
+  test "an adopted run's reference mounts are rebuilt and given to its spawn", %{
+    task: task,
+    row: row
+  } do
+    %{clone: clone} = Archeto.Test.GitFixture.origin_and_clone(%{"plan.md" => "plan\n"})
+    repo_paths = Application.fetch_env!(:archeto, :repo_paths)
+    put_app_env(:archeto, :repo_paths, Map.put(repo_paths, "specs", clone))
+
+    task =
+      Ash.update!(Ash.get!(Issue, task.id), %{
+        reference_repos: [%{"repo" => "specs", "ref" => "main"}]
+      })
+
+    {:ok, mounts} = RunReferences.resolve(task)
+    refs = ReferenceMounts.refs(mounts)
+    # written when the run was created; set here on the row the setup made
+    row =
+      row
+      |> Ash.Changeset.for_update(:update, %{})
+      |> Ash.Changeset.force_change_attribute(:reference_refs, refs)
+      |> Ash.update!()
+
+    on_exit(fn -> ReferenceMounts.remove(task.id) end)
+
+    assert {:ok, %{worker_pid: pid}} =
+             Dispatch.adopt(row, claude_start: node_hands_over(self()), start_driver: false)
+
+    assert_received {:session_opts, opts}
+    assert [dir] = opts[:security].reference_paths
+    assert File.read!(Path.join(dir, "plan.md")) == "plan\n"
+    assert [%{mount_path: ^dir}] = opts[:security].references
+    assert Worker.state(pid).meta.reference_refs == refs
   end
 
   # bd-5wehpj: the real `ClaudeSession.start/1` -> `ContainerSpawn.prepare_remote/1` path

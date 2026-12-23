@@ -120,6 +120,8 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # bd-6mo6be: worker-side `codex mcp list --json` check now runs through the
     # portable `Worker.Timeout` helper, which spawns via `ReleaseEnv.cmd/3`.
     "apps/archeto/lib/archeto/worker/timeout.ex" => :scrubbed,
+    # bd-yonpn9: `tar` and `chmod` over a reference mount, via `ReleaseEnv.cmd/3`.
+    "apps/archeto/lib/archeto/worker/reference_archive.ex" => :scrubbed,
     # bd-7i9pxn (G18): the host agent CLI's `--version` (the harness version a run
     # records), via `ReleaseEnv.cmd/3`.
     "apps/archeto/lib/archeto/agents/harness_version.ex" => :scrubbed,

@@ -20,6 +20,11 @@ defmodule ArchetoWeb.NodeCheckoutController do
       transcript of the session a `--resume` run continues, which
       `Archeto.Worker.ContainerSpawn.remote_spec/3` seeded, redacted, into the run's
       config dir and named in its checkout context (`:session`).
+    * `GET /nodes/runs/:run/references/:name` (bd-yonpn9) — the tar.gz of one of the
+      run's read-only reference mounts (`Archeto.Worker.ReferenceArchive`), packed from
+      the directory the primary built. Served only to the node whose session holds the
+      run, and only for a name pinned for that run
+      (`Archeto.Nodes.Session.reference_dir/3`).
 
   All are authorized the same way: the run must be one **this node's session
   holds** (`Archeto.Nodes.Session.checkout_context/2`), so a node can neither read
@@ -31,7 +36,9 @@ defmodule ArchetoWeb.NodeCheckoutController do
 
   use ArchetoWeb, :controller
 
+  alias Archeto.NodeAgent.ReferenceSpec
   alias Archeto.Nodes.{Agent, Checkout, Registry, Salvage, Session, Transcripts}
+  alias Archeto.Worker.ReferenceArchive
 
   require Logger
 
@@ -129,6 +136,59 @@ defmodule ArchetoWeb.NodeCheckoutController do
     else
       error(conn, 404, "This run's session transcript is gone")
     end
+  end
+
+  # ---- references (bd-yonpn9) --------------------------------------------------------
+
+  # The request names a run and a mount; the directory is the one the primary's own
+  # spawn handed the session for that name, never a path from the request.
+  def reference(conn, %{"run" => run, "name" => name}) do
+    case reference_dir(conn, run, name) do
+      {:ok, dir} -> send_reference(conn, run, dir)
+      :error -> error(conn, 404, "Not found")
+    end
+  end
+
+  # The scratch path is the run id (`@run_re`) and a unique integer; `dir` is the
+  # primary's own.
+  # sobelow_skip ["Traversal.SendFile", "Traversal.FileModule"]
+  defp send_reference(conn, run, dir) do
+    File.mkdir_p!(scratch())
+    dest = Path.join(scratch(), "ref-#{run}-#{System.unique_integer([:positive])}.tar.gz")
+
+    try do
+      case ReferenceArchive.pack(dir, dest) do
+        :ok ->
+          conn
+          |> put_resp_content_type("application/gzip")
+          |> put_resp_header("cache-control", "no-store")
+          |> send_file(200, dest)
+
+        {:error, :no_tree} ->
+          error(conn, 404, "This run's reference mount is gone")
+
+        {:error, reason} ->
+          Logger.error("node reference for run #{run} could not be packed: #{inspect(reason)}")
+          error(conn, 500, "The reference could not be packed")
+      end
+    after
+      File.rm(dest)
+    end
+  end
+
+  defp reference_dir(conn, run, name) do
+    node = conn.assigns[:current_node]
+
+    with true <- is_binary(run) and Regex.match?(@run_re, run),
+         true <- ReferenceSpec.name?(name),
+         true <- not is_nil(node),
+         pid when is_pid(pid) <- Registry.lookup(node.id) do
+      Session.reference_dir(pid, run, name)
+    else
+      _ -> :error
+    end
+  catch
+    :exit, _ -> :error
   end
 
   # ---- checkout --------------------------------------------------------------------

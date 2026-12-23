@@ -9,6 +9,8 @@ defmodule Archeto.NodeAgent.ReaperTest do
   use ExUnit.Case, async: false
 
   alias Archeto.NodeAgent.{Config, Reaper, Runs}
+  alias Archeto.Test.ReferenceTree
+  alias Archeto.Worker.ReferenceArchive
 
   @moduletag :tmp_dir
 
@@ -164,5 +166,23 @@ defmodule Archeto.NodeAgent.ReaperTest do
     [pod_ps] = Enum.filter(podman_calls(), &match?(["pod", "ps" | _], &1))
     assert "label=arbiter.install=inst1" in pod_ps
     assert "label=arbiter.node=n1" in pod_ps
+  end
+
+  # bd-yonpn9: reference trees are read-only on disk (0555 directories).
+  test "a run directory holding read-only reference trees is removed", %{config: config} do
+    dir = old_run_dir(config, "refs-run", 30 * 86_400)
+    tree = Path.join([dir, "refs", "0-lib", "sub"])
+    File.mkdir_p!(tree)
+    File.write!(Path.join(tree, "a"), "x")
+    ReferenceTree.freeze!(Path.join(dir, "refs"))
+    :ok = File.touch(dir, System.os_time(:second) - 30 * 86_400)
+    # so a failure here does not leave a tree the next run cannot clear
+    on_exit(fn -> ReferenceArchive.remove(Path.join(dir, "refs")) end)
+
+    result =
+      Reaper.reap(config, %{install: "inst1", live_set: []}, runner: runner([]), podman: "podman")
+
+    assert result.dirs == ["refs-run"]
+    refute File.exists?(dir)
   end
 end

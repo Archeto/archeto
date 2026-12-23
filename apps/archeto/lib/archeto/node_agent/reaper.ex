@@ -29,7 +29,7 @@ defmodule Archeto.NodeAgent.Reaper do
   """
 
   alias Archeto.NodeAgent.{Config, CredentialWatch, Runs, Secrets}
-  alias Archeto.Worker.{Container, TestServices}
+  alias Archeto.Worker.{Container, ReferenceArchive, TestServices}
 
   require Logger
 
@@ -131,7 +131,11 @@ defmodule Archeto.NodeAgent.Reaper do
     end
   end
 
-  defp removed?(dir), do: match?({:ok, _}, File.rm_rf(dir))
+  # bd-yonpn9: reference trees are read-only, which `rm_rf` alone cannot empty.
+  defp removed?(dir) do
+    :ok = ReferenceArchive.remove(Path.join(dir, "refs"))
+    match?({:ok, _}, File.rm_rf(dir))
+  end
 
   defp aged?(dir, cutoff) do
     case File.stat(dir, time: :posix) do

@@ -287,8 +287,7 @@ defmodule Archeto.Board.Autopilot do
     :reference_path_missing,
     :reference_unsafe_path,
     :reference_too_large,
-    :ambiguous_reference,
-    :reference_remote_unsupported
+    :ambiguous_reference
   ]
 
   # Dispatch error shapes whose refusal already paged the coordinator from

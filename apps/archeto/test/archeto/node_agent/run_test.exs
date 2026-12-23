@@ -12,6 +12,8 @@ defmodule Archeto.NodeAgent.RunTest do
   use ExUnit.Case, async: false
 
   alias Archeto.NodeAgent.{Config, Run, Runs, StubPodman}
+  alias Archeto.Test.ReferenceTree
+  alias Archeto.Worker.ReferenceArchive
   alias Archeto.Nodes.StdoutFrame
 
   @token "sk-ant-oat01-SECRETMARKER-7f3a"
@@ -1273,6 +1275,89 @@ defmodule Archeto.NodeAgent.RunTest do
       wait_event("dc4", "exit")
 
       refute_received :seeded
+    end
+  end
+
+  describe "reference repos (bd-yonpn9)" do
+    setup %{root: root, home: home} do
+      source = Path.join(root, "source")
+      File.mkdir_p!(Path.join(source, "lib"))
+      File.write!(Path.join(source, "lib/a.ex"), "defmodule A do\nend\n")
+      File.write!(Path.join(source, "run.sh"), "#!/bin/sh\n")
+      File.chmod!(Path.join(source, "run.sh"), 0o755)
+      ReferenceTree.freeze!(source)
+
+      # The trees are read-only on disk: give them back before `root` is removed.
+      on_exit(fn ->
+        ReferenceArchive.remove(source)
+        ReferenceArchive.remove(Path.join(home, "runs"))
+      end)
+
+      %{source: source, archive: ReferenceTree.tar!(source, Path.join(root, "ref.tar.gz"))}
+    end
+
+    defp reference_spec(run) do
+      base = spec(run)
+
+      mount = %{
+        "kind" => "reference",
+        "name" => "0-lib",
+        "path" => "/work/_refs/s/0-lib",
+        "sha" => String.duplicate("b", 40)
+      }
+
+      %{base | "mounts" => base["mounts"] ++ [mount]}
+    end
+
+    defp sends(test, archive) do
+      fn _config, run, name, dest ->
+        send(test, {:reference, run, name})
+        File.cp(archive, dest)
+      end
+    end
+
+    test "each is downloaded, unpacked under the run directory and bound read-only at its path",
+         %{opts: opts, home: home, stub: stub, source: source, archive: archive} do
+      opts = Keyword.put(opts, :reference_fun, sends(self(), archive))
+
+      assert {:ok, "rr1"} = Runs.assign(reference_spec("rr1"), opts)
+      wait_event("rr1", "exit")
+
+      assert_received {:reference, "rr1", "0-lib"}
+      host = Path.join([home, "runs", "rr1", "refs", "0-lib"])
+      assert File.read!(Path.join(stub, "run.argv")) =~ "#{host}:/work/_refs/s/0-lib:ro"
+      assert ReferenceTree.snapshot(host) == ReferenceTree.snapshot(source)
+      assert Path.wildcard(Path.join([home, "runs", "rr1", "**", "*.tar.gz"])) == []
+    end
+
+    test "an archive with a link in it, or a truncated one, refuses the run before anything starts",
+         %{opts: opts, root: root, home: home, stub: stub, archive: archive} do
+      linked = Path.join(root, "linked")
+      File.mkdir_p!(linked)
+      File.ln_s!("/etc/passwd", Path.join(linked, "innocent.txt"))
+      evil = ReferenceTree.tar!(linked, Path.join(root, "evil.tar.gz"))
+
+      short = Path.join(root, "short.tar.gz")
+      bytes = File.read!(archive)
+      File.write!(short, binary_part(bytes, 0, div(byte_size(bytes), 2)))
+
+      for {run, bad} <- [{"rr2", evil}, {"rr3", short}] do
+        opts = Keyword.put(opts, :reference_fun, sends(self(), bad))
+
+        assert {:ok, ^run} = Runs.assign(reference_spec(run), opts)
+        assert %{"reason" => "unschedulable", "detail" => detail} = wait_event(run, "run.refused")
+        assert detail =~ "reference_seed_failed"
+        refute File.exists?(Path.join(stub, "run.argv"))
+        refute File.exists?(Path.join([home, "runs", run, "refs", "0-lib"]))
+      end
+    end
+
+    test "a download that fails refuses the run", %{opts: opts, stub: stub} do
+      opts = Keyword.put(opts, :reference_fun, fn _, _, _, _ -> {:error, {:http, 404}} end)
+
+      assert {:ok, "rr4"} = Runs.assign(reference_spec("rr4"), opts)
+      assert wait_event("rr4", "run.refused")["detail"] =~ "reference_seed_failed"
+      refute File.exists?(Path.join(stub, "run.argv"))
     end
   end
 end

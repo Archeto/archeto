@@ -259,7 +259,6 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
              context.workspace || maybe_load_workspace(task.workspace_id)
            ),
          {:ok, node} <- place_pass(task, context, provider, args),
-         :ok <- RunReferences.ensure_local(task.id, node),
          {:ok, node} <- ensure_node_image(node, task, context, args),
          {:ok, worktree_path} <- create_worktree(context, node, provider),
          {:ok, node, seed} <- seed_node(node, worktree_path, context),

@@ -17,7 +17,8 @@ defmodule Archeto.NodeAgent.PodChannel.BootBundle do
   | `worktree/<path>` | the spec's worktree seed files (`.mcp.json` with the worker-tier bearer, `.claude/skills/…`), mode `0600`; the push guard's `.arbiter/git-hooks/*` are `0755` |
   | `config_dir/<name>` | the spec's config-dir files (`settings.json`, `CLAUDE.md`) |
   | `prompt/<n>` | the spec's prompt mounts, in order |
-  | `manifest.json` | the run id, checkout settings, bridge names, the session transcript to fetch (a resume) and where each prompt goes. **No secret.** |
+  | `references` | bd-yonpn9: one reference-mount name per line, for `seed` to download (`GET /reference/<name>`). No tree rides the bundle. Absent with no reference mount |
+  | `manifest.json` | the run id, checkout settings, bridge names, the session transcript to fetch (a resume), where each prompt goes and, when there is one, each reference mount's name, path and commit (`references`). **No secret.** |
   """
 
   alias Archeto.NodeAgent.PodChannel.BootBundle.Tar
@@ -28,14 +29,29 @@ defmodule Archeto.NodeAgent.PodChannel.BootBundle do
   @spec build(RunSpec.t(), %{String.t() => Cert.t()}) :: binary()
   def build(%RunSpec{} = spec, leaves) do
     prompts = for %{kind: "prompt"} = m <- spec.mounts, do: m
+    references = for %{kind: "reference"} = m <- spec.mounts, do: m
 
     entries =
-      [{"manifest.json", Jason.encode!(manifest(spec, prompts)), 0o644}] ++
+      [{"manifest.json", Jason.encode!(manifest(spec, prompts, references)), 0o644}] ++
         tls(leaves) ++
         secrets(spec.secrets) ++
-        secret_files(spec.secret_files) ++ seed_files(spec.mounts) ++ prompts(prompts)
+        secret_files(spec.secret_files) ++
+        seed_files(spec.mounts) ++ prompts(prompts) ++ reference_names(references)
 
     Tar.encode(entries)
+  end
+
+  # bd-yonpn9: what `seed` downloads, one name (a `ReferenceSpec.name?/1`) per line.
+  defp reference_names([]), do: []
+
+  defp reference_names(references),
+    do: [{"references", Enum.map_join(references, &(&1.name <> "\n")), 0o644}]
+
+  defp manifest(spec, prompts, []), do: manifest(spec, prompts)
+
+  defp manifest(spec, prompts, references) do
+    listed = Enum.map(references, &%{"name" => &1.name, "path" => &1.path, "sha" => &1.sha})
+    Map.put(manifest(spec, prompts), "references", listed)
   end
 
   defp manifest(spec, prompts) do
