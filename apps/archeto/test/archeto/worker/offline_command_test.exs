@@ -498,6 +498,95 @@ defmodule Archeto.Worker.OfflineCommandTest do
       assert log(ctx) =~ "pod create --name #{pod} --network none"
       assert log(ctx) =~ "pod rm --force --ignore --time 0 #{pod}"
     end
+
+    # The next three cover `Podman.mounts/3`, through the argv it ends up in.
+
+    test "mounts/3: untracked secret files and dirs are shown empty, tracked ones are not", ctx do
+      secrets = %{
+        ".mcp.json" => ~s({"token": "t"}),
+        ".env" => "SECRET=1",
+        ".env.local" => "SECRET=2",
+        ".claude/settings.local.json" => "{}"
+      }
+
+      for {rel, body} <- Map.put(secrets, ".arbiter/mcp.json", "{}") do
+        path = Path.join(ctx.checkout, rel)
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, body)
+      end
+
+      File.write!(Path.join(ctx.checkout, ".npmrc"), "registry=https://example.invalid\n")
+      OfflineFakes.git!(ctx.checkout, ["add", "-f", ".npmrc"])
+
+      shown = overlaid(ctx)
+
+      for rel <- Map.keys(secrets), do: assert(shown[rel] == {:file, ""}, rel)
+      assert shown[".arbiter"] == {:dir, ""}
+      refute Map.has_key?(shown, ".npmrc")
+
+      # Hidden from the command only: the checkout keeps its files.
+      for {rel, body} <- secrets, do: assert(File.read!(Path.join(ctx.checkout, rel)) == body)
+    end
+
+    test "mounts/3: the git config is shown with its credentials cut out", ctx do
+      url = "https://user:planted-secret@example.invalid/r.git"
+      OfflineFakes.git!(ctx.checkout, ["config", "remote.origin.url", url])
+      OfflineFakes.git!(ctx.checkout, ["config", "http.extraheader", "AUTHORIZATION: planted"])
+
+      assert {:file, config} = overlaid(ctx)[".git/config"]
+
+      refute config =~ "planted"
+      assert config =~ "url = https://redacted@example.invalid/r.git"
+      assert File.read!(Path.join(ctx.checkout, ".git/config")) =~ "planted-secret"
+    end
+
+    test "mounts/3: a repo's seed paths are mounted writable", ctx do
+      File.mkdir_p!(Path.join(ctx.checkout, "priv/plts"))
+      workspace = %{config: %{"worker" => %{"seed_paths" => ["priv/plts", "../x", "missing"]}}}
+
+      assert {:ok, %{exit_status: 0}} = container(ctx, "true", %{workspace: workspace})
+
+      writable =
+        for volume <- OfflineFakes.values(run_argv(ctx), "-v"),
+            [source, target, "rw"] <- [String.split(volume, ":")],
+            source == target and String.starts_with?(target, ctx.checkout <> "/"),
+            do: Path.relative_to(target, ctx.checkout)
+
+      assert writable == ["_build", "deps", "priv/plts"]
+    end
+
+    # What the container is shown in place of the checkout's own paths:
+    # `%{relative path => {:file, content} | {:dir, listing}}`. The sources go
+    # with the run, so the command itself reads them, from the recorded argv.
+    # Each must be read-only and laid over the checkout's mount.
+    defp overlaid(ctx) do
+      script = ~S"""
+      tr '\0' '\n' < "$ARGV_FILE" | awk 'volume {print} {volume = ($0 == "-v")}' |
+      while IFS=: read -r source target mode; do
+        [ "$source" != "$target" ] && [ "$mode" = ro ] || continue
+        if [ -d "$source" ]; then
+          printf 'dir\t%s\t%s\0' "$target" "$(ls -A "$source")"
+        else
+          printf 'file\t%s\t%s\0' "$target" "$(cat "$source")"
+        fi
+      done
+      """
+
+      argv_file = Path.join(ctx.bin, "run.argv")
+
+      assert {:ok, %{exit_status: 0, output: output}} =
+               container(ctx, "ARGV_FILE='#{argv_file}'\n" <> script)
+
+      volumes = OfflineFakes.values(run_argv(ctx), "-v")
+      tree = Enum.find_index(volumes, &(&1 == "#{ctx.checkout}:#{ctx.checkout}:ro"))
+
+      for entry <- String.split(output, "\0", trim: true), into: %{} do
+        [kind, target, content] = String.split(entry, "\t", parts: 3)
+        assert Enum.find_index(volumes, &(&1 =~ ":#{target}:ro")) > tree
+
+        {Path.relative_to(target, ctx.checkout), {String.to_existing_atom(kind), content}}
+      end
+    end
   end
 
   defp await_pid(file, tries) when tries > 0 do
