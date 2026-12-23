@@ -3,7 +3,9 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
   use ExUnit.Case, async: false
 
   alias Archeto.Nodes.InstallId
+  alias Archeto.NodeAgent.RunSpec
   alias Archeto.Worker.ContainerSpawn
+  alias Archeto.Worker.ReferenceMount
 
   @moduletag :tmp_dir
 
@@ -552,6 +554,68 @@ defmodule Archeto.Worker.ContainerSpawnRemoteSpecTest do
                  "#{path} is inside the worktree but is neither tracked nor shipped as a worktree file"
         end
       end
+    end
+  end
+
+  describe "reference mounts (bd-yonpn9)" do
+    test "each is a reference mount the node's RunSpec accepts", %{request: request} do
+      references = [
+        %ReferenceMount{
+          name: "0-specs",
+          repo: "specs",
+          ref: "main",
+          sha: String.duplicate("a", 40),
+          source: :ticket,
+          mount_path: "/work/_refs/s/0-specs"
+        },
+        %ReferenceMount{
+          name: "1-client",
+          repo: "client",
+          ref: "v1",
+          sha: String.duplicate("b", 40),
+          source: :epic,
+          subpath: "docs",
+          mount_path: "/work/_refs/s/1-client/docs"
+        }
+      ]
+
+      request = Map.put(request, :references, references)
+
+      assert {:ok, spec} =
+               ContainerSpawn.remote_spec(request, %{argv: ["claude"], env: []}, "run-1")
+
+      assert Enum.filter(spec["mounts"], &(&1["kind"] == "reference")) == [
+               %{
+                 "kind" => "reference",
+                 "name" => "0-specs",
+                 "path" => "/work/_refs/s/0-specs",
+                 "sha" => String.duplicate("a", 40)
+               },
+               %{
+                 "kind" => "reference",
+                 "name" => "1-client",
+                 "path" => "/work/_refs/s/1-client/docs",
+                 "sha" => String.duplicate("b", 40),
+                 "subpath" => "docs"
+               }
+             ]
+
+      assert {:ok, _} = RunSpec.validate(spec)
+    end
+
+    test "a run with none has the mounts it had before", %{request: request} do
+      assert {:ok, without} =
+               ContainerSpawn.remote_spec(request, %{argv: ["claude"], env: []}, "run-1")
+
+      assert {:ok, empty} =
+               ContainerSpawn.remote_spec(
+                 Map.put(request, :references, []),
+                 %{argv: ["claude"], env: []},
+                 "run-1"
+               )
+
+      assert without == empty
+      assert Enum.map(without["mounts"], & &1["kind"]) == ~w(worktree home config_dir tmp)
     end
   end
 end

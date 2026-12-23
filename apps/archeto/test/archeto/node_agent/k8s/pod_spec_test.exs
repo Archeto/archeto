@@ -807,6 +807,127 @@ defmodule Archeto.NodeAgent.K8s.PodSpecTest do
     end
   end
 
+  # bd-yonpn9 (A2): the seed container unpacks each reference into the `work` volume; only the
+  # worker mounts it, read-only.
+  describe "reference mounts (bd-yonpn9)" do
+    @commit String.duplicate("d", 40)
+    @ref_path "/home/arbiter/worktrees/_refs/bd-1nfuq5/0-specs"
+
+    defp reference(overrides \\ %{}) do
+      Map.merge(
+        %{kind: "reference", name: "0-specs", path: @ref_path, sha: @commit, subpath: nil},
+        overrides
+      )
+    end
+
+    defp with_references(references) do
+      base = run_spec()
+      %{base | mounts: base.mounts ++ references}
+    end
+
+    test "the worker mounts it read-only from the work volume; no other container mounts it" do
+      pod = build!(with_references([reference()]))
+
+      assert mount_at(pod, @ref_path) == %{
+               "name" => "work",
+               "mountPath" => @ref_path,
+               "subPath" => "refs/0-specs",
+               "readOnly" => true
+             }
+
+      others =
+        pod["spec"]["initContainers"]
+        |> Enum.flat_map(& &1["volumeMounts"])
+        |> Enum.map(& &1["mountPath"])
+
+      refute @ref_path in others
+      refute Enum.any?(mounts(pod, "snapshotter"), &(to_string(&1["subPath"]) =~ "refs"))
+    end
+
+    test "a run with references differs from one without only in the worker's added mounts" do
+      without = build!(run_spec())
+      pod = build!(with_references([reference()]))
+
+      stripped =
+        update_in(pod, ["spec", "containers", Access.all(), "volumeMounts"], fn list ->
+          Enum.reject(list, &(&1["mountPath"] == @ref_path))
+        end)
+
+      assert stripped == without
+    end
+
+    # A repo folder may be called anything: it is data, not a SELinux option.
+    test "a subpath that reads like an SELinux word is still data" do
+      path = @ref_path <> "/selinux-docs"
+
+      assert {:ok, _} =
+               PodSpec.build(
+                 with_references([reference(%{path: path, subpath: "selinux-docs"})]),
+                 config()
+               )
+    end
+
+    test "a bad name, SHA, subpath or path is bad_spec" do
+      for {overrides, field} <- [
+            {%{name: "../0-specs"}, "mounts.reference.name"},
+            {%{name: "0-a/b"}, "mounts.reference.name"},
+            {%{name: nil}, "mounts.reference.name"},
+            {%{sha: "main"}, "mounts.reference.sha"},
+            {%{sha: nil}, "mounts.reference.sha"},
+            {%{subpath: "../x"}, "mounts.reference.subpath"},
+            {%{subpath: "a/.git"}, "mounts.reference.subpath"}
+          ] do
+        assert {:error, {:bad_spec, {:bad_value, ^field}}} =
+                 PodSpec.build(with_references([reference(overrides)]), config()),
+               inspect(overrides)
+      end
+
+      for path <- ["relative", "/a/../b", "/a:b", "/a,b", nil] do
+        assert {:error, {:bad_spec, {:bad_path, ^path}}} =
+                 PodSpec.build(with_references([reference(%{path: path})]), config()),
+               inspect(path)
+      end
+
+      for path <- ["/run/arb/refs", "/arb/work/refs/x", "/etc/refs"] do
+        assert {:error, {:bad_spec, {:reserved_path, ^path}}} =
+                 PodSpec.build(with_references([reference(%{path: path})]), config()),
+               path
+      end
+    end
+
+    test "a reference over or around the worktree is bad_spec" do
+      for path <- [@wt, @wt <> "/refs", @wt <> "/.git/x", Path.dirname(@wt)] do
+        assert {:error, {:bad_spec, {:reserved_path, ^path}}} =
+                 PodSpec.build(with_references([reference(%{path: path})]), config()),
+               path
+      end
+    end
+
+    test "a key the builder does not know is bad_spec" do
+      assert {:error, {:bad_spec, {:unknown_mount_field, :host_path}}} =
+               PodSpec.build(with_references([reference(%{host_path: "/etc"})]), config())
+    end
+
+    test "more than 16, or two with one name, are bad_spec" do
+      many = fn n ->
+        for i <- 0..(n - 1) do
+          reference(%{name: "#{i}-specs", path: "/refs-of/#{i}"})
+        end
+      end
+
+      assert {:ok, _} = PodSpec.build(with_references(many.(16)), config())
+
+      assert {:error, {:bad_spec, {:too_many, "reference mounts"}}} =
+               PodSpec.build(with_references(many.(17)), config())
+
+      assert {:error, {:bad_spec, {:duplicate_mount, "reference"}}} =
+               PodSpec.build(
+                 with_references([reference(), reference(%{path: "/refs-of/x"})]),
+                 config()
+               )
+    end
+  end
+
   describe "bridges" do
     test "bridge sockets have no pod twin: the CA mount, the controller address and the names" do
       pod = build!(run_spec(wire_bridges()))

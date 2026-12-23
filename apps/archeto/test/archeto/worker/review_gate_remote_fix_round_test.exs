@@ -440,7 +440,7 @@ defmodule Archeto.Worker.ReviewGateRemoteFixRoundTest do
   end
 
   describe "a ticket with reference repos (bd-6hu632)" do
-    test "a fix round that would run on a node is refused, not run without them", ctx do
+    test "a fix round is placed on a node with the pinned mounts", ctx do
       rig = rig(ctx, "feature/rf-ref-1")
       %{clone: clone} = Archeto.Test.GitFixture.origin_and_clone(%{"plan.md" => "plan\n"})
       put_app_env(:archeto, :repo_paths, %{"trib/repo" => ctx.repo, "specs" => clone})
@@ -470,16 +470,13 @@ defmodule Archeto.Worker.ReviewGateRemoteFixRoundTest do
           placement_opts: [nodes: nodes, remote_available?: true]
         )
 
-      ref = Process.monitor(gate)
-      assert_receive {:DOWN, ^ref, :process, ^gate, _}, 30_000
+      wait_until(fn -> :sys.get_state(gate).fix_node != nil end, 30_000)
+      %{current_id: fix_id} = :sys.get_state(gate)
 
-      escalations =
-        "admiral"
-        |> Archeto.Messages.Message.inbox(workspace_id: ctx.ws.id)
-        |> Enum.filter(&(&1.directive_ref == rig.task.id))
+      assert [%{reference_refs: [%{"repo" => "specs"}]}] =
+               Enum.filter(Ash.read!(Archeto.Workers.Run), &(&1.task_id == fix_id))
 
-      assert Enum.any?(escalations, &(&1.body =~ "reference_remote_unsupported")),
-             inspect(Enum.map(escalations, & &1.body))
+      stop_gate(gate)
     end
   end
 

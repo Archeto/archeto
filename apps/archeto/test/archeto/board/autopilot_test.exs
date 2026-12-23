@@ -190,8 +190,7 @@ defmodule Archeto.Board.AutopilotTest do
           {:reference_path_missing, "specs", "docs"},
           {:reference_unsafe_path, "specs", "docs/../x"},
           {:reference_too_large, "specs", 1},
-          {:ambiguous_reference, "specs", ["bd-a", "bd-b"]},
-          {:reference_remote_unsupported, "node-a"}
+          {:ambiguous_reference, "specs", ["bd-a", "bd-b"]}
         ] do
       test "#{elem(reason, 0)} escalates on the first failure" do
         test = self()

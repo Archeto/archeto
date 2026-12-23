@@ -8995,7 +8995,7 @@ defmodule Archeto.Worker.ReviewGate do
 
     case LocalCapacity.gate(request, state.placement_opts) do
       {:ok, {:node, row}} ->
-        with :ok <- references_stay_local(state, row), do: {:ok, %{state | review_node: row}}
+        {:ok, %{state | review_node: row}}
 
       {:ok, :local} ->
         {:ok, %{state | review_node: :local}}
@@ -9074,7 +9074,6 @@ defmodule Archeto.Worker.ReviewGate do
     with :ok <- fix_round_backend_gate(state, ws),
          :remote_possible <- fix_round_remote_possible(state, ws),
          {:ok, node} <- fix_round_node(state, ws),
-         :ok <- references_stay_local(state, node),
          {:ok, node} <- fix_round_image(node, state, ws),
          {:ok, node, seed} <- seed_fix_round(node, state, ws) do
       {:ok, put_fix_node(state, node, seed)}
@@ -9083,7 +9082,6 @@ defmodule Archeto.Worker.ReviewGate do
       {:error, {:no_node_capacity, info}} -> {:error, {:placement_held, info}}
       {:error, {:remote_seed_failed, _}} = failed -> failed
       {:error, {:sandbox_backend, _, _}} = refused -> refused
-      {:error, {:reference_remote_unsupported, _}} = refused -> refused
     end
   rescue
     e ->
@@ -9092,16 +9090,6 @@ defmodule Archeto.Worker.ReviewGate do
       )
 
       {:ok, %{state | fix_node: nil}}
-  end
-
-  # bd-6hu632: a pass with references that would leave the primary is refused, not
-  # run without them (`RunReferences.ensure_local/2`). The slot placement reserved
-  # for it is given back.
-  defp references_stay_local(state, node) do
-    with {:error, _} = refused <- RunReferences.ensure_local(state.task_id, node) do
-      Placement.release(state.task_id)
-      refused
-    end
   end
 
   # bd-9bnjt2: the backend's refusal, before the round is placed or its checkout touched.

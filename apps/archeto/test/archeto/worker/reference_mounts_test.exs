@@ -6,10 +6,11 @@ defmodule Archeto.Worker.ReferenceMountsTest do
   use ExUnit.Case, async: false
 
   alias Archeto.Test.GitFixture
+  alias Archeto.Test.ReferenceTree
   alias Archeto.Worker.ReferenceMount
   alias Archeto.Worker.ReferenceMounts
 
-  @lfs "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12\n"
+  @lfs Archeto.Test.ReferenceTree.lfs_pointer()
 
   setup do
     fx = GitFixture.forge_and_checkout(%{"README.md" => "readme\n"})
@@ -19,39 +20,6 @@ defmodule Archeto.Worker.ReferenceMountsTest do
 
   defp entry(ref, extra \\ %{}),
     do: Map.merge(%{repo: "specs", ref: ref, source: :ticket}, extra)
-
-  # The §2.3 repo: attributes that change what `git archive` / a checkout writes,
-  # links, a submodule and an LFS pointer.
-  defp tricky_repo!(%{seed: seed}) do
-    files = %{
-      ".gitattributes" =>
-        "secret.txt export-ignore\nversion.txt export-subst\ncrlf.txt eol=crlf\nident.txt ident\n",
-      "secret.txt" => "kept\n",
-      "version.txt" => "$Format:%H$\n",
-      "crlf.txt" => "one\ntwo\n",
-      "ident.txt" => "$Id$\n",
-      "docs/a.md" => "a\n",
-      "big.bin" => @lfs,
-      "run.sh" => "#!/bin/sh\n"
-    }
-
-    for {path, content} <- files do
-      full = Path.join(seed, path)
-      File.mkdir_p!(Path.dirname(full))
-      File.write!(full, content)
-    end
-
-    File.chmod!(Path.join(seed, "run.sh"), 0o755)
-    File.ln_s!("a.md", Path.join(seed, "docs/link-in"))
-    File.ln_s!("../../etc/passwd", Path.join(seed, "docs/link-out"))
-    GitFixture.git!(seed, ["add", "-A"])
-
-    sub = GitFixture.git!(seed, ["rev-parse", "HEAD"])
-    GitFixture.git!(seed, ["update-index", "--add", "--cacheinfo", "160000,#{sub},vendor/sub"])
-    GitFixture.git!(seed, ["commit", "-q", "-m", "tricky"])
-    GitFixture.git!(seed, ["push", "-q", "origin", "main"])
-    %{sha: GitFixture.git!(seed, ["rev-parse", "HEAD"]), sub: sub}
-  end
 
   defp build!(fx, entries, scope \\ "bd-1") do
     {:ok, mounts} = ReferenceMounts.resolve(entries, fx.repo_path)
@@ -63,7 +31,7 @@ defmodule Archeto.Worker.ReferenceMountsTest do
 
   describe "the §2.3 table" do
     test "regular files have their committed bytes, mode 0444", fx do
-      %{sha: sha} = tricky_repo!(fx)
+      %{sha: sha} = ReferenceTree.tricky_repo!(fx)
       [%ReferenceMount{sha: ^sha, mount_path: dir}] = build!(fx, [entry("main")])
 
       assert File.read!(Path.join(dir, "secret.txt")) == "kept\n"
@@ -80,7 +48,7 @@ defmodule Archeto.Worker.ReferenceMountsTest do
     end
 
     test "symlinks become text files and submodules empty directories", fx do
-      tricky_repo!(fx)
+      ReferenceTree.tricky_repo!(fx)
       [%{mount_path: dir}] = build!(fx, [entry("main")])
 
       assert File.lstat!(Path.join(dir, "docs/link-in")).type == :regular
@@ -91,7 +59,7 @@ defmodule Archeto.Worker.ReferenceMountsTest do
     end
 
     test "links, submodules and pointers are reported and named in the prompt", fx do
-      %{sub: sub} = tricky_repo!(fx)
+      %{sub: sub} = ReferenceTree.tricky_repo!(fx)
       [mount] = build!(fx, [entry("main")])
 
       assert Enum.sort_by(mount.report, & &1["path"]) == [
@@ -336,7 +304,6 @@ defmodule Archeto.Worker.ReferenceMountsTest do
       {{:reference_too_large, "specs", 268_435_457}, :invalid, "268435457"},
       {{:reference_too_large, "specs", {:mounts, 17}}, :invalid, "17"},
       {{:ambiguous_reference, "specs", ["bd-a", "bd-b"]}, :conflict, "bd-a, bd-b"},
-      {{:reference_remote_unsupported, "node-a"}, :conflict, "node-a"},
       {{:reference_build_failed, "specs", :enospc}, :internal, "enospc"}
     ]
 

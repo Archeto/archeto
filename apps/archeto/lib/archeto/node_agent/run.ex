@@ -73,6 +73,7 @@ defmodule Archeto.NodeAgent.Run do
     Exec,
     ImageGC,
     ImagePull,
+    References,
     Retained,
     RunSpec,
     Secrets,
@@ -445,6 +446,7 @@ defmodule Archeto.NodeAgent.Run do
          {:ok, prompts} <- prompt_files(spec, run_dir),
          :ok <- seed_config(spec, dirs),
          :ok <- seed_session(spec, config, dirs, opts),
+         {:ok, references} <- seed_references(spec, config, run_dir, opts),
          {:ok, credential_home} <- credential_home(spec, dirs, opts),
          {:ok, limit_opts} <- limits(spec, opts),
          {:ok, bridge_paths} <- bridges(spec, opts),
@@ -455,6 +457,7 @@ defmodule Archeto.NodeAgent.Run do
              dirs: dirs,
              config: config,
              prompts: prompts,
+             references: references,
              limit_opts: limit_opts,
              bridge_paths: bridge_paths,
              secrets_file: secrets_file,
@@ -830,6 +833,15 @@ defmodule Archeto.NodeAgent.Run do
     end)
   end
 
+  # bd-yonpn9: the reference repos the spec mounts, downloaded and unpacked under
+  # the run directory. A run that cannot have all of them does not start.
+  defp seed_references(spec, config, run_dir, opts) do
+    case References.seed(config, spec.run, spec.mounts, run_dir, opts) do
+      {:ok, references} -> {:ok, references}
+      {:error, reason} -> {:error, {:unschedulable, {:reference_seed_failed, reason}}}
+    end
+  end
+
   defp seed_config(spec, dirs) do
     with %{files: files} when map_size(files) > 0 <-
            Enum.find(spec.mounts, &(&1.kind == "config_dir")),
@@ -1059,8 +1071,10 @@ defmodule Archeto.NodeAgent.Run do
   end
 
   defp build_argv(spec, opts, parts) do
-    %{dirs: run_dirs, prompts: prompts, bridge_paths: bridge_paths, secrets_file: secrets_file} =
-      parts
+    %{dirs: run_dirs, bridge_paths: bridge_paths, secrets_file: secrets_file} = parts
+
+    # Single files and trees the container only reads, each bound at its own path.
+    fixed = parts.prompts ++ parts.references
 
     store_objects = store_objects(spec, parts.config)
     dirs = codex_home_dirs(run_dirs, parts.credential_home)
@@ -1073,13 +1087,13 @@ defmodule Archeto.NodeAgent.Run do
         podman: podman_path(opts),
         home: dirs["home"] && dirs["home"].host,
         writable_paths: for(kind <- ~w(config_dir sessions tmp), d = dirs[kind], do: d.host),
-        readonly_paths: Enum.map(prompts, &elem(&1, 0)) ++ store_objects,
+        readonly_paths: Enum.map(fixed, &elem(&1, 0)) ++ store_objects,
         bridges: Enum.map(bridge_paths, &elem(&1, 1)),
         env: Map.to_list(spec.env) ++ parts.service_env,
         network: spec.network,
         keep: true,
         labels: labels(spec, opts),
-        mount_map: mount_map(dirs, prompts, bridge_paths),
+        mount_map: mount_map(dirs, fixed, bridge_paths),
         secrets_file: secrets_file
       ]
       |> Keyword.merge(parts.limit_opts)
@@ -1131,10 +1145,10 @@ defmodule Archeto.NodeAgent.Run do
     %{home => placeholder}
   end
 
-  defp mount_map(dirs, prompts, bridge_paths) do
+  defp mount_map(dirs, fixed, bridge_paths) do
     Map.new(
       for(%{host: host, container: container} <- Map.values(dirs), do: {host, container}) ++
-        for({host, dest} <- prompts, do: {host, dest}) ++
+        fixed ++
         for({%{path: path}, host} <- bridge_paths, do: {host, path})
     )
   end

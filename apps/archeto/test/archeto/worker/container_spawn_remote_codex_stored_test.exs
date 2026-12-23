@@ -15,6 +15,8 @@ defmodule Archeto.Worker.ContainerSpawnRemoteCodexStoredTest do
   alias Archeto.Worker.CliSetFixture
   alias Archeto.Worker.ContainerSpawn
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.ReferenceMount
+  alias Archeto.Worker.RunReferences
 
   @moduletag :capture_log
 
@@ -198,5 +200,28 @@ defmodule Archeto.Worker.ContainerSpawnRemoteCodexStoredTest do
 
     assert ContainerSpawn.credential_grant(request).source ==
              Path.join(ctx.source_home, "auth.json")
+  end
+
+  # bd-yonpn9: the run's references travel with a remote placement.
+  test "a policy with reference mounts is placed, and the spec mounts them", ctx do
+    path = Path.join(ctx.root, "_refs/bd-d6gt2i/0-specs")
+    File.mkdir_p!(path)
+
+    mount = %ReferenceMount{
+      name: "0-specs",
+      repo: "specs",
+      ref: "main",
+      sha: String.duplicate("a", 40),
+      source: :ticket,
+      mount_path: path
+    }
+
+    opts = Keyword.update!(ctx.opts, :policy, &RunReferences.apply_policy(&1, [mount]))
+
+    assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+    assert request.references == [mount]
+
+    assert Enum.find(wire_spec!(ctx, request)["mounts"], &(&1["kind"] == "reference"))["path"] ==
+             path
   end
 end

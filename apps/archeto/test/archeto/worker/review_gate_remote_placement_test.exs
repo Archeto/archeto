@@ -474,10 +474,10 @@ defmodule Archeto.Worker.ReviewGateRemotePlacementTest do
   end
 
   describe "a ticket with reference repos (bd-6hu632)" do
-    test "a reviewer that would run on a node is refused, not run without them", ctx do
+    test "a reviewer is placed on a node, and its run records the pins", ctx do
       ctx = Map.put(ctx, :ws, workspace!("prefer_remote"))
       rig = rig(ctx, "feature/rp-ref-1")
-      pin_reference!(ctx, rig)
+      sha = pin_reference!(ctx, rig)
 
       gate =
         start_gate(rig, ctx,
@@ -487,10 +487,10 @@ defmodule Archeto.Worker.ReviewGateRemotePlacementTest do
 
       assert_gate_reports(gate, rig)
 
-      assert passes(ctx) == 0
-      assert Ash.get!(Issue, rig.task.id).attention_cause == :reviewer_failed
-      assert [escalation] = escalations(rig, ctx)
-      assert escalation.body =~ "reference_remote_unsupported"
+      assert passes(ctx) == 1
+      assert [run] = reviewer_runs(rig)
+      assert [%{"repo" => "specs", "sha" => ^sha}] = run.reference_refs
+      assert escalations(rig, ctx) == []
     end
 
     test "a reviewer on the primary records the pins on its run", ctx do
