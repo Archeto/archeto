@@ -14,6 +14,12 @@ defmodule Archeto.Worker.CliSet.Watcher do
   so a repo nobody has used for a fortnight is left for its next dispatch.
   A bump with identical bytes moves nothing.
 
+  Entries for a run's checkout under the worktree root are republished only while
+  that ticket has a live or queued run (`Watcher.Backlog`, bd-0bywqw). The pass
+  logs how many republishes it queued, and again when it completes. Placement does
+  not go through this process: a run being placed calls the publisher itself, so
+  its image is composed at once, ahead of whatever the pass still has queued.
+
   Transient failures (podman exit 125 with a registry ping, DNS or connection
   error, registry reachability failure, or a timeout) are retried with backoff
   (`1m`, `5m`, `15m`, then `1h` capped). Non-transient failures (auth or 4xx
@@ -41,6 +47,7 @@ defmodule Archeto.Worker.CliSet.Watcher do
   alias Archeto.Quota
   alias Archeto.Settings
   alias Archeto.Worker.CliSet
+  alias Archeto.Worker.CliSet.Watcher.Backlog
   alias Archeto.Worker.Image.Publisher
   alias Archeto.Worker.Image.Publisher.Pipeline
   alias Archeto.Worker.Image.PublishLedger
@@ -324,16 +331,53 @@ defmodule Archeto.Worker.CliSet.Watcher do
   defp run_for_set(%{opts: opts} = state, set, _source) do
     ledger = Keyword.take(opts, [:ledger, :now])
     entries = PublishLedger.recent(Keyword.get(opts, :days, @days), ledger)
-    pending = Enum.filter(entries, &should_attempt?(state, &1.key))
 
-    if pending == [] and entries != [] do
+    case Backlog.needed(entries) do
+      {:ok, needed} -> run_pass(state, set, needed, length(entries) - length(needed))
+      {:error, reason} -> {{:error, reason}, state}
+    end
+  end
+
+  defp run_pass(state, set, needed, skipped) do
+    state = drop_unneeded(state, needed)
+    pending = Enum.filter(needed, &should_attempt?(state, &1.key))
+
+    if pending == [] and needed != [] do
       {:unchanged, state}
     else
+      started = System.monotonic_time(:millisecond)
+
+      Logger.info(
+        "CliSet.Watcher: queued #{count(length(pending), "republish", "republishes")} " <>
+          "(skipped #{count(skipped, "worktree", "worktrees")} with no live or queued run)"
+      )
+
       {results, state} = republish(pending, state)
+      log_pass_complete(results, state, started)
       state = schedule_or_finish(state, set.hash)
       {{:republished, results}, state}
     end
   end
+
+  # A retry or failure for an entry nobody needs any more would hold the pass open.
+  defp drop_unneeded(state, needed) do
+    keys = Enum.map(needed, & &1.key)
+    %{state | retries: Map.take(state.retries, keys), failed: Map.take(state.failed, keys)}
+  end
+
+  defp log_pass_complete(results, state, started) do
+    queued = length(results)
+    succeeded = Enum.count(results, fn {key, _} -> MapSet.member?(state.succeeded, key) end)
+    secs = div(System.monotonic_time(:millisecond) - started, 1000)
+
+    Logger.info(
+      "CliSet.Watcher: republish pass complete: #{queued} queued, #{succeeded} succeeded, " <>
+        "#{queued - succeeded} not done, in #{secs}s"
+    )
+  end
+
+  defp count(1, one, _many), do: "1 #{one}"
+  defp count(n, _one, many), do: "#{n} #{many}"
 
   defp should_attempt?(state, key) do
     cond do
