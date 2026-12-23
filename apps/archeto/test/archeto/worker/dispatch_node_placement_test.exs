@@ -1098,6 +1098,135 @@ defmodule Archeto.Worker.DispatchNodePlacementTest do
       assert is_pid(pid)
     end
 
+    # bd-0bywqw: the run being placed composes its own image at once; it does not
+    # queue behind the republish pass.
+    @tag :tmp_dir
+    test "a run is placed while the republish of another ticket's worktree is blocked",
+         %{tmp_dir: tmp, sandbox: sandbox} do
+      alias Archeto.Worker.BranchNamer
+      alias Archeto.Worker.CliSet.Watcher
+      alias Archeto.Worker.CliSetFixture
+      alias Archeto.Worker.Image.Builder
+      alias Archeto.Worker.Image.Publisher
+      alias Archeto.Worker.Image.PublishLedger
+      alias Archeto.Worker.Worktree
+
+      put_app_env(:archeto, :worktree_root, Path.join(tmp, "worktrees"))
+
+      ws = workspace!(%{"worker" => %{"placement" => "remote_only"}})
+      other = ready!(ws, "its republish is stuck")
+      issue = ready!(ws, "placed meanwhile")
+
+      builder = start_supervised!({Builder, name: nil})
+      publisher = start_supervised!({Publisher, name: nil, boot: false})
+
+      cache = Path.join(tmp, "cache")
+      for dir <- ["deps", "_build", "mix_home"], do: File.mkdir_p!(Path.join(cache, dir))
+      File.write!(Path.join(cache, "deps/dep.txt"), "x")
+      File.write!(Path.join(cache, ".complete"), "")
+
+      cli_opts = CliSetFixture.put(Path.join(tmp, "cli"))
+      ledger = Path.join(tmp, "ledger.term")
+      test = self()
+
+      runner = fn "podman", args, _opts ->
+        case hd(args) do
+          "push" ->
+            remote = List.last(args)
+            digest_idx = Enum.find_index(args, &(&1 == "--digestfile")) + 1
+            digest = :crypto.hash(:sha256, remote) |> Base.encode16(case: :lower)
+            File.write!(Enum.at(args, digest_idx), "sha256:" <> digest)
+            {"Writing manifest", 0}
+
+          _ ->
+            {"", 0}
+        end
+      end
+
+      blocked_runner = fn "podman", args, opts ->
+        if hd(args) == "push" do
+          send(test, {:republish_blocked, self()})
+          receive do: (:release -> {"unauthorized: authentication required", 125})
+        else
+          runner.("podman", args, opts)
+        end
+      end
+
+      publish_opts =
+        [
+          server: publisher,
+          builder: builder,
+          config: %{registry: "registry.example.com/arbiter", username: "bot", password: "pw"},
+          workspaces: [],
+          anonymous_probe: fn _cfg, _repo -> :private end,
+          runner: runner,
+          scratch: Path.join(tmp, "scratch"),
+          deps_ensure: fn _repo, _base, _tag, _opts ->
+            {:ok, %{dir: cache, seeded?: false, lock_hash: String.duplicate("c", 64)}}
+          end,
+          resolver: fn _ref -> {:ok, "sha256:" <> String.duplicate("d", 64)} end,
+          ledger: ledger,
+          timeout_ms: 5_000
+        ] ++ cli_opts
+
+      {:ok, plan} =
+        Archeto.Worker.Image.plan(sandbox.repo, "main", Archeto.DispatchImageStub.plan())
+
+      other_path = other |> BranchNamer.derive() |> Worktree.worktree_path()
+      File.mkdir_p!(other_path)
+
+      PublishLedger.record(
+        %{plan: plan, repo: @repo, repo_path: other_path, base: "main", seed_paths: nil},
+        ledger: ledger
+      )
+
+      watcher =
+        start_supervised!(
+          {Watcher,
+           name: nil,
+           enabled: true,
+           interval_ms: :infinity,
+           boot_delay_ms: 0,
+           ledger: ledger,
+           cli_opts: cli_opts,
+           publish:
+             &Publisher.ensure_ready(&1, Keyword.put(publish_opts, :runner, blocked_runner))}
+        )
+
+      assert_receive {:republish_blocked, flight}, 5_000
+
+      row = %{
+        id: "n-registry",
+        name: "registry-node",
+        state: :online,
+        health: :ready,
+        max: 2,
+        live: 0,
+        workspace_ids: [],
+        labels: [],
+        caps: %{"image" => "registry"}
+      }
+
+      assert {:ok, %{worker_pid: pid}} =
+               Dispatch.dispatch(
+                 issue.id,
+                 [
+                   repo: @repo,
+                   start_driver: false,
+                   nodes: [row],
+                   plan: Archeto.DispatchImageStub.plan(),
+                   publish: publish_opts
+                 ] ++ @podman
+               )
+
+      assert is_pid(pid)
+      assert Process.alive?(flight)
+
+      send(flight, :release)
+      _ = :sys.get_state(watcher)
+      await_publisher_idle(publisher)
+    end
+
     @tag :tmp_dir
     test "a permanently failing publish clears publishing hold and shows failure for remote_only",
          %{tmp_dir: tmp} do
