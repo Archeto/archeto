@@ -245,6 +245,7 @@ defmodule Archeto.Worker.ContainerSpawn do
           required(:writable_paths) => [String.t()],
           required(:cli_mounts) => [{String.t(), String.t()}],
           required(:prompt_paths) => [String.t()],
+          optional(:references) => [Archeto.Worker.ReferenceMount.t()],
           required(:network) => keyword(),
           required(:env) => [{String.t(), String.t()}],
           optional(:credential_env_vars) => [String.t()],
