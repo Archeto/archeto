@@ -261,9 +261,21 @@ defmodule Archeto.Worker.JailTest do
 
       refute {"/w/wt", "/w/wt"} in flag_pairs(argv, "--bind")
       assert {"/w/wt", "/w/wt"} in flag_pairs(argv, "--ro-bind")
-      # Everything else (agy HOME, git common dir) is unaffected.
+      # The agy HOME stays writable.
       assert {"/h/agy", "/h/agy"} in flag_pairs(argv, "--bind")
       assert ["--chdir", "/w/wt"] in Enum.chunk_every(argv, 2, 1)
+    end
+
+    test "worktree_readonly: true ro-binds the git common dir and own gitdir too (bd-kt1ga7)" do
+      spec = Map.put(@spec_linked, :worktree_readonly, true)
+      argv = Jail.argv(spec, ["codex"])
+      rw = flag_pairs(argv, "--bind")
+      ro = flag_pairs(argv, "--ro-bind")
+
+      # The primary repo's objects and refs: a reviewer only reads them.
+      assert {"/w/main/.git", "/w/main/.git"} in ro
+      assert {"/w/main/.git/worktrees/wt", "/w/main/.git/worktrees/wt"} in ro
+      refute Enum.any?(rw, fn {from, _} -> String.starts_with?(from, "/w/main") end)
     end
 
     test "worktree_scratch paths are bound writable after the read-only worktree (bd-97y349)" do

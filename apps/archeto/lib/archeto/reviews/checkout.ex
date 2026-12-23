@@ -133,7 +133,7 @@ defmodule Archeto.Reviews.Checkout do
     # worktree exists, so the fetched tip stays reachable (a worktree's HEAD is
     # a gc root) for the whole window in which it could otherwise be pruned.
     tmp_ref = temp_fetch_ref()
-    repo_path = review_source(repo_path, opts)
+    repo_path = review_source(repo_path)
 
     result =
       with {:ok, sha} <- branch_head_sha(repo_path, branch, tmp_ref),
@@ -242,17 +242,18 @@ defmodule Archeto.Reviews.Checkout do
     do:
       PrivateClone.create_review(repo_path, head_sha, path: path, base: Keyword.get(opts, :base))
 
-  # bd-7ays3v: a container reviewer's clone borrows its objects from its source,
-  # and `PrivateClone.mounts/1` only mounts that one objects dir. When the
-  # caller hands us the implementer's own private clone, its objects chain on to
-  # the main repo's through an alternate the container never sees — so cut the
-  # review clone from the main repo itself, fetching the branch there.
-  defp review_source(repo_path, opts) do
-    case Keyword.get(opts, :layout, :linked_worktree) do
-      :private_clone -> PrivateClone.main_repo(repo_path) || repo_path
-      _ -> repo_path
-    end
-  end
+  # A checkout is cut from the main repo, never from the implementer's private
+  # clone, whose objects chain on to the main repo's through an alternate the
+  # reviewer's sandbox does not see:
+  #
+  #   * bd-7ays3v: a container mounts only the one objects dir of the review
+  #     clone's source (`PrivateClone.mounts/1`);
+  #   * bd-kt1ga7: a linked worktree of the implementer's clone has that clone
+  #     as its repo, so the bwrap jail's `hide_reads` hid the main repo as
+  #     somebody else's and `git diff` could not read the alternate.
+  #
+  # The branch is fetched there; the gate has synced it back by now.
+  defp review_source(repo_path), do: PrivateClone.main_repo(repo_path) || repo_path
 
   defp worktree_path(head_sha, prefix) do
     root = Archeto.Config.Paths.worktree_root()

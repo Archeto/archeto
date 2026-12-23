@@ -258,6 +258,19 @@ validate its names, so the tool names are the ones grok printed in its own
 `system/init` (`run_terminal_command`, `write`, `search_replace`) or documents
 (`monitor`, `scheduler_*`); a misspelling would silently remove nothing.
 
+**The reviewer's checkout** (every bwrap-jailed reviewer: agy, grok, qwen,
+codex; bd-kt1ga7). The round's checkout is a detached linked worktree of the
+primary repo, never of the implementer's private clone: a worktree of the clone
+borrows the primary's objects through an alternate, which `hide_reads` masked, so
+`git diff` failed. Its `deps/` and `_build/` come from the implementer's tree,
+then from the primary repo for what that lacks (the home clone of a run placed on
+a node holds none). Under `worktree_readonly` the git common dir and own gitdir
+are read-only too, so the reviewer cannot write the primary's objects or refs;
+`_build` and `deps` stay writable. A dependency the branch adds or bumps that
+neither tree has fetched is not seeded. A container reviewer (Claude, Codex) is
+unaffected: it gets a private clone, the primary's objects as an overlay, and
+`deps/` from the image-keyed cache.
+
 ### Qwen (Qwen Code on Ollama): the permission layer is not the jail (bd-1hu98p, design bd-3km00p)
 
 Read this before running qwen workers on anything you care about. The honest

@@ -29,6 +29,7 @@ defmodule Archeto.Worker.ReviewGateReviewCheckoutTest do
   alias Archeto.Messages.Message
   alias Archeto.Reviews.Coverage.Entry
   alias Archeto.Tasks.{Issue, Workspace}
+  alias Archeto.Test.MixRepoFixture
   alias Archeto.Worker
   alias Archeto.Worker.{Dispatch, ReviewGate}
 
@@ -533,6 +534,80 @@ defmodule Archeto.Worker.ReviewGateReviewCheckoutTest do
       assert Ash.get!(Issue, task.id).attention_cause == :head_not_pushed
       assert probe_passes(log) == [], "a reviewer ran on an unpushed head"
       assert gate_checkouts(root) == []
+    end
+  end
+
+  # bd-kt1ga7: the implementer of a run placed on a node leaves a THIN private
+  # clone on the primary (no deps, no `_build`, objects borrowed from the primary
+  # repo). A review checkout cut from that clone had empty deps and reached its
+  # objects through an alternate the reviewer's jail hides.
+  describe "a round after an implementer in a thin private clone (bd-kt1ga7)" do
+    setup %{tmp: tmp} do
+      fx = MixRepoFixture.build!(Path.join(tmp, "mix"))
+      assert {:ok, impl} = Worker.PrivateClone.attach(fx.repo, fx.branch, "main", false)
+      refute File.exists?(Path.join(impl, "deps"))
+
+      state = %{
+        worktree_path: impl,
+        branch: fx.branch,
+        task_id: "rk-thin",
+        target_branch: "main",
+        review_checkout: nil
+      }
+
+      Map.merge(fx, %{impl: impl, state: state})
+    end
+
+    test "the checkout is a linked worktree of the primary repo, so `git diff` needs nothing else",
+         %{repo: repo, impl: impl, state: state} do
+      assert {:ok, %{review_checkout: %{path: path}} = state} =
+               ReviewGate.provision_review_checkout(state)
+
+      assert {out, 0} = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], path)
+      assert String.trim(out) == Path.join(repo, ".git")
+
+      # The implementer's clone is out of the picture entirely.
+      Worker.PrivateClone.remove(impl)
+      assert {diff, 0} = git(["diff", "--name-only", "origin/main..HEAD"], path)
+      assert diff =~ "lib/feature.ex"
+
+      ReviewGate.release_review_checkout(state)
+      refute File.exists?(path)
+    end
+
+    test "the checkout is seeded from the primary repo and can run the changed test file",
+         %{state: state, test_file: test_file} do
+      assert {:ok, %{review_checkout: %{path: path}} = state} =
+               ReviewGate.provision_review_checkout(state)
+
+      assert File.dir?(Path.join(path, "deps/tiny_dep"))
+      assert File.dir?(Path.join(path, "_build/test/lib/tiny_dep"))
+
+      {out, status} =
+        System.cmd("mix", ["test", test_file],
+          cd: path,
+          env: MixRepoFixture.mix_env(),
+          stderr_to_stdout: true
+        )
+
+      assert status == 0, out
+
+      ReviewGate.release_review_checkout(state)
+    end
+
+    test "what the implementer's tree does hold wins; the primary only fills the gaps",
+         %{repo: repo, impl: impl, state: state} do
+      File.mkdir_p!(Path.join(impl, "deps/tiny_dep"))
+      File.write!(Path.join(impl, "deps/tiny_dep/from_implementer"), "x")
+      File.mkdir_p!(Path.join(repo, "deps/only_primary"))
+
+      assert {:ok, %{review_checkout: %{path: path}} = state} =
+               ReviewGate.provision_review_checkout(state)
+
+      assert File.exists?(Path.join(path, "deps/tiny_dep/from_implementer"))
+      assert File.dir?(Path.join(path, "deps/only_primary"))
+
+      ReviewGate.release_review_checkout(state)
     end
   end
 
