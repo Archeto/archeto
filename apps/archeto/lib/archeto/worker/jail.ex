@@ -201,7 +201,8 @@ defmodule Archeto.Worker.Jail do
           required(:git_dir) => String.t() | nil,
           required(:worktrees_dir?) => boolean(),
           required(:dot_git_file?) => boolean(),
-          optional(:main_repo) => String.t() | nil
+          optional(:main_repo) => String.t() | nil,
+          optional(:read_only?) => boolean()
         }
 
   @type spec :: %{
@@ -217,7 +218,13 @@ defmodule Archeto.Worker.Jail do
           optional(:mask_paths) => [String.t()],
           optional(:secret_files) => [String.t()],
           optional(:hide) => Hide.t() | nil,
-          optional(:network) => network() | nil,
+          optional(:network) => network() | :offline | nil,
+          optional(:clear_env) => boolean(),
+          optional(:blank_dirs) => [String.t()],
+          optional(:expose_paths) => [String.t()],
+          optional(:dirs) => [String.t()],
+          optional(:overlays) => [{String.t(), String.t()}],
+          optional(:masked_dirs) => [String.t()],
           optional(:ssh_agent) => String.t() | nil,
           optional(:git_ssh_key) => String.t() | nil
         }
@@ -275,6 +282,24 @@ defmodule Archeto.Worker.Jail do
       the reviewer's read-only posture an OS guarantee rather than a deny
       rule agy's native `write_to_file` ignores.
 
+  `network: :offline` is `--unshare-net` alone: `lo` and nothing else, no proxy
+  and no `socat`. The rest of an offline, credential-free run
+  (`Archeto.Worker.OfflineCommand.Host`, bd-766yji) is these, all off by default:
+
+    * `:clear_env` — start from an empty environment (`--clearenv`), then `:env`.
+    * `:shared_tmp` — `false` leaves the worker temp root (`run_tmp_paths/0`)
+      read-only.
+    * `:git_writable` — `false` binds no git directory writable.
+    * `:blank_dirs` — directories blanked with a tmpfs before the worktree and
+      git binds, which come back on top of them.
+    * `:expose_paths` — paths bound back read-only over `:blank_dirs`.
+    * `:dirs` — directories created in the sandbox (`--dir`).
+    * `:scratch_paths` — absolute paths in the worktree bound writable over it,
+      after `_build` and `deps`. The caller has checked none is a symlink.
+    * `:overlays` — `{source, path}` pairs bound read-only over `path`, last
+      (`{"/dev/null", file}` hides a file).
+    * `:masked_dirs` — directories shown empty and read-only, last.
+
   Resolves the worktree's git layout (`git/1`) and prepares the toolchain dirs
   under `:home` on the host, so call it just before spawning. Does not check
   `available?/0`; the caller decides whether a jail is required.
@@ -294,14 +319,23 @@ defmodule Archeto.Worker.Jail do
         bwrap: bwrap_path(),
         worktree: worktree,
         home: Keyword.get(opts, :home),
-        git: git,
-        writable_paths: run_tmp_paths() ++ writable_paths(Keyword.get(opts, :writable_paths, [])),
+        git: read_only_git(git, Keyword.get(opts, :git_writable, true)),
+        writable_paths:
+          shared_tmp(Keyword.get(opts, :shared_tmp, true)) ++
+            writable_paths(Keyword.get(opts, :writable_paths, [])),
+        clear_env: Keyword.get(opts, :clear_env, false),
+        blank_dirs: Keyword.get(opts, :blank_dirs, []),
+        expose_paths: Keyword.get(opts, :expose_paths, []),
+        dirs: Keyword.get(opts, :dirs, []),
+        overlays: Keyword.get(opts, :overlays, []),
+        masked_dirs: Keyword.get(opts, :masked_dirs, []),
         env:
           network_env(network) ++
             ssh_env(network, git_ssh_key) ++ toolchain_env ++ Keyword.get(opts, :env, []),
         worktree_readonly: Keyword.get(opts, :worktree_readonly, false),
         worktree_scratch:
-          worktree_scratch(worktree, Keyword.get(opts, :worktree_readonly, false)),
+          worktree_scratch(worktree, Keyword.get(opts, :worktree_readonly, false)) ++
+            Keyword.get(opts, :scratch_paths, []),
         readonly_paths: readonly_paths(Keyword.get(opts, :readonly_paths, [])),
         network: network,
         ssh_agent: ssh_agent,
@@ -326,6 +360,13 @@ defmodule Archeto.Worker.Jail do
       {:ok, argv(spec, command) |> maybe_keyring_proxy(proxy)}
     end
   end
+
+  defp read_only_git(nil, _writable?), do: nil
+  defp read_only_git(git, false), do: Map.put(git, :read_only?, true)
+  defp read_only_git(git, _writable?), do: git
+
+  defp shared_tmp(false), do: []
+  defp shared_tmp(_), do: run_tmp_paths()
 
   # The own repo is the one the worktree's git common dir lives in: it stays
   # visible, every other workspace repo is hidden. A private clone (git layout
@@ -369,8 +410,10 @@ defmodule Archeto.Worker.Jail do
   # must be installed, or the spawn is refused: a jail asked for network mode
   # never degrades to a shared network.
   @doc false
-  @spec network_spec(keyword() | map() | nil) :: {:ok, network() | nil} | {:error, term()}
+  @spec network_spec(keyword() | map() | :offline | nil) ::
+          {:ok, network() | :offline | nil} | {:error, term()}
   def network_spec(nil), do: {:ok, nil}
+  def network_spec(:offline), do: {:ok, :offline}
 
   def network_spec(network) when is_list(network) or is_map(network) do
     network = Map.new(network)
@@ -414,8 +457,9 @@ defmodule Archeto.Worker.Jail do
   defp exists?(path), do: match?({:ok, _}, File.lstat(path))
 
   @doc false
-  @spec network_env(network() | nil) :: [{String.t(), String.t()}]
+  @spec network_env(network() | :offline | nil) :: [{String.t(), String.t()}]
   def network_env(nil), do: []
+  def network_env(:offline), do: []
 
   def network_env(%{proxy_port: port}) do
     url = "http://127.0.0.1:#{port}"
@@ -577,8 +621,10 @@ defmodule Archeto.Worker.Jail do
     Enum.concat([
       [bwrap, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"],
       ["--tmpfs", "/tmp", "--tmpfs", "/dev/shm"],
+      if(Map.get(spec, :clear_env, false), do: ["--clearenv"], else: []),
       mask_args(spec),
       hide_args(Map.get(spec, :hide)),
+      blank_args(spec),
       network_args(Map.get(spec, :network)),
       Enum.flat_map(Map.get(spec, :writable_paths, []), &["--bind-try", &1, &1]),
       if(Map.get(spec, :worktree_readonly, false), do: ro_bind(worktree), else: bind(worktree)),
@@ -590,12 +636,32 @@ defmodule Archeto.Worker.Jail do
       # After every writable bind and tmpfs, so none can cover them; `--ro-bind`,
       # never `-try`, so a missing one refuses the jail (bd-bzhpgi).
       Enum.flat_map(Map.get(spec, :readonly_paths, []), &ro_bind/1),
+      overlay_args(spec),
       secret_args(spec),
       Enum.flat_map(Map.get(spec, :env, []), fn {k, v} -> ["--setenv", k, v] end),
       ssh_agent_env(Map.get(spec, :ssh_agent)),
       ["--unshare-pid", "--die-with-parent", "--new-session", "--chdir", worktree, "--"],
       network_command(Map.get(spec, :network), command)
     ])
+  end
+
+  # bd-766yji: blanked directories, the paths needed back out of them, and the
+  # directories the sandbox creates for itself.
+  defp blank_args(spec) do
+    Enum.concat([
+      Enum.flat_map(Map.get(spec, :blank_dirs, []), &["--tmpfs", &1]),
+      Enum.flat_map(Map.get(spec, :expose_paths, []), &["--ro-bind-try", &1, &1]),
+      Enum.flat_map(Map.get(spec, :dirs, []), &["--dir", &1])
+    ])
+  end
+
+  defp overlay_args(spec) do
+    Enum.concat(
+      Enum.flat_map(Map.get(spec, :overlays, []), fn {source, path} ->
+        ["--ro-bind", source, path]
+      end),
+      Enum.flat_map(Map.get(spec, :masked_dirs, []), &["--tmpfs", &1, "--remount-ro", &1])
+    )
   end
 
   # bd-3q2djr (G3): blank each hidden directory, bind the few paths a worker
@@ -618,6 +684,7 @@ defmodule Archeto.Worker.Jail do
   # run's own sockets are bound back, so a jailed process can't connect to a
   # sibling run's proxy (whose policy and grants are not its own).
   defp network_args(nil), do: []
+  defp network_args(:offline), do: ["--unshare-net"]
 
   defp network_args(%{proxy_socket: proxy, bridges: bridges}) do
     sockets = [proxy | Enum.map(bridges, &elem(&1, 1))]
@@ -657,8 +724,9 @@ defmodule Archeto.Worker.Jail do
   """
 
   @doc false
-  @spec network_command(network() | nil, [String.t()]) :: [String.t()]
+  @spec network_command(network() | :offline | nil, [String.t()]) :: [String.t()]
   def network_command(nil, command), do: command
+  def network_command(:offline, command), do: command
 
   def network_command(
         %{proxy_port: proxy_port, proxy_socket: proxy, bridges: bridges, socat: socat},
@@ -921,6 +989,10 @@ defmodule Archeto.Worker.Jail do
 
   defp git_args(nil, _worktree), do: []
 
+  # bd-766yji: nothing under git is writable.
+  defp git_args(%{read_only?: true, common_dir: common} = git, _worktree),
+    do: Enum.flat_map(Enum.reject([common, git.git_dir], &is_nil/1), &ro_bind/1)
+
   defp git_args(%{common_dir: common} = git, worktree) do
     Enum.concat([
       bind(common),
@@ -1133,6 +1205,9 @@ defmodule Archeto.Worker.Jail do
   # bd-5d5mrs: the default `GIT_SSH_COMMAND` for `wrap/2` — logged so a
   # jailed worker's transport is visible, not a surprise like agy's own
   # `ssh -F /dev/null` workaround.
+  # Offline there is nowhere to ssh to.
+  defp ssh_env(:offline, _git_ssh_key), do: []
+
   defp ssh_env(network, git_ssh_key) do
     case ssh_shadow_config() do
       {:ok, nil} ->

@@ -636,6 +636,14 @@ defmodule Archeto.Worker.ContainerSpawn do
     end
   end
 
+  @doc false
+  # The repo's image for a run of its own (`OfflineCommand.Podman`, bd-766yji),
+  # chosen as a local worker's is.
+  @spec resolve_image(keyword(), Path.t(), String.t(), String.t()) ::
+          {:ok, String.t(), term()} | {:error, term()}
+  def resolve_image(opts, worktree, provider, name),
+    do: fetch_image(opts, worktree, provider, name)
+
   # `{:ok, image, source}`: `source` is how the image was chosen, for `local_cli/3` and
   # the run's provenance: `:explicit` (a tag the caller or config named), `:published`
   # (SI-L: the repo's published digest, from the local podman store), `:build` (the
@@ -703,6 +711,13 @@ defmodule Archeto.Worker.ContainerSpawn do
 
   defp fallback_of({:fallback, reason}), do: reason
   defp fallback_of(_source), do: nil
+
+  @doc false
+  # `deps/` and `_build/` of a private clone from the image-keyed cache, for a run
+  # that is not an agent's (bd-766yji). Best-effort, as `seed_deps/4`.
+  @spec seed_checkout_deps(keyword(), Path.t(), String.t(), Path.t()) :: term()
+  def seed_checkout_deps(opts, worktree, image, home),
+    do: seed_deps(opts, worktree, image, home)
 
   # The clone's `deps/` and `_build/` come from the cache seeded inside this
   # image (`DepsCache`, bd-1wm14e), not from the host's own `_build`, which is

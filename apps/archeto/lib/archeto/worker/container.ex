@@ -165,13 +165,14 @@ defmodule Archeto.Worker.Container do
   def argv(%{podman: podman, image: image, name: name, worktree: worktree} = spec, command)
       when is_list(command) do
     bridges = Map.get(spec, :bridges, [])
-    label_disabled? = bridges != []
+    label_disabled? = bridges != [] or Map.get(spec, :label_disable, false)
     home = Map.get(spec, :home)
 
     Enum.concat([
       [podman, "run", "--name", name, "--init", "--log-driver=none"],
       if(Map.get(spec, :keep, false), do: [], else: ["--rm"]),
       ["--pull=never"],
+      if(seconds = Map.get(spec, :run_timeout_s), do: ["--timeout", "#{seconds}"], else: []),
       placement(spec),
       ["--read-only", "--cap-drop=all"],
       ["--security-opt", "no-new-privileges"],
@@ -233,7 +234,14 @@ defmodule Archeto.Worker.Container do
     ) ++
       Enum.flat_map(Map.get(spec, :cli_mounts, []), fn {host, dest} ->
         ["-v", "#{host}:#{dest}:ro"]
-      end) ++ secrets_mount(Map.get(spec, :secrets_file))
+      end) ++ secrets_mount(Map.get(spec, :secrets_file)) ++ overlay_mounts(spec)
+  end
+
+  # bd-766yji: one path shown in place of another, after every other mount.
+  defp overlay_mounts(spec) do
+    Enum.flat_map(Map.get(spec, :overlays, []), fn {source, path} ->
+      ["-v", "#{source}:#{mapped(spec, path)}:ro"]
+    end)
   end
 
   # bd-9cygoo (G16): `podman run --secret`. A mounted secret appears under
@@ -323,6 +331,9 @@ defmodule Archeto.Worker.Container do
   `:inherit_env`, `:network` (`:none` | `:pasta`), `:pod` (join a test-services
   pod, bd-dmcbos; the pod fixes the network, so `:pasta` is refused),
   `:podman_secrets` (`--secret`s: `%{name:, type: :mount | :env, target:, uid:}`, bd-9cygoo),
+  `:overlays` (`{source, path}` pairs mounted read-only over `path` after every
+  other mount), `:label_disable` (no SELinux label or relabelling, as with
+  `:bridges`), `:run_timeout_s` (`podman run --timeout`),
   `:interactive`, `:podman`
   (path; default the host's `podman`) and `:find_executable` (for tests).
   """
@@ -379,10 +390,20 @@ defmodule Archeto.Worker.Container do
          :ok <- check_labels(Keyword.get(opts, :labels, [])),
          {:ok, secrets_file} <- check_secrets_file(Keyword.get(opts, :secrets_file)),
          {:ok, podman_secrets} <- check_podman_secrets(Keyword.get(opts, :podman_secrets, [])),
-         {:ok, mount_map} <- check_mount_map(Keyword.get(opts, :mount_map, %{})) do
+         {:ok, mount_map} <- check_mount_map(Keyword.get(opts, :mount_map, %{})),
+         :ok <- check_overlays(Keyword.get(opts, :overlays, [])) do
       extras =
         opts
-        |> Keyword.take([:memory, :memory_swap, :cpus, :labels, :keep])
+        |> Keyword.take([
+          :memory,
+          :memory_swap,
+          :cpus,
+          :labels,
+          :keep,
+          :overlays,
+          :label_disable,
+          :run_timeout_s
+        ])
         |> Enum.reject(fn {_k, v} -> is_nil(v) end)
         |> Map.new()
         |> then(&if(secrets_file, do: Map.put(&1, :secrets_file, secrets_file), else: &1))
@@ -447,6 +468,13 @@ defmodule Archeto.Worker.Container do
       nil -> {:ok, map}
       {host, _} -> {:error, {:bad_mount_path, host}}
     end
+  end
+
+  defp check_overlays(overlays) do
+    paths = Enum.flat_map(overlays, &Tuple.to_list/1)
+
+    with :ok <- check_paths(paths),
+         do: check_all_exist(Enum.map(overlays, &elem(&1, 0)))
   end
 
   defp check_command([]), do: {:error, :empty_command}
