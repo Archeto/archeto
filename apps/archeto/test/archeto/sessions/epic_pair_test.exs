@@ -168,7 +168,9 @@ defmodule Archeto.Sessions.EpicPairTest do
     })
   end
 
-  defp open(epic), do: Pair.open(epic.id, runner: SessionRunnerStub)
+  # The Postgres flavour is pod mode, where opening an epic is refused (tested
+  # below), so the flavour is pinned for the rest to run on both.
+  defp open(epic), do: Pair.open(epic.id, runner: SessionRunnerStub, db_flavour: :sqlite)
 
   defp open!(ctx) do
     epic = ctx |> workspace!() |> epic!()
@@ -332,7 +334,7 @@ defmodule Archeto.Sessions.EpicPairTest do
           acceptance: "- a"
         })
 
-      assert {:ok, %{session: session}} = open(task)
+      assert {:ok, %{session: session}} = Pair.open(task.id, runner: SessionRunnerStub)
       assert session.pair_context == nil
 
       assert {:ok, %Scope{tier: :worker}} =
