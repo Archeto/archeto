@@ -58,37 +58,31 @@ defmodule Archeto.NodeAgent.PodChannel.PodPlug do
   @impl true
   def call(conn, opts) do
     conn = put_resp_header(conn, "cache-control", "no-store")
-
-    case {conn.method, conn.path_info} do
-      {"POST", ["boot"]} ->
-        boot(conn, opts)
-
-      {_, ["boot"]} ->
-        json(conn, 405, %{error: "method_not_allowed"})
-
-      {"GET", [route]} when route in ["seed.bundle", "session"] ->
-        control(conn, opts, &download(&1, &2, &3, route))
-
-      {method, ["reference", name]} ->
-        reference(conn, opts, method, name)
-
-      {"PUT", [route]} when route in ["checkpoint", "transcripts", "credential"] ->
-        control(conn, opts, &put_route(&1, &2, &3, route))
-
-      {"POST", ["events"]} ->
-        control(conn, opts, &events/3)
-
-      {"GET", ["commands"]} ->
-        control(conn, opts, &commands/3)
-
-      {_, [route]}
-      when route in ~w(seed.bundle session checkpoint transcripts credential commands events) ->
-        json(conn, 405, %{error: "method_not_allowed"})
-
-      _ ->
-        json(conn, 404, %{error: "not_found"})
-    end
+    route(conn, opts, conn.method, conn.path_info)
   end
+
+  defp route(conn, opts, "POST", ["boot"]), do: boot(conn, opts)
+
+  defp route(conn, _opts, _method, ["boot"]),
+    do: json(conn, 405, %{error: "method_not_allowed"})
+
+  defp route(conn, opts, "GET", [route]) when route in ["seed.bundle", "session"],
+    do: control(conn, opts, &download(&1, &2, &3, route))
+
+  defp route(conn, opts, method, ["reference", name]), do: reference(conn, opts, method, name)
+
+  defp route(conn, opts, "PUT", [route])
+       when route in ["checkpoint", "transcripts", "credential"],
+       do: control(conn, opts, &put_route(&1, &2, &3, route))
+
+  defp route(conn, opts, "POST", ["events"]), do: control(conn, opts, &events/3)
+  defp route(conn, opts, "GET", ["commands"]), do: control(conn, opts, &commands/3)
+
+  defp route(conn, _opts, _method, [route])
+       when route in ~w(seed.bundle session checkpoint transcripts credential commands events),
+       do: json(conn, 405, %{error: "method_not_allowed"})
+
+  defp route(conn, _opts, _method, _path), do: json(conn, 404, %{error: "not_found"})
 
   # ---- /boot -------------------------------------------------------------------------
 

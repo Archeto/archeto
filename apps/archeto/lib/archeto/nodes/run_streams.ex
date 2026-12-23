@@ -63,6 +63,7 @@ defmodule Archeto.Nodes.RunStreams do
       owner: owner,
       waiter: waiter,
       bridges: bridges,
+      references: %{},
       state: :assigned,
       stage: :assigned,
       cursor: nil,
@@ -117,6 +118,28 @@ defmodule Archeto.Nodes.RunStreams do
       %{^run => %{bridges: %{^name => path}}} -> {:ok, path}
       %{^run => _} -> {:error, :unknown_bridge}
       _ -> {:error, :unknown_run}
+    end
+  end
+
+  @doc """
+  Pin the run's reference mounts (bd-yonpn9), `%{name => primary directory}`: the
+  repos its node may download. They go when the run's stream does.
+  """
+  @spec put_references(t(), String.t(), %{String.t() => Path.t()}) :: t()
+  def put_references(table, run, dirs) do
+    {table, []} = update(table, run, fn stream -> {%{stream | references: dirs}, []} end)
+    table
+  end
+
+  @doc """
+  The primary's directory of reference `name` of `run`: only for a run the table
+  holds, and only for a name pinned for it.
+  """
+  @spec reference_dir(t(), String.t(), String.t()) :: {:ok, Path.t()} | :error
+  def reference_dir(%__MODULE__{streams: streams}, run, name) do
+    case streams do
+      %{^run => %{references: %{^name => dir}}} -> {:ok, dir}
+      _ -> :error
     end
   end
 

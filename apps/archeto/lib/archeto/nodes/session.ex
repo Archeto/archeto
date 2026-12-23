@@ -211,9 +211,6 @@ defmodule Archeto.Nodes.Session do
     # and the callers waiting on a checkout ingest, `run => [from]` (bd-9rrrgk: and, under
     # `{:exec, id}`, the one caller waiting on that `exec` result).
     checkouts: %{},
-    # bd-yonpn9: `run => %{name => dir}`, the reference mounts built for the run, which
-    # its node may download (`reference_dir/3`).
-    references: %{},
     collectors: %{},
     # RW12: what the agent retained (`run => report`), the recoveries in flight
     # (`run => %{ctx, waiters, phase, checkout}`) and the periodic reap.
@@ -687,11 +684,15 @@ defmodule Archeto.Nodes.Session do
 
         now = state.clock.()
 
+        streams =
+          state.streams
+          |> RunStreams.open(run, handle, owner, from, bridges)
+          |> RunStreams.put_references(run, reference_map(spec))
+
         state = %{
           state
-          | streams: RunStreams.open(state.streams, run, handle, owner, from, bridges),
-            checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout)),
-            references: put_references(state.references, run, spec)
+          | streams: streams,
+            checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout))
         }
 
         state = put_grant(state, run, Keyword.get(opts, :credential), owner)
@@ -715,13 +716,7 @@ defmodule Archeto.Nodes.Session do
   end
 
   def handle_call({:reference_dir, run, name}, _from, state) do
-    with {:ok, _stream} <- RunStreams.fetch(state.streams, run),
-         {:ok, dirs} <- Map.fetch(state.references, run),
-         {:ok, dir} <- Map.fetch(dirs, name) do
-      {:reply, {:ok, dir}, state}
-    else
-      _ -> {:reply, :error, state}
-    end
+    {:reply, RunStreams.reference_dir(state.streams, run, name), state}
   end
 
   def handle_call({:credential_grant, run, provider}, _from, state) do
@@ -1080,12 +1075,7 @@ defmodule Archeto.Nodes.Session do
   end
 
   defp node_event_apply(state, "run.refused", %{"run" => run} = payload) do
-    state = %{
-      state
-      | checkouts: Map.delete(state.checkouts, run),
-        references: Map.delete(state.references, run)
-    }
-
+    state = %{state | checkouts: Map.delete(state.checkouts, run)}
     state = state |> block_pull(run, payload) |> end_grant(run)
     apply_streams(state, RunStreams.refused(state.streams, run, payload))
   end
@@ -1330,9 +1320,10 @@ defmodule Archeto.Nodes.Session do
       state
       | held: held,
         streams:
-          RunStreams.adopt(state.streams, run, handle, owner, from, bridge_map(spec), next),
+          state.streams
+          |> RunStreams.adopt(run, handle, owner, from, bridge_map(spec), next)
+          |> RunStreams.put_references(run, reference_map(spec)),
         checkouts: put_checkout(state.checkouts, run, Keyword.get(opts, :checkout)),
-        references: put_references(state.references, run, spec),
         adoptions:
           Map.put(state.adoptions, run, %{hold_left: hold_left, timer: timeout, ref: ref})
     }
@@ -2364,7 +2355,6 @@ defmodule Archeto.Nodes.Session do
       state
       | streams: RunStreams.drop(state.streams, run),
         checkouts: Map.delete(state.checkouts, run),
-        references: Map.delete(state.references, run),
         collectors: collectors,
         adoptions: adoptions
     }
@@ -2373,15 +2363,11 @@ defmodule Archeto.Nodes.Session do
   defp put_checkout(checkouts, run, %{} = ctx), do: Map.put(checkouts, run, ctx)
   defp put_checkout(checkouts, _run, _none), do: checkouts
 
-  defp put_references(references, run, %{"mounts" => mounts}) do
-    case for(%{"kind" => "reference", "name" => n, "path" => p} <- mounts, into: %{}, do: {n, p}) do
-      dirs when map_size(dirs) == 0 -> Map.delete(references, run)
-      dirs -> Map.put(references, run, dirs)
-    end
-  end
+  # `%{name => dir}` of the reference mounts a spec declares (bd-yonpn9).
+  defp reference_map(%{"mounts" => mounts}),
+    do: for(%{"kind" => "reference", "name" => n, "path" => p} <- mounts, into: %{}, do: {n, p})
 
-  # A re-open without any drops what an earlier open of the run id had.
-  defp put_references(references, run, _spec), do: Map.delete(references, run)
+  defp reference_map(_spec), do: %{}
 
   # `%{name => path}` of the per-run sockets a spec declares.
   defp bridge_map(%{"bridges" => bridges}) when is_list(bridges) do
