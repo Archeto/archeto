@@ -167,13 +167,7 @@ defmodule Archeto.Sessions.PairGuardTest do
     end
 
     test "the repo's own hooks still run behind the guard", %{git: git, worktree: wt, env: env} do
-      repo_hooks =
-        GitFixture.git!(git.checkout, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-path",
-          "hooks"
-        ])
+      repo_hooks = repo_hooks_dir(git)
 
       File.mkdir_p!(repo_hooks)
       marker = Path.join(git.root, "repo-pre-push-ran")
@@ -198,13 +192,7 @@ defmodule Archeto.Sessions.PairGuardTest do
     end
 
     test "a failing repo pre-push hook still fails the push", %{git: git, worktree: wt, env: env} do
-      repo_hooks =
-        GitFixture.git!(git.checkout, [
-          "rev-parse",
-          "--path-format=absolute",
-          "--git-path",
-          "hooks"
-        ])
+      repo_hooks = repo_hooks_dir(git)
 
       File.mkdir_p!(repo_hooks)
       write_hook!(repo_hooks, "pre-push", "echo repo-hook-says-no >&2; exit 3")
@@ -212,6 +200,56 @@ defmodule Archeto.Sessions.PairGuardTest do
       assert {out, status} = push(wt, env, ["origin", @branch])
       assert status != 0
       assert out =~ "repo-hook-says-no"
+    end
+
+    # bd-v9ped4: a worker's env carries `core.hooksPath` through `GIT_CONFIG_*`,
+    # naming its own push guard. The fixture's hooks must never land there.
+    test "an inherited GIT_CONFIG_* core.hooksPath is neither resolved nor written to", %{
+      git: git,
+      worktree: wt
+    } do
+      outer = Path.join(git.root, "outer-hooks")
+      File.mkdir_p!(outer)
+      write_hook!(outer, "pre-push", "exit 0")
+      original = File.read!(Path.join(outer, "pre-push"))
+
+      put_git_env!(PairGuard.git_env(outer))
+
+      repo_hooks = repo_hooks_dir(git)
+      assert repo_hooks == Path.join(git.checkout, ".git/hooks")
+
+      # Fixture git drops the override too.
+      args = ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]
+      assert GitFixture.git!(git.checkout, args) == repo_hooks
+
+      File.mkdir_p!(repo_hooks)
+      marker = Path.join(git.root, "repo-pre-push-ran")
+      write_hook!(repo_hooks, "pre-push", "touch #{marker}")
+
+      hooks = Path.join(git.root, "session-hooks-under-override")
+      assert :ok = PairGuard.install_hooks(hooks, %{branch: @branch, worktree: wt})
+      assert {_out, 0} = push(wt, PairGuard.git_env(hooks), ["-q", "origin", @branch])
+
+      assert File.exists?(marker)
+      assert File.ls!(outer) == ["pre-push"]
+      assert File.read!(Path.join(outer, "pre-push")) == original
+    end
+
+    # The fixture's own hooks dir, from its layout: asking git would answer with
+    # whatever `core.hooksPath` the runner's environment carries.
+    defp repo_hooks_dir(git), do: Path.join(git.checkout, ".git/hooks")
+
+    defp put_git_env!(pairs) do
+      prior = Enum.map(pairs, fn {key, _} -> {key, System.get_env(key)} end)
+
+      on_exit(fn ->
+        Enum.each(prior, fn
+          {key, nil} -> System.delete_env(key)
+          {key, value} -> System.put_env(key, value)
+        end)
+      end)
+
+      System.put_env(pairs)
     end
 
     defp write_hook!(dir, name, body) do

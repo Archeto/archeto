@@ -2083,10 +2083,17 @@ defmodule Archeto.Worker.Worktree do
   `.git` a worker replaced answers `nil` rather than a hooks directory the
   worker chose. A pair session's push guard (`Archeto.Sessions.PairGuard`,
   bd-7p6a9o) runs the hooks found here behind it.
+
+  A `core.hooksPath` this process merely inherited (`GIT_CONFIG_COUNT`,
+  `GIT_CONFIG_PARAMETERS`) is ignored: in a worker it names that worker's own
+  push guard, not anything belonging to the checkout (bd-v9ped4).
   """
   @spec hooks_dir(path() | nil) :: path() | nil
   def hooks_dir(path) when is_binary(path) do
-    case run_git(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], cd: path) do
+    args = ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]
+    env = [{"GIT_CONFIG_COUNT", nil}, {"GIT_CONFIG_PARAMETERS", nil}]
+
+    case run_git(args, cd: path, env: env) do
       {:ok, out} ->
         case String.trim(out) do
           "" -> nil

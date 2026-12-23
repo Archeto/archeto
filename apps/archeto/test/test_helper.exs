@@ -23,6 +23,13 @@ System.at_exit(fn _ -> File.rm_rf(cli_fixture_root) end)
 # probe that says "up to date"; the freshness tests override and restore it.
 Application.put_env(:archeto, :merge_freshness_probe, fn _r, _b, _h -> {:ok, 0} end)
 
+# bd-v9ped4: a worker's env sets `core.hooksPath` to its own push guard through
+# `GIT_CONFIG_*`. Inherited by a test's git, fixture hooks resolve to (and
+# overwrite) that guard, and fixture pushes run it. A test that wants the
+# override sets it itself.
+System.delete_env("GIT_CONFIG_COUNT")
+System.delete_env("GIT_CONFIG_PARAMETERS")
+
 System.delete_env("WARDMAST_WORKTREE_ROOT")
 # bd-2oszus: `Paths.worktree_root/0` falls back to `<cache root>/worktrees`, so an
 # exported WARDMAST_CACHE_ROOT would redirect it the same way.
