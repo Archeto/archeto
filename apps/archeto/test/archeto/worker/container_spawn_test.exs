@@ -390,19 +390,82 @@ defmodule Archeto.Worker.ContainerSpawnTest do
       assert %{ref: ^ref} = request.image
     end
 
-    test "an adoption whose row recorded no image still composes as a placement does", ctx do
+    # The runs live at a deploy were placed by a server that wrote no `image_ref` until the
+    # run finished, so their rows have none. Adopting them must not compose either.
+    test "an adoption whose row recorded no image never composes; a re-open resolves it", ctx do
       ref = "registry.example/arbiter/x@sha256:" <> String.duplicate("f", 64)
       node = %{id: Ecto.UUID.generate(), kind: :ssh, caps: %{"image" => "registry"}}
+      test = self()
+
+      stub = fn _ctx ->
+        send(test, :published)
+        {:ok, %{ref: ref}}
+      end
 
       opts =
         Keyword.merge(ctx.opts,
           node: node,
-          publish: [stub: fn _ -> {:ok, %{ref: ref}} end],
+          publish: [stub: stub],
           adopt: %{run_id: Ecto.UUID.generate(), image_ref: nil}
         )
 
       assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
-      assert request.image_ref == ref
+      refute_received :published
+      assert request.image_ref == nil
+
+      # the adoption's spec is still built (the node reads only its bridges)
+      assert {:ok, _spec} =
+               ContainerSpawn.remote_spec(request, port_args(ctx, request), "run-adopt")
+
+      # a later open places the run again, and only then is its image resolved
+      assert {:ok, resolved} = ContainerSpawn.ensure_image(request)
+      assert_received :published
+      assert resolved.image_ref == ref
+
+      assert {:ok, spec} =
+               ContainerSpawn.remote_spec(resolved, port_args(ctx, resolved), "run-adopt")
+
+      assert spec["image"]["ref"] == ref
+    end
+
+    test "re-opening an adopted run with no recorded image resolves it before placing", ctx do
+      ref = "registry.example/arbiter/x@sha256:" <> String.duplicate("a", 64)
+      node = %{id: Ecto.UUID.generate(), kind: :ssh, caps: %{"image" => "registry"}}
+      test = self()
+
+      stub = fn _ctx ->
+        send(test, :published)
+        {:ok, %{ref: ref}}
+      end
+
+      opts =
+        Keyword.merge(ctx.opts,
+          node: node,
+          publish: [stub: stub],
+          adopt: %{run_id: Ecto.UUID.generate(), image_ref: nil}
+        )
+
+      assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+      refute_received :published
+
+      run_id = Ecto.UUID.generate()
+      remote = %{node: node, request: request, run_id: run_id, prepared: nil}
+      args = Map.put(port_args(ctx, request), :remote, remote)
+
+      # no node session in this test, so the placement itself fails, after the image
+      assert {:error, {:remote_placement_failed, _}} =
+               Archeto.Worker.ClaudeSession.place_reopen(args, self())
+
+      assert_received :published
+    end
+
+    test "a request that already has its image is left alone", ctx do
+      ref = "registry.example/arbiter/x@sha256:" <> String.duplicate("b", 64)
+      node = %{id: Ecto.UUID.generate(), kind: :ssh, caps: %{"image" => "registry"}}
+      opts = Keyword.merge(ctx.opts, node: node, publish: [stub: fn _ -> {:ok, %{ref: ref}} end])
+
+      assert {:ok, request} = ContainerSpawn.prepare_remote(opts)
+      assert ContainerSpawn.ensure_image(request) == {:ok, request}
     end
   end
 

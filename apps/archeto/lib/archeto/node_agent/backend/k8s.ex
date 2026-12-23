@@ -164,7 +164,10 @@ defmodule Archeto.NodeAgent.Backend.K8s do
           # bd-671hxe: a run a restarted primary answers `hold` keeps its pod, unattached, until
           # that primary pushes `quiesce` (collect it) or `adopt` (`Controller.adopt/2`).
           "run_hold" => "quiesce",
-          "run_adopt" => "attach"
+          "run_adopt" => "attach",
+          # bd-766yji: a command-only pod (`RunSpec`'s `offline`,
+          # `Archeto.Worker.OfflineCommand`).
+          "offline_command" => true
         }
         |> Map.merge(agy_caps(cluster)),
       "capacity" => report.capacity,

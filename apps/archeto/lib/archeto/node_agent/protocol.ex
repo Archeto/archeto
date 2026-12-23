@@ -62,7 +62,10 @@ defmodule Archeto.NodeAgent.Protocol do
         "credential_sync" => CredentialWatch.providers(),
         # bd-4cjf9b: the test-service presets the agent starts in a podman pod on this host
         # (`TestServices.start/1`); placement sends a repo that declares them only here.
-        "test_services" => TestServices.presets()
+        "test_services" => TestServices.presets(),
+        # bd-766yji: a command-only run (`RunSpec`'s `offline`): read-only tree, no
+        # credential, no network (`Archeto.Worker.OfflineCommand`).
+        "offline_command" => true
       },
       "capacity" => capacity(config),
       "inventory" => %{

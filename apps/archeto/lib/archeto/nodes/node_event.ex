@@ -43,6 +43,8 @@ defmodule Archeto.Nodes.NodeEvent do
     :recovered,
     :reaped,
     :network_override,
+    # bd-766yji: an offline command run on the node (never the command or its output).
+    :offline_command,
     :pairing_requested,
     :pairing_approved,
     :pairing_denied,

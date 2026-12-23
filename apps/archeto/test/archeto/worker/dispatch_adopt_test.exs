@@ -192,36 +192,87 @@ defmodule Archeto.Worker.DispatchAdoptTest do
     assert Worker.state(pid).meta.reference_refs == refs
   end
 
+  # bd-5wehpj: adoption reads the run's image off its row, so the row has to carry it while
+  # the run is live, not only once it finishes (a restart adopts live runs).
+  test "a live node run's row records the image and CLI set it was placed with", %{
+    row: row,
+    node: node
+  } do
+    ref = "registry.example/arbiter/worker@sha256:" <> String.duplicate("a", 64)
+    {:ok, task} = Ash.create(Issue, %{title: "placed on a node", workspace_id: row.workspace_id})
+    {:ok, pid} = Worker.start(task_id: task.id, repo: @repo)
+    on_exit(fn -> safe_stop(pid) end)
+
+    # what `ContainerSpawn.prepare_remote/1` returns, stamped on the session as
+    # `ClaudeSession.start/1` stamps it
+    request = %{image_ref: ref, cli_set: "0a1b2c3d", harness_version: "2.1.310"}
+    run_id = Worker.state(pid).run_id
+    handle = {:remote, {node.id, run_id, make_ref()}}
+
+    args = %{
+      exec: "claude",
+      argv: ["claude"],
+      cd: System.tmp_dir!(),
+      env: [],
+      remote: %{node: node, request: request, run_id: run_id, prepared: handle, stdout_start: 0}
+    }
+
+    config =
+      task.id
+      |> ClaudeSession.build_session_config(nil,
+        provider: "claude",
+        redact_values: [],
+        argv: ["claude"]
+      )
+      |> ClaudeSession.host_harness_version(args, [])
+
+    assert {:ok, ^handle} = GenServer.call(pid, {:__claude_session_open__, args, config})
+
+    assert %{image_ref: ^ref, cli_set: "0a1b2c3d", harness_version: "2.1.310", state: state} =
+             Ash.get!(Run, run_id)
+
+    assert state != :finished
+  end
+
   # bd-5wehpj: the real `ClaudeSession.start/1` -> `ContainerSpawn.prepare_remote/1` path
   # with a worker-image publish that never returns (a recompose after a restart takes about a
   # minute). The adoption must reach the node (here: it is not connected, so the node step
-  # refuses) instead of waiting on the publish and being cut off at `adopt_timeout`.
-  test "an adoption never waits on a worker-image compose/publish", %{task: task, row: row} do
-    test = self()
-    ref = "registry.example/arbiter/worker@sha256:" <> String.duplicate("a", 64)
-    {:ok, row} = Ash.update(row, %{image_ref: ref}, action: :update)
+  # refuses) instead of waiting on the publish and being cut off at `adopt_timeout`. With no
+  # `image_ref` on the row too: a run placed before the row carried one.
+  for {name, image_ref} <- [
+        {"a recorded image_ref",
+         "registry.example/arbiter/worker@sha256:" <> String.duplicate("a", 64)},
+        {"no recorded image_ref", nil}
+      ] do
+    test "an adoption never waits on a worker-image compose/publish (#{name})", %{
+      task: task,
+      row: row
+    } do
+      test = self()
+      {:ok, row} = Ash.update(row, %{image_ref: unquote(image_ref)}, action: :update)
 
-    blocked = fn _ctx ->
-      send(test, :publish_called)
-      Process.sleep(:infinity)
+      blocked = fn _ctx ->
+        send(test, :publish_called)
+        Process.sleep(:infinity)
+      end
+
+      adopting =
+        Task.async(fn ->
+          Dispatch.adopt(row,
+            start_driver: false,
+            publish: [stub: blocked],
+            adopt_timeout_ms: 5_000
+          )
+        end)
+
+      assert {:ok, result} = Task.yield(adopting, 20_000) || Task.shutdown(adopting, :brutal_kill)
+      assert {:error, {:adoption_failed, reason}} = result
+      assert inspect(reason) =~ "remote_adoption_failed"
+      refute_received :publish_called
+
+      assert Worker.whereis(task.id) == nil
+      assert %{state: :working, outcome: nil} = Ash.get!(Run, row.id)
     end
-
-    adopting =
-      Task.async(fn ->
-        Dispatch.adopt(row,
-          start_driver: false,
-          publish: [stub: blocked],
-          adopt_timeout_ms: 5_000
-        )
-      end)
-
-    assert {:ok, result} = Task.yield(adopting, 20_000) || Task.shutdown(adopting, :brutal_kill)
-    assert {:error, {:adoption_failed, reason}} = result
-    refute inspect(reason) =~ "image_unavailable"
-    refute_received :publish_called
-
-    assert Worker.whereis(task.id) == nil
-    assert %{state: :working, outcome: nil} = Ash.get!(Run, row.id)
   end
 
   test "a failure before the node handed the run over (F5) leaves no Worker and the row untouched",
