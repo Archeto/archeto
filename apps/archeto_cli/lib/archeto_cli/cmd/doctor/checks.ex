@@ -1294,7 +1294,10 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   end
 
   defp offline_hint(false, host, _refused),
-    do: host["fix"] || "Install bubblewrap, or set up rootless podman."
+    do:
+      host["fix"] ||
+        "Make bubblewrap usable (installed, user and network namespaces allowed), " <>
+          "or set up rootless podman."
 
   defp offline_hint(true, _host, []), do: nil
 

@@ -973,6 +973,20 @@ defmodule Archeto.NodeAgent.RunTest do
       assert File.dir?(home)
     end
 
+    test "runs the spec the primary's dispatcher composes", %{opts: opts, stub: stub, home: home} do
+      spec = Archeto.Test.OfflineFakes.composed_spec!(Path.dirname(home), "off3")
+
+      assert {:ok, "off3"} = Runs.assign(spec, offline_opts(opts, self()))
+      assert %{"status" => 0} = wait_event("off3", "exit")
+
+      argv = File.read!(Path.join(stub, "run.argv")) |> String.split("\n", trim: true)
+      tree = Path.join([home, "runs", "off3", "worktree"])
+      assert "#{tree}:#{spec["cwd"]}:ro" in argv
+      assert "#{tree}/_build:#{spec["cwd"]}/_build:rw" in argv
+      assert "--network=none" in argv
+      assert List.last(argv) == "mix test"
+    end
+
     test "a cancelled run leaves nothing either", %{opts: opts, stub: stub, home: home} do
       StubPodman.write_mode(stub, "hang")
       assert {:ok, "off2"} = Runs.assign(offline_spec("off2"), offline_opts(opts, self()))

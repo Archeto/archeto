@@ -356,6 +356,11 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       assert hint == "Install bubblewrap."
     end
 
+    test "without a fix from the server, the hint does not assume bubblewrap is missing" do
+      assert %{status: :warn, hint: hint} = runner(Map.put(@no_bwrap, "fix", nil), false)
+      assert hint =~ "namespaces"
+    end
+
     test "a connected node that cannot take a run is a warn naming it" do
       nodes = [
         %{"name" => "box", "kind" => "machine", "available" => true, "reason" => nil},

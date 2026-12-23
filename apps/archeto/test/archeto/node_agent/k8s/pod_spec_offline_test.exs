@@ -35,6 +35,23 @@ defmodule Archeto.NodeAgent.K8s.PodSpecOfflineTest do
   defp mount_at(pod, path),
     do: Enum.find(worker(pod)["volumeMounts"], &(&1["mountPath"] == path))
 
+  test "a pod is built from the spec the primary's dispatcher composes" do
+    dir = Path.join(System.tmp_dir!(), "pod-offline-#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf!(dir) end)
+    wire = Archeto.Test.OfflineFakes.composed_spec!(dir, "off-pod")
+    # The fixtures' controller serves one install and one registry.
+    ref = "#{registry()}/w@sha256:" <> String.duplicate("a", 64)
+    wire = put_in(wire["image"]["ref"], ref)
+    wire = %{wire | "install" => "inst-1"}
+    assert {:ok, spec} = Archeto.NodeAgent.RunSpec.validate(wire)
+
+    pod = build!(spec)
+
+    assert mount_at(pod, wire["cwd"])["readOnly"]
+    assert List.last(worker(pod)["command"]) == "mix test"
+    refute Enum.any?(worker(pod)["volumeMounts"], &(&1["name"] in ["run", "ca"]))
+  end
+
   test "the tree and .git are read-only, the writable paths are not" do
     pod = build!(offline_spec())
 

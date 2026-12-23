@@ -116,6 +116,35 @@ defmodule Archeto.Test.OfflineFakes do
     out
   end
 
+  @doc """
+  The run spec the primary's dispatcher composes for a private clone made under
+  `dir` (`ContainerSpawn.command_run_spec/1`), as it arrives over the wire: what
+  the node agent and the cluster controller are tested against.
+  """
+  @spec composed_spec!(String.t(), String.t()) :: map()
+  def composed_spec!(dir, run_id) do
+    checkout = repo!(Path.join(dir, "primary"))
+    git!(checkout, ["checkout", "-qb", "feature/x"])
+    git!(checkout, ["config", "arbiter.branch", "feature/x"])
+
+    {:ok, %{spec: spec}} =
+      Archeto.Worker.ContainerSpawn.command_run_spec(
+        node: %{kind: :machine, caps: %{"image" => "registry"}, capacity: %{}},
+        worktree: checkout,
+        run_id: run_id,
+        tmp_dir: Path.join(dir, "tmp"),
+        command: Archeto.Worker.OfflineCommand.command_argv("tok", checkout, 7, "mix test"),
+        timeout_s: 7,
+        writable: ["_build", "deps"],
+        image: "localhost/arbiter-dev/beam:abc123",
+        publish: [
+          stub: fn _ -> {:ok, %{ref: "reg.example/r/w@sha256:" <> String.duplicate("a", 64)}} end
+        ]
+      )
+
+    spec |> Jason.encode!() |> Jason.decode!()
+  end
+
   defp write!(dir, name, body) do
     File.mkdir_p!(dir)
     path = Path.join(dir, name)
