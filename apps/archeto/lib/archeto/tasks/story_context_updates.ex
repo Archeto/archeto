@@ -112,21 +112,23 @@ defmodule Archeto.Tasks.StoryContextUpdates do
   end
 
   # Every ticket under `roots`, `children` being `parent_id => [child_id]`.
+  # `seen` is a plain map used as a set: a `MapSet` accumulator trips
+  # dialyzer's `call_without_opaque`.
   defp descendants(roots, children) do
-    walk_down(roots, children, MapSet.new(), 0)
+    walk_down(roots, children, %{}, 0)
   end
 
-  defp walk_down([], _children, seen, _depth), do: MapSet.to_list(seen)
-  defp walk_down(_ids, _children, seen, depth) when depth > @max_depth, do: MapSet.to_list(seen)
+  defp walk_down([], _children, seen, _depth), do: Map.keys(seen)
+  defp walk_down(_ids, _children, seen, depth) when depth > @max_depth, do: Map.keys(seen)
 
   defp walk_down(ids, children, seen, depth) do
     next =
       ids
       |> Enum.flat_map(&Map.get(children, &1, []))
       |> Enum.uniq()
-      |> Enum.reject(&MapSet.member?(seen, &1))
+      |> Enum.reject(&is_map_key(seen, &1))
 
-    walk_down(next, children, MapSet.union(seen, MapSet.new(next)), depth + 1)
+    walk_down(next, children, Map.merge(seen, Map.from_keys(next, true)), depth + 1)
   end
 
   # Record what is missing for `child_ids`. `edges_of` maps ticket ids to the
