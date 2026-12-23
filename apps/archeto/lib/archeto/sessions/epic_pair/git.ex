@@ -13,6 +13,7 @@ defmodule Archeto.Sessions.EpicPair.Git do
   """
 
   alias Archeto.Nodes.Checkout.Git, as: SafeGit
+  alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.Worktree
 
   @head "refs/heads/arb-head"
@@ -185,7 +186,7 @@ defmodule Archeto.Sessions.EpicPair.Git do
         {name, value}, acc -> List.keystore(acc, name, 0, {name, value})
       end)
 
-    case System.cmd("git", args, cd: dir, env: env, stderr_to_stdout: true) do
+    case ReleaseEnv.cmd("git", args, cd: dir, env: env, stderr_to_stdout: true) do
       {out, 0} -> {:ok, String.trim(out)}
       {out, _status} -> {:error, {:git_failed, String.trim(out)}}
     end

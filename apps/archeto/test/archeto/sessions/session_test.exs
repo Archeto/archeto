@@ -161,6 +161,7 @@ defmodule Archeto.Sessions.SessionTest do
                {"login_account", false, false},
                {"mcp_token_revoked_at", false, false},
                {"name", false, false},
+               {"pair_context", false, false},
                {"provider", true, false},
                {"provider_session_id", false, false},
                {"remote_control", true, false},
