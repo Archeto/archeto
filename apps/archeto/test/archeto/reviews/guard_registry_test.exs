@@ -145,6 +145,9 @@ defmodule Archeto.Reviews.GuardRegistryTest do
        "reason — a platform/config capability refusal, not a review/merge guard"},
     {Archeto.Worker.ReviewGate, :launch_implementer_now, 3,
      "bd-bg87oz: hands `{:placement_held, …}` to the capacity hold — not a refusal of the work"},
+    {Archeto.Worker.ReviewGate, :start_checks, 3,
+     "bd-mag0uy: hands `{:placement_held, …}` for the pass that follows the acceptance " <>
+       "checks to the capacity hold — not a refusal of the work"},
     {Archeto.Worker.ReviewGate, :redispatch_implementer, 2,
      "bd-bg87oz: a fix round whose node was lost is dispatched again; `{:placement_held, …}` " <>
        "holds it like any placement hold — a capacity hold, not a refusal of the work"},
