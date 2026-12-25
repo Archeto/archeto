@@ -112,6 +112,17 @@ defmodule Archeto.Worker.ReviewGateAcceptanceChecksTest do
     ])
   end
 
+  defp rejects(verification) do
+    says([
+      "VERDICT: REQUEST_CHANGES",
+      "1. **High** — the feature is incomplete (feature.txt:1). Fix: finish it.",
+      "CRITERIA:",
+      "- [NOT MET] c1 — incomplete",
+      verification,
+      "arb done"
+    ])
+  end
+
   # An implementer that commits something and finishes.
   defp fix do
     [
@@ -399,19 +410,96 @@ defmodule Archeto.Worker.ReviewGateAcceptanceChecksTest do
     test "a reviewer that calls it a PARTIAL gap is not re-prompted for that", ctx do
       task = ticket(ctx)
 
-      partial =
-        says([
-          "VERDICT: APPROVE",
-          "CRITERIA:",
-          "- [MET] c1 — passed",
-          "VERIFICATION: PARTIAL — did not re-run `test -f feature.txt`",
-          "arb done"
-        ])
+      partial = rejects("VERIFICATION: PARTIAL — did not re-run `test -f feature.txt`")
+      gate = start_gate(ctx, task, [partial], check_runner: runner([ran(0)]))
 
-      start_gate(ctx, task, [partial], check_runner: runner([ran(0)]))
+      await_session(0)
+      %{prompt: prompt} = Map.new(await_session(1))
+      assert prompt =~ "You are an IMPLEMENTER worker"
+      stop_gate(gate)
+    end
+
+    test "a PARTIAL over a branch command that was not run is re-prompted", ctx do
+      file = [%{"id" => "r1", "text" => "e2e passes", "verify" => %{"command" => "make e2e"}}]
+      Archeto.Test.GitFixture.commit!(ctx.wt, %{"checks.json" => Jason.encode!(file)}, "checks")
+      task = ticket(ctx, %{acceptance_checks_path: "checks.json"})
+
+      partial = rejects("VERIFICATION: PARTIAL — did not run `make e2e`")
+      gate = start_gate(ctx, task, [partial], check_runner: runner([ran(0)]))
+
+      %{prompt: first} = Map.new(await_session(0))
+      assert first =~ "new or changed on this branch"
+      %{prompt: prompt} = Map.new(await_session(1))
+      refute prompt =~ "You are an IMPLEMENTER worker"
+      assert prompt =~ "VERIFICATION: PARTIAL"
+      stop_gate(gate)
+    end
+  end
+
+  # The real `OfflineCommand.Remote` claim, with a stand-in for the node's executor.
+  describe "on a node with one free slot" do
+    test "the checks run in the slot the reviewer was placed in", ctx do
+      ctx.ws
+      |> Ash.update!(%{
+        config: %{
+          "repo_paths" => ctx.ws.config["repo_paths"],
+          "review" => %{"required" => true, "require_ci_green" => false},
+          "worker" => %{"placement" => "prefer_remote"},
+          "agent" => %{
+            "security" => %{"repos" => %{@repo => %{"sandbox" => %{"backend" => "podman"}}}}
+          }
+        }
+      })
+
+      row = %{
+        id: "node-one",
+        name: "one",
+        kind: :machine,
+        state: :online,
+        health: :ready,
+        labels: [],
+        workspace_ids: [],
+        live: 0,
+        max: 1,
+        capacity: %{}
+      }
+
+      offline = Map.put(row, :caps, %{"image" => "registry", "offline_command" => true})
+      test = self()
+      image = "reg.example/w@sha256:" <> String.duplicate("a", 64)
+
+      on_the_node = fn request, opts ->
+        answer =
+          Archeto.Worker.OfflineCommand.run(
+            request,
+            opts ++
+              [
+                executor: Archeto.Test.OfflineFakeExecutor,
+                nodes: [offline],
+                image: "localhost/x:1",
+                publish: [stub: fn _ -> {:ok, %{ref: image}} end]
+              ]
+          )
+
+        send(test, {:node_check, answer, Archeto.Test.OfflineFakeExecutor.reserved()})
+        answer
+      end
+
+      task = ticket(ctx)
+
+      start_gate(ctx, task, [approve()],
+        check_runner: on_the_node,
+        command: approve(),
+        placement_opts: [nodes: [row], remote_available?: true]
+      )
+
+      assert_receive {:node_check, answer, reserved}, Timing.scale(30_000)
+      assert {:ok, %{exit_status: 0}} = answer
+      # One slot, the gate's own: the run claimed no second one.
+      assert [%{node: "node-one"}] = Enum.filter(reserved, &(&1.node == "node-one"))
+      assert Enum.any?(reserved, &(&1.task_id == task.id and &1.node == "node-one"))
 
       assert {:approve, _} = await_verdict()
-      refute_received {:session, 1, _}
     end
   end
 

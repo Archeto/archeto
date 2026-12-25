@@ -52,6 +52,29 @@ defmodule Archeto.Worker.ReviewVerificationChecksTest do
     refute ReviewVerification.partial_only_checks_rerun?("VERIFICATION: FULL", @commands)
   end
 
+  test "a quoted command that did not run is a gap, even one that extends a command that did" do
+    not_run = ["make check-e2e", "npm test"]
+
+    for reason <- [
+          "did not run `npm test`",
+          "did not run `make check-e2e`",
+          "did not re-run the acceptance checks or `npm test`"
+        ] do
+      refute ReviewVerification.partial_only_checks_rerun?(
+               "VERIFICATION: PARTIAL — #{reason}",
+               @commands,
+               not_run
+             ),
+             reason
+    end
+
+    assert ReviewVerification.partial_only_checks_rerun?(
+             "VERIFICATION: PARTIAL — did not rerun `make check`",
+             @commands,
+             not_run
+           )
+  end
+
   test "covers nothing when no command ran" do
     refute ReviewVerification.partial_only_checks_rerun?(
              "VERIFICATION: PARTIAL — did not re-run the acceptance checks",

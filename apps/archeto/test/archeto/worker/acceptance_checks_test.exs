@@ -503,6 +503,28 @@ defmodule Archeto.Worker.AcceptanceChecksTest do
                {"changed", ["test/a_test.exs"]}
     end
 
+    test "words that are no path in the tree are passed over", %{clone: clone} do
+      commit!(clone, %{"test/a_test.exs" => "edited\n"})
+
+      for command <- [
+            "pytest -q test/a_test.exs",
+            "mix test --only slow test/a_test.exs",
+            "tool --config= test/a_test.exs",
+            "tool '' \"\" test/a_test.exs",
+            "tool :12 test/a_test.exs",
+            "/bin/true test/a_test.exs",
+            "cat ../../outside test/a_test.exs",
+            "tool --config=/etc/x --out=.. test/a_test.exs",
+            "sh -c 'mix test test/a_test.exs'"
+          ] do
+        assert inputs(clone, command) == {"changed", ["test/a_test.exs"]}, command
+      end
+
+      for command <- ["true -q", "/bin/true", "cat ../x", "tool --flag=:3", "cd /tmp && ls -la"] do
+        assert inputs(clone, command) == {"untraceable", []}, command
+      end
+    end
+
     test "a script and the file a flag names", %{clone: clone} do
       assert inputs(clone, "sh ./scripts/check.sh") == {"unchanged", []}
       assert inputs(clone, "tool --config=Makefile") == {"unchanged", []}

@@ -1863,7 +1863,8 @@ defmodule Archeto.Worker.ReviewGate do
   end
 
   # The checks run where the round's reviewer runs, so the reviewer is placed
-  # first. The placement is kept (and the slot with it) until the reviewer is up.
+  # first. The placement is kept (and the slot with it) until the reviewer is up,
+  # and the checks run in that slot (`:slot_held_by`): one free slot is enough.
   defp start_checks(state, workspace, plan) do
     case place_reviewer_pass(state, :reviewer) do
       {:error, {:placement_held, info}} ->
@@ -1918,7 +1919,8 @@ defmodule Archeto.Worker.ReviewGate do
       workspace: workspace,
       repo: state.repo,
       task_id: state.task_id,
-      runner: state.check_runner
+      runner: state.check_runner,
+      runner_opts: [slot_held_by: state.task_id]
     }
   end
 
@@ -5209,10 +5211,18 @@ defmodule Archeto.Worker.ReviewGate do
   defp checks_cover_partial?(state, findings) do
     with %AcceptanceChecks{head_sha: head} = outcome <- Map.get(state, :check_outcome),
          {:ok, reviewed} <- reviewed_head(state) do
-      commands = for %{"command" => command} <- outcome.items, do: command
+      # Only what ran: an untrusted or unrunnable command covers no gap.
+      {ran, not_run} =
+        outcome.items
+        |> Enum.filter(&is_binary(&1["command"]))
+        |> Enum.split_with(&(&1["status"] in ["pass", "fail"]))
 
       ReviewCi.same_sha?(head, reviewed) and
-        ReviewVerification.partial_only_checks_rerun?(findings, commands)
+        ReviewVerification.partial_only_checks_rerun?(
+          findings,
+          Enum.map(ran, & &1["command"]),
+          Enum.map(not_run, & &1["command"])
+        )
     else
       _ -> false
     end

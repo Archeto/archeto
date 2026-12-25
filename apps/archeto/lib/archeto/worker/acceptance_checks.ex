@@ -517,7 +517,7 @@ defmodule Archeto.Worker.AcceptanceChecks do
     }
 
     runner = Map.get(ctx, :runner) || (&OfflineCommand.run/2)
-    runner.(request, [])
+    runner.(request, Map.get(ctx, :runner_opts, []))
   rescue
     e -> {:unavailable, {:runner_crashed, Exception.message(e)}}
   catch
@@ -661,10 +661,13 @@ defmodule Archeto.Worker.AcceptanceChecks do
   end
 
   defp segment_paths(words, cwd, tree) do
+    # A word that is no path (a bare flag, one outside the tree) names nothing.
     found =
       for word <- words,
           value = word_value(word),
+          value != nil,
           path = resolve(cwd, value),
+          path != nil,
           named = lookup(path, tree),
           do: {value, named}
 
@@ -684,10 +687,14 @@ defmodule Archeto.Worker.AcceptanceChecks do
     end
   end
 
-  defp word_value(""), do: nil
-
-  # A trailing `:42` (or `:42:7`) names a line of the file.
-  defp word_value(word), do: String.replace(word, ~r/(:\d+)+$/, "")
+  # A trailing `:42` (or `:42:7`) names a line of the file. Nothing left is no
+  # path (it would resolve to the `cwd` and name the whole directory).
+  defp word_value(word) do
+    case String.replace(word, ~r/(:\d+)+$/, "") do
+      "" -> nil
+      value -> value
+    end
+  end
 
   # `path` relative to the root of the tree ("" is the root), or nil outside it.
   defp resolve(_cwd, "/" <> _), do: nil

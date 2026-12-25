@@ -10,9 +10,10 @@ defmodule Archeto.Worker.OfflineCommand.Remote do
   Only the checkout's **committed head** travels: a node is seeded from a bundle,
   so uncommitted changes are not there.
 
-  The run takes a slot on the node while it lasts and leaves one `:offline_command`
-  `NodeEvent` behind (the run id, task, repo and outcome; never the command or its
-  output). It is not a `worker_runs` row: no agent ran.
+  The run takes a slot on the node while it lasts, or uses one the caller already
+  holds there (`:slot_held_by`), and leaves one `:offline_command` `NodeEvent`
+  behind (the run id, task, repo and outcome; never the command or its output). It
+  is not a `worker_runs` row: no agent ran.
   """
 
   alias Archeto.NodeAgent.RunSpec
@@ -35,7 +36,9 @@ defmodule Archeto.Worker.OfflineCommand.Remote do
   @doc """
   Run `request` on the node in its `:placement`. Options: `ContainerSpawn`'s image,
   services and base options (#{Enum.map_join(@spawn_opts, ", ", &"`#{inspect(&1)}`")}),
-  and the test seams `:executor`, `:nodes` (placement rows) and `:deadline_grace_ms`.
+  `:slot_held_by` (the key of a `Placement` reservation the caller holds on this node
+  and leaves idle while the command runs; the run takes no second slot), and the
+  test seams `:executor`, `:nodes` (placement rows) and `:deadline_grace_ms`.
   """
   @spec run(map(), keyword()) :: OfflineCommand.answer()
   def run(%{placement: {:node, chosen}} = request, opts) do
@@ -46,7 +49,7 @@ defmodule Archeto.Worker.OfflineCommand.Remote do
       answer =
         with {:ok, node} <- current_row(chosen, opts),
              :ok <- usable(node, name),
-             :ok <- claim(run_id, node) do
+             :ok <- take_slot(run_id, node, Keyword.get(opts, :slot_held_by)) do
           try do
             dispatch(scope, node, run_id, request, opts)
           after
@@ -96,6 +99,14 @@ defmodule Archeto.Worker.OfflineCommand.Remote do
       nil -> :ok
       reason -> {:unavailable, {reason, name}}
     end
+  end
+
+  # The caller's reservation stands in only while it really is on this node. The
+  # `release(run_id)` after the run is then a no-op and the caller keeps its slot.
+  defp take_slot(run_id, node, held_by) do
+    if Enum.any?(Placement.reservations(), &(&1.task_id == held_by and &1.node == node.id)),
+      do: :ok,
+      else: claim(run_id, node)
   end
 
   defp claim(run_id, node) do
