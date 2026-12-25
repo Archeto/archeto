@@ -197,6 +197,63 @@ defmodule Archeto.MCP.Catalog do
     }
   }
 
+  # bd-mag0uy: the command-verified acceptance items on `ticket_create` / `ticket_update`.
+  @acceptance_checks_schema %{
+    "type" => "array",
+    "description" =>
+      "Acceptance items with commands, run by the ReviewGate at the head under review " <>
+        "before every reviewer round; a failed command blocks approval. Each is " <>
+        "`{id, text, verify?}` with `verify: {command, cwd?, expect?: {exit?, contains?}, " <>
+        "timeout_s?}`; an item without `verify` is prose for the reviewer. REPLACES the " <>
+        "list; `[]` clears it. A command needs a workspace that requires review, and " <>
+        "`human: true` is not supported yet. A worker cannot set them; a refine session " <>
+        "sets them on the children in its subtree only.",
+    "items" => %{
+      "type" => "object",
+      "properties" => %{
+        "id" => %{"type" => "string"},
+        "text" => %{"type" => "string"},
+        "verify" => %{
+          "type" => ["object", "null"],
+          "properties" => %{
+            "command" => %{"type" => "string"},
+            "cwd" => %{"type" => "string"},
+            "expect" => %{
+              "type" => "object",
+              "properties" => %{
+                "exit" => %{"type" => "integer"},
+                "contains" => %{"type" => ["string", "null"]}
+              },
+              "additionalProperties" => false
+            },
+            "timeout_s" => %{"type" => ["integer", "null"], "minimum" => 1, "maximum" => 600}
+          },
+          "required" => ["command"],
+          "additionalProperties" => false
+        },
+        "human" => %{"type" => "boolean"}
+      },
+      "required" => ["id", "text"],
+      "additionalProperties" => false
+    }
+  }
+
+  @acceptance_checks_path_schema %{
+    "type" => "string",
+    "description" =>
+      "Repo-relative path of a JSON file of acceptance items (an array, or " <>
+        "`{\"checks\": [...]}`), read as committed at the head under review. A command " <>
+        "that is new or changed on the branch is not executed unless the workspace sets " <>
+        "`review.trust_branch_verify_commands`. `\"\"` clears it."
+  }
+
+  @acceptance_append_only_schema %{
+    "type" => "boolean",
+    "description" =>
+      "Items of the checks file may be added but not changed, removed or duplicated, " <>
+        "compared with the merge-base."
+  }
+
   # bd-2jtoqw: `story_context` on `ticket_create` / `ticket_update`.
   @story_context_schema %{
     "type" => ["object", "null"],
@@ -724,6 +781,9 @@ defmodule Archeto.MCP.Catalog do
           },
           "target_branch" => %{"type" => "string"},
           "reference_repos" => @reference_repos_schema,
+          "acceptance_checks" => @acceptance_checks_schema,
+          "acceptance_checks_path" => @acceptance_checks_path_schema,
+          "acceptance_append_only" => @acceptance_append_only_schema,
           "story_context" => @story_context_schema,
           "repo" => %{
             "type" => "string",
@@ -934,6 +994,9 @@ defmodule Archeto.MCP.Catalog do
           "pr_ref" => %{"type" => "string"},
           "target_branch" => %{"type" => "string"},
           "reference_repos" => @reference_repos_schema,
+          "acceptance_checks" => @acceptance_checks_schema,
+          "acceptance_checks_path" => @acceptance_checks_path_schema,
+          "acceptance_append_only" => @acceptance_append_only_schema,
           "story_context" => @story_context_schema,
           "repo" => %{
             "type" => "string",

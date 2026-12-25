@@ -119,6 +119,8 @@ defmodule Archeto.ReviewGate.RoundsReport do
       same_family_fallback_reason: r.same_family_fallback_reason,
       cost_usd: r.cost_usd,
       converged: r.converged,
+      # bd-mag0uy: what the acceptance checks said at this round's head.
+      check_results: r.check_results,
       inserted_at: iso(r.inserted_at)
     }
   end

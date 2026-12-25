@@ -51,6 +51,10 @@ defmodule Archeto.Tasks.IssueSerializer do
       # bd-6hu632: the ticket's own entries; inherited ones are on the
       # single-ticket read (`effective_reference_repos`).
       reference_repos: issue.reference_repos || [],
+      # bd-mag0uy: the command-verified acceptance items and their checks file.
+      acceptance_checks: issue.acceptance_checks || [],
+      acceptance_checks_path: issue.acceptance_checks_path,
+      acceptance_append_only: issue.acceptance_append_only,
       # bd-2jtoqw: an epic's planning folder and its "update due" sentence.
       story_context: issue.story_context,
       story_context_due: issue.story_context_due,

@@ -77,6 +77,7 @@ defmodule Archeto.Tasks.ReviewPark do
           | :resume_blocked
           | :implementer_unstartable
           | :screenshot_capture_failed
+          | :instrument_unavailable
           | :review_rerun
 
   @reasons %{
@@ -118,6 +119,10 @@ defmodule Archeto.Tasks.ReviewPark do
         "head although the base's did (capture-infrastructure failures do not park: the review runs " <>
         "without screenshots and a soft alert is raised) — not the worker's fault, so the change " <>
         "was not sent back and no reviewer was dispatched",
+    instrument_unavailable:
+      "the ticket's acceptance checks could not be run (no usable sandbox, a missing tool, " <>
+        "a dead test service) — nothing is known about the work, so no reviewer and no " <>
+        "implementer was started and no round was used",
     implementer_unstartable:
       "the implementer for a fix, red-CI or conflict-resolve round could not be spawned " <>
         "(an infrastructure failure, e.g. its checkout was refused by the sandbox) — no " <>
@@ -148,6 +153,7 @@ defmodule Archeto.Tasks.ReviewPark do
     head_not_pushed: "the branch is not pushed and could not be",
     needs_operator_push: "the branch touches .github/workflows/ and needs an operator push",
     screenshot_capture_failed: "UI screenshot capture failed (infrastructure)",
+    instrument_unavailable: "the acceptance checks could not be run",
     implementer_unstartable: "the implementer for a fix round could not be spawned",
     resume_blocked: "auto-resume is blocked by another pass on the same task"
   }

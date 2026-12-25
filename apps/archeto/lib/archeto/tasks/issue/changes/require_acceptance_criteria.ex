@@ -1,7 +1,8 @@
 defmodule Archeto.Tasks.Issue.Changes.RequireAcceptanceCriteria do
   @moduledoc """
   bd-7mbrlg: refuses `:promote_to_ready` for a `bug`/`feature`/`chore` with
-  blank `acceptance` unless the caller passes a non-blank `acceptance_waived`
+  blank `acceptance` (and no `acceptance_checks` / `acceptance_checks_path`,
+  bd-mag0uy) unless the caller passes a non-blank `acceptance_waived`
   reason (persisted onto the issue). `task`, `decision`, and `epic` are
   exempt — see `Archeto.Tasks.Issue.gated_type?/1`.
 
@@ -34,7 +35,7 @@ defmodule Archeto.Tasks.Issue.Changes.RequireAcceptanceCriteria do
       not Issue.gated_type?(issue.issue_type) ->
         changeset
 
-      present?(issue.acceptance) ->
+      states_criteria?(issue) ->
         changeset
 
       # A claim already recorded a waiver (tracker description is the spec).
@@ -64,6 +65,10 @@ defmodule Archeto.Tasks.Issue.Changes.RequireAcceptanceCriteria do
         end
     end
   end
+
+  # bd-mag0uy: command-verified items are criteria too.
+  defp states_criteria?(issue),
+    do: present?(issue.acceptance) or Issue.acceptance_checks?(issue)
 
   defp waiver_reason(changeset) do
     case Changeset.get_argument(changeset, :acceptance_waived) do

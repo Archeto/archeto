@@ -458,8 +458,14 @@ defmodule ArchetoCli.Cmd.Review do
   defp round_line(r) do
     "  fix#{r["fix_round_attempt"] || 0} r#{r["round"]} #{r["role"]} " <>
       "#{dash(r["verdict"])} #{r["finding_count"] || 0} finding(s) " <>
-      "#{dash(r["reviewer_provider"])}/#{dash(r["reviewer_model"])}"
+      "#{dash(r["reviewer_provider"])}/#{dash(r["reviewer_model"])}" <> checks_line(r)
   end
+
+  # bd-mag0uy: what each acceptance check said at this round's head.
+  defp checks_line(%{"check_results" => %{"items" => [_ | _] = items}}),
+    do: "\n      checks: " <> Enum.map_join(items, ", ", &"#{&1["id"]} #{&1["status"]}")
+
+  defp checks_line(_), do: ""
 
   defp resolution_line(res),
     do: "  resolved: #{res["decision"]} (#{res["gate"]}) — #{first_line(res["reasoning"] || "")}"

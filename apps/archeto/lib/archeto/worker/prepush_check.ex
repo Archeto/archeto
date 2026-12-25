@@ -385,7 +385,14 @@ defmodule Archeto.Worker.PrepushCheck do
      ~r/Cannot connect to Podman|(^|\n)Error: (crun|runc|creating container|.*image (is )?not known|.*no such image|.*unable to (start|find) |.*OCI runtime)|podman: command not found/i}
   ]
 
-  defp infra_signature(output, worktree) when is_binary(output) do
+  @doc """
+  The label of the environment failure `output` shows (missing dependencies, a
+  tool that is not there, a container that did not start), or nil. Also how
+  `Archeto.Worker.AcceptanceChecks` tells an unavailable instrument from a
+  failing command.
+  """
+  @spec infra_signature(String.t(), String.t()) :: String.t() | nil
+  def infra_signature(output, worktree) when is_binary(output) do
     Enum.find_value(@infra_signatures, fn {label, matcher} ->
       if signature_match?(matcher, output, worktree), do: label
     end)

@@ -191,7 +191,10 @@ defmodule Archeto.Tasks.Issue do
         :provider_constraint,
         :permissions,
         :reference_repos,
-        :story_context
+        :story_context,
+        :acceptance_checks,
+        :acceptance_checks_path,
+        :acceptance_append_only
       ]
 
       # `review_count` / `review_cap_escalated` / `circuit_breaker_tripped` /
@@ -231,6 +234,7 @@ defmodule Archeto.Tasks.Issue do
       change {Archeto.Tasks.Issue.Changes.NormalizeProviderConstraint, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeStoryContext, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeAcceptanceChecks, []}
 
       # bd-9dwbvt: bind a repo at creation time — explicit, else the
       # workspace's only repo, else its `default_repo`, else a validation
@@ -297,7 +301,10 @@ defmodule Archeto.Tasks.Issue do
         :provider_constraint,
         :permissions,
         :reference_repos,
-        :story_context
+        :story_context,
+        :acceptance_checks,
+        :acceptance_checks_path,
+        :acceptance_append_only
       ]
 
       require_atomic? false
@@ -306,6 +313,7 @@ defmodule Archeto.Tasks.Issue do
       change {Archeto.Tasks.Issue.Changes.ResolveRepo, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeReferenceRepos, []}
       change {Archeto.Tasks.Issue.Changes.NormalizeStoryContext, []}
+      change {Archeto.Tasks.Issue.Changes.NormalizeAcceptanceChecks, []}
 
       # bd-54m4vv (G12): a change to `permissions` is authority-checked and
       # audited in `permission_events`; an update that leaves it alone is not.
@@ -1362,6 +1370,39 @@ defmodule Archeto.Tasks.Issue do
       description "Markdown."
     end
 
+    attribute :acceptance_checks, {:array, :map} do
+      allow_nil? true
+      public? true
+
+      description """
+      The ticket's command-verified acceptance items (bd-mag0uy,
+      `Archeto.Tasks.AcceptanceItems`): `{"id", "text", "verify", "human"}`. The
+      ReviewGate runs the commands at the head under review. Workers cannot
+      write them; the markdown `acceptance` field is separate and unchanged.
+      """
+    end
+
+    attribute :acceptance_checks_path, :string do
+      allow_nil? true
+      public? true
+
+      description """
+      Repo-relative path of a JSON file in the worktree with more check items
+      (an array, or `{"checks": [...]}`), read as committed at the reviewed head.
+      """
+    end
+
+    attribute :acceptance_append_only, :boolean do
+      allow_nil? false
+      public? true
+      default false
+
+      description """
+      Items of the file at `acceptance_checks_path` may be added but not changed
+      or removed on the branch (compared with the merge-base).
+      """
+    end
+
     attribute :notes, :string do
       public? true
       default ""
@@ -2396,6 +2437,16 @@ defmodule Archeto.Tasks.Issue do
 
   @doc "Whether `issue_type` is subject to the acceptance-criteria-before-Ready rule."
   def gated_type?(issue_type), do: issue_type in @gated_issue_types
+
+  @doc """
+  Whether `ticket` names command-verified acceptance items (bd-mag0uy), on the
+  ticket or in a repo file. They satisfy the acceptance rule as markdown does.
+  """
+  @spec acceptance_checks?(map()) :: boolean()
+  def acceptance_checks?(ticket) do
+    Map.get(ticket, :acceptance_checks) not in [nil, []] or
+      is_binary(Map.get(ticket, :acceptance_checks_path))
+  end
 
   @doc """
   Puts a ticket to work — the move into `:active` a dispatch makes before its

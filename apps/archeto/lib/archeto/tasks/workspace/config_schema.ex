@@ -503,6 +503,21 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
       max_hours_behind  non-negative integer — merge the target once its tip is
                   MORE than this many hours newer than the branch's fork point.
                   0 disables. Default: 0. Per-repo: review.repos.<repo>.max_hours_behind.
+      acceptance_verify_timeout_s  1..600 — (bd-mag0uy) time limit for an
+                  acceptance check command that sets no timeout_s. Default: 120.
+      acceptance_verify_budget_s  positive integer — time limit for all the
+                  check commands of one review round. Default: 900.
+      acceptance_append_only  bool — turns the append-only rule on for every
+                  ticket with a checks file: items there may be added, not
+                  changed or removed (compared with the merge-base).
+                  Default: false.
+      trust_branch_verify_commands  bool — whether commands that are new or
+                  changed on the branch (in the checks file) are executed. Off,
+                  they are not run and the reviewer judges the item.
+                  Default: false.
+      short_circuit_failed_verify  bool — a failed check sends the work back
+                  without running the LLM reviewer for that round. Either way a
+                  failed check blocks APPROVE. Default: true.
 
     notes_gate  (map — the research-directive notes gate, bd-4qjl0q)
       nudge_cap   non-negative integer — send-backs a research worker gets for

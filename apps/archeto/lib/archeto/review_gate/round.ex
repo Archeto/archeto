@@ -135,6 +135,12 @@ defmodule Archeto.ReviewGate.Round do
                           AND whose CRITERIA breakdown left no criterion unmet;
                           false otherwise (including all `:impl` rows, and an
                           APPROVE that admits an unmet criterion).
+    * `check_results`  — bd-mag0uy: the round's acceptance checks
+                          (`Archeto.Worker.AcceptanceChecks`), with the head and
+                          merge-base they ran at. Each item has `id`, `source`
+                          (`ticket` / `repo`), `kind`, `text`, `status`,
+                          `exit_code`, `duration_ms`, `attempts`, `inputs`,
+                          `changed_paths`, `output_excerpt` and `history`.
     * `commit_gate`     — bd-2eyf9y: which commit-gate outcome an `:impl` row
                           hit, if any. `:reprompted` — the round ended with
                           HEAD unchanged and a dirty worktree, so the
@@ -233,7 +239,8 @@ defmodule Archeto.ReviewGate.Round do
         :undispositioned_count,
         :disposition_source,
         :converged,
-        :commit_gate
+        :commit_gate,
+        :check_results
       ]
     end
   end
@@ -394,6 +401,16 @@ defmodule Archeto.ReviewGate.Round do
       public? true
       constraints one_of: @commit_gates
       description "bd-2eyf9y commit-gate outcome for an :impl row. Nil otherwise."
+    end
+
+    attribute :check_results, :map do
+      public? true
+
+      description """
+      What the acceptance checks of this round said (bd-mag0uy):
+      `%{"head_sha", "merge_base", "items" => [...]}`. Nil for a ticket without
+      checks and for :impl rows.
+      """
     end
 
     create_timestamp :inserted_at

@@ -303,6 +303,7 @@ defmodule ArchetoCli.Output do
       {"Description", issue["description"]},
       {"Acceptance", issue["acceptance"]},
       {"Acceptance waived", issue["acceptance_waived"]},
+      {"Acceptance checks", checks_label(issue)},
       {"QA notes", issue["qa_notes"]},
       {"Deployment notes", issue["deployment_notes"]}
     ]
@@ -313,11 +314,33 @@ defmodule ArchetoCli.Output do
       {"Description", issue["description"]},
       {"Acceptance", issue["acceptance"]},
       {"Acceptance waived", issue["acceptance_waived"]},
+      {"Acceptance checks", checks_label(issue)},
       {"Notes", issue["notes"]},
       {"QA notes", issue["qa_notes"]},
       {"Deployment notes", issue["deployment_notes"]}
     ]
   end
+
+  # bd-mag0uy: the ticket's command-verified items, one per line, and its checks file.
+  defp checks_label(issue) do
+    items = Enum.map(issue["acceptance_checks"] || [], &check_line/1)
+
+    file =
+      case issue["acceptance_checks_path"] do
+        nil -> []
+        path -> ["file: #{path}#{append_only_note(issue["acceptance_append_only"])}"]
+      end
+
+    Enum.join(items ++ file, "\n")
+  end
+
+  defp check_line(%{"verify" => %{"command" => command}} = item),
+    do: "#{item["id"]}: #{item["text"]} — `#{command}`"
+
+  defp check_line(item), do: "#{item["id"]}: #{item["text"]}"
+
+  defp append_only_note(true), do: " (append-only)"
+  defp append_only_note(_), do: ""
 
   defp blank_to(v, fallback) when v in [nil, ""], do: fallback
   defp blank_to(v, _fallback), do: v

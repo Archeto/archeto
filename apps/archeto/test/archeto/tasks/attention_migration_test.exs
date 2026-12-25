@@ -104,9 +104,11 @@ defmodule Archeto.Tasks.AttentionMigrationTest do
 
     test "every reason ReviewPark knows is carried over", %{migration: m} do
       # A reason added after this backfill ran never lived in the legacy
-      # `review_park_reason` column it reads (bd-9bnw16: `implementer_unstartable`).
+      # `review_park_reason` column it reads (bd-9bnw16: `implementer_unstartable`,
+      # bd-mag0uy: `instrument_unavailable`).
       reasons =
-        (Archeto.Tasks.ReviewPark.park_reasons() -- [:implementer_unstartable])
+        (Archeto.Tasks.ReviewPark.park_reasons() --
+           [:implementer_unstartable, :instrument_unavailable])
         |> Enum.map(&Atom.to_string/1)
 
       for r <- reasons, do: seed_issue("t-#{r}", r, @parked)

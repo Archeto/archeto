@@ -212,6 +212,47 @@ defmodule Archeto.Worker.ReviewGateConflictReviewTest do
              ConflictReview.report(task.id)
   end
 
+  # bd-mag0uy: a conflict review is a reviewer round like any other.
+  test "a scoped conflict review runs the ticket's acceptance checks first",
+       %{repo: repo, ws: ws, tmp: tmp} do
+    {_approved, wt, task} = approved_branch(repo, ws, tmp, "feature/checked")
+
+    ws =
+      Ash.update!(ws, %{config: Map.put(ws.config, "review", %{"required" => true})})
+
+    Ash.update!(task, %{
+      acceptance_checks: [
+        %{"id" => "c1", "text" => "it works", "verify" => %{"command" => "true"}}
+      ]
+    })
+
+    advance_main(
+      repo,
+      "shared.ex",
+      String.replace(@shared, "shared line 4", "shared line 4 (main)")
+    )
+
+    resolve_merge(wt, "shared.ex", "shared line 4 (main + feature)\n")
+    test = self()
+
+    runner = fn request, _opts ->
+      send(test, {:check, request.command})
+      {:ok, %{exit_status: 0, output: "", duration_ms: 1, timed_out?: false}}
+    end
+
+    gate =
+      start_gate(task, ws, wt, "feature/checked",
+        command: slow_reviewer(),
+        check_runner: runner
+      )
+
+    assert_receive {:check, "true"}, 30_000
+    prompt = prompt_of(gate)
+    assert prompt =~ "SCOPED CONFLICT-RESOLUTION"
+    assert prompt =~ "ACCEPTANCE CHECKS"
+    refute prompt =~ "give it its own CRITERIA line"
+  end
+
   test "a REQUEST_CHANGES from the scoped review is a conflict_review row and counts as rejected",
        %{repo: repo, ws: ws, tmp: tmp} do
     {_approved, wt, task} = approved_branch(repo, ws, tmp, "feature/rejected")
