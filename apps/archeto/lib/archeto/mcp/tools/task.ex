@@ -57,7 +57,8 @@ defmodule Archeto.MCP.Tools.Task do
   @subtree_tiers [:refine, :epic_pair]
 
   @refine_writable_fields ~w(title description acceptance notes append_notes qa_notes deployment_notes
-                             issue_type difficulty priority repo verify_after_deploy reference_repos)
+                             issue_type difficulty priority repo verify_after_deploy reference_repos
+                             acceptance_checks acceptance_checks_path acceptance_append_only)
 
   # bd-13pqcp: `provider_constraint` (where a ticket may run) is deliberately in
   # neither list above — not a worker's progress field, not a refine session's:
@@ -586,14 +587,23 @@ defmodule Archeto.MCP.Tools.Task do
 
   # bd-6hu632: a refine session sets `reference_repos` on the children in its
   # subtree. Its own ticket's references are inherited by all of them.
-  defp refine_reference_gate(%Scope{tier: tier, issue_id: id} = scope, %{id: id}, %{
-         "reference_repos" => _
-       })
+  # bd-mag0uy: the same for the acceptance checks — what a session's own ticket
+  # must pass is not the session's to move.
+  @children_only_fields ~w(reference_repos acceptance_checks acceptance_checks_path
+                           acceptance_append_only)
+
+  defp refine_reference_gate(%Scope{tier: tier, issue_id: id} = scope, %{id: id}, attrs)
        when tier in @subtree_tiers do
-    {:error,
-     {:unauthorized,
-      "#{Tools.session_noun(scope)} may set reference_repos on the children in its subtree, " <>
-        "not on its own ticket #{id}"}}
+    case Enum.filter(@children_only_fields, &Map.has_key?(attrs, &1)) do
+      [] ->
+        :ok
+
+      fields ->
+        {:error,
+         {:unauthorized,
+          "#{Tools.session_noun(scope)} may set #{Enum.join(fields, ", ")} on the children " <>
+            "in its subtree, not on its own ticket #{id}"}}
+    end
   end
 
   defp refine_reference_gate(%Scope{}, _issue, _attrs), do: :ok
@@ -1422,6 +1432,9 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"acceptance_checks", :map_list},
+      {"acceptance_checks_path", :string},
+      {"acceptance_append_only", :boolean},
       {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
@@ -1449,6 +1462,9 @@ defmodule Archeto.MCP.Tools.Task do
       {"provider_constraint", :map},
       {"permissions", :string_list},
       {"reference_repos", :map_list},
+      {"acceptance_checks", :map_list},
+      {"acceptance_checks_path", :string},
+      {"acceptance_append_only", :boolean},
       {"story_context", :map},
       {"tracker_type", {:enum, Issue.tracker_types()}},
       {"tracker_ref", :string},
@@ -1477,6 +1493,18 @@ defmodule Archeto.MCP.Tools.Task do
       # was actually granted comes with dispatch-time projection (G14).
       permissions: i.permissions || []
     }
+    |> Map.merge(check_fields(i))
     |> Tools.put_progress(i)
+  end
+
+  # bd-mag0uy: only on a ticket that has them.
+  defp check_fields(%Issue{} = i) do
+    if Issue.acceptance_checks?(i),
+      do: %{
+        acceptance_checks: i.acceptance_checks || [],
+        acceptance_checks_path: i.acceptance_checks_path,
+        acceptance_append_only: i.acceptance_append_only
+      },
+      else: %{}
   end
 end

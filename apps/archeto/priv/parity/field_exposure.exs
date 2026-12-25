@@ -48,6 +48,11 @@
     "provider_constraint" => %{mcp: :same, cli: "require_provider", rest: :same},
     "permissions" => %{mcp: :same, cli: "permission", rest: :same},
     "reference_repos" => %{mcp: :same, cli: "ref_repo", rest: :same},
+    # bd-mag0uy: inline items are MCP/REST; the CLI's `--acceptance-checks <path>`
+    # names a checks file instead (the path is `acceptance_checks_path`).
+    "acceptance_checks" => %{mcp: :same, cli: :same, rest: :same},
+    "acceptance_checks_path" => %{mcp: :same, cli: "acceptance_checks", rest: :same},
+    "acceptance_append_only" => %{mcp: :same, cli: "acceptance_append_only", rest: :same},
     "story_context" => %{mcp: :same, cli: :same, rest: :same},
     "workspace_id" => %{
       mcp:
@@ -113,6 +118,10 @@
     "provider_constraint" => %{mcp: :same, cli: "require_provider", rest: :same},
     "permissions" => %{mcp: :same, cli: "permission", rest: :same},
     "reference_repos" => %{mcp: :same, cli: "ref_repo", rest: :same},
+    # bd-mag0uy: the CLI only clears inline items; it sets a checks file instead.
+    "acceptance_checks" => %{mcp: :same, cli: "clear_acceptance_checks", rest: :same},
+    "acceptance_checks_path" => %{mcp: :same, cli: "acceptance_checks", rest: :same},
+    "acceptance_append_only" => %{mcp: :same, cli: "acceptance_append_only", rest: :same},
     "story_context" => %{mcp: :same, cli: :same, rest: :same},
     "add_permissions" => %{mcp: :same, cli: "permission", rest: :same},
     "remove_permissions" => %{mcp: :same, cli: "remove_permission", rest: :same},

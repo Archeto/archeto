@@ -130,6 +130,7 @@ defmodule Archeto.Worker do
   alias Archeto.ReviewGate.MergeAuthorization
   alias Archeto.ReviewGate.Resolutions
   alias Archeto.ReviewGate.RulingResume
+  alias Archeto.Worker.AcceptanceChecks.Report, as: CheckReport
   alias Archeto.Worker.ConflictAbortFindings
   alias Archeto.Worker.ConflictPassOutcome
   alias Archeto.Worker.CoordinatorOnlyFindings
@@ -5700,8 +5701,35 @@ defmodule Archeto.Worker do
       # fires only on review_gate_verdict/2 :approve.
       enter_review_gate(state, branch)
     else
+      note_unrun_acceptance_checks(state.task_id)
       merge_branch(state, branch, merge_opts_from_meta(meta, %{}))
     end
+  end
+
+  # bd-mag0uy: check commands are refused when a ticket is written in a workspace
+  # without review, so one that completes without a gate had review turned off
+  # since. Say on the ticket which checks never ran.
+  defp note_unrun_acceptance_checks(task_id) do
+    with {:ok, task} <- Ash.get(Archeto.Tasks.Issue, task_id),
+         note when is_binary(note) <- CheckReport.not_run(task),
+         false <- String.contains?(task.notes || "", note) do
+      notes = [task.notes, note] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join("\n\n")
+
+      case Ash.update(task, %{notes: notes}, action: :update) do
+        {:ok, _} -> :ok
+        {:error, reason} -> log_unrun_checks(task_id, reason)
+      end
+    else
+      _ -> :ok
+    end
+  rescue
+    e -> log_unrun_checks(task_id, e)
+  end
+
+  defp log_unrun_checks(task_id, reason) do
+    Logger.warning(
+      "Worker: could not note the unrun acceptance checks on task=#{task_id}: #{inspect(reason)}"
+    )
   end
 
   # ---- coordinator-dispatched reviewer completion (bd-4ji58d) ---------------
@@ -9631,6 +9659,13 @@ defmodule Archeto.Worker do
     %State{state | meta: Map.delete(state.meta, :review_gate_stalled_since)}
   end
 
+  # bd-mag0uy: acceptance checks run as a task, with no agent in flight; their
+  # own timeouts and round budget bound them.
+  defp apply_review_gate_probe(%State{} = state, gate, %{phase: :running_checks}) do
+    schedule_review_gate_liveness(state, gate)
+    %State{state | meta: Map.delete(state.meta, :review_gate_stalled_since)}
+  end
+
   defp apply_review_gate_probe(%State{meta: meta} = state, gate, result) do
     now = System.monotonic_time(:millisecond)
     since = Map.get(meta, :review_gate_stalled_since) || now
@@ -10639,6 +10674,16 @@ defmodule Archeto.Worker do
     )
   end
 
+  # bd-mag0uy: nobody judged the work; the first line of the detail says why.
+  defp review_gate_failure_summary(_verdict, findings, :instrument_unavailable) do
+    first = if is_binary(findings), do: findings |> String.split("\n", parts: 2) |> hd(), else: ""
+
+    truncate_failure_summary(
+      "ReviewGate parked: the acceptance checks could not be run" <>
+        if(String.trim(first) == "", do: "", else: " — " <> String.trim(first))
+    )
+  end
+
   defp review_gate_failure_summary(verdict, findings, _park_reason),
     do: review_gate_failure_summary(verdict, findings)
 
@@ -10795,6 +10840,16 @@ defmodule Archeto.Worker do
   defp format_review_gate_note(:no_verdict, findings, rounds, :implementer_unstartable, _task_id) do
     build_review_gate_note(
       "ReviewGate parked: the implementer for the fix round could not be spawned " <>
+        "(infrastructure; no reviewer verdict involved)",
+      "see the coordinator escalation mail for details",
+      findings,
+      rounds
+    )
+  end
+
+  defp format_review_gate_note(:no_verdict, findings, rounds, :instrument_unavailable, _task_id) do
+    build_review_gate_note(
+      "ReviewGate parked: the acceptance checks could not be run " <>
         "(infrastructure; no reviewer verdict involved)",
       "see the coordinator escalation mail for details",
       findings,

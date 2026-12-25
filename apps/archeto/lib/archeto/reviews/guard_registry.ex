@@ -485,7 +485,7 @@ defmodule Archeto.Reviews.GuardRegistry do
       episode: {:task, :review_id, :round},
       terminal: :failed_run,
       sites: [
-        {ReviewGate, :do_route_after_reject, 2},
+        {ReviewGate, :do_route_after_reject, 3},
         {ReviewGate, :terminal_reject_verdict, 1},
         {ReviewGate, :escalate_fabricated_evidence, 2},
         {ReviewGate, :escalate_coordinator_only, 2},

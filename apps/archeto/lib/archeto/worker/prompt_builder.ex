@@ -589,6 +589,44 @@ defmodule Archeto.Worker.PromptBuilder do
     if Keyword.get(opts, :sandbox_backend) == :podman, do: "", else: ", and push it"
   end
 
+  # bd-mag0uy: the command-verified acceptance items; "" for a ticket without any,
+  # so its prompt is unchanged.
+  defp acceptance_checks_section(%Issue{} = task) do
+    if Issue.acceptance_checks?(task) do
+      lines =
+        Enum.map(task.acceptance_checks || [], &check_line/1) ++
+          checks_file_lines(task.acceptance_checks_path, task.acceptance_append_only)
+
+      """
+
+      Acceptance checks — the ReviewGate runs each command at your committed head, in a
+      sandbox with no network and no credentials. A failed command blocks approval.
+      Changing what a command runs so that it passes is not doing the work.
+      #{Enum.join(lines, "\n")}
+      """
+    else
+      ""
+    end
+  end
+
+  defp check_line(%{"verify" => %{"command" => command} = verify} = item) do
+    where = if verify["cwd"] in [nil, "."], do: "", else: " (in `#{verify["cwd"]}`)"
+    "- #{item["id"]}: #{item["text"]} — `#{command}`#{where}"
+  end
+
+  defp check_line(item), do: "- #{item["id"]}: #{item["text"]}"
+
+  defp checks_file_lines(nil, _append_only), do: []
+
+  defp checks_file_lines(path, append_only) do
+    rule =
+      if append_only,
+        do: " It is append-only: add items, do not change or remove them.",
+        else: ""
+
+    ["- the items in `#{path}`, as committed on your branch.#{rule}"]
+  end
+
   defp base_work_prompt(%Issue{} = task, opts) do
     mcp? = mcp_tools?(opts)
     worktree_path = Keyword.get(opts, :worktree_path)
@@ -605,7 +643,7 @@ defmodule Archeto.Worker.PromptBuilder do
 
     Acceptance:
     #{task.acceptance || "(none)"}
-    #{verification_failure_section(task)}#{prior_review_findings_section(task)}
+    #{acceptance_checks_section(task)}#{verification_failure_section(task)}#{prior_review_findings_section(task)}
     Your current directory is a fresh git worktree on a per-task branch.
     #{isolation_section}
     #{process_kill_discipline_section()}

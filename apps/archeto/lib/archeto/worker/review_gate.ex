@@ -168,6 +168,18 @@ defmodule Archeto.Worker.ReviewGate do
       unreadable forge) — the review runs as it did before, the reviewer runs the
       tests, and the reason is recorded on the thread and in the reviewer prompt.
 
+  ## Acceptance checks before the reviewer
+
+  A ticket with `acceptance_checks` or an `acceptance_checks_path` has its commands
+  run at the head under review before every reviewer round, conflict reviews
+  included (`checks_step/1`, `Archeto.Worker.AcceptanceChecks`, phase
+  `:running_checks`). A failed command goes to the implementer and is never
+  approved; one that cannot be run parks the ticket `:instrument_unavailable`
+  without using a round. `review_gate_rounds.check_results` records each round's
+  results. Keys: `review.acceptance_verify_timeout_s`,
+  `acceptance_verify_budget_s`, `acceptance_append_only`,
+  `trust_branch_verify_commands`, `short_circuit_failed_verify`.
+
   ## Verdict protocol
 
   The reviewer emits, on its own line:
@@ -257,6 +269,8 @@ defmodule Archeto.Worker.ReviewGate do
   alias Archeto.Tasks.Workspace
   alias Archeto.Usage.Event, as: UsageEvent
   alias Archeto.Worker
+  alias Archeto.Worker.AcceptanceChecks
+  alias Archeto.Worker.AcceptanceChecks.Report
   alias Archeto.Worker.CiRerunBudget
   alias Archeto.Worker.CiUnrun
   alias Archeto.Worker.ClaudeSession
@@ -464,6 +478,7 @@ defmodule Archeto.Worker.ReviewGate do
           | :commit_gate_prepush_failed
           | :empty_diff
           | :head_not_pushed
+          | :instrument_unavailable
 
   @type opt ::
           {:author, pid()}
@@ -475,6 +490,8 @@ defmodule Archeto.Worker.ReviewGate do
           | {:target_branch, String.t()}
           | {:command, [String.t()] | nil}
           | {:command_provider, String.t() | nil}
+          | {:check_runner, (map(), keyword() -> term())}
+          | {:check_retry_ms, [non_neg_integer()]}
           | {:revise_command, [String.t()] | nil}
           | {:timeout_ms, non_neg_integer()}
           | {:verdict_retries, non_neg_integer()}
@@ -1456,6 +1473,15 @@ defmodule Archeto.Worker.ReviewGate do
       screenshot_head_poll_ms: Keyword.get(opts, :screenshot_head_poll_ms, 30_000),
       screenshot_checked: nil,
       screenshot_context: nil,
+      # bd-mag0uy: the acceptance checks (`checks_step/1`, phase `:running_checks`).
+      # `check_runner` is a test seam (`(request, opts -> answer)`, default
+      # `OfflineCommand.run/2`), `check_retry_ms` the waits before an `unavailable`
+      # check is run again (one retry per entry), `check_run` the run in flight and
+      # `check_outcome` the round's results (nil for a ticket without checks).
+      check_runner: Keyword.get(opts, :check_runner),
+      check_retry_ms: Keyword.get(opts, :check_retry_ms, [30_000, 120_000]),
+      check_run: nil,
+      check_outcome: nil,
       # Where the wait resumes when CI clears: `:first` (the gate's opening
       # review) or `{:next, review_id}` (a later round). Set on every gate pass.
       ci_entry: nil,
@@ -1808,7 +1834,218 @@ defmodule Archeto.Worker.ReviewGate do
   end
 
   defp launch_first_or_retarget({:retarget, state}), do: state |> ci_gate(:first) |> ci_reply()
-  defp launch_first_or_retarget({:ok, state}), do: launch_first_reviewer_in_checkout(state)
+  defp launch_first_or_retarget({:ok, state}), do: state |> checks_step() |> as_reply()
+
+  # ---- acceptance checks before the reviewer (bd-mag0uy) -----------------------
+  #
+  # A ticket with command-verified items has them run at the head under review
+  # before every reviewer (design `story-planning-support.md` §4.2): after the
+  # round's review checkout exists, before anyone reads it. Both doors to a
+  # reviewer come through `checks_step/1`; the run takes as long as its commands
+  # do, so it is a task and `handle_info/2` takes its answer:
+  #
+  #   * every command passed — the reviewer, told the results;
+  #   * one failed — the implementer, with the command and its output, and no
+  #     reviewer (`review.short_circuit_failed_verify: false` runs one anyway;
+  #     either way a failed check is never approved);
+  #   * one could not be run — retried, then the ticket parks
+  #     `:instrument_unavailable` with nobody started and no round used;
+  #   * no node has room — the same hold a reviewer gets, which is not a failure.
+  #
+  # Answers `{:continue | :done, state}`.
+  defp checks_step(state) do
+    workspace = load_workspace(state.workspace_id)
+
+    case AcceptanceChecks.plan(state.task_id, workspace) do
+      :none -> launch_checked_reviewer(%{state | check_outcome: nil})
+      {:ok, plan} -> start_checks(state, workspace, plan)
+    end
+  end
+
+  # The checks run where the round's reviewer runs, so the reviewer is placed
+  # first. The placement is kept (and the slot with it) until the reviewer is up,
+  # and the checks run in that slot (`:slot_held_by`): one free slot is enough.
+  defp start_checks(state, workspace, plan) do
+    case place_reviewer_pass(state, :reviewer) do
+      {:error, {:placement_held, info}} ->
+        {:continue, hold_for_placement(state, info, {:reviewer, state.ci_entry})}
+
+      {:ok, state} ->
+        ctx = check_context(state, workspace)
+        run = %{ctx: ctx, outcome: nil, task: nil, retry_token: nil, retries: 0}
+
+        state
+        |> mark_checking()
+        |> spawn_checks(run, fn -> AcceptanceChecks.run(plan, ctx) end)
+    end
+  end
+
+  # A restart during the checks runs the round again: the same held `pass` marker a
+  # reviewer waiting for capacity leaves (`hold_authorless_round/1`).
+  defp mark_checking(state) do
+    timeout_ms = state.timeout_ms || resolve_timeout_ms(state.workspace_id, nil)
+
+    marker =
+      state
+      |> ReviewPass.marker(:reviewing, state.review_id, timeout_ms)
+      |> Map.put(:held, true)
+
+    safe(fn -> ReviewPass.put(state.task_id, marker) end)
+    %{state | pass_marked?: true, held_marked?: false}
+  end
+
+  # `attempt` is bumped so a timer of an earlier pass cannot fire into the run.
+  defp spawn_checks(state, run, fun) do
+    task = Task.Supervisor.async_nolink(Archeto.TaskSupervisor, fun)
+
+    {:continue,
+     %{
+       state
+       | phase: :running_checks,
+         check_run: %{run | task: task, retry_token: nil},
+         current_id: nil,
+         attempt: state.attempt + 1
+     }}
+  end
+
+  defp check_context(state, workspace) do
+    checkout = Map.get(state, :review_checkout) || %{}
+
+    %{
+      checkout: Map.get(checkout, :path),
+      head_sha: Map.get(checkout, :head_sha),
+      target_branch: state.target_branch,
+      placement: check_placement(state, workspace),
+      workspace: workspace,
+      repo: state.repo,
+      task_id: state.task_id,
+      runner: state.check_runner,
+      runner_opts: [slot_held_by: state.task_id]
+    }
+  end
+
+  defp check_placement(%{review_node: %{} = node}, _workspace), do: {:node, node}
+
+  defp check_placement(state, workspace) do
+    provider = placement_provider(state, workspace)
+    model = if workspace && provider, do: reviewer_model(state, workspace, provider)
+    policy = session_security_policy(workspace, state, :reviewer, provider, model)
+
+    if SecurityPolicy.sandbox_backend(policy) == :podman, do: :podman, else: :host
+  end
+
+  defp checks_answered(state, {:hold, info}) do
+    state = %{release_check_slot(state) | phase: :reviewing, check_run: nil}
+    {:continue, hold_for_placement(state, info, {:reviewer, state.ci_entry})}
+  end
+
+  defp checks_answered(state, {:ok, outcome}) do
+    outcome = AcceptanceChecks.with_history(outcome, earlier_check_rounds(state.task_id))
+
+    case AcceptanceChecks.verdict(outcome) do
+      :unavailable -> retry_or_park_checks(state, outcome)
+      verdict -> route_checks(%{state | check_run: nil, check_outcome: outcome}, verdict)
+    end
+  end
+
+  defp retry_or_park_checks(%{check_run: run} = state, outcome) do
+    with true <- AcceptanceChecks.retriable?(outcome),
+         ms when is_integer(ms) <- Enum.at(state.check_retry_ms, run.retries) do
+      Logger.warning(
+        "ReviewGate: task=#{state.task_id} round #{state.round} acceptance checks could not " <>
+          "be run; retrying in #{ms}ms (#{run.retries + 1}/#{length(state.check_retry_ms)})"
+      )
+
+      token = make_ref()
+      Process.send_after(self(), {:check_retry, token}, ms)
+      run = %{run | outcome: outcome, task: nil, retry_token: token}
+      {:continue, %{state | check_run: run}}
+    else
+      _ -> park_checks(state, Report.parked(outcome))
+    end
+  end
+
+  # Nothing is known about the work either way: no implementer, no reviewer, and
+  # the round never happened.
+  defp park_checks(state, detail) do
+    state = %{release_check_slot(state) | check_run: nil}
+
+    Logger.warning(
+      "ReviewGate: task=#{state.task_id} round #{state.round} parking: acceptance checks " <>
+        "could not be run"
+    )
+
+    {:done, finish(%{state | round: state.round - 1}, {:parked, :instrument_unavailable, detail})}
+  end
+
+  defp release_check_slot(state) do
+    Placement.release(state.task_id)
+    %{state | review_node: nil}
+  end
+
+  defp route_checks(%{check_outcome: %{plan: %{short_circuit: true}}} = state, :failed),
+    do: reject_for_checks(state)
+
+  defp route_checks(state, _verdict), do: launch_checked_reviewer(state)
+
+  defp launch_checked_reviewer(%{ci_entry: {:next, review_id}} = state),
+    do: launch_next_reviewer_in_checkout(%{state | phase: :reviewing}, review_id)
+
+  defp launch_checked_reviewer(state),
+    do: %{state | phase: :reviewing} |> launch_first_reviewer_in_checkout() |> as_step()
+
+  # A failed check needs no reviewer: the command and its output are the round's
+  # REQUEST_CHANGES. It is not run through the reviewer-verdict routing: command
+  # output is the branch's own writing, and there are no findings to carry.
+  defp reject_for_checks(state) do
+    outcome = state.check_outcome
+    failed = Enum.count(outcome.items, &(&1["status"] == "fail"))
+    findings = "VERDICT: REQUEST_CHANGES\n\n" <> Report.failures(outcome)
+
+    state = %{
+      release_check_slot(state)
+      | current_id: nil,
+        # This head has its verdict: a fix round that leaves it unchanged parks
+        # (commit gate) rather than sending it round again.
+        reviewed_sha: state.head_sha,
+        approval_gap_pending: nil,
+        guard_rejected: nil,
+        guard_only_full_approve: false
+    }
+
+    record_round(state, :review, :request_changes, findings,
+      converged: false,
+      checks_only: failed
+    )
+
+    case do_route_after_reject(state, findings, :checks) do
+      {:revise, state} -> {:continue, state}
+      other -> other
+    end
+  end
+
+  # The ticket's earlier rows that carry check results, oldest first.
+  defp earlier_check_rounds(task_id) do
+    require Ash.Query
+
+    Round
+    |> Ash.Query.filter(task_id == ^task_id and not is_nil(check_results))
+    |> Ash.Query.sort(inserted_at: :asc)
+    |> Ash.read!()
+  rescue
+    _ -> []
+  end
+
+  defp cancel_checks(%{check_run: %{task: %Task{pid: pid}}}),
+    do: Task.Supervisor.terminate_child(Archeto.TaskSupervisor, pid)
+
+  defp cancel_checks(_state), do: :ok
+
+  defp as_reply({:continue, state}), do: {:noreply, state}
+  defp as_reply({:done, state}), do: {:stop, :normal, state}
+
+  defp as_step({:noreply, state}), do: {:continue, state}
+  defp as_step({:stop, :normal, state}), do: {:done, state}
 
   defp launch_first_reviewer_in_checkout(state) do
     case launch_worker(state, state.review_id, :reviewer, review_prompt(state), state.command) do
@@ -4326,6 +4563,40 @@ defmodule Archeto.Worker.ReviewGate do
     screenshot_route(%{state | screenshot_task: nil}, {:error, failure})
   end
 
+  # bd-mag0uy: the acceptance checks answered (or their task died, or a retry is due).
+  def handle_info({ref, answer}, %{check_run: %{task: %Task{ref: ref}}} = state)
+      when is_reference(ref) do
+    Process.demonitor(ref, [:flush])
+    state |> checks_answered(answer) |> as_reply()
+  end
+
+  def handle_info(
+        {:DOWN, ref, :process, _pid, reason},
+        %{check_run: %{task: %Task{ref: ref}}} = state
+      ) do
+    detail =
+      "The acceptance checks could not be run: the process running them died " <>
+        "(#{inspect(reason, limit: 5, printable_limit: 300)}). No reviewer and no " <>
+        "implementer was started."
+
+    state |> park_checks(detail) |> as_reply()
+  end
+
+  def handle_info(
+        {:check_retry, token},
+        %{check_run: %{retry_token: token} = run, reported?: false} = state
+      ) do
+    %{outcome: outcome, ctx: ctx} = run
+
+    state
+    |> spawn_checks(%{run | retries: run.retries + 1}, fn ->
+      AcceptanceChecks.retry(outcome, ctx)
+    end)
+    |> as_reply()
+  end
+
+  def handle_info({:check_retry, _stale}, state), do: {:noreply, state}
+
   # bd-8qj1sa: the in-flight capture's head poll (`schedule_screenshot_head_poll/2`).
   def handle_info({:screenshot_head_poll, ref}, %{screenshot_task: %{ref: ref}} = state),
     do: screenshot_head_poll(state, ref)
@@ -4516,6 +4787,7 @@ defmodule Archeto.Worker.ReviewGate do
     # bd-8qj1sa: the capture task is not linked to the gate (a killed capture must reach `:DOWN`),
     # so a gate that stops would otherwise leave the app booting for a review that is gone.
     _ = cancel_screenshot_task(state)
+    _ = cancel_checks(state)
 
     # bd-2yt0d2: a gate that ends on its own terms leaves no pass to restart. One
     # that is stopped because the node is — and one killed outright, which gets
@@ -4683,6 +4955,11 @@ defmodule Archeto.Worker.ReviewGate do
     gap = approval_gap(state, findings)
 
     cond do
+      # bd-mag0uy: first, ahead of every guard: a failed command is not approved,
+      # and is never reported as the reviewer's unaddressed finding.
+      checks_failed?(state) ->
+        reject_approval_for_checks(state, findings)
+
       # bd-954ym8: a scoped conflict review has no acceptance criteria to
       # break down and no earlier findings to disposition — it judges only
       # the resolved hunks, so the criteria and gap guards (which exist for
@@ -4721,6 +4998,34 @@ defmodule Archeto.Worker.ReviewGate do
         handle_reject(state, findings)
     end
   end
+
+  # bd-mag0uy: the reviewer ran despite a failed check and approved. The row keeps
+  # its verdict (with the failure in `check_results`); the round goes on as a
+  # failed check does.
+  defp reject_approval_for_checks(state, findings) do
+    record_round(state, :review, :approve, findings, converged: false)
+
+    state = %{
+      state
+      | open_findings: ReviewFindings.carry_over(Map.get(state, :open_findings, []), findings),
+        approval_gap_pending: nil,
+        guard_rejected: nil,
+        guard_only_full_approve: false
+    }
+
+    brief = "VERDICT: REQUEST_CHANGES\n\n" <> Report.failures(state.check_outcome)
+    do_route_after_reject(state, brief, :checks)
+  end
+
+  defp checks_failed?(state) do
+    case Map.get(state, :check_outcome) do
+      %AcceptanceChecks{} = outcome -> AcceptanceChecks.verdict(outcome) == :failed
+      nil -> false
+    end
+  end
+
+  defp checks_present?(state),
+    do: match?(%AcceptanceChecks{}, Map.get(state, :check_outcome))
 
   # #958: a standalone `- [DEFERRED]` line (the prompt-documented form) on an
   # otherwise-clean APPROVE takes the same path as an `[UNMET]` criterion.
@@ -4897,7 +5202,30 @@ defmodule Archeto.Worker.ReviewGate do
   # reviewed — the reviewer was told not to run it. Anything else it left
   # unconfirmed, or a head CI did not vouch for, is still partial.
   defp partial_verification?(state, findings) do
-    ReviewVerification.partial?(findings) and not ci_covers_partial?(state, findings)
+    ReviewVerification.partial?(findings) and not ci_covers_partial?(state, findings) and
+      not checks_cover_partial?(state, findings)
+  end
+
+  # bd-mag0uy: the same leniency for a PARTIAL that is only about not repeating
+  # the acceptance commands, which already ran at the reviewed head.
+  defp checks_cover_partial?(state, findings) do
+    with %AcceptanceChecks{head_sha: head} = outcome <- Map.get(state, :check_outcome),
+         {:ok, reviewed} <- reviewed_head(state) do
+      # Only what ran: an untrusted or unrunnable command covers no gap.
+      {ran, not_run} =
+        outcome.items
+        |> Enum.filter(&is_binary(&1["command"]))
+        |> Enum.split_with(&(&1["status"] in ["pass", "fail"]))
+
+      ReviewCi.same_sha?(head, reviewed) and
+        ReviewVerification.partial_only_checks_rerun?(
+          findings,
+          Enum.map(ran, & &1["command"]),
+          Enum.map(not_run, & &1["command"])
+        )
+    else
+      _ -> false
+    end
   end
 
   defp ci_covers_partial?(state, findings) do
@@ -5017,9 +5345,10 @@ defmodule Archeto.Worker.ReviewGate do
 
       # #958: a standalone `[DEFERRED]` is an unmet gap only on the APPROVE
       # path's guard reject, not on a genuine REQUEST_CHANGES.
-      CoordinatorOnlyFindings.only_coordinator_blocked_unmet?(findings,
-        standalone_deferred: state.guard_rejected == :unmet_criteria
-      ) ->
+      not checks_failed?(state) and
+          CoordinatorOnlyFindings.only_coordinator_blocked_unmet?(findings,
+            standalone_deferred: state.guard_rejected == :unmet_criteria
+          ) ->
         escalate_coordinator_only(state, findings)
 
       # bd-hrhkzj: a criterion unmet on two consecutive rounds is not moving.
@@ -5094,9 +5423,11 @@ defmodule Archeto.Worker.ReviewGate do
 
   defp finding_index(%{id: id}), do: id |> String.split(".") |> List.last() |> String.to_integer()
 
-  defp do_route_after_reject(%{round: round, max_rounds: max} = state, findings)
+  defp do_route_after_reject(state, findings, source \\ :reviewer)
+
+  defp do_route_after_reject(%{round: round, max_rounds: max} = state, findings, source)
        when round >= max do
-    state = record_thread(state, :reviewer, round_subject(state, "REQUEST_CHANGES"), findings)
+    state = record_enter_revise_thread(state, findings, source)
 
     Logger.info(
       "ReviewGate: task=#{state.task_id} not converged after #{max} round(s); escalating with transcript"
@@ -5115,9 +5446,8 @@ defmodule Archeto.Worker.ReviewGate do
     {:done, finish(state, terminal_reject_verdict(state))}
   end
 
-  defp do_route_after_reject(state, findings) do
-    enter_revise(state, findings)
-  end
+  defp do_route_after_reject(state, findings, source),
+    do: enter_revise(state, findings, source)
 
   # What the round cap reports. bd-9zuvbh splits the two things that reach it:
   #
@@ -5139,12 +5469,12 @@ defmodule Archeto.Worker.ReviewGate do
   # then spawn a fresh implementer worker (same branch/worktree) to fix or rebut
   # each one. Returns `{:revise, state}` so the loop waits on the implementer, or
   # `{:done, state}` (escalated) if the implementer couldn't be spawned.
-  defp enter_revise(state, findings, source \\ :reviewer) do
+  defp enter_revise(state, findings, source) do
     state = record_enter_revise_thread(state, findings, source)
     state = %{state | revise_source: source}
 
     state =
-      if source == :reviewer,
+      if source in [:reviewer, :checks],
         do: %{state | ci_fix_pending: nil, ci_noop_reruns: 0},
         else: state
 
@@ -5173,6 +5503,9 @@ defmodule Archeto.Worker.ReviewGate do
 
   defp record_enter_revise_thread(state, findings, :screenshots),
     do: record_thread(state, :system, "Round #{state.round}: UI screenshots required", findings)
+
+  defp record_enter_revise_thread(state, findings, :checks),
+    do: record_thread(state, :system, "Round #{state.round}: acceptance checks failed", findings)
 
   defp record_enter_revise_thread(state, findings, :ci),
     do: record_thread(state, :system, "Round #{state.round}: CI is red", findings)
@@ -5347,7 +5680,7 @@ defmodule Archeto.Worker.ReviewGate do
   #     escalation says the reviewer produced no parseable VERDICT line, which is
   #     false here: no reviewer ran (bd-9bnw16).
   defp unstartable_verdict(%{revise_source: source} = state, reason, findings)
-       when source in [:ci, :screenshots, :conflict],
+       when source in [:ci, :screenshots, :conflict, :checks],
        do:
          {:parked, :implementer_unstartable, unstartable_payload(state, source, reason, findings)}
 
@@ -5376,6 +5709,7 @@ defmodule Archeto.Worker.ReviewGate do
   defp revise_source_label(:ci), do: "red-CI fix"
   defp revise_source_label(:screenshots), do: "UI-screenshot"
   defp revise_source_label(:conflict), do: "conflict-resolve"
+  defp revise_source_label(:checks), do: "failed-acceptance-check"
 
   # ---- the remote must not move under a fix round (bd-bq8c8a) --------------
   #
@@ -5928,7 +6262,9 @@ defmodule Archeto.Worker.ReviewGate do
         ci_fallback: nil,
         ci_wait: nil,
         ci_retargets: 0,
-        review_node: nil
+        review_node: nil,
+        check_run: nil,
+        check_outcome: nil
     }
 
     review_id = reviewer_round_id(next.review_id, next.round)
@@ -5979,7 +6315,7 @@ defmodule Archeto.Worker.ReviewGate do
     case provision_review_checkout(next) do
       {:ok, next} ->
         case ci_verify_checkout(next, {:next, review_id}) do
-          {:ok, next} -> launch_next_reviewer_in_checkout(next, review_id)
+          {:ok, next} -> checks_step(next)
           {:retarget, next} -> next |> ci_gate({:next, review_id}) |> ci_next_reply(review_id)
         end
 
@@ -7807,7 +8143,7 @@ defmodule Archeto.Worker.ReviewGate do
   # unchanged. `load_task/1` never returns a nil acceptance (it falls back to
   # "(none)"), so a plain string compare is enough.
   defp has_acceptance_criteria?(state) do
-    acceptance_present?(load_task(state.task_id).acceptance)
+    acceptance_present?(load_task(state.task_id).acceptance) or checks_present?(state)
   end
 
   # Shared predicate: does this acceptance text state real criteria? `load_task/1`
@@ -8285,8 +8621,9 @@ defmodule Archeto.Worker.ReviewGate do
         converged: converged,
         commit_gate: commit_gate
       }
-      |> Map.merge(review_outcome_attrs(role, verdict, findings, state))
+      |> Map.merge(round_outcome_attrs(role, verdict, findings, state, opts))
       |> Map.merge(family_attrs)
+      |> Map.merge(check_results_attrs(role, state))
 
     case Ash.create(Round, attrs) do
       {:ok, _row} ->
@@ -8308,6 +8645,20 @@ defmodule Archeto.Worker.ReviewGate do
 
       :error
   end
+
+  # bd-mag0uy: a round the failed checks closed had no reviewer: nothing to break
+  # down, no findings to give ids, and no tier that judged it.
+  defp round_outcome_attrs(role, verdict, findings, state, opts) do
+    case Keyword.get(opts, :checks_only) do
+      nil -> review_outcome_attrs(role, verdict, findings, state)
+      failed -> %{finding_count: failed, reviewer_tier: nil}
+    end
+  end
+
+  defp check_results_attrs(:review, %{check_outcome: %AcceptanceChecks{} = outcome}),
+    do: %{check_results: AcceptanceChecks.record(outcome)}
+
+  defp check_results_attrs(_role, _state), do: %{}
 
   # Record the reviewer's per-criterion CRITERIA breakdown, and per-finding
   # identity/dispositions, structurally — but only for a `:review` row that
@@ -10387,7 +10738,7 @@ defmodule Archeto.Worker.ReviewGate do
 
       Acceptance criteria:
       #{task.acceptance}
-      #{tracker_spec_block(task)}#{tests_not_run_block(state)}#{ScreenshotGate.reviewer_block(Map.get(state, :screenshot_context))}
+      #{tracker_spec_block(task)}#{tests_not_run_block(state)}#{ScreenshotGate.reviewer_block(Map.get(state, :screenshot_context))}#{Report.prompt_block(Map.get(state, :check_outcome))}
       The work is on branch `#{state.branch}`, cut from `#{state.target_branch}`.
       #{head_sha_instruction(state)}#{review_checkout_block(state)}
       #{scope_guidance(state)}
@@ -10423,7 +10774,7 @@ defmodule Archeto.Worker.ReviewGate do
           VERDICT: APPROVE
           VERDICT: REQUEST_CHANGES
 
-      #{criteria_prompt_block(task)}If you REQUEST_CHANGES you MUST follow the verdict with an ENUMERATED list of
+      #{criteria_prompt_block(task, state)}If you REQUEST_CHANGES you MUST follow the verdict with an ENUMERATED list of
       concrete findings — each with a severity, a `file:line` location, and a
       suggested fix. A REQUEST_CHANGES verdict that names no findings is invalid and
       will be rejected: the implementer would have nothing to act on. Output only
@@ -10461,8 +10812,8 @@ defmodule Archeto.Worker.ReviewGate do
   # task that DOES state criteria forces the reviewer to address each one as
   # verdict payload — which is what the unmet-criteria guard reads back. The
   # trailing newline keeps the surrounding prompt spacing intact when empty.
-  defp criteria_prompt_block(task) do
-    if acceptance_present?(task.acceptance) do
+  defp criteria_prompt_block(task, state) do
+    if acceptance_present?(task.acceptance) or checks_present?(state) do
       ReviewVerification.criteria_block() <>
         "\n" <>
         CoordinatorOnlyFindings.coordinator_only_block() <>
@@ -10721,9 +11072,7 @@ defmodule Archeto.Worker.ReviewGate do
 
     standing_orders_section(state) <>
       """
-      You are an IMPLEMENTER worker. A reviewer (a ReviewGate) has reviewed the work
-      on branch `#{state.branch}` and REQUESTED CHANGES. Your job is to address each
-      finding so the work can pass review.
+      #{revise_opening(state)}
 
       Task: #{state.task_id}
       Title: #{task.title}
@@ -10734,8 +11083,8 @@ defmodule Archeto.Worker.ReviewGate do
       Acceptance criteria:
       #{task.acceptance}
       #{work_so_far_briefing(state)}
-      Reviewer findings (round #{state.round}):
-      #{clean_findings(findings)}
+      #{findings_heading(state)} (round #{state.round}):
+      #{clean_findings(findings)}#{failed_checks_brief(state)}
 
       For EACH finding, do ONE of:
         * FIX it — edit the code on branch `#{state.branch}` and COMMIT the change
@@ -10774,6 +11123,34 @@ defmodule Archeto.Worker.ReviewGate do
 
           arb done
       """
+  end
+
+  defp revise_opening(%{revise_source: :checks} = state) do
+    """
+    You are an IMPLEMENTER worker. The ReviewGate ran the ticket's acceptance checks
+    on branch `#{state.branch}` and at least one did not pass. No reviewer is involved
+    in this: your job is to change the work so the commands pass. A check cannot be
+    rebutted, and editing the command or the test it runs to make it pass is not a fix.\
+    """
+  end
+
+  defp revise_opening(state) do
+    """
+    You are an IMPLEMENTER worker. A reviewer (a ReviewGate) has reviewed the work
+    on branch `#{state.branch}` and REQUESTED CHANGES. Your job is to address each
+    finding so the work can pass review.\
+    """
+  end
+
+  defp findings_heading(%{revise_source: :checks}), do: "Failed acceptance checks"
+  defp findings_heading(_state), do: "Reviewer findings"
+
+  # A reviewer's REQUEST_CHANGES with a check also failing
+  # (`review.short_circuit_failed_verify: false`): the implementer gets both.
+  defp failed_checks_brief(%{revise_source: :checks}), do: ""
+
+  defp failed_checks_brief(state) do
+    if checks_failed?(state), do: "\n\n" <> Report.failures(state.check_outcome), else: ""
   end
 
   # bd-57nhsi: the authoring prompt steers to `run_tests` only when the session
@@ -11208,7 +11585,8 @@ defmodule Archeto.Worker.ReviewGate do
 
       #{pass_budget_block(state)}
 
-      #{ci_prompt_block(state)}#{EvidenceIntegrity.reviewer_block()}
+      #{ci_prompt_block(state)}#{Report.prompt_block(Map.get(state, :check_outcome), criteria: false)}
+      #{EvidenceIntegrity.reviewer_block()}
       When you have decided, print your verdict on its own line, EXACTLY one of:
 
           VERDICT: APPROVE

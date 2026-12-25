@@ -63,6 +63,11 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
     * If `"review.require_ci_green"` (or a per-repo
       `"review.repos.<repo>.require_ci_green"`) is present, it must be a boolean
       or `"true"` / `"false"` (bd-cut6uv).
+    * The acceptance check keys (bd-mag0uy): `"review.acceptance_append_only"`,
+      `"review.trust_branch_verify_commands"` and
+      `"review.short_circuit_failed_verify"` are booleans,
+      `"review.acceptance_verify_timeout_s"` is 1..600 and
+      `"review.acceptance_verify_budget_s"` a positive integer.
     * If `"review_gate"` is present, it must be a map.
     * If `"review_gate.max_rounds"` is present, it must be a positive integer.
     * If `"review_gate.timeout_ms"` is present, it must be a positive integer.
@@ -1653,10 +1658,44 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
     )
     |> validate_non_negative_int(review, "max_commits_behind", "review.max_commits_behind")
     |> validate_non_negative_int(review, "max_hours_behind", "review.max_hours_behind")
+    |> validate_acceptance_settings(review)
     |> validate_review_repos(Map.get(review, "repos"))
   end
 
   defp validate_review(changeset, _), do: changeset
+
+  # bd-mag0uy: how the ReviewGate runs a ticket's acceptance check commands.
+  defp validate_acceptance_settings(changeset, review) do
+    changeset =
+      Enum.reduce(
+        ~w(acceptance_append_only trust_branch_verify_commands short_circuit_failed_verify),
+        changeset,
+        &validate_boolean_setting(&2, review, &1, "review.#{&1}")
+      )
+
+    changeset
+    |> validate_positive_int(
+      review,
+      "acceptance_verify_budget_s",
+      "review.acceptance_verify_budget_s"
+    )
+    |> validate_verify_timeout(Map.get(review, "acceptance_verify_timeout_s"))
+  end
+
+  defp validate_verify_timeout(changeset, nil), do: changeset
+
+  defp validate_verify_timeout(changeset, value) do
+    case Integer.parse(to_string(value)) do
+      {n, ""} when n in 1..600 ->
+        changeset
+
+      _ ->
+        Changeset.add_error(changeset,
+          field: :config,
+          message: "review.acceptance_verify_timeout_s must be 1..600; got: #{inspect(value)}"
+        )
+    end
+  end
 
   defp validate_review_repos(changeset, %{} = repos) do
     Enum.reduce(repos, changeset, fn

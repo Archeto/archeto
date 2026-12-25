@@ -76,6 +76,54 @@ defmodule Archeto.Worker.ReviewVerification do
       not Regex.match?(@other_gap_reason, reason)
   end
 
+  # What names the acceptance commands, or that they already ran.
+  @checks_reason ~r/\b(acceptance checks?|check commands?|the checks|already (been )?ran|already run)\b/i
+
+  # Another gap beside the commands. Words like "checks" and "criteria" name the
+  # commands themselves, so they are stripped before this is asked.
+  @other_checks_gap ~r/\b(suite|build|compil\w*|dialyzer|credo|lint\w*|format\w*|precommit|sobelow|audit|migrat\w*|could ?n[o']?t|unable|cannot|can't|unverified|not verified|did ?n[o']?t (verify|read|check|review|open)|abandon\w*|timed[ -]?out|time[ -]?out|finding|criteri\w*|diff|file|line|behaviou?r)\b/i
+
+  @doc """
+  Whether EVERY `VERIFICATION: PARTIAL` disclosure in `findings` is only about
+  not repeating the acceptance check `commands` that already ran at the reviewed
+  head (bd-mag0uy) — the same leniency `partial_only_full_suite?/1` gives a
+  reviewer that relies on green CI, and as narrow: the reason must name the
+  checks (or quote one of the commands) and nothing else left unconfirmed. A
+  reason that quotes one of the `not_run` commands is a gap.
+  """
+  @spec partial_only_checks_rerun?(String.t() | nil, [String.t()], [String.t()]) :: boolean()
+  def partial_only_checks_rerun?(findings, commands, not_run \\ [])
+
+  def partial_only_checks_rerun?(findings, [_ | _] = commands, not_run)
+      when is_binary(findings) do
+    # Longest first, so a command that contains another is matched whole.
+    quotable =
+      Enum.map(commands, &{&1, true}) ++ Enum.map(not_run -- commands, &{&1, false})
+
+    quotable = Enum.sort_by(quotable, fn {command, _ran?} -> -byte_size(command) end)
+
+    case Regex.scan(@partial_line, findings) do
+      [] -> false
+      lines -> Enum.all?(lines, fn [_, reason] -> checks_only_reason?(reason, quotable) end)
+    end
+  end
+
+  def partial_only_checks_rerun?(_findings, _commands, _not_run), do: false
+
+  defp checks_only_reason?(reason, quotable) do
+    {rest, quoted} =
+      Enum.reduce(quotable, {reason, []}, fn {command, ran?}, {rest, quoted} ->
+        if String.contains?(rest, command),
+          do: {String.replace(rest, command, " "), [ran? | quoted]},
+          else: {rest, quoted}
+      end)
+
+    names_checks? = quoted != [] or Regex.match?(@checks_reason, rest)
+
+    rest = String.replace(rest, ~r/\bacceptance (checks?|criteria commands?)\b/i, " ")
+    names_checks? and Enum.all?(quoted) and not Regex.match?(@other_checks_gap, rest)
+  end
+
   @doc """
   Whether the findings text carries a per-criterion CRITERIA breakdown at all —
   i.e. at least one `- [MET] / [NOT MET] / [N/A] / [DEFERRED]` line. Distinguishes "the

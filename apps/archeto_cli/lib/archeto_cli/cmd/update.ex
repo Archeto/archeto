@@ -58,6 +58,8 @@ defmodule ArchetoCli.Cmd.Update do
                       [--permission P] [--remove-permission P]
                       [--ref-repo <repo>@<ref> ... | --clear-ref-repos]
                       [--story-context <repo>:<ref>:<path> | --clear-story-context]
+                      [--acceptance-checks <path> | --clear-acceptance-checks]
+                      [--[no-]acceptance-append-only]
                       [--resume-review] [--json]
 
   Every flag maps one-to-one onto a field MCP `ticket_update` and
@@ -142,6 +144,12 @@ defmodule ArchetoCli.Cmd.Update do
   the default branch) and a folder below the repo root, outside `.git`, `.github`
   and `.gitlab`. `--clear-story-context` removes it. Coordinator/operator only.
 
+  `--acceptance-checks <path>` (bd-mag0uy) sets the repo-relative JSON file of
+  command-verified acceptance items the ReviewGate runs, and
+  `--[no-]acceptance-append-only` whether the branch may change or remove them.
+  `--clear-acceptance-checks` drops the file and the ticket's own items.
+  Coordinator/operator only.
+
   `--resume-review` clears a ReviewPatrol engagement's per-engagement circuit
   breaker (bd-1atwts), letting the engagement post again after a coordinator
   has adjudicated a review loop. It calls the typed
@@ -183,6 +191,7 @@ defmodule ArchetoCli.Cmd.Update do
   alias ArchetoCli.Cmd.Update.{Formatter, Git}
 
   alias ArchetoCli.{
+    AcceptanceChecksFlags,
     PermissionFlags,
     ProviderConstraintFlags,
     ReferenceRepoFlags,
@@ -231,7 +240,8 @@ defmodule ArchetoCli.Cmd.Update do
                        AcceptanceFlags.switches() ++
                        ProviderConstraintFlags.switches() ++
                        PermissionFlags.switches() ++
-                       ReferenceRepoFlags.switches() ++ StoryContextFlags.switches()
+                       ReferenceRepoFlags.switches() ++
+                       StoryContextFlags.switches() ++ AcceptanceChecksFlags.switches()
 
   @doc "Every edit switch `arb ticket update` takes (read by the field-exposure guard test)."
   @spec edit_switches() :: keyword()
@@ -439,6 +449,7 @@ defmodule ArchetoCli.Cmd.Update do
       |> Map.merge(PermissionFlags.update_payload(opts))
       |> Map.merge(ReferenceRepoFlags.payload(opts))
       |> Map.merge(StoryContextFlags.payload(opts))
+      |> Map.merge(AcceptanceChecksFlags.payload(opts))
 
     resume? = opts[:resume_review] == true
 

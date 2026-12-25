@@ -28,6 +28,38 @@ defmodule Archeto.Worker.PromptBuilderTest do
     )
   end
 
+  describe "acceptance checks (bd-mag0uy)" do
+    test "the work prompt lists the commands the ReviewGate will run and the checks file" do
+      prompt =
+        PromptBuilder.prompt_for(
+          task(%{
+            acceptance: nil,
+            acceptance_checks: [
+              %{
+                "id" => "c1",
+                "text" => "empty input is refused",
+                "verify" => %{"command" => "mix test test/parser_test.exs", "cwd" => "apps/a"}
+              },
+              %{"id" => "c2", "text" => "the error reads well", "verify" => nil}
+            ],
+            acceptance_checks_path: "checks/bd-golden1.json",
+            acceptance_append_only: true
+          })
+        )
+
+      assert prompt =~ "Acceptance checks"
+      assert prompt =~ "c1: empty input is refused"
+      assert prompt =~ "`mix test test/parser_test.exs` (in `apps/a`)"
+      assert prompt =~ "c2: the error reads well"
+      assert prompt =~ "checks/bd-golden1.json"
+      assert prompt =~ "append-only"
+    end
+
+    test "a ticket without checks gets the prompt it got before" do
+      refute PromptBuilder.prompt_for(task(%{})) =~ "Acceptance checks"
+    end
+  end
+
   describe "UI SCREENSHOTS block" do
     defp ws(block),
       do: %{config: %{"worker" => %{"repos" => %{"o/r" => %{"screenshots" => block}}}}}

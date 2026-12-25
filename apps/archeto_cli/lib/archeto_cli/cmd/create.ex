@@ -11,6 +11,7 @@ defmodule ArchetoCli.Cmd.Create do
                               [--require-provider P | --exclude-provider P] [--permission P]
                               [--ref-repo <repo>@<ref> ...]
                               [--story-context <repo>:<ref>:<path>]
+                              [--acceptance-checks <path>] [--[no-]acceptance-append-only]
                               [--force] [--ticket-only|--no-task|--unclaimed] [--local-only] [--json]`
 
   `archeto ticket create --from-file <batch.json|batch.yaml|-> [--promote] [--force] [--json]`
@@ -26,6 +27,12 @@ defmodule ArchetoCli.Cmd.Create do
   folder on a story branch. The epic's children mount it read-only and read it
   first, and each child that lands raises a "story context update due" item on
   the epic (`archeto ticket story-updated <epic>` handles it).
+
+  `--acceptance-checks <path>` (bd-mag0uy) names a repo-relative JSON file of
+  command-verified acceptance items, which the ReviewGate runs at the head under
+  review; `--acceptance-append-only` lets the branch add items to it but not change
+  or remove them. The workspace must require review. (`--acceptance-file` is
+  something else: the markdown criteria, read from a local file.)
 
   ## ACCEPTANCE vs DEPLOYMENT_NOTES, and `--type`
 
@@ -249,6 +256,7 @@ defmodule ArchetoCli.Cmd.Create do
   """
 
   alias ArchetoCli.{
+    AcceptanceChecksFlags,
     AcceptanceFlags,
     ArgParser,
     BatchFile,
@@ -303,7 +311,8 @@ defmodule ArchetoCli.Cmd.Create do
                   AcceptanceFlags.switches() ++
                   ProviderConstraintFlags.switches() ++
                   PermissionFlags.switches() ++
-                  ReferenceRepoFlags.create_switches() ++ StoryContextFlags.create_switches()
+                  ReferenceRepoFlags.create_switches() ++
+                  StoryContextFlags.create_switches() ++ AcceptanceChecksFlags.create_switches()
 
   @doc "Every switch `arb ticket create` accepts (what `--help` must document, and read by the field-exposure guard test)."
   @spec switches() :: keyword()
@@ -447,6 +456,8 @@ defmodule ArchetoCli.Cmd.Create do
         {"--tracker-context-ref", opts[:tracker_context_ref]},
         {"--acceptance", opts[:acceptance]},
         {"--acceptance-file", opts[:acceptance_file]},
+        {"--acceptance-checks", opts[:acceptance_checks]},
+        {"--acceptance-append-only", opts[:acceptance_append_only]},
         {"--notes", opts[:notes]},
         {"--qa-notes", opts[:qa_notes]},
         {"--deployment-notes", opts[:deployment_notes]},
@@ -486,6 +497,7 @@ defmodule ArchetoCli.Cmd.Create do
     constraint = ProviderConstraintFlags.payload(opts)
     references = ReferenceRepoFlags.payload(opts)
     story = StoryContextFlags.payload(opts)
+    checks = AcceptanceChecksFlags.payload(opts)
     acceptance = AcceptanceFlags.resolve!(opts)
     workspace_id = Workspace.id_or_halt()
     force? = opts[:force] == true
@@ -523,6 +535,7 @@ defmodule ArchetoCli.Cmd.Create do
       |> Map.merge(PermissionFlags.create_payload(opts))
       |> Map.merge(references)
       |> Map.merge(story)
+      |> Map.merge(checks)
 
     if opts[:labels] && mode == :text do
       IO.puts(

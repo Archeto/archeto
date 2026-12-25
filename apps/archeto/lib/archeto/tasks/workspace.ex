@@ -665,6 +665,47 @@ defmodule Archeto.Tasks.Workspace do
     end
   end
 
+  @typedoc "How the ReviewGate runs acceptance check commands (bd-mag0uy)."
+  @type acceptance_check_config :: %{
+          verify_timeout_s: pos_integer(),
+          verify_budget_s: pos_integer(),
+          append_only: boolean(),
+          trust_branch_commands: boolean(),
+          short_circuit: boolean()
+        }
+
+  @doc """
+  The `config["review"]` keys of the command-verified acceptance checks, with
+  their defaults (`Archeto.Tasks.Workspace.ConfigSchema`).
+  """
+  @spec acceptance_check_config(t() | map() | nil) :: acceptance_check_config()
+  def acceptance_check_config(workspace) do
+    review =
+      case workspace do
+        %{config: %{"review" => %{} = review}} -> review
+        _ -> %{}
+      end
+
+    %{
+      verify_timeout_s: review_int(review["acceptance_verify_timeout_s"], 120),
+      verify_budget_s: review_int(review["acceptance_verify_budget_s"], 900),
+      append_only: review["acceptance_append_only"] in [true, "true"],
+      trust_branch_commands: review["trust_branch_verify_commands"] in [true, "true"],
+      short_circuit: review["short_circuit_failed_verify"] not in [false, "false"]
+    }
+  end
+
+  defp review_int(value, _default) when is_integer(value) and value > 0, do: value
+
+  defp review_int(value, default) when is_binary(value) do
+    case Integer.parse(value) do
+      {n, ""} when n > 0 -> n
+      _ -> default
+    end
+  end
+
+  defp review_int(_, default), do: default
+
   @doc """
   Whether the Watchdog should watch CI pipeline status alongside MR state, from
   `config["merge"]["watch_pipeline"]`.
