@@ -23,6 +23,7 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
   @safe_default_categories ~w(no_destructive_fs no_force_push no_secret_reads no_outside_writes no_pr_create no_async_wait no_public_upload no_gh_publish no_ci_watch)
   @review_automation_modes ~w(auto report_only propose flag notify off never disabled)
   @quota_modes ~w(throttle continue)
+  @profile_names ~w(elixir generic)
 
   # Every top-level key the reference below documents, plus the ones other
   # subsystems own (skills, refine, coordinator, coordinator_notifications, the deprecated
@@ -86,6 +87,8 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
   def review_automation_modes, do: @review_automation_modes
   @doc false
   def quota_modes, do: @quota_modes
+  @doc false
+  def profile_names, do: @profile_names
 
   @doc """
   The reference as a machine-readable map: the rendered `text` plus the enum
@@ -106,7 +109,8 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
         sandbox_families: @sandbox_families,
         safe_default_categories: @safe_default_categories,
         review_automation_modes: @review_automation_modes,
-        quota_modes: @quota_modes
+        quota_modes: @quota_modes,
+        profile_names: @profile_names
       }
     }
   end
@@ -892,8 +896,21 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                       prepush_check_timeout_seconds, prepush_check_on_timeout,
                       pre_push_checks, pre_push_budget_seconds,
                       pre_push_max_attempts, visual_baselines, screenshots, preview, max_concurrent,
-                      ci_backpressure, test_services},
+                      ci_backpressure, test_services, profile},
                       deep-merged over the workspace-level value (per-repo wins)
+                      profile (per repo only: worker.repos.<repo>.profile) is
+                      the repo's toolchain profile: one of
+                      #{Enum.join(@profile_names, ", ")}, or a custom object that
+                      extends one:
+                        {"extends": "generic", "lockfiles": ["go.sum"],
+                         "deps_seed_script": "go mod download"}
+                      Custom keys: extends (required), pin_files, lockfiles,
+                      artifact_dirs (lists of repo-relative paths, each REPLACING
+                      the base's) and deps_seed_script (non-empty string).
+                      Unset: detected from the root of the default branch
+                      (mix.exs -> elixir, otherwise generic). Declaring one
+                      changes no behaviour yet: the image, deps cache and
+                      worktree seeding treat every repo as before.
                       max_concurrent (per repo only) is a positive integer, unset
                       by default: the most implementer runs (the implementer,
                       a fix round, a CI fix pass, a conflict pass; never a
