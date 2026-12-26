@@ -91,7 +91,9 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   defp marker_spec(_spec, _login), do: nil
 
   defp marker_reason(spec, problem, status) do
-    path = Tenant.path(spec.config, spec.entry, get_in(spec.config.fixture_check, ~w(marker path)))
+    path =
+      Tenant.path(spec.config, spec.entry, get_in(spec.config.fixture_check, ~w(marker path)))
+
     prefix = "fixture_check: GET #{path} after login"
 
     case problem do
