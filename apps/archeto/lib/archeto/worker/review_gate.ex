@@ -4724,8 +4724,8 @@ defmodule Archeto.Worker.ReviewGate do
   defp pass_exited(_status, %{phase: :revising, prepush_waiting?: true} = state),
     do: {:noreply, state}
 
-  defp pass_exited(_status, %{phase: :revising} = state),
-    do: state |> clear_pass() |> settle_revise()
+  defp pass_exited(status, %{phase: :revising} = state),
+    do: state |> clear_pass() |> Map.put(:pass_exit_status, status) |> settle_revise()
 
   defp pass_exited(_status, state), do: {:noreply, state}
 
@@ -4756,11 +4756,74 @@ defmodule Archeto.Worker.ReviewGate do
     end
   end
 
+  # bd-93ff21: an implementer that died before doing any work has declined nothing.
+  # Reading its unchanged HEAD as "the fix round produced no changes" hid the real
+  # cause (a missing MCP config, a bad argv) behind a claim about the agent.
   defp finish_settled_revise(state) do
+    if implementer_startup_failure?(state) do
+      stop_worker(state)
+      {:stop, :normal, park_implementer_startup_failure(state)}
+    else
+      settle_finished_revise(state)
+    end
+  end
+
+  defp settle_finished_revise(state) do
     case finish_revise(state) do
       {:done, state} -> {:stop, :normal, state}
       {:continue, state} -> {:noreply, state}
     end
+  end
+
+  # A non-zero exit that left only a startup banner (or a recognised spawn
+  # signature), with the branch exactly as the round found it.
+  defp implementer_startup_failure?(state) do
+    status = Map.get(state, :pass_exit_status)
+
+    is_integer(status) and status != 0 and
+      (reviewer_spawn_failure?(status, state.lines, classify_stop(status, state.lines)) or
+         length(output_lines(state.lines)) <= @spawn_failure_max_output_lines) and
+      untouched_worktree?(state)
+  end
+
+  defp untouched_worktree?(%{worktree_path: wt, head_sha: head})
+       when is_binary(wt) and is_binary(head) do
+    case git_out(wt, ["rev-parse", "HEAD"]) do
+      {:ok, full} -> String.starts_with?(full, head) and not uncommitted_worktree_changes?(wt)
+      _ -> false
+    end
+  end
+
+  defp untouched_worktree?(_state), do: false
+
+  defp park_implementer_startup_failure(state) do
+    status = Map.get(state, :pass_exit_status)
+
+    banner =
+      state.lines
+      |> Enum.reverse()
+      |> output_lines()
+      |> Enum.map_join(" | ", &String.trim/1)
+      |> cap(600)
+
+    detail = if banner == "", do: "no output", else: banner
+
+    message = """
+    Fix-round agent failed to start (exit #{status}, round #{state.round}): #{detail}
+
+    The implementer exited with an error before doing any work (head #{state.head_sha} is \
+    unchanged), so no fix was attempted and none was declined. Fix what stopped the agent, \
+    then re-run the review.
+
+    ## Context
+
+    #{cap(escalation_payload(state), 4_000)}
+    """
+
+    state =
+      record_thread(state, :system, "Round #{state.round} revise failed to start", detail)
+
+    finish(state, {:parked, :implementer_unstartable, String.trim(message)})
   end
 
   @impl true
@@ -9987,8 +10050,9 @@ defmodule Archeto.Worker.ReviewGate do
   def implementer_mcp_opts(state, :implementer, adapter, claims) do
     case load_issue(state.task_id) do
       %Issue{} = task ->
-        Dispatch.inject_mcp_config(task, state.worktree_path,
+        Dispatch.prepare_run_files(task, state.worktree_path,
           repo: Map.get(state, :repo),
+          node: state |> node_opts(:implementer) |> Keyword.get(:node),
           agent_adapter: adapter,
           # bd-ld8qde (G14): the permissions the projection granted this spawn.
           permissions: claims
