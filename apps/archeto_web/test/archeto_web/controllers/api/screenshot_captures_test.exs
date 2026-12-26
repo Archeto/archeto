@@ -38,10 +38,7 @@ defmodule ArchetoWeb.Api.ScreenshotCapturesTest do
     })
 
     {:ok,
-     conn: put_req_header(conn, "accept", "application/json"),
-     ws: ws,
-     other: other,
-     task: task}
+     conn: put_req_header(conn, "accept", "application/json"), ws: ws, other: other, task: task}
   end
 
   defp repo_config, do: %{"repo_paths" => %{"org/a" => "/nonexistent/a"}}
