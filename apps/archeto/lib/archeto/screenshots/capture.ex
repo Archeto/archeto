@@ -87,6 +87,7 @@ defmodule Archeto.Screenshots.Capture do
   alias Archeto.Screenshots.Config
   alias Archeto.Screenshots.Plan
   alias Archeto.Screenshots.PlanCheck
+  alias Archeto.Screenshots.Tenant
   alias Archeto.Worker.ReleaseEnv
 
   @type side ::
@@ -897,10 +898,14 @@ defmodule Archeto.Screenshots.Capture do
       ctx: st.ctx
     }
 
+    # What the browser is asked for (`login.tenant_url`): the path a failure names and the host
+    # probes. The shooter gets `path` as planned and applies the tenant itself.
+    requested = Tenant.path(cfg, entry, path)
+
     try do
       st.shooter
       |> call_shooter(shot)
-      |> shot_outcome(st, spec, target, {out_file, name, role, entry, path, first?})
+      |> shot_outcome(st, spec, target, {out_file, name, role, entry, requested, first?})
     after
       File.rm_rf(scratch)
     end

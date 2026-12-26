@@ -150,4 +150,41 @@ defmodule Archeto.Screenshots.PlanTest do
       assert Enum.any?(errors, &(&1 =~ "allow_redirect"))
     end
   end
+
+  describe "tenant (bd-pewd4l)" do
+    @tenant_config %Config{
+      login: %{
+        "kind" => "none",
+        "tenants" => ["sweep-demo-clinic", "harbor"],
+        "default_tenant" => "harbor",
+        "tenant_url" => "/c/{{tenant}}{{path}}"
+      }
+    }
+
+    defp parse_tenant(extra, config \\ @tenant_config) do
+      shot = Map.merge(%{"id" => "ward", "path" => "/ward"}, extra)
+      Plan.parse(json(%{"version" => 1, "shots" => [shot]}), config)
+    end
+
+    test "a configured tenant is carried on the entry; none set stays nil" do
+      assert {:ok, %{shots: [%{tenant: "sweep-demo-clinic"}]}} =
+               parse_tenant(%{"tenant" => "sweep-demo-clinic"})
+
+      assert {:ok, %{shots: [%{tenant: nil}]}} = parse_tenant(%{})
+    end
+
+    test "an unknown tenant is an invalid plan naming the configured ones" do
+      assert {:error, {:invalid, [msg]}} = parse_tenant(%{"tenant" => "nope"})
+      assert msg =~ "shots[0].tenant"
+      assert msg =~ "nope"
+      assert msg =~ "harbor, sweep-demo-clinic"
+
+      assert {:error, {:invalid, [_]}} = parse_tenant(%{"tenant" => 7})
+    end
+
+    test "a tenant with no login.tenants configured is an invalid plan" do
+      assert {:error, {:invalid, [msg]}} = parse_tenant(%{"tenant" => "harbor"}, @config)
+      assert msg =~ "login.tenants"
+    end
+  end
 end

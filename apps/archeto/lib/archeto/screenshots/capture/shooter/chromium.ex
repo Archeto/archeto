@@ -34,8 +34,9 @@ defmodule Archeto.Screenshots.Capture.Shooter.Chromium do
       page (the host's loopback, other hosts, the host's files) is out of reach because of the
       capture sandbox, not Chromium's.
 
-  This shooter only does what a command line can: a route, a viewport, a colour scheme and a theme
-  `query`. A shot that needs steps, `wait_for`, a `target` element, `full_page`, `hide`, a login or
+  This shooter only does what a command line can: a route, a viewport, a colour scheme, a theme
+  `query` and a `login.tenant_url` with `{{path}}` (the rewritten route). A shot that needs steps,
+  `wait_for`, a `target` element, `full_page`, `hide`, a login, a `tenant_url` visit or
   a theme `local_storage` returns `{:error, {:shot, reason}}` naming what it cannot do rather than a
   picture that quietly lacks it. Those go to `Shooter.Cdp` (the design's N1); `Shooter.Auto`, the
   capture step's default, sends each shot to whichever can do it, using `unsupported/1`.
@@ -51,6 +52,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.Chromium do
 
   alias Archeto.Screenshots.Capture.Safety
   alias Archeto.Screenshots.Capture.Sandbox
+  alias Archeto.Screenshots.Tenant
   alias Archeto.Worker.ReleaseEnv
 
   @impl true
@@ -86,6 +88,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.Chromium do
       {entry.full_page, "full_page"},
       {entry.hide != [], "hide"},
       {entry.as != nil or config.login["kind"] not in [nil, "none"], "login"},
+      {Tenant.visit_path(config, entry, "/") != nil, "a login.tenant_url visit"},
       {map_size(Map.get(theme, "local_storage") || %{}) > 0, "the theme's local_storage"}
     ]
     |> Enum.filter(&elem(&1, 0))
@@ -161,7 +164,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.Chromium do
 
   defp url(spec) do
     query = Map.get(spec.theme, "query") || %{}
-    base = spec.base_url <> spec.path
+    base = spec.base_url <> requested_path(spec)
 
     if map_size(query) == 0 do
       base
@@ -170,6 +173,12 @@ defmodule Archeto.Screenshots.Capture.Shooter.Chromium do
       base <> sep <> URI.encode_query(query)
     end
   end
+
+  # The `login.tenant_url` form with `{{path}}` (`Archeto.Screenshots.Tenant`).
+  defp requested_path(%{config: config, entry: entry, path: path}),
+    do: Tenant.path(config, entry, path)
+
+  defp requested_path(%{path: path}), do: path
 
   defp check_status(url, reach) do
     opts = [retry: false, receive_timeout: 10_000, request_timeout: 20_000, into: &status_only/2]

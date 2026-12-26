@@ -11,6 +11,8 @@ defmodule Archeto.Test.CdpFixtureApp do
       with; `#open` reveals `#panel`; `#stamp` carries a time-dependent value to hide.
     * `GET /reports` shows `#picker` (\"Select an Organization\") until `GET /switch-tenant/:id?return_to=`
       set the tenant cookie; then it shows `#reports`.
+    * `GET /c/:slug/{reports,patients,home,moved}` is path-based tenancy (`moved` redirects to
+      `home`); `GET /open-switch/:id` and `GET /open-reports` are the same switch with no login.
     * `GET /tall` is a page of 3000 px. `GET /boom` answers 500. `GET /expired` bounces to
       `/login` even with the cookie (a session that does not hold). `GET /outside` tries to load
       an image from a non-loopback host.
@@ -152,6 +154,31 @@ defmodule Archeto.Test.CdpFixtureApp do
 
       true ->
         html(conn, ~s(<h1 id="picker">Select an Organization</h1>))
+    end
+  end
+
+  # Path-based tenancy (`/c/<slug>/...`), behind the same login.
+  get "/c/:slug/:page" do
+    cond do
+      not logged_in?(conn) -> redirect(conn, "/login")
+      page == "reports" -> html(conn, ~s(<h1 id="reports">Reports for #{slug}</h1>))
+      page == "patients" -> html(conn, ~s(<p>Jordan Ellis of #{slug}</p>))
+      page == "home" -> html(conn, ~s(<h1>Home of #{slug}</h1>))
+      page == "moved" -> redirect(conn, "/c/#{slug}/home")
+      true -> send_resp(conn, 404, "nope")
+    end
+  end
+
+  # A tenant switch and its page with no login at all.
+  get "/open-switch/:id" do
+    to = Map.get(fetch_query_params(conn).query_params, "return_to", "/open-reports")
+    conn |> put_resp_cookie("tenant", id) |> redirect(to)
+  end
+
+  get "/open-reports" do
+    case fetch_cookies(conn).req_cookies["tenant"] do
+      nil -> html(conn, ~s(<h1 id="picker">Select an Organization</h1>))
+      tenant -> html(conn, ~s(<h1 id="reports">Reports for #{tenant}</h1>))
     end
   end
 

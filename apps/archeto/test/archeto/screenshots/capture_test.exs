@@ -212,6 +212,27 @@ defmodule Archeto.Screenshots.CaptureTest do
     end
   end
 
+  describe "a tenant-rewritten shot (bd-pewd4l)" do
+    @tenant_config %{
+      @config
+      | login: %{
+          "kind" => "none",
+          "tenants" => ["harbor"],
+          "default_tenant" => "harbor",
+          "tenant_url" => "/c/{{tenant}}{{path}}"
+        }
+    }
+
+    test "a route error names the path that was requested", %{tmp_dir: dir} do
+      plan = write_plan!(dir, [%{"id" => "ward", "path" => "/ward"}])
+      routes = %{"before" => %{"/ward" => 500}, "after" => %{"/ward" => 500}}
+
+      assert {:error, failure} = run(dir, plan, %{routes: routes}, config: @tenant_config)
+      assert failure.code == :route_error
+      assert failure.message =~ "GET /c/harbor/ward answered 500"
+    end
+  end
+
   test "before_path is the path used at the base commit", %{tmp_dir: dir} do
     plan = write_plan!(dir, [%{"id" => "moved", "path" => "/p", "before_path" => "/patient"}])
     routes = %{"before" => %{"/patient" => 200}, "after" => %{"/p" => 200}}

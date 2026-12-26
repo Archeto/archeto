@@ -21,6 +21,13 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   the reason; the sign-in page is never shot as a result. The shot's own route landing back on the
   sign-in page fails the same way. `login.kind` `"cmd"` is not supported here.
 
+  ## Tenant
+
+  `login.tenant_url` (`Archeto.Screenshots.Tenant`): with `{{path}}`, the spec's paths (shot,
+  `goto` steps, fixture marker) are already the tenant's; without it, the spec carries
+  `tenant_path`, which the runner visits once after the login (and `post_login_path`) and
+  before the marker and the shot.
+
   ## Isolation and determinism
 
   Node and Chromium never run on the host as themselves. The runner is started through the capture
@@ -52,6 +59,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
 
   alias Archeto.Screenshots.Capture.Shooter.Chromium
   alias Archeto.Screenshots.Config
+  alias Archeto.Screenshots.Tenant
   alias Archeto.Worker.ReleaseEnv
 
   @fixed_time "2026-01-01T12:00:00Z"
@@ -73,10 +81,10 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   # it after `login` and `login.post_login_path` and before the shot's own navigation, in the same
   # browser context, and answers with a problem *code*; the reason is worded below, from the
   # configured path and the status alone, so no page content can reach it.
-  defp marker_spec(%{config: %Config{} = config}, login) when is_map(login) do
+  defp marker_spec(%{config: %Config{} = config, entry: entry}, login) when is_map(login) do
     with true <- Config.marker_in_session?(config),
          %{"path" => path, "contains" => needle} <- config.fixture_check["marker"] do
-      %{"path" => path, "contains" => needle}
+      %{"path" => Tenant.path(config, entry, path), "contains" => needle}
     else
       _ -> nil
     end
@@ -85,7 +93,9 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   defp marker_spec(_spec, _login), do: nil
 
   defp marker_reason(spec, problem, status) do
-    path = get_in(spec.config.fixture_check, ["marker", "path"])
+    path =
+      Tenant.path(spec.config, spec.entry, get_in(spec.config.fixture_check, ~w(marker path)))
+
     prefix = "fixture_check: GET #{path} after login"
 
     case problem do
@@ -147,7 +157,8 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
     %{
       "chrome" => chrome,
       "base_url" => spec.base_url,
-      "path" => spec.path,
+      "path" => Tenant.path(spec.config, entry, spec.path),
+      "tenant_path" => Tenant.visit_path(spec.config, entry, spec.path),
       "out_file" => spec.out_file,
       "text_file" => Map.get(spec, :text_file),
       "timeout_ms" => spec.timeout_s * 1000,
@@ -155,7 +166,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
       "viewport" => spec.viewport,
       "theme" => Map.take(spec.theme, ~w(color_scheme local_storage query)),
       "shot" => %{
-        "steps" => entry.steps,
+        "steps" => Tenant.steps(spec.config, entry),
         "wait_for" => entry.wait_for,
         "target" => entry.target,
         "full_page" => entry.full_page,
@@ -202,7 +213,8 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   # satisfy refuses the shot rather than opening a half-filled path.
   defp post_login_path(%{"post_login_path" => template}, name, creds, spec)
        when is_binary(template) do
-    vars = creds |> Map.drop(["username", "password"]) |> Map.put("return_to", spec.path)
+    return_to = Tenant.path(spec.config, spec.entry, spec.path)
+    vars = creds |> Map.drop(["username", "password"]) |> Map.put("return_to", return_to)
 
     Regex.scan(~r/\{\{\s*([^}]*?)\s*\}\}/, template)
     |> Enum.reduce_while({:ok, template}, fn [whole, ref], {:ok, acc} ->

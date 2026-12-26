@@ -596,6 +596,10 @@ pod:       for role in [before(base), after(head)]:
     shot the booter re-probes readiness (`Booter.ready/2`); a dead app fails the capture as
     `:app_not_ready`, distinct from `:shot_failed`, and every failure for a side carries the tail
     of the app's server output as `server_log` in `capture.json`.
+  * **Per-shot tenant (bd-pewd4l).** A shot's `tenant` (else `login.default_tenant`, allowlisted
+    by `login.tenants`) is applied through `login.tenant_url` (`Screenshots.Tenant`): with
+    `{{path}}` it rewrites the shot path, `goto` steps and the in-session marker path; without
+    it the runner visits it once, so the order is login, tenant, fixture marker, shot.
   * **Login readiness and diagnostics (bd-886p6u).** A LiveView sign-in form resets when its
     socket connects, so the runner waits for `login.ready_selector` (default, when the page has
     `[data-phx-main]`: `[data-phx-main].phx-connected`; bounded by `login.timeout_ms`) before
@@ -665,6 +669,7 @@ characters. `selector` is a Playwright selector string (CSS, `text=`, `role=`,
       "path": "/patients/1",          // required: starts with "/", no scheme/host, ≤ 300 chars, query allowed
       "before_path": "/patient/1",    // optional; same rules; the path to use at the base commit
       "as": "admin",                  // optional persona; must exist in config login.personas; default = login.default_persona
+      "tenant": "demo-clinic",        // optional; must be in config login.tenants; default = login.default_tenant (see docs/screenshots.md, "Tenants")
       "viewports": ["desktop","mobile"],  // optional, 1..4 names from config viewports; default = default_viewports
       "themes": ["light","dark"],     // optional, 1..4 names from config themes;    default = default_themes
       "steps": [                      // optional, 0..12 items, run in order, identically at base and head

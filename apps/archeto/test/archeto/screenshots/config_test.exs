@@ -332,6 +332,77 @@ defmodule Archeto.Screenshots.ConfigTest do
       assert [_] = errors(%{"login" => Map.put(form, "post_login_path", "/x/{{port}}")})
     end
 
+    @tenant_login Map.merge(@form_login, %{
+                    "tenants" => ["sweep-demo-clinic", "harbor"],
+                    "default_tenant" => "harbor",
+                    "tenant_url" => "/c/{{tenant}}{{path}}"
+                  })
+
+    defp tenant_errors(overrides),
+      do: errors(%{"login" => Map.merge(@tenant_login, overrides)})
+
+    test "login.tenant_url: both forms are valid, and resolve keeps the keys" do
+      assert tenant_errors(%{}) == []
+      assert tenant_errors(%{"tenant_url" => "{{path}}?tenant={{tenant}}"}) == []
+
+      visit = "/switch-tenant/{{tenant}}?return_to={{return_to}}"
+      assert tenant_errors(%{"tenant_url" => visit}) == []
+
+      block = Map.put(@minimal, "login", @tenant_login)
+      workspace = ws(%{"repos" => %{"app" => %{"screenshots" => block}}})
+      assert {:ok, %{login: login}} = Config.resolve(workspace, "app")
+      assert login["tenants"] == ["sweep-demo-clinic", "harbor"]
+      assert login["tenant_url"] == "/c/{{tenant}}{{path}}"
+    end
+
+    test "a login of kind none may carry tenants too, and they are still validated" do
+      none = %{"kind" => "none", "tenants" => ["a"], "tenant_url" => "/c/{{tenant}}{{path}}"}
+      assert errors(%{"login" => none}) == []
+
+      assert [msg] = errors(%{"login" => Map.put(none, "default_tenant", "b")})
+      assert msg =~ "default_tenant"
+    end
+
+    test "login.tenants is a non-empty list of distinct slugs" do
+      for bad <- [[], "harbor", ["a/b"], ["a b"], ["../x"], [""], [7], ["a", "a"]] do
+        errors = tenant_errors(%{"tenants" => bad, "default_tenant" => nil})
+        assert Enum.any?(errors, &(&1 =~ "login.tenants")), "accepted #{inspect(bad)}"
+      end
+    end
+
+    test "login.default_tenant must be one of the tenants" do
+      assert [msg] = tenant_errors(%{"default_tenant" => "other"})
+      assert msg =~ "login.default_tenant"
+    end
+
+    test "login.tenants and login.tenant_url need each other" do
+      assert [msg] = errors(%{"login" => Map.delete(@tenant_login, "tenant_url")})
+      assert msg =~ "tenant_url"
+
+      no_tenants = Map.drop(@tenant_login, ["tenants", "default_tenant"])
+      assert [msg] = errors(%{"login" => no_tenants})
+      assert msg =~ "login.tenants"
+    end
+
+    test "login.tenant_url stays on the app, names the tenant and only known placeholders" do
+      for bad <- [
+            "http://evil.test/{{tenant}}",
+            "//evil.test/{{tenant}}",
+            "c/{{tenant}}{{path}}",
+            "/c/{{tenant}} x",
+            "/c/fixed{{path}}",
+            "/c/{{tenant}}/{{port}}",
+            "/c/{{tenant}}/{{path}}",
+            "/enter/{{tenant}}?next={{path}}",
+            "/c/{{tenant}}{{path}}{{path}}",
+            "/c/{{tenant}}#top",
+            7
+          ] do
+        errors = tenant_errors(%{"tenant_url" => bad})
+        assert Enum.any?(errors, &(&1 =~ "login.tenant_url")), "accepted #{inspect(bad)}"
+      end
+    end
+
     test "persona extra fields must be strings" do
       persona = %{"username" => "a", "password" => "b", "tenant_id" => 7}
       assert [_] = errors(%{"login" => %{@form_login | "personas" => %{"admin" => persona}}})

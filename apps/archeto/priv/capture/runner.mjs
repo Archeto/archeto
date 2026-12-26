@@ -318,19 +318,31 @@ async function doLogin(page, spec, timeoutMs) {
 
 const trimPath = (p) => (p.length > 1 ? p.replace(/\/+$/, "") : p)
 
-// A persona that belongs to several tenants lands on a picker after sign-in. The configured
-// post-login path (already rendered by the caller) selects one, e.g. a tenant switch.
-async function runPostLogin(page, spec, login, timeoutMs) {
-  if (typeof login.post_login_path !== "string" || login.post_login_path === "") return
-  const target = spec.base_url + login.post_login_path
+// The "tenant" stage, after the login. A persona that belongs to several tenants lands on a picker
+// after sign-in: the configured `login.post_login_path` (already rendered by the caller) selects
+// one. Then the shot's own tenant, for the `login.tenant_url` form without `{{path}}`
+// (`spec.tenant_path`).
+async function selectTenant(page, spec, timeoutMs) {
+  const postLogin = (spec.login || {}).post_login_path
+  if (typeof postLogin === "string" && postLogin !== "") {
+    await visitOnce(page, spec, postLogin, "login.post_login_path", timeoutMs)
+  }
+  if (spec.tenant_path) {
+    await visitOnce(page, spec, spec.tenant_path, "login.tenant_url", timeoutMs)
+  }
+}
+
+// A path opened once before the shot and not shot itself.
+async function visitOnce(page, spec, path, what, timeoutMs) {
+  const target = spec.base_url + path
   let resp
   try {
     resp = await navigate(page, target, { waitUntil: "load", timeout: timeoutMs })
   } catch (err) {
-    throw fail(`login.post_login_path ${login.post_login_path}: ${firstLine(err)}`)
+    throw fail(`${what} ${path}: ${firstLine(err)}`)
   }
   if (resp && resp.status() >= 400) {
-    // post_login_path often 302-redirects to spec.path (return_to). When spec.path is a new
+    // The path often 302-redirects to spec.path (return_to). When spec.path is a new
     // route that answers 404 at the merge-base, let the shot step record http_status 404 (:absent).
     const finalPath = trimPath(new URL(page.url()).pathname)
     const postPath = trimPath(new URL(target).pathname)
@@ -339,18 +351,19 @@ async function runPostLogin(page, spec, login, timeoutMs) {
         ? trimPath(new URL(spec.base_url + spec.path).pathname)
         : null
     if (!(resp.status() === 404 && finalPath !== postPath && finalPath === shotPath)) {
-      throw fail(`login.post_login_path ${login.post_login_path} answered ${resp.status()}`)
+      throw fail(`${what} ${path} answered ${resp.status()}`)
     }
   }
 }
 
 // ── fixture marker ───────────────────────────────────────────────────────
 
-// bd-ckriya: `fixture_check.marker` checked in THIS logged-in session, after the login and its
-// post-login path and before the shot's own navigation, so a marker path behind the login (an
-// anonymous GET only ever bounces to sign-in) can be verified. Nothing is shot if it fails. The
-// answer carries a problem CODE (`status` / `redirected` / `missing` / `failed`) and the status,
-// never the page's content or the needle: the host words the reason from the configured path.
+// bd-ckriya: `fixture_check.marker` checked in THIS logged-in session, after the login, its
+// post-login path and any tenant visit, and before the shot's own navigation, so a marker path
+// behind the login (an anonymous GET only ever bounces to sign-in) can be verified. Nothing is
+// shot if it fails. The answer carries a problem CODE (`status` / `redirected` / `missing` /
+// `failed`) and the status, never the page's content or the needle: the host words the reason from
+// the configured path.
 async function checkFixtureMarker(page, spec, timeoutMs) {
   const marker = spec.fixture_marker
   if (!marker) return
@@ -517,10 +530,9 @@ async function shoot(spec) {
     const page = await context.newPage()
     page.setDefaultNavigationTimeout(spec.timeout_ms)
 
-    if (spec.login) {
-      await inStage("login", {}, () => doLogin(page, spec, spec.timeout_ms))
-      await inStage("tenant", {}, () => runPostLogin(page, spec, spec.login, spec.timeout_ms))
-    }
+    // Order: login, tenant, fixture marker, shot.
+    if (spec.login) await inStage("login", {}, () => doLogin(page, spec, spec.timeout_ms))
+    await inStage("tenant", {}, () => selectTenant(page, spec, spec.timeout_ms))
     await inStage("marker", {}, () => checkFixtureMarker(page, spec, spec.timeout_ms))
 
     await inStage("navigate", {}, async () => {
