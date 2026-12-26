@@ -5226,14 +5226,7 @@ defmodule Archeto.Worker.Dispatch do
             # (review / task-type dispatch) — skills only ever land in an
             # isolated tree.
             skills_provider = resolve_mcp_provider(task, opts)
-            resolved_skills = resolve_skills(task, worktree_path, opts)
-
-            _ =
-              Archeto.Skills.Materializer.materialize(
-                worktree_path,
-                resolved_skills,
-                skills_provider
-              )
+            resolved_skills = materialize_skills(task, worktree_path, opts)
 
             skills_materialized? = skills_discoverable?(skills_provider, opts)
 
@@ -6476,6 +6469,38 @@ defmodule Archeto.Worker.Dispatch do
   def inject_mcp_config(%Issue{} = task, worktree_path, opts) do
     token = mint_worker_token(task, opts)
     mcp_config_opts(task, worktree_path, opts, token) ++ arb_token_opts(token)
+  end
+
+  @doc """
+  Regenerate the gitignored per-run files of an existing worktree before an agent
+  is launched into it (bd-93ff21): the MCP config (`inject_mcp_config/3`), the
+  skills and the ticket's attachments under `.arbiter/`. A `git clean -x` or a
+  fresh checkout during an earlier pass removes all of them, so every in-place
+  spawn (ReviewGate fix round, conflict pass, CI fix pass) goes through here, as
+  `resume/2` does in its own spawn path.
+
+  Returns `inject_mcp_config/3`'s options. `opts` additionally honours `:node`
+  and `:materialize_attachments` (`Archeto.Attachments.Materializer.enabled?/1`).
+  """
+  @spec prepare_run_files(Issue.t(), Path.t() | nil, keyword()) :: keyword()
+  def prepare_run_files(%Issue{} = task, worktree_path, opts) do
+    mcp_opts = inject_mcp_config(task, worktree_path, opts)
+    _ = materialize_skills(task, worktree_path, opts)
+    _ = attachments_context(task, worktree_path, opts)
+    mcp_opts
+  end
+
+  defp materialize_skills(%Issue{} = task, worktree_path, opts) do
+    resolved = resolve_skills(task, worktree_path, opts)
+
+    _ =
+      Archeto.Skills.Materializer.materialize(
+        worktree_path,
+        resolved,
+        resolve_mcp_provider(task, opts)
+      )
+
+    resolved
   end
 
   defp arb_token_opts(nil), do: []

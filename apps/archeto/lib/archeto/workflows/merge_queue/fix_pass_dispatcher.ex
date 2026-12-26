@@ -677,7 +677,8 @@ defmodule Archeto.Workflows.MergeQueue.FixPassDispatcher do
           projection = spawn_projection(context, provider)
 
           mcp_opts =
-            Dispatch.inject_mcp_config(context.task, worktree_path,
+            Dispatch.prepare_run_files(context.task, worktree_path,
+              node: node,
               repo: context.repo,
               agent_type: provider,
               permissions: projection.claims

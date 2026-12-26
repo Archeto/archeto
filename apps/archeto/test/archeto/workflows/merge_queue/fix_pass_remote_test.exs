@@ -152,6 +152,52 @@ defmodule Archeto.Workflows.MergeQueue.FixPassRemoteTest do
     end
   end
 
+  # bd-93ff21: an in-place pass restores the gitignored per-run files its checkout
+  # lacks before the agent is launched.
+  test "a fix pass's checkout has its MCP config and attachments when the agent starts", ctx do
+    put_app_env(
+      :archeto,
+      Archeto.MCP,
+      Keyword.put(Application.get_env(:archeto, Archeto.MCP, []), :inject_config, true)
+    )
+
+    put_app_env(
+      :archeto,
+      :attachments,
+      Keyword.merge(Application.get_env(:archeto, :attachments, []),
+        materialize: true,
+        root: Path.join(ctx.tmp, "attachments")
+      )
+    )
+
+    {:ok, _} =
+      Archeto.Attachments.create(ctx.issue, %{data: "spec\n", filename: "spec.txt"},
+        source: "worker"
+      )
+
+    test = self()
+
+    session_start = fn opts ->
+      worktree = Keyword.fetch!(opts, :worktree_path)
+
+      send(test, {
+        :run_files,
+        File.read(Path.join(worktree, ".mcp.json")),
+        File.read(Path.join(worktree, ".arbiter/attachments/spec.txt"))
+      })
+
+      {:ok, make_ref()}
+    end
+
+    pass!(ctx,
+      nodes: [node_row(live: 2, max: 2)],
+      extra: %{start_claude: true, claude_command: ["true"], session_start: session_start}
+    )
+
+    assert_received {:run_files, {:ok, mcp}, {:ok, "spec\n"}}
+    assert %{"mcpServers" => %{"archeto" => _}} = Jason.decode!(mcp)
+  end
+
   # bd-614852: the prompt a cluster-placed pass is spawned with depends on the node.
   describe "a dialyzer failure's briefing" do
     defp spawned_prompt(ctx, caps) do
