@@ -308,6 +308,63 @@ defmodule Archeto.Worker.ReviewGateScreenshotsTest do
       assert Alerts.active(kind: :screenshot_capture_failed) == []
     end
 
+    # bd-vfpug2: a set that lost one shot is still delivered to the reviewer; the lost shot is
+    # said on the ticket and alerted, without claiming there are no screenshots at all.
+    test "a set that lost a shot reaches the reviewer, and the loss is said and alerted", ctx do
+      failure =
+        Failure.new(:shot_failed, "two: login did not succeed (at the head)",
+          role: "after",
+          shot: "two",
+          stage: "login"
+        )
+
+      rig = rig(ctx, new_ws(@screenshots), "feature/shots-partial")
+      gate = start_gate(rig, ctx, screenshot_capture: partial_capture(ctx, [failure]))
+
+      wait_until(fn -> passes(rig) == 1 end)
+
+      prompt = :sys.get_state(gate).current_prompt
+      assert prompt =~ "home__after.png"
+      assert prompt =~ "two: login did not succeed"
+      assert [alert] = Alerts.active(kind: :screenshot_capture_failed)
+      assert alert.detail =~ "two: login did not succeed"
+
+      assert [note] =
+               rig.task.id
+               |> Archeto.Messages.Message.thread(workspace_id: rig.ws.id)
+               |> Enum.filter(&(&1.subject =~ "UI screenshot"))
+
+      assert note.subject == "Round 1: some UI screenshots are missing (shot_failed)"
+      assert note.body =~ "two: login did not succeed"
+      stop_gate(gate)
+    end
+
+    test "a set that lost a shot to the plan's own step is sent back", ctx do
+      failure =
+        Failure.new(:step_failed, "two: step 1 (click \"#a\") failed (at the head)",
+          role: "after",
+          shot: "two",
+          stage: "step"
+        )
+
+      rig = rig(ctx, new_ws(@screenshots), "feature/shots-step")
+
+      gate =
+        start_gate(rig, ctx,
+          rounds: 2,
+          revise_command: ["sleep", "120"],
+          screenshot_capture: partial_capture(ctx, [failure])
+        )
+
+      wait_until(fn -> :sys.get_state(gate).phase == :revising end)
+
+      assert passes(rig) == 0
+      [entry | _] = :sys.get_state(gate).thread
+      assert entry.body =~ "step 1 (click \"#a\") failed"
+      assert Alerts.active(kind: :screenshot_capture_failed) == []
+      stop_gate(gate)
+    end
+
     test "a service that did not come up proceeds too", ctx do
       failure =
         Failure.new(:boot_failed, "the app failed to boot at the head (services): service pg x",
@@ -620,6 +677,33 @@ defmodule Archeto.Worker.ReviewGateScreenshotsTest do
 
   # The capture runs in a task spawned by the gate, so the test pid is stashed
   # in the closure's process dictionary-free way: via a named registration.
+  # A capture that produced one pair and lost the shots in `failures`.
+  defp partial_capture(ctx, failures) do
+    after_png = Path.join(ctx.tmp, "home__after.png")
+    File.write!(after_png, "png")
+
+    fn input, _opts ->
+      {:ok,
+       %{
+         head_sha: input.head_sha,
+         pairs: [
+           %{
+             id: "home",
+             title: "Home",
+             viewport: "desktop",
+             theme: "light",
+             label: "Home · desktop · light",
+             kind: :new,
+             before: %{status: :absent, reason: "new at this commit"},
+             after: %{status: :ok, file: after_png, name: "a.png", sha256: "y", bytes: 3}
+           }
+         ],
+         failures: failures,
+         notes: nil
+       }}
+    end
+  end
+
   defp ctx_pid, do: Process.get(:test_pid) || :persistent_term.get({__MODULE__, :pid})
 
   # ---- git rig -------------------------------------------------------------

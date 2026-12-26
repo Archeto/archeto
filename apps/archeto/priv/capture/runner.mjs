@@ -11,6 +11,9 @@
 //                                                            page's text (JSON) at spec.text_file
 //   {"ok":false,"kind":"http_status","status":404}           the route answered >= 400
 //   {"ok":false,"kind":"shot","reason":"..."}                anything else (login, a step, ...)
+//     plus, when the failure can be placed (bd-vfpug2), "stage" (login, tenant, marker,
+//     navigate, step, wait_for, capture), a step's 1-based "step" and "selector", and "matched":
+//     the bounded matched-element lines of a strict-mode error
 //   {"ok":false,"kind":"redirected","requested":"/a","final":"/b"}
 //                                                            the route landed on another path (paths only)
 //   {"ok":false,"kind":"fixture_marker","problem":"status|redirected|missing|failed"}
@@ -45,7 +48,45 @@ class ShotError extends Error {
   }
 }
 
-const fail = (message) => new ShotError("shot", message)
+// bd-vfpug2: a strict-mode violation lists what it matched on the lines after the first
+// ("    1) <td>…</td> aka …"). Those say which selector to fix, so they are kept, bounded.
+const MAX_MATCHED = 5
+const MAX_MATCHED_CHARS = 200
+
+function matchedLines(err) {
+  const [head, ...rest] = String((err && err.message) || err)
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split("\n")
+  if (!head.includes("strict mode violation")) return []
+  const found = rest.map((l) => l.trim()).filter((l) => /^\d+\) /.test(l))
+  const kept = found.slice(0, MAX_MATCHED).map((l) => l.slice(0, MAX_MATCHED_CHARS))
+  if (found.length > kept.length) kept.push(`... and ${found.length - kept.length} more`)
+  return kept
+}
+
+const matchedExtra = (err) => {
+  const matched = err ? matchedLines(err) : []
+  return matched.length > 0 ? { matched } : {}
+}
+
+const fail = (message, cause) => new ShotError("shot", message, matchedExtra(cause))
+
+// bd-vfpug2: where the shot is, so a failure can say it. The host classifies on it: a step,
+// `wait_for` or `target` that fails is the plan meeting the page; a login or a navigation is not.
+let progress = {}
+
+async function inStage(stage, detail, fn) {
+  progress = { stage, ...detail }
+  try {
+    return await fn()
+  } catch (err) {
+    if (err instanceof ShotError) {
+      err.extra = { ...progress, ...err.extra }
+      throw err
+    }
+    throw new ShotError("shot", firstLine(err), { ...progress, ...matchedExtra(err) })
+  }
+}
 
 function emit(result) {
   process.stdout.write("\n" + JSON.stringify(result) + "\n")
@@ -242,7 +283,7 @@ async function doLogin(page, spec, timeoutMs) {
     try {
       await page.locator(selector).fill(value, { timeout: STEP_TIMEOUT_MS })
     } catch (err) {
-      throw fail(`login: the ${what} field ${JSON.stringify(selector)}: ${firstLine(err)}`)
+      throw fail(`login: the ${what} field ${JSON.stringify(selector)}: ${firstLine(err)}`, err)
     }
   }
   await fillField(login.username_selector, login.username, "username")
@@ -251,7 +292,7 @@ async function doLogin(page, spec, timeoutMs) {
   try {
     await page.locator(login.submit_selector).click({ timeout: STEP_TIMEOUT_MS })
   } catch (err) {
-    throw fail(`login: the submit button ${JSON.stringify(login.submit_selector)}: ${firstLine(err)}`)
+    throw fail(`login: the submit button ${JSON.stringify(login.submit_selector)}: ${firstLine(err)}`, err)
   }
 
   try {
@@ -273,18 +314,25 @@ async function doLogin(page, spec, timeoutMs) {
         (await visibleAlert(page))
     )
   }
-
-  // A persona that belongs to several tenants lands on a picker after sign-in. The configured
-  // post-login path (already rendered by the caller) selects one.
-  if (typeof login.post_login_path === "string" && login.post_login_path !== "") {
-    await visitOnce(page, spec, login.post_login_path, "login.post_login_path", timeoutMs)
-  }
 }
 
 const trimPath = (p) => (p.length > 1 ? p.replace(/\/+$/, "") : p)
 
-// A path opened once before the shot and not shot itself: `login.post_login_path`, or the
-// `login.tenant_url` form without `{{path}}` (`spec.tenant_path`, a tenant switch).
+// The "tenant" stage, after the login. A persona that belongs to several tenants lands on a picker
+// after sign-in: the configured `login.post_login_path` (already rendered by the caller) selects
+// one. Then the shot's own tenant, for the `login.tenant_url` form without `{{path}}`
+// (`spec.tenant_path`).
+async function selectTenant(page, spec, timeoutMs) {
+  const postLogin = (spec.login || {}).post_login_path
+  if (typeof postLogin === "string" && postLogin !== "") {
+    await visitOnce(page, spec, postLogin, "login.post_login_path", timeoutMs)
+  }
+  if (spec.tenant_path) {
+    await visitOnce(page, spec, spec.tenant_path, "login.tenant_url", timeoutMs)
+  }
+}
+
+// A path opened once before the shot and not shot itself.
 async function visitOnce(page, spec, path, what, timeoutMs) {
   const target = spec.base_url + path
   let resp
@@ -483,56 +531,69 @@ async function shoot(spec) {
     page.setDefaultNavigationTimeout(spec.timeout_ms)
 
     // Order: login, tenant, fixture marker, shot.
-    if (spec.login) await doLogin(page, spec, spec.timeout_ms)
-    if (spec.tenant_path) {
-      await visitOnce(page, spec, spec.tenant_path, "login.tenant_url", spec.timeout_ms)
-    }
-    await checkFixtureMarker(page, spec, spec.timeout_ms)
+    if (spec.login) await inStage("login", {}, () => doLogin(page, spec, spec.timeout_ms))
+    await inStage("tenant", {}, () => selectTenant(page, spec, spec.timeout_ms))
+    await inStage("marker", {}, () => checkFixtureMarker(page, spec, spec.timeout_ms))
 
-    const resp = await navigate(page, withQuery(spec.base_url, spec.path, theme.query), {
-      waitUntil: "load",
-      timeout: spec.timeout_ms
-    })
-    if (resp && resp.status() >= 400) {
-      throw new ShotError("http_status", `GET ${spec.path} answered ${resp.status()}`, {
-        status: resp.status()
+    await inStage("navigate", {}, async () => {
+      const resp = await navigate(page, withQuery(spec.base_url, spec.path, theme.query), {
+        waitUntil: "load",
+        timeout: spec.timeout_ms
       })
-    }
-    assertStillLoggedIn(page, spec)
-    assertNotRedirected(page, spec)
+      if (resp && resp.status() >= 400) {
+        throw new ShotError("http_status", `GET ${spec.path} answered ${resp.status()}`, {
+          status: resp.status()
+        })
+      }
+    })
+    await inStage("login", {}, () => assertStillLoggedIn(page, spec))
+    await inStage("navigate", {}, () => assertNotRedirected(page, spec))
 
     for (const [i, step] of (shot.steps || []).entries()) {
-      try {
-        await runStep(page, spec, step, theme)
-      } catch (err) {
-        const what = step.selector ? ` ${JSON.stringify(step.selector)}` : ""
-        throw fail(`step ${i + 1} (${step.action}${what}) failed: ${firstLine(err)}`)
-      }
+      await inStage("step", { step: i + 1, selector: step.selector }, async () => {
+        try {
+          await runStep(page, spec, step, theme)
+        } catch (err) {
+          const what = step.selector ? ` ${JSON.stringify(step.selector)}` : ""
+          throw fail(`step ${i + 1} (${step.action}${what}) failed: ${firstLine(err)}`, err)
+        }
+      })
     }
-    assertStillLoggedIn(page, spec)
+    await inStage("login", {}, () => assertStillLoggedIn(page, spec))
 
     if (shot.wait_for) {
-      try {
-        await waitFor(page, shot.wait_for)
-      } catch (err) {
-        throw fail(`wait_for ${JSON.stringify(shot.wait_for.selector)} failed: ${firstLine(err)}`)
-      }
+      const { selector, text } = shot.wait_for
+      await inStage("wait_for", { selector }, async () => {
+        try {
+          await waitFor(page, shot.wait_for)
+        } catch (err) {
+          throw fail(`wait_for ${JSON.stringify(selector ?? text)} failed: ${firstLine(err)}`, err)
+        }
+      })
     }
 
     await settle(page)
-    if ((shot.steps || []).length === 0) assertNotRedirected(page, spec)
+    if ((shot.steps || []).length === 0) {
+      await inStage("navigate", {}, () => assertNotRedirected(page, spec))
+    }
     for (const selector of shot.hide || []) {
-      await page
-        .locator(selector)
-        .evaluateAll((els) => els.forEach((e) => e.style.setProperty("visibility", "hidden", "important")))
+      await inStage("capture", { selector }, () =>
+        page
+          .locator(selector)
+          .evaluateAll((els) => els.forEach((e) => e.style.setProperty("visibility", "hidden", "important")))
+      )
     }
 
-    try {
-      await writeText(page, spec)
-    } catch (err) {
-      throw fail(`reading the page text failed: ${firstLine(err)}`)
-    }
-    await capture(page, spec, shot, viewport)
+    await inStage("capture", {}, async () => {
+      try {
+        await writeText(page, spec)
+      } catch (err) {
+        throw fail(`reading the page text failed: ${firstLine(err)}`)
+      }
+    })
+    await inStage("capture", { selector: shot.target?.selector }, () =>
+      capture(page, spec, shot, viewport)
+    )
     return { ok: true, blocked }
   } finally {
     await browser.close().catch(() => {})
@@ -612,7 +673,7 @@ async function capture(page, spec, shot, viewport) {
       await page.screenshot({ ...common, ...timeout })
     }
   } catch (err) {
-    throw fail(`taking the screenshot failed: ${firstLine(err)}`)
+    throw fail(`taking the screenshot failed: ${firstLine(err)}`, err)
   }
 }
 
@@ -636,7 +697,7 @@ async function main() {
 
   // A hard stop, so a hung page can never outlive the shot's budget.
   const guard = setTimeout(() => {
-    emit({ ok: false, kind: "shot", reason: `timed out after ${spec.timeout_ms * 2} ms` })
+    emit({ ok: false, kind: "shot", reason: `timed out after ${spec.timeout_ms * 2} ms`, ...progress })
     process.exit(1)
   }, spec.timeout_ms * 2)
 

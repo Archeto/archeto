@@ -621,6 +621,21 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGateTest do
                ScreenshotGate.plan(st, workspace(block), hist(1, nil))
     end
 
+    # bd-vfpug2: a set that lost a shot is not carried forward as if it were complete.
+    test "a set with a failed shot is captured again, not reused", %{tmp_dir: tmp} do
+      r = history_repo(tmp)
+      failure = Failure.new(:shot_failed, "home: boom", role: "after")
+
+      lost = %{
+        head_sha: r.h1,
+        plan_hash: nil,
+        outcome: {:ok, %{pairs: [], head_sha: r.h1, notes: nil, failures: [failure]}}
+      }
+
+      st = state(tmp, %{base_sha: r.base, head_sha: r.h2, screenshot_checked: lost})
+      assert {:run, _job} = ScreenshotGate.plan(st, workspace(@ui_block), hist(1, r.h1))
+    end
+
     test "a head already checked still wins over the cap", %{tmp_dir: tmp} do
       r = history_repo(tmp)
       c = checked(r.h3)

@@ -33,6 +33,13 @@ defmodule Archeto.Screenshots.Capture do
   6. **Pairs.** present at both is `:changed`; absent at the base is `:new` (after-only); absent at
      the head is `:removed` (before-only); absent at both is a route error.
 
+  **One failed shot does not stop the others** (bd-vfpug2). Its side is `:failed` (with a short
+  reason) and its `Failure` goes into the result's `failures`; the run is `{:error, failure}` only
+  when no entry has anything to show at the head (further failures in `failure.others`). A step,
+  `wait_for` or `target` that fails is `:step_failed`: at the base alone the pair is `:new`
+  (after-only, with the reason) and nothing is reported; at the head it is the plan author's.
+  A login, navigation or browser failure is `:shot_failed` and is never "new".
+
   A bad or missing manifest yields to a deps outcome (bd-5eegxz): the deps cache is consulted
   before the manifest error is reported, and a `deps_changed` skip or a `:deps_failed` failure is
   the result instead, so the worker is not sent back for a manifest the capture could not have
@@ -44,8 +51,8 @@ defmodule Archeto.Screenshots.Capture do
   Every failure is an `Archeto.Screenshots.Capture.Failure` with a distinct `code`
   (`:manifest_missing`, `:manifest_invalid`, `:boot_failed`, `:route_error`, ...). Success, skip and
   failure are all recorded in `<out_dir>/capture.json` (once the step has begun) and handed to
-  `opts[:record]`, so the ReviewGate reads a reason rather than silence. The first failure stops the
-  pass: a base route error never boots the head.
+  `opts[:record]`, so the ReviewGate reads a reason rather than silence. A failure of the boot,
+  checkout, budget or fixture check ends the pass at once; a failed shot does not (above).
 
   `poster_pairs/1` converts a result into the pairs `Archeto.Screenshots.Poster.post/4` takes.
 
@@ -95,13 +102,14 @@ defmodule Archeto.Screenshots.Capture do
           | %{status: :absent, reason: String.t()}
           | %{status: :withheld, rule: String.t()}
           | %{status: :redirected, requested: String.t(), final: String.t()}
+          | %{status: :failed, reason: String.t()}
   @type pair :: %{
           id: String.t(),
           title: String.t(),
           viewport: String.t(),
           theme: String.t(),
           label: String.t(),
-          kind: :changed | :new | :removed | :redirected,
+          kind: :changed | :new | :removed | :redirected | :failed,
           before: side(),
           after: side()
         }
@@ -110,6 +118,7 @@ defmodule Archeto.Screenshots.Capture do
           base_sha: String.t(),
           head_sha: String.t(),
           pairs: [pair()],
+          failures: [Failure.t()],
           boots: [map()],
           notes: String.t() | nil,
           out_dir: String.t(),
@@ -191,8 +200,8 @@ defmodule Archeto.Screenshots.Capture do
          {:ok, st} <- deps_cache(st),
          {:ok, before_run} <- run_role(st, "before", input.base_sha, plan.shots),
          {:ok, after_run} <- run_role(st, "after", input.head_sha, plan.shots),
-         {:ok, pairs} <- pair(plan.shots, before_run.outcomes, after_run.outcomes) do
-      {:ok, st, plan, pairs, [before_run.boot, after_run.boot]}
+         {:ok, pairs, failures} <- pair(plan.shots, before_run.outcomes, after_run.outcomes) do
+      {:ok, st, plan, pairs, failures, [before_run.boot, after_run.boot]}
     else
       {:skip, kind, reason} -> {:skip, st, kind, reason}
       {:error, %Failure{} = failure} -> {:error, st, failure}
@@ -325,17 +334,22 @@ defmodule Archeto.Screenshots.Capture do
   defp join_notes(nil, warning), do: warning
   defp join_notes(notes, warning), do: notes <> "\n" <> warning
 
-  defp finish({:ok, st, plan, pairs, boots}) do
+  defp finish({:ok, st, plan, pairs, failures, boots}) do
     result = %{
       task_id: st.input.task_id,
       base_sha: st.input.base_sha,
       head_sha: st.input.head_sha,
       pairs: pairs,
+      failures: failures,
       boots: boots,
       notes: join_notes(plan.notes, st.path_warning),
       out_dir: st.input.out_dir,
       manifest_path: manifest_path(st)
     }
+
+    for f <- failures do
+      Logger.warning("Screenshots.Capture #{st.input.task_id}: #{f.code}: #{f.message}")
+    end
 
     record(st, %{state: :ok, result: result}, manifest(st, "ok", result: result))
     {:ok, result}
@@ -925,18 +939,22 @@ defmodule Archeto.Screenshots.Capture do
         {:error, marker_failure(role, reason)}
 
       reason ->
-        failure = shot_failure(reason, role, entry, path)
+        failure = shot_failure(reason, role, entry, path, st.input.config)
         {log, probe, raw_log} = failure_log(st, spec, target, reason, path)
 
-        {:error,
-         transport_failure_result(
-           %{failure | server_log: log},
-           reason,
-           role,
-           first?,
-           probe,
-           raw_log
-         )}
+        # bd-vfpug2: a shot that failed is that shot's outcome, and the next one is still taken.
+        # Only a server that was gone before the first page load (`:boot_failed`) ends the pass.
+        case transport_failure_result(
+               %{failure | server_log: log},
+               reason,
+               role,
+               first?,
+               probe,
+               raw_log
+             ) do
+          %Failure{code: :boot_failed} = boot -> {:error, boot}
+          failed -> {:ok, {:failed, failed}}
+        end
     end
   end
 
@@ -988,17 +1006,18 @@ defmodule Archeto.Screenshots.Capture do
           }}}
 
       _ ->
-        {:error,
-         Failure.new(
-           :shot_failed,
-           "#{entry.id}: the browser wrote no image at the #{describe_role(role)}",
-           role: role,
-           shot: entry.id
-         )}
+        {:ok,
+         {:failed,
+          Failure.new(
+            :shot_failed,
+            "#{entry.id}: the browser wrote no image at the #{describe_role(role)}",
+            role: role,
+            shot: entry.id
+          )}}
     end
   end
 
-  defp shot_failure({:http_status, status}, role, entry, path) do
+  defp shot_failure({:http_status, status}, role, entry, path, _config) do
     Failure.new(
       :route_error,
       "#{entry.id}: GET #{path} answered #{status} at the #{describe_role(role)}",
@@ -1008,7 +1027,24 @@ defmodule Archeto.Screenshots.Capture do
     )
   end
 
-  defp shot_failure({:shot, detail}, role, entry, _path) do
+  # The runner placed the failure (bd-vfpug2): a stage, and for a step the index and selector.
+  defp shot_failure({:shot, %{stage: stage, reason: reason} = detail}, role, entry, _path, config) do
+    matched = matched_lines(detail, config)
+    headline = "#{entry.id}: #{reason} (at the #{describe_role(role)})"
+
+    Failure.new(
+      if(step_fault?(detail), do: :step_failed, else: :shot_failed),
+      Enum.join([headline | matched], "\n"),
+      role: role,
+      shot: entry.id,
+      detail: Enum.join([reason | matched], "\n"),
+      stage: stage,
+      step: detail[:step],
+      selector: detail[:selector]
+    )
+  end
+
+  defp shot_failure({:shot, detail}, role, entry, _path, _config) do
     Failure.new(
       :shot_failed,
       "#{entry.id}: #{detail_text(detail)} (at the #{describe_role(role)})",
@@ -1018,68 +1054,149 @@ defmodule Archeto.Screenshots.Capture do
     )
   end
 
-  defp shot_failure(other, role, entry, path),
-    do: shot_failure({:shot, inspect(other)}, role, entry, path)
+  defp shot_failure(other, role, entry, path, config),
+    do: shot_failure({:shot, inspect(other)}, role, entry, path, config)
+
+  # A `steps`, `wait_for`, `target` or `hide` selector that failed is the plan meeting the page.
+  # A browser or a server that died under it, or a runner stopped by its hard limit, is not.
+  @not_the_plan ~r/Target page, context or browser has been closed|Target (?:closed|crashed)|Page crashed|[Bb]rowser (?:has been )?closed|\Atimed out after \d+ ms/
+
+  defp step_fault?(%{stage: stage, reason: reason} = detail) do
+    (stage in ["step", "wait_for"] or (stage == "capture" and is_binary(detail[:selector]))) and
+      not (reason =~ @not_the_plan) and not transport_failure?({:shot, reason})
+  end
+
+  # The elements a strict-mode error matched are page content, so they pass the same data-safety
+  # rules as a shot's text (bd-995svb) before they are written anywhere.
+  defp matched_lines(%{matched: [_ | _] = lines}, config) do
+    case Safety.scan(config, lines) do
+      :clean ->
+        Enum.map(lines, &("  " <> &1))
+
+      {:withheld, rule} ->
+        ["  (matched elements withheld by the data-safety scan: #{rule})"]
+    end
+  end
+
+  defp matched_lines(_detail, _config), do: []
 
   # ── pairing ─────────────────────────────────────────────────────────────
 
+  # bd-vfpug2: every entry gets a pair, whatever happened to its sides, and the failures worth
+  # reporting ride beside them (`result.failures`). Only when no entry has anything to show at
+  # the head is the whole capture a failure.
   defp pair(entries, before_outcomes, after_outcomes) do
-    entries
-    |> Enum.reduce_while({:ok, []}, fn entry, {:ok, acc} ->
-      case pair_one(
-             entry,
-             Map.fetch!(before_outcomes, key(entry)),
-             Map.fetch!(after_outcomes, key(entry))
-           ) do
-        {:ok, pair} -> {:cont, {:ok, [pair | acc]}}
-        {:error, _} = error -> {:halt, error}
-      end
-    end)
-    |> case do
-      {:ok, pairs} -> {:ok, Enum.reverse(pairs)}
-      error -> error
+    {pairs, failures} =
+      entries
+      |> Enum.map(fn entry ->
+        pair_one(
+          entry,
+          Map.fetch!(before_outcomes, key(entry)),
+          Map.fetch!(after_outcomes, key(entry))
+        )
+      end)
+      |> Enum.unzip()
+
+    failures = Enum.concat(failures)
+
+    if Enum.any?(pairs, &(&1.after.status != :failed)) or failures == [] do
+      {:ok, pairs, failures}
+    else
+      # A worker's fault decides how the gate routes it, so it speaks for the capture.
+      representative = Enum.find(failures, &plan_fault?/1) || hd(failures)
+      {:error, %{representative | others: failures -- [representative]}}
     end
   end
+
+  # A failure the plan's author can act on: a route that errors, or a step that fails at the head.
+  defp plan_fault?(%Failure{code: :route_error}), do: true
+  defp plan_fault?(%Failure{code: :step_failed, role: role}), do: role == "after"
+  defp plan_fault?(%Failure{}), do: false
+
+  # The head failed: no image is invented, the row says why. A base step failure beside it says
+  # nothing the head's failure does not.
+  defp pair_one(entry, before_side, {:failed, failure}) do
+    {before_side, before_failures} =
+      case before_side do
+        {:failed, %{code: :step_failed} = f} -> {failed_side("before", f), []}
+        {:failed, f} -> {failed_side("before", f), [f]}
+        other -> {side_of(other), []}
+      end
+
+    {build_pair(entry, :failed, before_side, failed_side("after", failure)),
+     before_failures ++ [failure]}
+  end
+
+  # A step the plan needs that only the base lacks (the control is new): an after-only pair, not a
+  # fault. Any other base failure (a login, a crash, a route error) is reported, never "new".
+  defp pair_one(entry, {:failed, %{code: :step_failed} = failure}, {:ok, after_img}) do
+    before_side = %{status: :absent, reason: "new at this commit (#{headline(failure)})"}
+    kind = if after_img.status == :redirected, do: :redirected, else: :new
+    {build_pair(entry, kind, before_side, after_img), []}
+  end
+
+  defp pair_one(entry, {:failed, failure}, after_side),
+    do:
+      {build_pair(entry, :failed, failed_side("before", failure), side_of(after_side)), [failure]}
 
   # bd-92wtof: a side whose route redirected has no picture of the page that was asked for, so the
   # pair is never `:changed` (two redirects to the same page would read as an unchanged UI).
   defp pair_one(entry, {:ok, %{status: :redirected}} = before_side, after_side),
-    do: redirected_pair(entry, before_side, after_side)
+    do: {redirected_pair(entry, before_side, after_side), []}
 
   defp pair_one(entry, before_side, {:ok, %{status: :redirected}} = after_side),
-    do: redirected_pair(entry, before_side, after_side)
+    do: {redirected_pair(entry, before_side, after_side), []}
 
   defp pair_one(entry, {:ok, before_img}, {:ok, after_img}),
-    do: {:ok, build_pair(entry, :changed, before_img, after_img)}
+    do: {build_pair(entry, :changed, before_img, after_img), []}
 
   defp pair_one(entry, :absent, {:ok, after_img}),
-    do:
-      {:ok, build_pair(entry, :new, %{status: :absent, reason: "new at this commit"}, after_img)}
+    do: {build_pair(entry, :new, %{status: :absent, reason: "new at this commit"}, after_img), []}
 
   defp pair_one(entry, {:ok, before_img}, :absent),
     do:
-      {:ok,
-       build_pair(entry, :removed, before_img, %{
+      {build_pair(entry, :removed, before_img, %{
          status: :absent,
          reason: "removed at this commit"
-       })}
+       }), []}
 
   defp pair_one(entry, :absent, :absent) do
-    {:error,
-     Failure.new(
-       :route_error,
-       "#{entry.id}: #{entry.path} answered 404 at both the merge-base and the head",
-       role: "after",
-       shot: entry.id,
-       detail: %{path: entry.path, status: 404}
-     )}
+    failure =
+      Failure.new(
+        :route_error,
+        "#{entry.id}: #{entry.path} answered 404 at both the merge-base and the head",
+        role: "after",
+        shot: entry.id,
+        detail: %{path: entry.path, status: 404}
+      )
+
+    {build_pair(entry, :failed, side_of(:absent), failed_side("after", failure)), [failure]}
   end
 
   defp redirected_pair(entry, before_side, after_side),
-    do: {:ok, build_pair(entry, :redirected, side_of(before_side), side_of(after_side))}
+    do: build_pair(entry, :redirected, side_of(before_side), side_of(after_side))
 
   defp side_of({:ok, side}), do: side
   defp side_of(:absent), do: %{status: :absent, reason: "absent at this commit (404)"}
+
+  # The PR table and the reviewer's brief get one line: never the matched elements (page content),
+  # and for a failure that is not the plan's only where it happened (a browser's output can quote
+  # the page).
+  defp failed_side("before", failure),
+    do: %{status: :failed, reason: "before unavailable: " <> side_reason(failure)}
+
+  defp failed_side("after", failure), do: %{status: :failed, reason: side_reason(failure)}
+
+  defp side_reason(%Failure{code: code} = f) when code in [:step_failed, :route_error],
+    do: "capture failed: " <> headline(f)
+
+  defp side_reason(%Failure{} = f) do
+    stage = if f.stage, do: " at the #{f.stage} stage", else: ""
+    "capture failed#{stage} at the #{describe_role(f.role)} (#{f.code})"
+  end
+
+  defp headline(%Failure{message: message}),
+    do: message |> String.split("\n") |> hd() |> String.slice(0, 300)
 
   defp build_pair(entry, kind, before_side, after_side) do
     %{
@@ -1118,6 +1235,7 @@ defmodule Archeto.Screenshots.Capture do
   """
   @spec side_text(side()) :: String.t()
   def side_text(%{status: :absent, reason: reason}), do: reason
+  def side_text(%{status: :failed, reason: reason}), do: reason
   def side_text(%{status: :redirected} = side), do: redirect_text(side)
 
   def side_text(%{status: :withheld, rule: rule}),
@@ -1152,10 +1270,15 @@ defmodule Archeto.Screenshots.Capture do
 
     Enum.reduce(extra, base, fn
       {:failure, f}, acc ->
-        Map.merge(acc, %{
-          "failure" => Failure.to_map(f),
-          "reason" => String.replace_invalid(f.message)
-        })
+        acc =
+          Map.merge(acc, %{
+            "failure" => Failure.to_map(f),
+            "reason" => String.replace_invalid(f.message)
+          })
+
+        if f.others == [],
+          do: acc,
+          else: Map.put(acc, "failures", Enum.map([f | f.others], &Failure.to_map/1))
 
       {:skip, {kind, reason}}, acc ->
         Map.merge(acc, %{"skip" => reason, "skip_kind" => "#{kind}", "reason" => reason})
@@ -1169,7 +1292,8 @@ defmodule Archeto.Screenshots.Capture do
     %{
       "boots" => result.boots,
       "notes" => result.notes,
-      "shots" => Enum.map(result.pairs, &pair_json/1)
+      "shots" => Enum.map(result.pairs, &pair_json/1),
+      "failures" => Enum.map(result.failures, &Failure.to_map/1)
     }
   end
 
@@ -1199,6 +1323,9 @@ defmodule Archeto.Screenshots.Capture do
   defp side_json(%{status: :withheld, rule: rule}),
     do: %{"status" => "withheld", "rule" => rule}
 
+  defp side_json(%{status: :failed, reason: reason}),
+    do: %{"status" => "failed", "reason" => reason}
+
   defp side_json(%{status: :absent, reason: reason}),
     do: %{"status" => "absent", "reason" => reason}
 
@@ -1225,5 +1352,6 @@ defmodule Archeto.Screenshots.Capture do
   defp describe_role("after"), do: "head"
 
   defp detail_text(text) when is_binary(text), do: text
+  defp detail_text(%{reason: reason}) when is_binary(reason), do: reason
   defp detail_text(other), do: inspect(other)
 end

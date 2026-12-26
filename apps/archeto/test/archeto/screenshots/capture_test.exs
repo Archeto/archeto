@@ -448,11 +448,19 @@ defmodule Archeto.Screenshots.CaptureTest do
       assert recorded(dir)["failure"]["shot"] == "home"
     end
 
-    test "a route returning an error at the base fails before the head is booted", %{tmp_dir: dir} do
+    # bd-vfpug2: the head is still booted and shot; the base's error is reported beside its image.
+    test "a route returning an error at the base does not stop the head being shot", %{
+      tmp_dir: dir
+    } do
       plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
       routes = %{"before" => %{"/" => 503}, "after" => %{"/" => 200}}
-      assert {:error, %{code: :route_error, role: "before"}} = run(dir, plan, %{routes: routes})
-      refute_received {:boot, "after", _, _}
+
+      assert {:ok, %{failures: [%{code: :route_error, role: "before"}], pairs: [pair]}} =
+               run(dir, plan, %{routes: routes})
+
+      assert_received {:boot, "after", _, _}
+      assert pair.kind == :failed
+      assert File.exists?(pair.after.file)
     end
 
     test "a route missing at both commits is a route error, not a new route", %{tmp_dir: dir} do
@@ -528,10 +536,12 @@ defmodule Archeto.Screenshots.CaptureTest do
         diagnoses: %{"before" => "host probe GET / through the sandbox relay: socket closed"}
       }
 
-      assert {:error, failure} = run(dir, plan, ctx)
+      # bd-vfpug2: the other shot survives, and the failure rides in the result.
+      assert {:ok, %{failures: [failure | _]} = result} = run(dir, plan, ctx)
       assert failure.code == :shot_failed
       assert failure.message =~ "host probe GET /"
       assert failure.message =~ "socket closed"
+      assert Enum.find(result.pairs, &(&1.id == "home")).kind == :changed
     end
 
     test "a transport failure surfaces both host probe status and server log error in failure.message",
@@ -658,6 +668,281 @@ defmodule Archeto.Screenshots.CaptureTest do
       plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
       assert {:error, %{code: :budget_exceeded}} = run(dir, plan, %{}, budget_seconds: 0)
       refute_received {:boot, _, _, _}
+    end
+  end
+
+  describe "one failing shot does not stop the others (bd-vfpug2)" do
+    alias Archeto.Screenshots.Capture.Failure
+    alias Archeto.Worker.ReviewGate.ScreenshotGate
+
+    @tenants_selector ~s|#tenants td:has-text("Sweep Demo Clinic")|
+
+    # emr-7wg1ux: what the runner reports for a strict-mode step.
+    defp strict_mode_error do
+      {:shot,
+       %{
+         stage: "step",
+         step: 1,
+         selector: @tenants_selector,
+         reason:
+           "step 1 (click #{inspect(@tenants_selector)}) failed: locator.click: Error: " <>
+             "strict mode violation: locator('#{@tenants_selector}') resolved to 2 elements:",
+         matched: [
+           "1) <td>Sweep Demo Clinic</td> aka getByRole('cell', { name: 'Sweep Demo Clinic' })",
+           "2) <td>Sweep Demo Clinic Two</td>"
+         ]
+       }}
+    end
+
+    defp step_error(stage, extra \\ %{}) do
+      {:shot,
+       Map.merge(
+         %{
+           stage: stage,
+           step: nil,
+           selector: "#new-thing",
+           reason: "#{stage} \"#new-thing\" failed: locator.waitFor: Timeout 5000ms exceeded.",
+           matched: []
+         },
+         extra
+       )}
+    end
+
+    defp login_error do
+      {:shot,
+       %{
+         stage: "login",
+         step: nil,
+         selector: nil,
+         reason: "login as \"admin\" did not succeed: still on /login",
+         matched: []
+       }}
+    end
+
+    defp two_shots(dir),
+      do: write_plan!(dir, [%{"id" => "home", "path" => "/"}, %{"id" => "two", "path" => "/two"}])
+
+    @both %{"before" => %{"/" => 200, "/two" => 200}, "after" => %{"/" => 200, "/two" => 200}}
+
+    test "the remaining shots still produce pairs when one fails", %{tmp_dir: dir} do
+      plan = two_shots(dir)
+      errors = %{{"before", "/"} => {:shot, "boom"}, {"after", "/"} => {:shot, "boom"}}
+
+      assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+      by_id = Map.new(result.pairs, &{&1.id, &1})
+
+      assert by_id["two"].kind == :changed
+      assert File.read!(by_id["two"].after.file) == "png:after:/two"
+
+      assert by_id["home"].kind == :failed
+      assert %{status: :failed} = by_id["home"].before
+      assert %{status: :failed, reason: reason} = by_id["home"].after
+      assert reason =~ "capture failed"
+
+      assert Enum.map(result.failures, &{&1.code, &1.role, &1.shot}) == [
+               {:shot_failed, "before", "home"},
+               {:shot_failed, "after", "home"}
+             ]
+
+      manifest = recorded(dir)
+      assert manifest["state"] == "ok"
+      assert [%{"code" => "shot_failed"} | _] = manifest["failures"]
+    end
+
+    test "a base route error no longer keeps the head from being shot", %{tmp_dir: dir} do
+      plan = two_shots(dir)
+      routes = put_in(@both, ["before", "/"], 503)
+
+      assert {:ok, result} = run(dir, plan, %{routes: routes})
+      assert_received {:boot, "after", _, _}
+      assert [%{code: :route_error, role: "before"}] = result.failures
+      assert Enum.find(result.pairs, &(&1.id == "two")).kind == :changed
+      assert {:send_back, findings} = ScreenshotGate.route({:ok, result})
+      assert findings =~ "503"
+    end
+
+    for stage <- ["step", "wait_for", "capture"] do
+      test "a #{stage} failure at the base only is an after-only pair with the reason", %{
+        tmp_dir: dir
+      } do
+        plan = two_shots(dir)
+        errors = %{{"before", "/"} => step_error(unquote(stage))}
+
+        assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+        pair = Enum.find(result.pairs, &(&1.id == "home"))
+
+        assert pair.kind == :new
+        assert %{status: :absent, reason: reason} = pair.before
+        assert reason =~ "new at this commit"
+        assert reason =~ "#new-thing"
+        assert reason =~ "merge-base"
+        assert File.exists?(pair.after.file)
+        assert result.failures == []
+
+        assert {:proceed, context} = ScreenshotGate.route({:ok, result})
+        assert context =~ "new at this commit"
+        assert ScreenshotGate.infrastructure_failure({:ok, result}) == :none
+      end
+    end
+
+    test "a step failure at the head is step_failed, a worker fault, and is sent back (emr-7wg1ux)",
+         %{tmp_dir: dir} do
+      plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
+      errors = %{{"after", "/"} => strict_mode_error()}
+
+      assert {:error, %Failure{} = failure} = run(dir, plan, %{shoot_errors: errors})
+
+      assert failure.code == :step_failed
+      assert failure.role == "after"
+      assert failure.shot == "home"
+      assert failure.stage == "step"
+      assert failure.step == 1
+      assert failure.selector == @tenants_selector
+      assert failure.message =~ "resolved to 2 elements"
+      assert failure.message =~ "<td>Sweep Demo Clinic Two</td>"
+
+      assert ScreenshotGate.classify(failure) == :worker
+      assert {:send_back, findings} = ScreenshotGate.route({:error, failure})
+      assert findings =~ "resolved to 2 elements"
+      assert findings =~ "<td>Sweep Demo Clinic Two</td>"
+      assert findings =~ ".arbiter/screenshots.json"
+
+      assert %{"stage" => "step", "step" => 1, "selector" => @tenants_selector} =
+               recorded(dir)["failure"]
+    end
+
+    test "a head step failure beside a good shot keeps the good pair and is still sent back", %{
+      tmp_dir: dir
+    } do
+      plan = two_shots(dir)
+      errors = %{{"after", "/"} => strict_mode_error()}
+
+      assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+
+      assert Enum.find(result.pairs, &(&1.id == "two")).kind == :changed
+      assert [%{code: :step_failed, role: "after"}] = result.failures
+      assert {:send_back, findings} = ScreenshotGate.route({:ok, result})
+      assert findings =~ "resolved to 2 elements"
+    end
+
+    test "every head step failure is named when no shot succeeded", %{tmp_dir: dir} do
+      plan = two_shots(dir)
+
+      errors = %{
+        {"after", "/"} => strict_mode_error(),
+        {"after", "/two"} => step_error("wait_for")
+      }
+
+      assert {:error, failure} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+      assert failure.code == :step_failed
+      assert {:send_back, findings} = ScreenshotGate.route({:error, failure})
+      assert findings =~ "resolved to 2 elements"
+      assert findings =~ "#new-thing"
+    end
+
+    test "when both commits fail the same step, the head's failure decides: sent back", %{
+      tmp_dir: dir
+    } do
+      plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
+
+      errors = %{
+        {"before", "/"} => strict_mode_error(),
+        {"after", "/"} => strict_mode_error()
+      }
+
+      assert {:error, %{code: :step_failed, role: "after"}} =
+               run(dir, plan, %{shoot_errors: errors})
+    end
+
+    for {name, roles} <- [base: ["before"], head: ["after"], both: ["before", "after"]] do
+      test "a login failure at #{name} is never new and never the worker's", %{tmp_dir: dir} do
+        plan = two_shots(dir)
+        errors = Map.new(unquote(roles), &{{&1, "/"}, login_error()})
+
+        assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+
+        assert Enum.find(result.pairs, &(&1.id == "home")).kind == :failed
+        assert result.failures != []
+
+        for failure <- result.failures do
+          assert failure.code == :shot_failed
+          assert failure.stage == "login"
+          assert ScreenshotGate.classify(failure) == :infrastructure
+        end
+
+        assert {:proceed, context} = ScreenshotGate.route({:ok, result})
+        refute context =~ "new at this commit"
+        assert {:ok, %{stage: "login"}} = ScreenshotGate.infrastructure_failure({:ok, result})
+      end
+    end
+
+    test "a login failure on every shot fails the capture as infrastructure", %{tmp_dir: dir} do
+      plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
+
+      assert {:error, %{code: :shot_failed, stage: "login"} = failure} =
+               run(dir, plan, %{shoot_error: login_error()})
+
+      assert {:proceed, _} = ScreenshotGate.route({:error, failure})
+    end
+
+    for {name, reason} <- [
+          browser_gone: "step 1 (click) failed: Target page, context or browser has been closed",
+          crash: "step 1 (click) failed: locator.click: Page crashed",
+          transport: "step 1 (goto) failed: page.goto: net::ERR_EMPTY_RESPONSE at http://x/y",
+          hard_timeout: "timed out after 60000 ms"
+        ] do
+      test "a step-stage failure that is the browser's or the server's (#{name}) is not the plan's",
+           %{tmp_dir: dir} do
+        plan = two_shots(dir)
+
+        errors = %{
+          {"after", "/"} => step_error("step", %{reason: unquote(reason), selector: "#a"})
+        }
+
+        assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+        assert [%{code: :shot_failed} = failure] = result.failures
+        assert ScreenshotGate.classify(failure) == :infrastructure
+      end
+    end
+
+    test "a capture-stage failure with no selector is infrastructure, not a step failure", %{
+      tmp_dir: dir
+    } do
+      plan = two_shots(dir)
+      errors = %{{"after", "/"} => step_error("capture", %{selector: nil})}
+
+      assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+      assert [%{code: :shot_failed, stage: "capture"}] = result.failures
+    end
+
+    test "matched elements the data-safety scan rejects are withheld from the failure", %{
+      tmp_dir: dir
+    } do
+      plan = write_plan!(dir, [%{"id" => "home", "path" => "/"}])
+      {:shot, detail} = strict_mode_error()
+      leaky = %{detail | matched: ["1) <td>jane@realclinic.health</td>"]}
+
+      assert {:error, failure} =
+               run(dir, plan, %{shoot_errors: %{{"after", "/"} => {:shot, leaky}}})
+
+      assert failure.code == :step_failed
+      refute inspect(failure) =~ "realclinic"
+      assert failure.message =~ "withheld by the data-safety scan: email-domain"
+      refute File.read!(Path.join([dir, "out", "capture.json"])) =~ "realclinic"
+    end
+
+    test "a failed side reaches the PR table as text, without the matched elements", %{
+      tmp_dir: dir
+    } do
+      plan = two_shots(dir)
+      errors = %{{"after", "/"} => strict_mode_error()}
+      assert {:ok, result} = run(dir, plan, %{routes: @both, shoot_errors: errors})
+
+      [home | _] = Capture.poster_pairs(result)
+      assert {:text, text} = home.after
+      assert text =~ "capture failed"
+      assert text =~ "resolved to 2 elements"
+      refute text =~ "<td>"
     end
   end
 

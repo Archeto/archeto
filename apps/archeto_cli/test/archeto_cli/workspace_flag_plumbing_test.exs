@@ -48,6 +48,8 @@ defmodule ArchetoCli.WorkspaceFlagPlumbingTest do
 
   defp respond("/api/usage/calibration"), do: %{"data" => %{}}
   defp respond("/api/nodes/box-1"), do: %{"node" => %{"name" => "box-1"}}
+  defp respond("/api/screenshots/captures"), do: %{"captures" => [], "days" => 7}
+  defp respond("/api/screenshots/summary"), do: %{"repos" => [], "days" => 7}
   defp respond(_path), do: %{"data" => []}
 
   defp run(argv), do: capture(fn -> Main.main(argv) end)
@@ -76,6 +78,14 @@ defmodule ArchetoCli.WorkspaceFlagPlumbingTest do
 
   test "usage (summary) -w" do
     assert_query(["usage", "-w", "acme"], "/api/usage", "workspace_id")
+  end
+
+  test "screenshots stats -w" do
+    assert_query(["screenshots", "stats", "-w", "acme"], "/api/screenshots/summary", "workspace")
+  end
+
+  test "screenshots list -w" do
+    assert_query(["screenshots", "list", "-w", "acme"], "/api/screenshots/captures", "workspace")
   end
 
   test "usage events -w" do

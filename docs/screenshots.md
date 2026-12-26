@@ -95,6 +95,22 @@ text, through the same early check a local worker runs:
 - A UI diff with no plan on the host and none recorded is still red; the message tells the
   worker to pass `plan`. `plan_required: false` still lets a missing plan pass.
 
+### When one shot fails
+
+A failed shot does not stop the others: every shot is still taken at both commits, and the pairs
+that worked are published and reviewed. The capture fails as a whole only when no shot has
+anything to show at the head.
+
+The failure says where it happened: `stage` (`login`, `tenant`, `marker`, `navigate`, `step`,
+`wait_for` or `capture`), and for a step its number and selector. For a strict-mode error (a
+selector matching more than one element) it also lists up to five of the matched elements, unless
+the data-safety scan rejects them. These are in `capture.json` (`failure` / `failures`).
+
+| what failed | at the merge-base only | at the head |
+|---|---|---|
+| a `steps`, `wait_for`, `target` or `hide` selector | the shot is **new**: after-only, with the reason (your change adds the control) | `step_failed`: sent back to the worker |
+| login, `post_login_path`, the `tenant_url` visit, navigation, a browser crash or hang | "before unavailable", with a coordinator alert | `shot_failed`: proceeds, with a coordinator alert. Never sent back |
+
 ### Which failures park, which proceed
 
 A failed capture never fails a merge. What a failure does to the review depends on whose it is
@@ -102,9 +118,9 @@ A failed capture never fails a merge. What a failure does to the review depends 
 
 | failure | whose | the ReviewGate |
 |---|---|---|
-| `manifest_missing`, `manifest_invalid`, `route_error` | the worker's plan | sends the change back to the worker with the instruction to fix `.arbiter/screenshots.json` |
+| `manifest_missing`, `manifest_invalid`, `route_error`, `step_failed` at the **head** | the worker's plan (or, for a step, the page the change renders) | sends the change back to the worker with the instruction to fix `.arbiter/screenshots.json` |
 | `boot_failed` at the **head** (`role: after`) in the `setup`, `start` or `ready` phase | the change: the base booted (the pass boots it first and stops at the first failure) and the head's app did not | **parks** `screenshot_capture_failed` on the ticket (`waiting_on_you`): no reviewer is dispatched and the worker is not looped, so the coordinator can decide whether the head really is broken |
-| `deps_failed`, `boot_failed` at the base (`role: before`), `boot_failed` in the `services` phase (a service that did not come up: podman, the image), `checkout_failed`, `diff_failed`, `shot_failed`, `budget_exceeded`, a crashed capture | the capture environment | **proceeds**: the failure is recorded in `capture.json` and the ticket's capture record (`state: failed`), the reviewer's brief opens with `No screenshots: capture failed: <reason>`, and one coordinator-owned soft **alert** is raised (below). Nothing is parked |
+| `deps_failed`, `boot_failed` at the base (`role: before`), `boot_failed` in the `services` phase (a service that did not come up: podman, the image), `checkout_failed`, `diff_failed`, `shot_failed`, a `step_failed` at the base of a removed route, `budget_exceeded`, a crashed capture | the capture environment | **proceeds**: the failure is recorded in `capture.json` and the ticket's capture record (`state: failed`), the reviewer's brief opens with `No screenshots: capture failed: <reason>`, and one coordinator-owned soft **alert** is raised (below). Nothing is parked |
 | `config_invalid` (the repo's block does not validate once merged and inherited from `preview`), `no_checkout` (the gate has no worktree, head or merge-base to read) | the capture was never attempted | **proceeds**, exactly like the row above: logged, recorded, alerted and in the reviewer's brief. Neither counts against `max_captures_per_ticket` or the capture health. Before bd-bimkot both were a silent skip |
 | `no_sandbox`, `deps_changed`, a worker's declared `skip`, `max_captures_per_ticket` reached | not a fault | proceeds, with the reviewer told why there are no screenshots |
 
@@ -115,7 +131,9 @@ latest ticket and message) instead of paging again. It clears itself when a capt
 produces its screenshots. Before this split (bd-ur1zty) every infrastructure fault parked the
 ticket, so with screenshots on, every UI ticket in a repo whose capture could not boot parked
 until the coordinator intervened. The ticket itself carries the reason too: a `:system` entry
-on its thread, `Round N: no UI screenshots (<code>)` (bd-bimkot).
+on its thread, `Round N: no UI screenshots (<code>)` (bd-bimkot). A set that lost only some shots is
+recorded as `captured` with the lost shots in its reason, and its thread entry reads `Round N: some
+UI screenshots are missing (<code>)`.
 
 ### Finding out why a UI ticket has no screenshots
 

@@ -494,6 +494,22 @@
       status: :full
     },
     %{
+      id: "screenshots/list_capture_records",
+      title: "List screenshot capture records",
+      mcp: ["screenshot_captures_list"],
+      cli: ["arb screenshots list"],
+      rest: ["GET /api/screenshots/captures"],
+      status: :full
+    },
+    %{
+      id: "screenshots/summarize_captures_by_repo",
+      title: "Screenshot capture summary by repo and failure stage",
+      mcp: ["screenshot_captures_summary"],
+      cli: ["arb screenshots stats"],
+      rest: ["GET /api/screenshots/summary"],
+      status: :full
+    },
+    %{
       id: "workers/dispatch_a_worker_on_a_ticket",
       title: "Dispatch a worker on a ticket",
       mcp: ["worker_dispatch"],

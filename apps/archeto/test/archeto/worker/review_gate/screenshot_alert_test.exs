@@ -112,4 +112,13 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotAlertTest do
     assert alert.subject =~ "PendingCodegen"
     refute alert.subject =~ "lib/plug/error.ex"
   end
+
+  # bd-vfpug2: a step that fails on a removed route's base is filed under its own cause.
+  test "a step_failed alert is cleared by a capture that works" do
+    failure = Failure.new(:step_failed, "gone: step 1 failed (at the merge-base)", role: "before")
+    assert raise_with(failure).subject =~ "(step_failed)"
+
+    :ok = ScreenshotAlert.clear(%{task_id: "bd-x", repo: "tonic", workspace_id: nil})
+    assert Alerts.active(kind: ScreenshotAlert.kind()) == []
+  end
 end

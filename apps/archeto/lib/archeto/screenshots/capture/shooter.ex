@@ -18,7 +18,10 @@ defmodule Archeto.Screenshots.Capture.Shooter do
 
   A route that does not exist returns `{:error, {:http_status, 404}}`; the capture step reads that
   as "absent at this commit" (a new or removed route). Any other status is a route error. Anything
-  else that goes wrong is `{:error, {:shot, detail}}`.
+  else that goes wrong is `{:error, {:shot, detail}}`, where `detail` is a reason string or, when
+  the shooter can place the failure (bd-vfpug2), `%{reason:, stage:, step:, selector:, matched:}`:
+  `stage` one of `"login"`, `"tenant"`, `"marker"`, `"navigate"`, `"step"`, `"wait_for"`,
+  `"capture"`; `step` 1-based; `matched` the elements a strict-mode selector matched.
 
   A shooter that checks `config.fixture_check.marker` inside its logged-in browser session
   (`Config.marker_in_session?/1`, bd-ckriya) returns `{:error, {:fixture_marker, reason}}` when the

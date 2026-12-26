@@ -524,6 +524,18 @@ pod:       for role in [before(base), after(head)]:
   `local_storage`: it fails the shot naming the unsupported field. `Capture.poster_pairs/1` hands
   the pairs to `Screenshots.Poster`. (The default shooter is now `Shooter.Auto`; see N1 below.)
 
+* **As implemented: shot isolation and failure stages (bd-vfpug2).** A failed shot no longer ends
+  the pass: every other shot is still taken on both commits, the failed side says why in its pair
+  (`kind: failed`), and the failures ride in `result.failures` / `capture.json`'s `failures`. The
+  capture as a whole fails only when no entry has anything to show at the head (and a boot, budget,
+  fixture-marker or server-gone failure still ends it at once). The CDP runner reports the `stage`
+  of a failure (`login`, `tenant`, `marker`, `navigate`, `step`, `wait_for`, `capture`), a step's
+  index and selector, and up to five matched-element lines of a strict-mode error, which pass the
+  data-safety scan (§9) before they are written anywhere. A `step`, `wait_for`, `target` or `hide`
+  failure is `step_failed`: at the head it is the worker's to fix and is sent back; at the base
+  alone the shot is `new` (after-only, with the reason). A login, navigation or browser crash is
+  `shot_failed`, never "new" and never the worker's.
+
 * **As implemented: N1 (bd-485ts3), the login-capable capture shooter.** Built as a second
   `Shooter` behind the seam above rather than the whole runner/manifest of §11's N1 row (the
   manifest, boot loop and marker/DOM scans already live in `Screenshots.Capture` and the later

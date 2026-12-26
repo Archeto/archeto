@@ -182,6 +182,26 @@ defmodule Archeto.Test.CdpFixtureApp do
     end
   end
 
+  # The same page as the merge-base had it: one such tenant, and no "Add tenant" button yet.
+  get "/base-app/tenants" do
+    html(conn, """
+    <h1 id="title">Tenants</h1>
+    <table id="tenants"><tr><td>Sweep Demo Clinic</td></tr></table>
+    """)
+  end
+
+  # emr-7wg1ux: `#tenants td:has-text("Sweep Demo Clinic")` matches both rows' cells.
+  get "/tenants" do
+    html(conn, """
+    <h1 id="title">Tenants</h1>
+    <table id="tenants">
+      <tr><td>Sweep Demo Clinic</td></tr>
+      <tr><td>Sweep Demo Clinic Two</td></tr>
+    </table>
+    <button id="add-tenant">Add tenant</button>
+    """)
+  end
+
   get "/moved" do
     redirect(conn, "/home")
   end

@@ -6,13 +6,16 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
   # which), and `ARB_REQUIRE_CDP=1` turns that skip into a failure for CI images that ship them.
   use ExUnit.Case, async: false
 
+  alias Archeto.Screenshots.Capture
   alias Archeto.Screenshots.Capture.Shooter.Auto
   alias Archeto.Screenshots.Capture.Shooter.Cdp
   alias Archeto.Screenshots.Capture.Shooter.Chromium
   alias Archeto.Screenshots.Config
   alias Archeto.Test.CaptureHostSandbox
   alias Archeto.Test.CaptureRecordingSandbox
+  alias Archeto.Test.CaptureStubBooter
   alias Archeto.Test.CdpFixtureApp
+  alias Archeto.Worker.ReviewGate.ScreenshotGate
 
   @moduletag :tmp_dir
 
@@ -540,6 +543,48 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
                run_fake(dir, ~s({"ok":false,"kind":"http_status","status":500}))
     end
 
+    # bd-vfpug2: the runner says where a shot failed, and keeps what a strict-mode error matched.
+    test "a failure the runner placed carries its stage, step, selector and matched lines", %{
+      tmp_dir: dir
+    } do
+      out =
+        Jason.encode!(%{
+          ok: false,
+          kind: "shot",
+          reason: "step 2 (click \"#a\") failed: boom",
+          stage: "step",
+          step: 2,
+          selector: "#a",
+          matched: ["1) <td>a</td>", "2) <td>b</td>"]
+        })
+
+      assert {:error, {:shot, detail}} = run_fake(dir, out)
+
+      assert detail == %{
+               reason: "step 2 (click \"#a\") failed: boom",
+               stage: "step",
+               step: 2,
+               selector: "#a",
+               matched: ["1) <td>a</td>", "2) <td>b</td>"]
+             }
+    end
+
+    test "an untrusted runner's matched lines are bounded again on the host", %{tmp_dir: dir} do
+      out =
+        Jason.encode!(%{
+          ok: false,
+          kind: "shot",
+          reason: "x",
+          stage: "step",
+          step: "nope",
+          matched: List.duplicate(String.duplicate("y", 2000), 50) ++ [%{"not" => "text"}]
+        })
+
+      assert {:error, {:shot, %{step: nil, selector: nil, matched: matched}}} = run_fake(dir, out)
+      assert length(matched) <= 6
+      assert Enum.all?(matched, &(String.length(&1) <= 250))
+    end
+
     test "a shot failure keeps the runner's reason", %{tmp_dir: dir} do
       assert {:error, {:shot, "login as \"admin\" did not succeed"}} =
                run_fake(
@@ -750,7 +795,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
           ctx: %{capture_dir: tools, chrome: "/bin/sh"}
         })
 
-      assert {:error, {:shot, msg}} = Cdp.shoot(spec)
+      assert {:error, {:shot, %{reason: msg}}} = Cdp.shoot(spec)
       assert msg =~ "login.post_login_path"
       assert msg =~ "answered 404"
     end
@@ -777,7 +822,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
           ctx: %{capture_dir: tools, chrome: "/bin/sh"}
         })
 
-      assert {:error, {:shot, msg}} = Cdp.shoot(spec)
+      assert {:error, {:shot, %{reason: msg}}} = Cdp.shoot(spec)
       assert msg =~ "net::ERR_EMPTY_RESPONSE"
       assert msg =~ "/patients"
     end
@@ -799,7 +844,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
           ctx: %{capture_dir: tools, chrome: "/bin/sh"}
         })
 
-      assert {:error, {:shot, msg}} = Cdp.shoot(spec)
+      assert {:error, {:shot, %{reason: msg}}} = Cdp.shoot(spec)
       assert msg =~ "did not succeed"
       assert msg =~ "chrome-error://"
     end
@@ -848,7 +893,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
       ctx_map = tree_ctx(ctx.dir)
 
       # Without the knob the shot is the tenant picker: #reports never shows.
-      assert {:error, {:shot, msg}} = real(ctx, Map.put(route, :ctx, ctx_map))
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, Map.put(route, :ctx, ctx_map))
       assert msg =~ "wait_for"
 
       login =
@@ -880,11 +925,154 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
 
     test "a shot whose navigation is dropped on every attempt reports the request size on the first line (bd-b2e1ev)",
          ctx do
-      assert {:error, {:shot, msg}} = real(ctx, %{path: "/always-drop"})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{path: "/always-drop"})
       [first | _] = String.split(msg, "\n")
       assert first =~ "ERR_EMPTY_RESPONSE"
       assert first =~ "(after 4 attempts)"
       assert first =~ ~r/\[request: url \d+ bytes, \d+ cookies = \d+ bytes of Cookie header\]/
+    end
+
+    # bd-vfpug2: every failure names its stage; a step also its index and selector.
+    test "a strict-mode step failure reports the step, selector and matched elements (emr-7wg1ux)",
+         ctx do
+      selector = ~s|#tenants td:has-text("Sweep Demo Clinic")|
+
+      entry = %{
+        steps: [
+          %{"action" => "wait_for", "selector" => "#title"},
+          %{"action" => "click", "selector" => selector}
+        ]
+      }
+
+      assert {:error, {:shot, detail}} = real(ctx, %{path: "/tenants", entry: entry})
+      assert detail.stage == "step"
+      assert detail.step == 2
+      assert detail.selector == selector
+      assert detail.reason =~ "step 2 (click"
+      assert detail.reason =~ "strict mode violation"
+      assert detail.reason =~ "resolved to 2 elements"
+      assert [first, second] = detail.matched
+      assert first =~ "1) <td>Sweep Demo Clinic</td>"
+      assert second =~ "2) <td>Sweep Demo Clinic Two</td>"
+    end
+
+    test "a wait_for failure reports its stage and selector", ctx do
+      entry = %{wait_for: %{"selector" => "#never", "timeout_ms" => 300}}
+
+      assert {:error, {:shot, %{stage: "wait_for", selector: "#never", step: nil} = d}} =
+               real(ctx, %{entry: entry})
+
+      assert d.reason =~ "wait_for"
+    end
+
+    test "a target that matches twice is a capture-stage failure with its selector", ctx do
+      entry = %{target: %{"selector" => "#tenants td"}}
+
+      assert {:error, {:shot, %{stage: "capture", selector: "#tenants td"} = d}} =
+               real(ctx, %{path: "/tenants", entry: entry})
+
+      assert d.reason =~ "strict mode violation"
+      assert length(d.matched) == 2
+    end
+
+    test "a failed login is the login stage, not a step", ctx do
+      login = put_in(@login, ["personas", "admin", "password"], "wrong")
+      entry = %{steps: [%{"action" => "click", "selector" => "#open"}]}
+
+      assert {:error, {:shot, %{stage: "login", step: nil, selector: nil}}} =
+               real(ctx, %{login: login, entry: entry})
+    end
+
+    test "a post-login path that fails is the tenant stage", ctx do
+      login = Map.put(@login, "post_login_path", "/boom")
+      assert {:error, {:shot, %{stage: "tenant"}}} = real(ctx, %{login: login})
+    end
+
+    test "a route that never answers is the navigate stage", ctx do
+      assert {:error, {:shot, %{stage: "navigate"}}} = real(ctx, %{path: "/always-drop"})
+    end
+
+    # bd-vfpug2, end to end: the capture step, the real runner and Chromium, with a base page that
+    # lacks the change's new control and a head page where emr-7wg1ux's selector matches twice.
+    test "a capture keeps its good shots, calls the new control new and sends the bad selector back",
+         %{dir: dir, base: base} do
+      repo = Path.join(dir, "repo")
+      File.mkdir_p!(Path.join(repo, "web"))
+      git = fn args -> System.cmd("git", ["-C", repo | args], stderr_to_stdout: true) end
+      {_, 0} = git.(["init", "-q", "-b", "main"])
+
+      [base_sha, head_sha] =
+        for version <- ["v1", "v2"] do
+          File.write!(Path.join(repo, "web/page.txt"), version)
+          {_, 0} = git.(["add", "-A"])
+
+          {_, 0} =
+            git.(["-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", version])
+
+          {sha, 0} = git.(["rev-parse", "HEAD"])
+          String.trim(sha)
+        end
+
+      ready = %{"selector" => "#title"}
+      sweep = ~s|#tenants td:has-text("Sweep Demo Clinic")|
+      shot = fn id, extra -> Map.merge(%{"id" => id, "path" => "/tenants"}, extra) end
+
+      plan = Path.join(dir, "screenshots.json")
+
+      File.write!(
+        plan,
+        Jason.encode!(%{
+          "version" => 1,
+          "shots" => [
+            shot.("list", %{"wait_for" => ready}),
+            shot.("add", %{"steps" => [%{"action" => "click", "selector" => "#add-tenant"}]}),
+            shot.("sweep", %{"steps" => [%{"action" => "click", "selector" => sweep}]})
+          ]
+        })
+      )
+
+      assert {:ok, result} =
+               Capture.run(
+                 %{
+                   task_id: "bd-e2e",
+                   repo_path: repo,
+                   base_sha: base_sha,
+                   head_sha: head_sha,
+                   config: %Config{ui_paths: ["web/**"], start_cmd: "true"},
+                   plan_path: plan,
+                   out_dir: Path.join(dir, "out")
+                 },
+                 booter: CaptureStubBooter,
+                 sandbox: CaptureHostSandbox,
+                 ctx:
+                   Map.merge(tree_ctx(dir), %{
+                     test_pid: self(),
+                     base_urls: %{"before" => base <> "/base-app", "after" => base}
+                   })
+               )
+
+      by_id = Map.new(result.pairs, &{&1.id, &1})
+
+      assert by_id["list"].kind == :changed
+      assert File.read!(by_id["list"].before.file) =~ "PNG"
+
+      assert by_id["add"].kind == :new
+      assert by_id["add"].before.reason =~ "new at this commit"
+      assert by_id["add"].before.reason =~ "#add-tenant"
+      assert File.read!(by_id["add"].after.file) =~ "PNG"
+
+      assert by_id["sweep"].kind == :failed
+      assert by_id["sweep"].after.reason =~ "strict mode violation"
+
+      assert [%{code: :step_failed, role: "after", shot: "sweep", stage: "step", step: 1} = f] =
+               result.failures
+
+      assert f.selector == sweep
+      assert f.message =~ "<td>Sweep Demo Clinic Two</td>"
+
+      assert {:send_back, findings} = ScreenshotGate.route({:ok, result})
+      assert findings =~ "resolved to 2 elements"
+      refute findings =~ "#add-tenant"
     end
 
     test "correct credentials reach the route and shoot it", ctx do
@@ -901,7 +1089,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
          ctx do
       login = put_in(@login, ["personas", "admin", "password"], "wrong")
 
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "did not succeed"
       assert msg =~ "/login"
       # the final URL path and the visible alert text (first line only)
@@ -926,7 +1114,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
 
     test "a ready_selector that never appears fails naming it", ctx do
       login = @login |> Map.put("ready_selector", "#never") |> Map.put("timeout_ms", 1000)
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "ready_selector"
       assert msg =~ "#never"
     end
@@ -937,7 +1125,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
         %{@login | "path" => "/login?stay=1"}
         |> Map.put("success", %{"url_not_contains" => "/login"})
 
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "did not succeed"
       assert msg =~ "url_not_contains"
       refute File.exists?(Path.join(ctx.dir, "shot.png"))
@@ -953,18 +1141,20 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
 
     test "a login that never leaves the login path fails under the default condition", ctx do
       login = Map.put(@login, "path", "/login?stay=1")
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "did not succeed"
     end
 
     test "a success condition the sign-in page already satisfies is refused", ctx do
       login = Map.put(@login, "success", %{"url_not_contains" => "/nowhere"})
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "cannot detect a failed login"
     end
 
     test "a route that bounces back to the sign-in page is not shot", ctx do
-      assert {:error, {:shot, msg}} = real(ctx, %{path: "/expired", entry: %{path: "/expired"}})
+      assert {:error, {:shot, %{reason: msg}}} =
+               real(ctx, %{path: "/expired", entry: %{path: "/expired"}})
+
       assert msg =~ "redirected to /login"
       refute File.exists?(Path.join(ctx.dir, "shot.png"))
     end
@@ -985,7 +1175,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
 
     test "a missing login field names the selector", ctx do
       login = Map.put(@login, "username_selector", "#nope")
-      assert {:error, {:shot, msg}} = real(ctx, %{login: login})
+      assert {:error, {:shot, %{reason: msg}}} = real(ctx, %{login: login})
       assert msg =~ "#nope"
     end
 
@@ -1110,11 +1300,24 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
                tenant_shot(ctx, @visit_form, %{path: "/moved"})
     end
 
-    test "a tenant visit that errors fails the shot naming it", ctx do
-      assert {:error, {:shot, msg}} =
+    test "a tenant visit that errors fails the shot naming it, at the tenant stage", ctx do
+      assert {:error, {:shot, %{stage: "tenant", reason: reason}}} =
                tenant_shot(ctx, "/boom?t={{tenant}}", %{path: "/reports"})
 
-      assert msg =~ "login.tenant_url /boom?t=harbor answered 500"
+      assert reason =~ "login.tenant_url /boom?t=harbor answered 500"
+      refute File.exists?(Path.join(ctx.dir, "shot.png"))
+    end
+
+    test "a tenant visit that errors with no login is still the tenant stage", ctx do
+      url = "/boom?t={{tenant}}"
+      login = tenant_login(url, %{"kind" => "none"})
+
+      assert {:error, {:shot, %{stage: "tenant"}}} =
+               real(ctx, %{
+                 config: struct!(Config, login: login),
+                 login: login,
+                 path: "/open-reports"
+               })
     end
 
     test "a tenant visit landing on a 404 shot path leaves the 404 to the shot", ctx do
@@ -1149,7 +1352,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
 
       assert {:ok, %{text: _}} = real(ctx, %{entry: %{steps: steps}})
 
-      assert {:error, {:shot, msg}} =
+      assert {:error, {:shot, %{reason: msg}}} =
                real(ctx, %{entry: %{steps: [%{"action" => "click", "selector" => "#absent"}]}})
 
       assert msg =~ "step 1"
@@ -1172,7 +1375,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
       # An element shot is smaller than the 800x600 viewport.
       assert png_size(ctx.dir) |> elem(0) < 800
 
-      assert {:error, {:shot, msg}} =
+      assert {:error, {:shot, %{reason: msg}}} =
                real(ctx, %{entry: %{wait_for: %{"selector" => "#never", "timeout_ms" => 300}}})
 
       assert msg =~ "wait_for"
