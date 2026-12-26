@@ -266,10 +266,24 @@ borrows the primary's objects through an alternate, which `hide_reads` masked, s
 then from the primary repo for what that lacks (the home clone of a run placed on
 a node holds none). Under `worktree_readonly` the git common dir and own gitdir
 are read-only too, so the reviewer cannot write the primary's objects or refs;
-`_build` and `deps` stay writable. A dependency the branch adds or bumps that
-neither tree has fetched is not seeded. A container reviewer (Claude, Codex) is
-unaffected: it gets a private clone, the primary's objects as an overlay, and
-`deps/` from the image-keyed cache.
+`_build` and `deps` stay writable.
+
+A seed can be older than the head's `mix.lock` (bd-kl2xec). Before the review
+starts, the server compares the lock with `deps/` by reading files only, and if
+something is missing or at another version runs `mix deps.get --check-locked`
+(`Archeto.Worker.ReviewDeps`). That evaluates the branch's `mix.exs`, so it runs
+in the offline runner's bwrap jail with the network left on: read-only source,
+empty environment, operator home blanked, only `_build`, `deps` and `seed_paths`
+writable. Unlike the offline runner it can reach the network, including services
+on localhost. Without a usable bwrap nothing is fetched. A satisfied lock runs
+nothing.
+
+A container reviewer (Claude, Codex) gets a private clone, the primary's objects
+as an overlay, and `deps/` from the image-keyed cache. When its head's
+`mix.lock` differs from the default branch's, the cache is seeded from the head
+(the same hardened seed job) under a separate `deps-cache-review` root, which
+nothing but reviewer clones reads. A failed seed falls back to the default
+branch's cache.
 
 ### Qwen (Qwen Code on Ollama): the permission layer is not the jail (bd-1hu98p, design bd-3km00p)
 

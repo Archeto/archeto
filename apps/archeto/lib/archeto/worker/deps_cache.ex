@@ -37,6 +37,10 @@ defmodule Archeto.Worker.DepsCache do
   nothing behind. Callers asking for the same key share one job
   (`:global.trans/4`); the second finds the marker and returns.
 
+  The one exception is a reviewer's read-only clone whose `HEAD` carries a
+  different `mix.lock` (bd-kl2xec): it is seeded from that head, in the same
+  hardened job, under `<root>-review`.
+
   ## Per-worker copies (`install/3`)
 
   A cache directory is **never mounted into any container** and never written
@@ -530,10 +534,36 @@ defmodule Archeto.Worker.DepsCache do
 
     with repo when is_binary(repo) <- PrivateClone.main_repo(worktree),
          {:ok, key} <- key(repo, base, image_tag, opts) do
-      install_cache(ensure_key(repo, key, opts), worktree, opts)
+      install_cache(ensure_for(repo, worktree, key, opts), worktree, opts)
     else
       nil -> {:error, {:not_a_private_clone, worktree}}
       {:error, _} = error -> error
+    end
+  end
+
+  # bd-kl2xec: a reviewer's read-only clone is there to compile and test its head,
+  # so a head with its own `mix.lock` is seeded from that lock. Its cache has a
+  # root of its own: branch code ran in the seed job, so no implementer run, and
+  # nothing on the default branch's key, is ever served from it.
+  defp ensure_for(repo, worktree, base_key, opts) do
+    review_opts = Keyword.put(opts, :root, root(opts) <> "-review")
+
+    with true <- PrivateClone.read_only?(worktree),
+         {:ok, head} <- key_at(worktree, "HEAD", base_key.image_tag, review_opts),
+         true <- head.lock_hash != base_key.lock_hash,
+         {:ok, cache} <- ensure_key(worktree, head, review_opts) do
+      {:ok, cache}
+    else
+      {:error, reason} ->
+        Logger.warning(
+          "DepsCache: no cache for the head of #{worktree}, using the default " <>
+            "branch's: #{inspect(reason)}"
+        )
+
+        ensure_key(repo, base_key, opts)
+
+      false ->
+        ensure_key(repo, base_key, opts)
     end
   end
 

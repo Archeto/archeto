@@ -42,6 +42,10 @@ defmodule Archeto.Worker.DepsCacheTest do
           File.write!(Path.join(mix_home, "archives/hex-2.0.ez"), image)
           File.mkdir_p!(Path.join(work, "deps/jason"))
           File.write!(Path.join(work, "deps/jason/mix.exs"), "# jason\n")
+          # Every other package the exported lockfile names.
+          for [_, dep] <- Regex.scan(~r/"(\w+)"/, File.read!(Path.join(work, "mix.lock"))),
+              do: File.mkdir_p!(Path.join([work, "deps", dep]))
+
           # What Mix writes: the dep's project directory is baked into the manifest.
           File.mkdir_p!(Path.join(work, "_build/test/lib/jason/.mix"))
 
@@ -446,6 +450,52 @@ defmodule Archeto.Worker.DepsCacheTest do
 
   # bd-4uom27: a node's shadow clone has no main repo (it is built from a bundle), so
   # the cache is keyed by, and exported from, the checkout's own HEAD.
+  # bd-kl2xec: a reviewer's read-only clone reviews the head, not the default branch.
+  describe "seed_worktree/3 for a reviewer's clone" do
+    defp review_clone(ctx, files) do
+      GitFixture.git!(ctx.seed, ["checkout", "-q", "-b", "feature/x"])
+      GitFixture.commit!(ctx.seed, files, "branch work")
+      GitFixture.git!(ctx.seed, ["push", "-q", "origin", "feature/x"])
+      GitFixture.git!(ctx.checkout, ["fetch", "-q", "origin"])
+      sha = String.trim(GitFixture.git!(ctx.checkout, ["rev-parse", "origin/feature/x"]))
+      path = Path.join(ctx.root, "review-#{System.unique_integer([:positive])}")
+
+      assert {:ok, path} = PrivateClone.create_review(ctx.checkout, sha, path: path, base: "main")
+      path
+    end
+
+    test "a head whose lock adds a package gets a cache seeded from that lock", ctx do
+      clone = review_clone(ctx, %{"mix.lock" => "%{\"jason\" => 1, \"postgrex\" => 1}\n"})
+
+      assert {:ok, %{seeded?: true, dir: dir}} =
+               DepsCache.seed_worktree(clone, @image_a, ctx.opts)
+
+      assert File.dir?(Path.join(clone, "deps/postgrex"))
+      # Never under the default branch's cache root: branch code built it.
+      assert String.starts_with?(dir, ctx.root_dir <> "-review/")
+    end
+
+    test "a head with the default lock reuses the default cache", ctx do
+      assert {:ok, %{dir: dir}} = DepsCache.ensure(ctx.checkout, "main", @image_a, ctx.opts)
+      assert [_] = runs()
+      clone = review_clone(ctx, %{"lib.ex" => "x\n"})
+
+      assert {:ok, %{seeded?: false, dir: ^dir}} =
+               DepsCache.seed_worktree(clone, @image_a, ctx.opts)
+
+      assert runs() == []
+    end
+
+    test "a head whose seed fails falls back to the default cache", ctx do
+      assert {:ok, %{dir: dir}} = DepsCache.ensure(ctx.checkout, "main", @image_a, ctx.opts)
+      clone = review_clone(ctx, %{"mix.lock" => "%{\"jason\" => 2}\n"})
+      failing = fn _podman, _args, _opts -> {"no network", 1} end
+
+      assert {:ok, %{dir: ^dir}} =
+               DepsCache.seed_worktree(clone, @image_a, Keyword.put(ctx.opts, :runner, failing))
+    end
+  end
+
   describe "seed_checkout/3" do
     test "seeds a checkout that is not a private clone from its own HEAD", ctx do
       home = Path.join(ctx.root, "run-home")
