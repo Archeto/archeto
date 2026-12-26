@@ -44,7 +44,12 @@ defmodule Archeto.Test.AgyVertexStub do
     %{port: port, requests: requests, ca_file: ca_file}
   end
 
-  @doc "The environment that points agy at the stub."
+  @doc """
+  The environment that points agy at the stub.
+
+  It also turns off agy's auto-updater, a detached `agy --bg-updater` process
+  that outlives the run and writes under its `$HOME` (bd-dexrkk).
+  """
   def env(%{port: port, ca_file: ca_file}) do
     url = "http://127.0.0.1:#{port}"
 
@@ -52,7 +57,8 @@ defmodule Archeto.Test.AgyVertexStub do
       {"HTTPS_PROXY", url},
       {"HTTP_PROXY", url},
       {"NO_PROXY", "127.0.0.1"},
-      {"SSL_CERT_FILE", ca_file}
+      {"SSL_CERT_FILE", ca_file},
+      {"AGY_CLI_DISABLE_AUTO_UPDATE", "true"}
     ]
   end
 

@@ -20,6 +20,7 @@ defmodule Archeto.Worker.ReferenceMountsAgyTest do
   alias Archeto.Agents.Gemini.Security
   alias Archeto.Agents.SecurityPolicy
   alias Archeto.Test.AgyVertexStub
+  alias Archeto.Test.ScratchCleanup
   alias Archeto.Worker.CliFetcher
 
   @moduletag :live_agy
@@ -41,7 +42,7 @@ defmodule Archeto.Worker.ReferenceMountsAgyTest do
     Enum.each([wt, mount, other, source_home], &File.mkdir_p!/1)
     File.write!(Path.join(mount, "spec.md"), "COMMITTED-REFERENCE-MARKER\n")
     File.write!(Path.join(other, "spec.md"), "OTHER-RUN-MARKER\n")
-    on_exit(fn -> File.rm_rf!(base) end)
+    on_exit(fn -> ScratchCleanup.rm_rf(base) end)
 
     base_policy = SecurityPolicy.base()
 
@@ -94,6 +95,15 @@ defmodule Archeto.Worker.ReferenceMountsAgyTest do
     assert Enum.any?(run.denied, &(&1["action"] == "write_file")), run.output
   end
 
+  # bd-dexrkk: agy starts a detached `--bg-updater` that outlives it and writes
+  # under `$HOME`, racing the scratch directory's removal.
+  test "starts no background updater that could outlive the run", ctx do
+    run = run_tool(ctx, ctx.policy, read_file(Path.join(ctx.mount, "spec.md")))
+
+    assert run.log =~ "Auto-update disabled", run.log
+    refute run.log =~ "Spawned background update process", run.log
+  end
+
   # The tool names agy declares to Vertex, which differ from the step names in
   # its `init` event.
   defp read_file(path), do: %{name: "read_file", args: %{Path: path}}
@@ -137,7 +147,19 @@ defmodule Archeto.Worker.ReferenceMountsAgyTest do
     requests = AgyVertexStub.requests(stub)
     assert requests != [], output
 
-    %{output: output, denied: denied_actions(output), tool_output: tool_output(requests)}
+    %{
+      output: output,
+      log: cli_log(home),
+      denied: denied_actions(output),
+      tool_output: tool_output(requests)
+    }
+  end
+
+  defp cli_log(home) do
+    home
+    |> Path.join(".gemini/antigravity-cli/log/*.log")
+    |> Path.wildcard(match_dot: true)
+    |> Enum.map_join(&File.read!/1)
   end
 
   # What agy handed back to the model for the call: the only thing the model sees.
