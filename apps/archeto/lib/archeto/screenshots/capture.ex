@@ -78,9 +78,9 @@ defmodule Archeto.Screenshots.Capture do
   alias Archeto.Screenshots.Capture.Shooter
   alias Archeto.Screenshots.Capture.Workdir
   alias Archeto.Screenshots.Config
-  alias Archeto.Screenshots.Tenant
   alias Archeto.Screenshots.Plan
   alias Archeto.Screenshots.PlanCheck
+  alias Archeto.Screenshots.Tenant
   alias Archeto.Worker.ReleaseEnv
 
   @type side ::
