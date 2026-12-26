@@ -631,7 +631,7 @@ defmodule Archeto.Screenshots.Config do
     end
   end
 
-  defp login(%{"kind" => "none"}, _label), do: []
+  defp login(%{"kind" => "none"} = v, label), do: tenants(v, label)
 
   defp login(%{"kind" => "form"} = v, label) do
     strings =
@@ -644,7 +644,8 @@ defmodule Archeto.Screenshots.Config do
       post_login_path(v, label) ++
       ready_selector(v, label) ++
       personas_form(v["personas"], label) ++
-      default_persona(v, label, persona_names(v["personas"]))
+      default_persona(v, label, persona_names(v["personas"])) ++
+      tenants(v, label)
   end
 
   defp login(%{"kind" => "cmd"} = v, label) do
@@ -661,7 +662,9 @@ defmodule Archeto.Screenshots.Config do
         do: [],
         else: ["#{label}.personas must be a non-empty list of names"]
 
-    cmd ++ personas ++ default_persona(v, label, if(is_list(names), do: names, else: []))
+    cmd ++
+      personas ++
+      default_persona(v, label, if(is_list(names), do: names, else: [])) ++ tenants(v, label)
   end
 
   defp login(%{} = _v, label), do: [~s(#{label}.kind must be "none", "form" or "cmd")]
@@ -782,6 +785,76 @@ defmodule Archeto.Screenshots.Config do
   defp post_login_var_ok?("return_to", _fields), do: true
   defp post_login_var_ok?("persona." <> field, fields), do: field in fields
   defp post_login_var_ok?(_name, _fields), do: false
+
+  # bd-pewd4l: `tenants` (the allowlist a plan's `tenant` must be in), `default_tenant` and
+  # `tenant_url`, the template `Archeto.Screenshots.Tenant` renders. A tenant is a slug, so it
+  # can never add a path segment, a query or a `..` to the URL it is put in.
+  @tenant_slug ~r/\A[A-Za-z0-9][A-Za-z0-9._~-]{0,62}\z/
+
+  defp tenants(v, label) do
+    {list_errors, known} = tenant_list(v["tenants"], label)
+
+    list_errors ++
+      default_tenant(v["default_tenant"], known, label) ++
+      tenant_url(v["tenant_url"], "#{label}.tenant_url") ++
+      tenant_pairing(v["tenants"], v["tenant_url"], label)
+  end
+
+  defp tenant_list(nil, _label), do: {[], []}
+
+  defp tenant_list(list, label) do
+    if is_list(list) and list != [] and
+         Enum.all?(list, &(is_binary(&1) and &1 =~ @tenant_slug)) and
+         Enum.uniq(list) == list,
+       do: {[], list},
+       else: {["#{label}.tenants must be a non-empty list of distinct tenant slugs"], []}
+  end
+
+  defp default_tenant(nil, _known, _label), do: []
+
+  defp default_tenant(tenant, known, label) do
+    if tenant in known,
+      do: [],
+      else: ["#{label}.default_tenant must be one of #{label}.tenants"]
+  end
+
+  defp tenant_pairing(nil, url, label) when not is_nil(url),
+    do: ["#{label}.tenant_url needs #{label}.tenants"]
+
+  defp tenant_pairing(list, nil, label) when not is_nil(list),
+    do: ["#{label}.tenants needs #{label}.tenant_url"]
+
+  defp tenant_pairing(_list, _url, _label), do: []
+
+  defp tenant_url(nil, _label), do: []
+
+  defp tenant_url(url, label) when is_binary(url) do
+    refs = for [_, name] <- Regex.scan(@post_login_var, url), do: name
+    [before_query | query] = String.split(url, "?", parts: 2)
+
+    [
+      {not app_template?(url), "must be a path on the app, starting with a single / or {{path}}"},
+      {url =~ ~r/[\x00-\x20#]/ or String.length(url) > 300,
+       "must be at most 300 chars with no whitespace, control characters or #"},
+      {"tenant" not in refs, "must use {{tenant}}"},
+      {Enum.any?(refs, &(&1 not in ~w(tenant path return_to))),
+       "may only use {{tenant}}, {{path}} and {{return_to}}"},
+      {Enum.count(refs, &(&1 == "path")) > 1, "may use {{path}} only once"},
+      {String.contains?(before_query, "/{{path}}") or
+         Enum.any?(query, &String.contains?(&1, "{{path}}")),
+       "puts {{path}} after a / or a ?: it starts with / and belongs in the path " <>
+         "(use {{return_to}} in a query)"}
+    ]
+    |> Enum.filter(&elem(&1, 0))
+    |> Enum.map(fn {_, message} -> "#{label} #{message}" end)
+  end
+
+  defp tenant_url(_url, label), do: ["#{label} must be a string"]
+
+  defp app_template?("{{path}}" <> _), do: true
+
+  defp app_template?(url),
+    do: String.starts_with?(url, "/") and not String.starts_with?(url, "//")
 
   defp persona_names(%{} = p), do: Map.keys(p)
   defp persona_names(_), do: []

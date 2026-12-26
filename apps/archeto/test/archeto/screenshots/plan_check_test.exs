@@ -122,6 +122,41 @@ defmodule Archeto.Screenshots.PlanCheckTest do
     assert :error = PlanCheck.stored_sha(out, "t1")
   end
 
+  describe "a shot naming a tenant (bd-pewd4l)" do
+    setup %{dir: dir} do
+      git(dir, ["checkout", "-q", "-b", "tenant"])
+      commit_ui(dir)
+      File.mkdir_p!(Path.join(dir, ".arbiter"))
+
+      login = %{
+        "kind" => "none",
+        "tenants" => ["sweep-demo-clinic"],
+        "tenant_url" => "/c/{{tenant}}{{path}}"
+      }
+
+      {:ok, tenant_config: config(%{"login" => login})}
+    end
+
+    defp write_tenant_plan(dir, tenant) do
+      File.write!(
+        Path.join(dir, ".arbiter/screenshots.json"),
+        ~s({"version":1,"shots":[{"id":"ward","path":"/ward","tenant":"#{tenant}"}]})
+      )
+    end
+
+    test "an allowlisted tenant passes the check", %{dir: dir, tenant_config: config} do
+      write_tenant_plan(dir, "sweep-demo-clinic")
+      assert {:ok, %{sha: sha}} = PlanCheck.check(config, dir, "main")
+      assert is_binary(sha)
+    end
+
+    test "an unknown tenant is rejected by the check", %{dir: dir, tenant_config: config} do
+      write_tenant_plan(dir, "someone-else")
+      assert {:error, messages} = PlanCheck.check(config, dir, "main")
+      assert Enum.any?(messages, &(&1 =~ "someone-else"))
+    end
+  end
+
   describe "a plan submitted from a remote worker's pod (#1693)" do
     setup %{dir: dir} do
       git(dir, ["checkout", "-q", "-b", "feat"])

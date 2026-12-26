@@ -36,6 +36,7 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
         path: "/home",
         before_path: nil,
         as: nil,
+        tenant: nil,
         seed: nil,
         viewport: "desktop",
         theme: "light",
@@ -226,6 +227,111 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
       assert spec["shot"]["wait_for"] == %{"selector" => "#panel"}
       assert spec["theme"]["color_scheme"] == "dark"
       assert spec["theme"]["local_storage"] == %{"theme" => "dark"}
+    end
+  end
+
+  @tenants %{"tenants" => ["harbor", "clinic"], "default_tenant" => "harbor"}
+  @path_form "/c/{{tenant}}{{path}}"
+  @visit_form "/switch-tenant/{{tenant}}?return_to={{return_to}}"
+
+  defp tenant_login(url, login \\ @login),
+    do: login |> Map.merge(@tenants) |> Map.put("tenant_url", url)
+
+  describe "login.tenant_url in the spec (bd-pewd4l)" do
+    test "with {{path}} the shot path, goto steps and marker path are rewritten", %{tmp_dir: dir} do
+      login =
+        @path_form
+        |> tenant_login()
+        |> Map.put("post_login_path", "/pick?return_to={{return_to}}")
+
+      config =
+        struct!(Config,
+          login: login,
+          fixture_check: %{"marker" => %{"path" => "/patients", "contains" => "Jordan"}}
+        )
+
+      steps = [%{"action" => "goto", "path" => "/beds"}]
+
+      spec =
+        Cdp.build_spec(
+          shot(dir, %{config: config, login: login, path: "/ward", entry: %{steps: steps}}),
+          "/c"
+        )
+
+      assert spec["path"] == "/c/harbor/ward"
+      assert spec["shot"]["steps"] == [%{"action" => "goto", "path" => "/c/harbor/beds"}]
+      assert spec["fixture_marker"]["path"] == "/c/harbor/patients"
+      assert spec["login"]["post_login_path"] == "/pick?return_to=%2Fc%2Fharbor%2Fward"
+      assert spec["tenant_path"] == nil
+    end
+
+    test "without {{path}} it is a one-time visit and nothing is rewritten", %{tmp_dir: dir} do
+      login = tenant_login(@visit_form)
+
+      config =
+        struct!(Config,
+          login: login,
+          fixture_check: %{"marker" => %{"path" => "/patients", "contains" => "Jordan"}}
+        )
+
+      steps = [%{"action" => "goto", "path" => "/beds"}]
+      entry = %{tenant: "clinic", steps: steps}
+
+      spec =
+        Cdp.build_spec(
+          shot(dir, %{config: config, login: login, path: "/ward", entry: entry}),
+          "/c"
+        )
+
+      assert spec["tenant_path"] == "/switch-tenant/clinic?return_to=%2Fward"
+      assert spec["path"] == "/ward"
+      assert spec["shot"]["steps"] == steps
+      assert spec["fixture_marker"]["path"] == "/patients"
+    end
+
+    test "a marker failure names the path that was actually checked", %{tmp_dir: dir} do
+      login = tenant_login(@path_form)
+      out = ~s({"ok":false,"kind":"fixture_marker","problem":"missing"})
+
+      config =
+        struct!(Config,
+          login: login,
+          fixture_check: %{"marker" => %{"path" => "/patients", "contains" => "Jordan"}}
+        )
+
+      spec =
+        shot(dir, %{
+          config: config,
+          login: login,
+          ctx: %{node: fake_node(dir, out, 0), chrome: "/bin/sh"}
+        })
+
+      assert {:error, {:fixture_marker, reason}} = Cdp.shoot(spec)
+      assert reason =~ "/c/harbor/patients"
+    end
+
+    test "the command-line shooter takes the path form; the visit form needs the CDP one" do
+      none = %{"kind" => "none"}
+      path_form = %Config{login: tenant_login(@path_form, none)}
+      visit_form = %Config{login: tenant_login(@visit_form, none)}
+
+      assert pick(%{}, %{config: path_form}) == Chromium
+      assert pick(%{}, %{config: visit_form}) == Cdp
+    end
+
+    test "the command-line shooter opens the rewritten URL", %{tmp_dir: dir} do
+      login = tenant_login(@path_form, %{"kind" => "none"})
+
+      spec =
+        shot(dir, %{
+          login: login,
+          path: "/ward",
+          theme: %{"color_scheme" => "light", "query" => %{"theme" => "dark"}},
+          entry: %{tenant: "clinic"}
+        })
+
+      assert List.last(Chromium.argv(spec, "/profile")) ==
+               "http://127.0.0.1:1/c/clinic/ward?theme=dark"
     end
   end
 
@@ -936,6 +1042,98 @@ defmodule Archeto.Screenshots.Capture.Shooter.CdpTest do
                real_marker(ctx, %{"path" => "/boom", "contains" => "boom"})
 
       assert reason =~ "500"
+    end
+
+    defp tenant_shot(ctx, url, overrides) do
+      login = tenant_login(url)
+
+      {marker, overrides} = Map.pop(overrides, :marker)
+      fixture = if marker, do: %{"marker" => marker}
+      config = struct!(Config, login: login, fixture_check: fixture)
+
+      real(ctx, Map.merge(%{config: config, login: login}, overrides))
+    end
+
+    defp saw?({:ok, %{text: texts}}, needle), do: Enum.any?(texts, &(&1 =~ needle))
+
+    test "tenant_url with {{path}}: the shot, its goto steps and the marker use the tenant's URL",
+         ctx do
+      marker = %{"path" => "/patients", "contains" => "Jordan Ellis of clinic"}
+
+      result =
+        tenant_shot(ctx, @path_form, %{
+          marker: marker,
+          path: "/reports",
+          entry: %{tenant: "clinic", wait_for: %{"selector" => "#reports"}}
+        })
+
+      assert saw?(result, "Reports for clinic")
+
+      stepped =
+        tenant_shot(ctx, @path_form, %{
+          path: "/reports",
+          entry: %{steps: [%{"action" => "goto", "path" => "/patients"}]}
+        })
+
+      assert saw?(stepped, "Jordan Ellis of harbor")
+    end
+
+    test "tenant_url with {{path}}: a redirect is judged against the rewritten path", ctx do
+      assert {:error, {:redirected, "/c/harbor/moved", "/c/harbor/home"}} =
+               tenant_shot(ctx, @path_form, %{path: "/moved"})
+
+      marker = %{"path" => "/moved", "contains" => "Home of harbor"}
+
+      assert {:error, {:fixture_marker, reason}} =
+               tenant_shot(ctx, @path_form, %{path: "/reports", marker: marker})
+
+      assert reason =~ "redirected away from /c/harbor/moved"
+    end
+
+    test "tenant_url without {{path}}: visited once after login, before the marker and the shot",
+         ctx do
+      marker = %{"path" => "/reports", "contains" => "Reports for clinic"}
+
+      result =
+        tenant_shot(ctx, @visit_form, %{
+          marker: marker,
+          path: "/reports",
+          entry: %{tenant: "clinic", wait_for: %{"selector" => "#reports"}}
+        })
+
+      assert saw?(result, "Reports for clinic")
+      assert png?(ctx.dir)
+    end
+
+    test "tenant_url without {{path}}: a redirect is judged against the shot's own path", ctx do
+      assert {:error, {:redirected, "/moved", "/home"}} =
+               tenant_shot(ctx, @visit_form, %{path: "/moved"})
+    end
+
+    test "a tenant visit that errors fails the shot naming it", ctx do
+      assert {:error, {:shot, msg}} =
+               tenant_shot(ctx, "/boom?t={{tenant}}", %{path: "/reports"})
+
+      assert msg =~ "login.tenant_url /boom?t=harbor answered 500"
+    end
+
+    test "a tenant visit landing on a 404 shot path leaves the 404 to the shot", ctx do
+      assert {:error, {:http_status, 404}} =
+               tenant_shot(ctx, @visit_form, %{path: "/brand-new"})
+    end
+
+    test "tenant_url without {{path}} works with no login too", ctx do
+      url = "/open-switch/{{tenant}}?return_to={{return_to}}"
+      login = tenant_login(url, %{"kind" => "none"})
+
+      result =
+        real(ctx, %{
+          login: login,
+          path: "/open-reports",
+          entry: %{tenant: "clinic", wait_for: %{"selector" => "#reports"}}
+        })
+
+      assert saw?(result, "Reports for clinic")
     end
 
     test "404 and 500 routes map to http_status", ctx do

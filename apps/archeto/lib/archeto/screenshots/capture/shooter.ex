@@ -4,7 +4,9 @@ defmodule Archeto.Screenshots.Capture.Shooter do
 
   `spec` is `%{role:, base_url:, path:, entry:, out_file:, config:, viewport:, theme:,
   timeout_s:, sandbox:, app:, scratch:, ctx:}`: `path` is the route for this role (`before_path` at
-  the base), `entry` the `Archeto.Screenshots.Plan` entry (steps, wait_for, target, ...),
+  the base), as the plan wrote it (a shooter applies `config.login`'s `tenant_url` to it itself,
+  `Archeto.Screenshots.Tenant`), `entry` the `Archeto.Screenshots.Plan` entry (steps, wait_for,
+  target, tenant, ...),
   `viewport` / `theme` the resolved config maps. `sandbox` is the capture's
   `Archeto.Screenshots.Capture.Sandbox` and `app` the booter's handle on the app inside it: a
   shooter that starts a browser runs it through `sandbox.browser/3` and reaches the app with

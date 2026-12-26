@@ -17,7 +17,7 @@ defmodule Archeto.Screenshots.Plan do
   alias Archeto.Screenshots.Config
 
   @top_keys ~w(version skip notes shots)
-  @shot_keys ~w(id title path before_path as viewports themes steps wait_for target full_page hide seed allow_redirect)
+  @shot_keys ~w(id title path before_path as viewports themes steps wait_for target full_page hide seed allow_redirect tenant)
   @id ~r/\A[a-z0-9][a-z0-9-]{0,62}\z/
   @max_shots 20
   @max_steps 12
@@ -45,6 +45,7 @@ defmodule Archeto.Screenshots.Plan do
           path: String.t(),
           before_path: String.t() | nil,
           as: String.t() | nil,
+          tenant: String.t() | nil,
           seed: String.t() | nil,
           viewport: String.t(),
           theme: String.t(),
@@ -144,7 +145,8 @@ defmodule Archeto.Screenshots.Plan do
       hide_errors(shot["hide"], label) ++
       bool_errors(shot["allow_redirect"], "#{label}.allow_redirect") ++
       seed_errors(shot["seed"], config, label) ++
-      persona_errors(shot["as"], config, label)
+      persona_errors(shot["as"], config, label) ++
+      tenant_errors(shot["tenant"], config, label)
   end
 
   defp one_shot_errors(_shot, label, _config), do: ["#{label} must be an object"]
@@ -258,6 +260,24 @@ defmodule Archeto.Screenshots.Plan do
   defp persona_names(l) when is_list(l), do: l
   defp persona_names(_), do: []
 
+  # bd-pewd4l: `login.tenants` is an allowlist; `Screenshots.Config` pairs it with `tenant_url`.
+  defp tenant_errors(nil, _config, _label), do: []
+
+  defp tenant_errors(tenant, %Config{login: login}, label) do
+    case login["tenants"] do
+      [_ | _] = known ->
+        if tenant in known,
+          do: [],
+          else: [
+            "#{label}.tenant #{inspect(tenant)} is not in login.tenants " <>
+              "(#{known |> Enum.sort() |> Enum.join(", ")})"
+          ]
+
+      _ ->
+        ["#{label}.tenant needs login.tenants and login.tenant_url in the screenshots config"]
+    end
+  end
+
   # `shots x viewports x themes x {before, after}` (design §5.2). Skipped when the shots
   # themselves are malformed so one mistake is not reported twice.
   defp image_budget(shots, config, []) do
@@ -297,6 +317,7 @@ defmodule Archeto.Screenshots.Plan do
         path: shot["path"],
         before_path: shot["before_path"],
         as: shot["as"],
+        tenant: shot["tenant"],
         seed: shot["seed"],
         viewport: viewport,
         theme: theme,
