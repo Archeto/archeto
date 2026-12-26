@@ -763,7 +763,8 @@ defmodule Archeto.Workflows.MergeQueue.ConflictResolver do
           # its own `.mcp.json`, so the resolver ran with no Archeto MCP config
           # or the original run's expired one.
           mcp_opts =
-            Dispatch.inject_mcp_config(context.task, worktree_path,
+            Dispatch.prepare_run_files(context.task, worktree_path,
+              node: node,
               repo: context.repo,
               agent_type: provider
             )
