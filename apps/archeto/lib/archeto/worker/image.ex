@@ -74,6 +74,7 @@ defmodule Archeto.Worker.Image do
   alias Archeto.Worker.Image.Pins
   alias Archeto.Worker.Image.PodImages
   alias Archeto.Worker.Image.Prebuilt
+  alias Archeto.Worker.Profile
   alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.Toolchain
 
@@ -119,7 +120,9 @@ defmodule Archeto.Worker.Image do
   # the "Shall I install Hex?" prompt (bd-40njjj). The k8s pod spec sets the same.
   @mix_home "/opt/toolchain/mix"
 
-  @default_toolchain %{erlang: "29.1.1", elixir: "1.20.4"}
+  # The Elixir profile's constants (bd-8pqw6x, `Archeto.Worker.Profile`).
+  @default_toolchain Profile.Elixir.default_toolchain()
+  @pin_file hd(Profile.Elixir.pin_files())
 
   @doc """
   The shared base's Containerfile, for arb's Erlang/OTP release `arb_otp`.
@@ -319,7 +322,7 @@ defmodule Archeto.Worker.Image do
 
   defp plan_built(repo_path, default_branch, opts) do
     with {:ok, ref} <- default_ref(repo_path, default_branch),
-         {:ok, tool_versions} <- read_file(repo_path, ref, ".tool-versions"),
+         {:ok, tool_versions} <- read_file(repo_path, ref, @pin_file),
          {:ok, repo_cf} <- read_file(repo_path, ref, ".arbiter/Containerfile"),
          {:ok, repo_cf} <- choose_source(Keyword.get(opts, :source, :auto), repo_cf),
          :ok <- check_pod_repo_image(repo_cf, opts) do

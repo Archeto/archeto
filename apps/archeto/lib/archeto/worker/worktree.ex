@@ -6,6 +6,7 @@ defmodule Archeto.Worker.Worktree do
   alias Archeto.Worker.PathGuard
   alias Archeto.Worker.PortableCp
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.Profile
   alias Archeto.Worker.PushGuard
   alias Archeto.Worker.ReleaseEnv
   alias Archeto.Worker.ReviewDeps
@@ -1628,7 +1629,8 @@ defmodule Archeto.Worker.Worktree do
   # Operator-configured `seed_paths` (bd-2jerqw) are not in this compile-time
   # list: they differ per repo, so `seed_compiled_deps/3` records the ones it
   # copied in the worktree's own git dir and `seeded_entry?/3` consults that.
-  @ignored_artifact_paths ~w(deps deps/ _build _build/ .hex .hex/ .mcp.json .gemini/ .codex/ .arbiter .arbiter/ .run-server.sh)
+  @ignored_artifact_paths Enum.flat_map(Profile.Elixir.artifact_dirs(), &[&1, &1 <> "/"]) ++
+                            ~w(.hex .hex/ .mcp.json .gemini/ .codex/ .arbiter .arbiter/ .run-server.sh)
   @excluded_checkout_roots @ignored_artifact_paths
                            |> Enum.map(&String.trim_trailing(&1, "/"))
                            |> Enum.uniq()
@@ -3248,7 +3250,7 @@ defmodule Archeto.Worker.Worktree do
   @doc false
   @spec ensure_deps_fetched(path()) :: :ok
   def ensure_deps_fetched(worktree_path) when is_binary(worktree_path) do
-    mix_exs = Path.join(worktree_path, "mix.exs")
+    mix_exs = Path.join(worktree_path, hd(Profile.Elixir.markers()))
 
     if File.exists?(mix_exs) do
       case ReleaseEnv.cmd("mix", ["deps.get"], cd: worktree_path, stderr_to_stdout: true) do

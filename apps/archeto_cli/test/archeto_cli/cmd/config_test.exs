@@ -77,6 +77,21 @@ defmodule ArchetoCli.Cmd.ConfigTest do
       assert out =~ "true"
     end
 
+    test "prints a repo's custom toolchain profile object (bd-8pqw6x)" do
+      profile = %{"extends" => "generic", "lockfiles" => ["go.sum"]}
+
+      stub_routes([
+        {{"get", "/api/workspaces"},
+         {default_ws(%{"worker" => %{"repos" => %{"app" => %{"profile" => profile}}}}), 200}}
+      ])
+
+      {out, _err, code} =
+        capture(fn -> Config.run(["get", "worker.repos.app.profile", "--json"]) end)
+
+      assert code == 0
+      assert Jason.decode!(out) == profile
+    end
+
     test "prints a single dotted leaf with --json" do
       stub_routes([
         {{"get", "/api/workspaces"}, {default_ws(%{"tracker" => %{"type" => "github"}}), 200}}
