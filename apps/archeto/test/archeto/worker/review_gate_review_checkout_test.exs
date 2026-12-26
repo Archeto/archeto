@@ -611,6 +611,76 @@ defmodule Archeto.Worker.ReviewGateReviewCheckoutTest do
     end
   end
 
+  # bd-kl2xec: the seed (the implementer's tree, then the primary) can be older than
+  # the head's `mix.lock`; the missing packages are fetched before the review.
+  describe "a seed stale relative to the head's mix.lock (bd-kl2xec)" do
+    setup %{tmp: tmp} do
+      test = self()
+
+      # Stands in for the jail, which this host may not have: runs the command
+      # as is and reports it.
+      put_app_env(:archeto, :review_deps_runner, fn request, opts ->
+        send(test, {:review_deps, request.command, opts})
+
+        {out, status} =
+          System.cmd("sh", ["-c", request.command],
+            cd: request.checkout,
+            env: MixRepoFixture.mix_env(),
+            stderr_to_stdout: true
+          )
+
+        {:ok, %{exit_status: status, output: out}}
+      end)
+
+      %{mix_dir: Path.join(tmp, "stale")}
+    end
+
+    defp provision_fixture(fx) do
+      assert {:ok, impl} = Worker.PrivateClone.attach(fx.repo, fx.branch, "main", false)
+
+      ReviewGate.provision_review_checkout(%{
+        worktree_path: impl,
+        branch: fx.branch,
+        task_id: "rk-stale",
+        target_branch: "main",
+        review_checkout: nil
+      })
+    end
+
+    test "fetches the package the branch added and leaves the lock clean", %{mix_dir: dir} do
+      fx = MixRepoFixture.build!(dir, add_dep: true)
+      refute File.exists?(Path.join(fx.repo, "deps/extra_dep"))
+
+      assert {:ok, %{review_checkout: %{path: path}} = state} = provision_fixture(fx)
+
+      assert_received {:review_deps, _, [network: :shared]}
+      assert File.exists?(Path.join(path, "deps/extra_dep/mix.exs"))
+
+      {out, status} =
+        System.cmd("mix", ["deps.get", "--check-locked"],
+          cd: path,
+          env: MixRepoFixture.mix_env(),
+          stderr_to_stdout: true
+        )
+
+      assert status == 0, out
+      assert {"", 0} = git(["status", "--porcelain", "--", "mix.lock"], path)
+
+      ReviewGate.release_review_checkout(state)
+    end
+
+    test "an unchanged lock reuses the seed: nothing is fetched", %{mix_dir: dir} do
+      fx = MixRepoFixture.build!(dir)
+
+      assert {:ok, %{review_checkout: %{path: path}} = state} = provision_fixture(fx)
+
+      assert File.dir?(Path.join(path, "deps/tiny_dep"))
+      refute_received {:review_deps, _, _}
+
+      ReviewGate.release_review_checkout(state)
+    end
+  end
+
   # ---- AC3: one write-denied posture ------------------------------------------
 
   describe "the reviewer's security policy (AC3)" do

@@ -7,7 +7,9 @@ defmodule Archeto.Worker.OfflineCommand.Host do
   A repo with test services is `{:unavailable, :needs_test_services}`: the jail
   has no pod to run them in.
 
-  Options: `:hide_repos` (as `Jail.wrap/2`; default every workspace repo).
+  Options: `:hide_repos` (as `Jail.wrap/2`; default every workspace repo), and
+  `:network` (`:offline`, the default, or `:shared`: the same jail with the
+  host's network, for the reviewer's dependency fetch, `Archeto.Worker.ReviewDeps`).
   """
 
   alias Archeto.Worker.{
@@ -32,7 +34,7 @@ defmodule Archeto.Worker.OfflineCommand.Host do
   @spec run(map(), keyword()) :: OfflineCommand.answer()
   def run(request, opts) do
     with :ok <- no_test_services(request),
-         {:ok, env} <- env(request.checkout) do
+         {:ok, env} <- env(request.checkout, network(opts)) do
       Cleanup.scope(&sandboxed(request, opts, env, &1))
     end
   end
@@ -97,13 +99,15 @@ defmodule Archeto.Worker.OfflineCommand.Host do
       [
         worktree: checkout,
         worktree_readonly: true,
-        network: :offline,
+        network: if(network(opts) == :offline, do: :offline),
         hide_reads: true,
         scoped_git: true,
         clear_env: true,
         shared_tmp: false,
         blank_dirs: blanked,
-        expose_paths: expose_paths(env, blanked) ++ Checkout.alternates(checkout, git),
+        expose_paths:
+          expose_paths(env, blanked) ++
+            resolver_paths(network(opts)) ++ Checkout.alternates(checkout, git),
         dirs: [@home],
         scratch_paths: Enum.map(writable -- ["_build", "deps"], &Path.join(checkout, &1)),
         overlays: overlays,
@@ -140,7 +144,13 @@ defmodule Archeto.Worker.OfflineCommand.Host do
     end
   end
 
-  defp env(checkout) do
+  defp network(opts), do: Keyword.get(opts, :network, :offline)
+
+  # `/etc/resolv.conf` usually points into `/run`, which is blanked.
+  defp resolver_paths(:offline), do: []
+  defp resolver_paths(:shared), do: [PathGuard.realpath("/etc/resolv.conf")]
+
+  defp env(checkout, network) do
     base =
       [{"PATH", PortRunner.server_path()}] ++
         case mix_home() do
@@ -157,14 +167,16 @@ defmodule Archeto.Worker.OfflineCommand.Host do
              {"TMPDIR", "/tmp"},
              {"HEX_HOME", Path.join(@home, ".hex")},
              {"XDG_CACHE_HOME", Path.join(@home, ".cache")},
-             {"HEX_OFFLINE", "1"},
              {"LANG", System.get_env("LANG") || "C.UTF-8"}
-           ]}
+           ] ++ offline_env(network)}
 
       {:error, reason} ->
         {:unavailable, reason}
     end
   end
+
+  defp offline_env(:offline), do: [{"HEX_OFFLINE", "1"}]
+  defp offline_env(:shared), do: []
 
   # The operator's Hex archive and rebar3, read-only.
   defp mix_home do

@@ -198,6 +198,23 @@ defmodule Archeto.Worker.OfflineCommandTest do
       assert "/run" in OfflineFakes.values(argv, "--tmpfs")
     end
 
+    # bd-kl2xec: the reviewer's dependency fetch is the same jail with a network.
+    test "network: :shared keeps the jail but drops the offline switches", ctx do
+      jail!(ctx.bin)
+
+      request = %{checkout: ctx.checkout, command: "env", timeout_s: 20, placement: :host}
+
+      assert {:ok, %{exit_status: 0, output: out}} =
+               OfflineCommand.run(request, hide_repos: [], network: :shared)
+
+      argv = argv(ctx.bin)
+      refute "--unshare-net" in argv
+      assert "--clearenv" in argv
+      assert ctx.checkout in binds(argv, "--ro-bind")
+      assert Path.expand(System.user_home!()) in OfflineFakes.values(argv, "--tmpfs")
+      refute out =~ "HEX_OFFLINE"
+    end
+
     test "the operator's home is blanked", ctx do
       jail!(ctx.bin)
       assert {:ok, %{exit_status: 0}} = host(ctx.checkout, "true")

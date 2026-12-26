@@ -8,6 +8,7 @@ defmodule Archeto.Worker.Worktree do
   alias Archeto.Worker.PrivateClone
   alias Archeto.Worker.PushGuard
   alias Archeto.Worker.ReleaseEnv
+  alias Archeto.Worker.ReviewDeps
 
   @moduledoc """
   Thin wrapper around `git worktree` for the Phase 4 worker orchestrator.
@@ -3174,8 +3175,11 @@ defmodule Archeto.Worker.Worktree do
   lockfile fetched. Then the repo `checkout` belongs to (`repo_path/1`) fills
   what that lacks (bd-kt1ga7): the home clone of a run placed on a node is thin
   and holds no deps at all. Neither copy overwrites what is already there (per
-  dep by default, per entry under `seed_paths`), and no `mix` runs on the host
-  here (it would evaluate the branch's `mix.exs` unsandboxed).
+  dep by default, per entry under `seed_paths`).
+
+  Both can be older than the head's `mix.lock`, so what it names and `deps/` lacks
+  is then fetched, sandboxed (`ReviewDeps.refresh/1`, bd-kl2xec): no `mix` ever
+  runs on the host unsandboxed here, which would evaluate the branch's `mix.exs`.
   """
   @spec seed_review_checkout(path(), path(), [String.t()] | nil) :: :ok
   def seed_review_checkout(source, checkout, seed_paths \\ nil) do
@@ -3183,8 +3187,10 @@ defmodule Archeto.Worker.Worktree do
 
     case repo_path(checkout) do
       nil -> :ok
-      primary -> seed_compiled_deps(primary, checkout, seed_paths)
+      primary -> :ok = seed_compiled_deps(primary, checkout, seed_paths)
     end
+
+    ReviewDeps.refresh(checkout)
   end
 
   @doc """

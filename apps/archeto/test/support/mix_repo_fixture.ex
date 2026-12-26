@@ -12,8 +12,14 @@ defmodule Archeto.Test.MixRepoFixture do
   @branch "feature/mix-review"
   @test_file "test/feature_test.exs"
 
-  @doc "Build under `dir`; returns `%{repo:, branch:, test_file:}`."
-  def build!(dir) do
+  @doc """
+  Build under `dir`; returns `%{repo:, branch:, test_file:}`.
+
+  `add_dep: true` makes the branch add a second dependency (`extra_dep`) to
+  `mix.exs` and `mix.lock` that the primary's `deps/` has never held: a seed that
+  is stale relative to the branch's lockfile (bd-kl2xec).
+  """
+  def build!(dir, opts \\ []) do
     dep = Path.join(dir, "tiny_dep")
     repo = Path.join(dir, "repo")
     bare = Path.join(dir, "origin.git")
@@ -54,11 +60,32 @@ defmodule Archeto.Test.MixRepoFixture do
     end
     """)
 
+    if Keyword.get(opts, :add_dep, false), do: add_dep!(dir, repo)
+
     commit!(repo, "feature work")
     git!(repo, ["push", "-q", "origin", @branch])
     git!(repo, ["checkout", "-q", "main"])
 
+    # `main` never had it: only the branch's own fetch would.
+    File.rm_rf!(Path.join(repo, "deps/extra_dep"))
+    File.rm_rf!(Path.join(repo, "_build/test/lib/extra_dep"))
+
     %{repo: repo, branch: @branch, test_file: @test_file}
+  end
+
+  defp add_dep!(dir, repo) do
+    extra = Path.join(dir, "extra_dep")
+    write!(extra, "mix.exs", mix_exs("ExtraDep", :extra_dep, "[]"))
+    write!(extra, "lib/extra_dep.ex", "defmodule ExtraDep do\n  def answer, do: 1\nend\n")
+    init!(extra)
+    commit!(extra, "extra")
+
+    deps =
+      "[{:tiny_dep, git: #{inspect(Path.join(dir, "tiny_dep"))}}, " <>
+        "{:extra_dep, git: #{inspect(extra)}}]"
+
+    write!(repo, "mix.exs", mix_exs("Demo", :demo, deps))
+    mix!(repo, ["deps.get"])
   end
 
   @doc "The env a `mix` child needs so nothing of this test run's mix leaks in."
