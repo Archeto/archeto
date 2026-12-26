@@ -30,6 +30,17 @@ for the full rationale.
 > lands, the check will not block merges — but the CLA itself, and the
 > requirement to sign it, still apply.
 
+**Maintainers:** the CLA workflow also needs an Actions policy. GitHub [blocks
+`pull_request_target` in public repositories by
+default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target),
+so without one every pull request run ends in `startup_failure`. Under
+**Settings → Actions → Policies**, create a policy that targets only
+`.github/workflows/cla.yml` and allows the `pull_request_target` and
+`issue_comment` events. Do not limit the actors who can trigger it to
+maintainers: outside contributors' pull requests must be able to run it. An
+organization or enterprise policy can also restrict it. This is needed with or
+without the PAT.
+
 ## Local development
 
 This is an Elixir/Phoenix umbrella project. From the repository root:
