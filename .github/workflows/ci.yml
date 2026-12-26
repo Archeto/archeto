@@ -765,10 +765,15 @@ jobs:
         run: |
           # `codex sandbox` needs a user namespace, like the jail above.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          mix test --trace --include live_codex --include podman --include live_agy \
-            test/archeto/worker/reference_mounts_codex_sandbox_test.exs \
-            test/archeto/worker/reference_mounts_podman_test.exs \
-            test/archeto/worker/reference_mounts_agy_test.exs
+          # bd-dexrkk: five runs, because the scratch-cleanup race this guards against
+          # was intermittent. The step shell is `-e`, so any failing run fails it.
+          for run in 1 2 3 4 5; do
+            echo "reference mount checks: run $run of 5"
+            mix test --trace --include live_codex --include podman --include live_agy \
+              test/archeto/worker/reference_mounts_codex_sandbox_test.exs \
+              test/archeto/worker/reference_mounts_podman_test.exs \
+              test/archeto/worker/reference_mounts_agy_test.exs
+          done
 
   # The wardmast-node Helm chart (bd-2u4lpp, docs/design/remote-workers.md §20.5):
   # `helm lint --strict`, `helm template` for every mode and reach variant piped through
