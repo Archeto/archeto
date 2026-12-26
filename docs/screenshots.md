@@ -455,6 +455,63 @@ starts (run the seed with `server: false` or on another port). If the first navi
 with `ERR_EMPTY_RESPONSE` and the host probe finds the socket closed, the capture records
 `boot_failed` ("an unstable server") rather than `shot_failed`.
 
+## Tenants (`login.tenant_url`)
+
+For a multi-tenant app, a shot can say which tenant it shows. In the repo's
+`worker.repos.<repo>.screenshots.login` (beside `kind`, `personas`, ...):
+
+```json
+{
+  "tenants": ["demo-clinic", "harbor"],
+  "default_tenant": "harbor",
+  "tenant_url": "/c/{{tenant}}{{path}}"
+}
+```
+
+and in the plan:
+
+```json
+{ "id": "ward", "path": "/ward", "as": "platform_admin", "tenant": "demo-clinic" }
+```
+
+A shot's tenant is its `tenant`, else `default_tenant`; with neither, the shot is taken as
+written. `tenants` is the allowlist: a plan naming any other tenant is **invalid**, so
+`archeto screenshots check` and the `arb done` gate send it back. `tenants` and `tenant_url`
+need each other, and a tenant is a slug (letters, digits, `.`, `_`, `~`, `-`).
+
+`tenant_url` is a path on the app with `{{tenant}}`, in one of two forms:
+
+| Form | Example | What happens |
+|---|---|---|
+| with `{{path}}` | `/c/{{tenant}}{{path}}`, `{{path}}?tenant={{tenant}}` | Rewrites the shot's path (and `before_path`), every `goto` step and the in-session `fixture_check.marker.path`. |
+| without `{{path}}` | `/switch-tenant/{{tenant}}?return_to={{return_to}}` | Visited once after login; all other paths stay as written. |
+
+The order is **login, tenant, fixture marker, shot**. `{{return_to}}` is the shot's path,
+URL-encoded. With `{{path}}`:
+
+* write plan paths and `marker.path` **without** the tenant prefix (`/ward`, not
+  `/c/harbor/ward`);
+* redirect checks compare against the rewritten path: `/c/harbor/ward` landing on `/ward` or
+  on another tenant's page is a redirect, and is not shot (`allow_redirect` as usual);
+* `{{path}}` may not follow a `/` (it starts with one) or a `?` (use `{{return_to}}` there). A
+  query on the shot's path is added after the template's own;
+* `login.path` and `login.post_login_path` are not rewritten (they come before the tenant);
+  `post_login_path`'s `{{return_to}}` is the rewritten path;
+* the anonymous marker probe (no `login`, or `marker.auth: false`) and `ready.path` are not
+  rewritten.
+
+A marker checked in the session is checked in the shot's tenant, so every tenant a shot may use
+needs the `marker.contains` record (or a marker every tenant shows).
+
+Without `{{path}}`, a visit that answers `400` or more fails the shot (unless it redirected to
+a shot path that does not exist at that commit, which is "absent" as usual). The visit is made
+by the CDP runner (`priv/capture/runner.mjs`): a copy you point `ARB_CAPTURE_DIR` at, or a
+worker image, has to be from this version or later.
+
+The persona must be allowed into the tenant by the app's own rules. Archeto only builds URLs
+from your template: there is no capture-only login helper, secret header or bypass, and none
+should be added to the app for it.
+
 ## A DB-backed example
 
 A Phoenix app on PostGIS and an S3-compatible store (SILO), with its toolchain under mise:
@@ -537,9 +594,10 @@ Enforced today:
     makes an anonymous `GET` of `marker.path` and checks the body.
   * **With a `login`** (the default for such configs): the marker path is normally behind that login,
     where an anonymous `GET` only ever gets a redirect to sign-in, so it is checked **in the
-    logged-in browser session** the shooter uses: after the form login and `login.post_login_path`,
-    before the shot's own navigation, the runner opens `marker.path` and requires a final `200` on
-    that path (a redirect away fails) with `marker.contains` in the page's text or DOM. Each shot
+    logged-in browser session** the shooter uses: after the form login, `login.post_login_path`
+    and the [tenant](#tenants-logintenant_url) visit, before the shot's own navigation, the runner
+    opens `marker.path` (the shot's tenant's URL of it, with a `{{path}}` `tenant_url`) and
+    requires a final `200` on that path (a redirect away fails) with `marker.contains` in the page's text or DOM. Each shot
     has its own fresh browser context, so each shot (and each persona, `as`) checks the marker in
     its own session; a persona that cannot open `marker.path` therefore cannot be shot, so pick a
     path every persona can see. Set `"auth": false` to keep the anonymous probe for a public marker

@@ -784,7 +784,13 @@ defmodule Archeto.Tasks.Workspace.ConfigSchema do
                                          must be false on the sign-in page itself (a URL
                                          text its own URL lacks, like error=, is no condition;
                                          one it already satisfies is refused at shot time). Any
-                                         other shape is refused. Form logins need the CDP shooter
+                                         other shape is refused. Form logins need the CDP shooter.
+                                         Any kind: tenants (allowlist of slugs a plan shot's
+                                         "tenant" must be in), default_tenant, and tenant_url (a
+                                         path with {{tenant}}, {{path}}, {{return_to}}; needs
+                                         tenants). With {{path}} it rewrites shot paths, goto
+                                         steps and the in-session fixture marker path; without
+                                         it, it is visited once after login
                         viewports        map name (^[a-z0-9-]{1,20}$) -> {width 200-3840,
                                          height 200-4000, device_scale_factor 1-3};
                                          defaults desktop and mobile
