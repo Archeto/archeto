@@ -31,7 +31,7 @@ defmodule Archeto.MCP.CatalogTest do
                        loop_propose_routing loop_analyze loop_propose loop_propose_repo_doc_patch loop_canary_status breaker_list breaker_reset
                        preview_start preview_stop preview_list preview_logs
                        alert_list account_list account_show provider_list usage_events_list
-                       usage_calibration account_set
+                       usage_calibration account_set screenshot_captures_list screenshot_captures_summary
                        memory_pending_list memory_pending_diff memory_pending_apply
                        memory_pending_reject memory_quarantine_list memory_quarantine_restore
                        memory_distill
@@ -49,7 +49,8 @@ defmodule Archeto.MCP.CatalogTest do
                                 loop_pending_list loop_pending_diff loop_pending_apply
                                 loop_pending_reject loop_propose_routing loop_analyze loop_propose loop_propose_repo_doc_patch loop_canary_status breaker_list breaker_reset
                                 preview_start preview_stop preview_list preview_logs
-                                alert_list repo_show usage_events_list usage_calibration)
+                                alert_list repo_show usage_events_list usage_calibration
+                                screenshot_captures_list screenshot_captures_summary)
 
   describe "tool descriptions" do
     # bd-apj0gq: the description listed five of the six types, but

@@ -22,7 +22,9 @@ defmodule ArchetoWeb.ResearchTierTest do
     {:get, "/api/workers/:task_id/run_log_list"},
     {:get, "/api/usage"},
     {:get, "/api/usage/events"},
-    {:get, "/api/review_gate_rounds"}
+    {:get, "/api/review_gate_rounds"},
+    {:get, "/api/screenshots/captures"},
+    {:get, "/api/screenshots/summary"}
   ]
 
   setup do

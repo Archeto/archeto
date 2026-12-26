@@ -229,7 +229,9 @@ defmodule Archeto.MCP.RefinePolicy do
     "quota_get" => @deny_reason_scope,
     "usage_summarize" => @deny_reason_scope,
     "usage_events_list" => @deny_reason_scope,
-    "usage_calibration" => @deny_reason_scope
+    "usage_calibration" => @deny_reason_scope,
+    "screenshot_captures_list" => @deny_reason_scope,
+    "screenshot_captures_summary" => @deny_reason_scope
   }
 
   @allowed @allow_reads ++ @allow_writes

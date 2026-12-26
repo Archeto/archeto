@@ -195,7 +195,7 @@ defmodule ArchetoCli.Verbs do
     {"breaker", Module.concat(@cmd, Breaker),
      [workspace: :resolve, probes: [["list"], ["reset", "sig"]]]},
     {"screenshots", Module.concat(@cmd, Screenshots),
-     [workspace: :none, probes: [["check", "bd-1"]]]},
+     [workspace: :resolve, probes: [["check", "bd-1"], ["list"], ["stats"]]]},
     {"preview", Module.concat(@cmd, Preview),
      [
        workspace: :resolve,

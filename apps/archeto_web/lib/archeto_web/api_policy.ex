@@ -85,9 +85,9 @@ defmodule ArchetoWeb.ApiPolicy do
       addressed to its own task.
     * `:research_read` — coordinator; or a worker token whose ticket was granted
       `research_read` (bd-6ircwr; `Archeto.Worker.ResearchGrant`, off unless the
-      workspace binds it). Only on the read-only run, usage and review-round `GET`s
+      workspace binds it). Only on the read-only run, usage, review-round and capture `GET`s
       a research run needs to study Archeto's own behaviour: `arb worker
-      runs|show|log`, `arb usage show|events`, `arb review rounds`. The controllers
+      runs|show|log`, `arb usage show|events`, `arb review rounds`, `arb screenshots list|stats`. The controllers
       confine a workspace-bound token to its own workspace, and no mutating route
       carries this policy, so the grant opens no write. A worker without the claim,
       and a refine token, get the coordinator-only refusal.
@@ -339,6 +339,8 @@ defmodule ArchetoWeb.ApiPolicy do
     {:get, "/api/review_gate_rounds"} => :research_read,
     {:get, "/api/quota"} => :quota_read,
     {:get, "/api/coverage_shadow/preflip_gate"} => :coordinator,
+    {:get, "/api/screenshots/captures"} => :research_read,
+    {:get, "/api/screenshots/summary"} => :research_read,
 
     # ---- workers ------------------------------------------------------------
     {:post, "/api/workers/dispatch"} => :dispatch,

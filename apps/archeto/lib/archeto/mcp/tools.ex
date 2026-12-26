@@ -1989,6 +1989,8 @@ defmodule Archeto.MCP.Tools do
   defdelegate permission_request(scope, args), to: Archeto.MCP.Tools.PermissionRequest
   defdelegate run_tests(scope, args), to: Archeto.MCP.Tools.RunTests
   defdelegate screenshots_plan_check(scope, args), to: Archeto.MCP.Tools.ScreenshotsPlanCheck
+  defdelegate screenshot_captures_list(scope, args), to: Archeto.MCP.Tools.ScreenshotCaptures
+  defdelegate screenshot_captures_summary(scope, args), to: Archeto.MCP.Tools.ScreenshotCaptures
   defdelegate ticket_permission_grant(scope, args), to: Archeto.MCP.Tools.PermissionGrant
 
   defdelegate worker_dispatch(scope, args), to: Archeto.MCP.Tools.Worker
