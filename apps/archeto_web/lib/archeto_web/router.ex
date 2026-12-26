@@ -505,6 +505,11 @@ defmodule ArchetoWeb.Router do
     # P3 shadow-mode rollout gate (bd-cy2mmu): backs `arb preflip-gate`
     get("/coverage_shadow/preflip_gate", CoverageShadowController, :preflip_gate)
 
+    # bd-utkc2j: screenshot capture records and per-repo summary (MCP twins:
+    # screenshot_captures_list, screenshot_captures_summary).
+    get("/screenshots/captures", ScreenshotCapturesController, :index)
+    get("/screenshots/summary", ScreenshotCapturesController, :summary)
+
     # Workers (workflow runner)
     post("/workers/dispatch", WorkerController, :dispatch)
     post("/workers/review", WorkerController, :review)

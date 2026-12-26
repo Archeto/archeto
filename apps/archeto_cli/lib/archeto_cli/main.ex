@@ -213,6 +213,8 @@ defmodule ArchetoCli.Main do
       archeto preview show    <ticket> [--repo R] [--json]
       archeto preview logs    <ticket> [-f] [--lines N] [--repo R]
 
+      archeto screenshots list|stats [--days N] [--repo R] [-w W] [--json]
+                                   capture records, or per-repo captured/failed/skipped/delivered
       archeto screenshots check [<ticket>] [--json]
                                    check .arbiter/screenshots.json as the `arb done` gate will (exit 1 if red)
 

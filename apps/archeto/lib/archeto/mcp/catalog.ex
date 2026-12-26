@@ -102,6 +102,8 @@ defmodule Archeto.MCP.Catalog do
   | `usage_summarize` | coordinator | `Archeto.Usage.summarize/1` |
   | `usage_events_list` | coordinator | `Archeto.Usage.list_events/1` (raw ledger rows, P-17) |
   | `usage_calibration` | coordinator | `Archeto.Usage.calibration/1` (difficulty mis-rating report, P-17) |
+  | `screenshot_captures_list` | coordinator | `Archeto.Screenshots.CaptureStats.list/1` (bd-utkc2j) |
+  | `screenshot_captures_summary` | coordinator | `Archeto.Screenshots.CaptureStats.summary/1` (bd-utkc2j) |
   | `queue_retry_auto_resolve` | coordinator | `Archeto.Worker.Watchdog.retry_auto_resolve/1` (bd-bspakl) |
   | `queue_restart_watchdog` | coordinator | `Archeto.Worker.Watchdog.restart/2` (bd-8jixav) |
   | `ci_rerun` | worker, coordinator | `Archeto.Worker.CIRerun.rerun/2` → `Watchdog.rerun_ci/2` / `Merger.rerun_ci/2` (bd-5mzzww) |
@@ -306,7 +308,7 @@ defmodule Archeto.MCP.Catalog do
 
   # Tools that call resolve_workspace_id and thus support the optional `workspace` arg.
   # All other tools do not accept a workspace override.
-  @workspace_tools ~w(ticket_ready coordinator_inbox coordinator_inbox_clear workspace_show quota_get ticket_create ticket_create_batch worker_list worker_runs ticket_list usage_summarize usage_events_list usage_calibration notify_list tracker_claim tracker_sync tracker_list_issues tracker_create_ticket workspace_config_get workspace_config_overview workspace_config_set workspace_config_unset workspace_standing_order_add workspace_standing_order_remove external_review_list repo_show)
+  @workspace_tools ~w(ticket_ready coordinator_inbox coordinator_inbox_clear workspace_show quota_get ticket_create ticket_create_batch worker_list worker_runs ticket_list usage_summarize usage_events_list usage_calibration screenshot_captures_list screenshot_captures_summary notify_list tracker_claim tracker_sync tracker_list_issues tracker_create_ticket workspace_config_get workspace_config_overview workspace_config_set workspace_config_unset workspace_standing_order_add workspace_standing_order_remove external_review_list repo_show)
 
   # P-13 (D-T-14): the `ticket_*` write tools return the full ticket record REST
   # returns (`Archeto.Tasks.IssueSerializer.data/1`); `summary: true` asks for
@@ -3906,6 +3908,48 @@ defmodule Archeto.MCP.Catalog do
         "additionalProperties" => false
       },
       handler: &Tools.usage_calibration/2
+    },
+    %{
+      name: "screenshot_captures_list",
+      tiers: @coordinator,
+      description:
+        "List UI screenshot capture records, newest first: state, failure code and stage, " <>
+          "skip kind, reason, head, repo and attachment count. Optional `days` (default 7, " <>
+          "max 365), `repo`, `task_id`, `state` and `limit` (default 100, max 1000). Omitting " <>
+          "`workspace` covers all workspaces; the response echoes `workspace_id`.",
+      input_schema: %{
+        "type" => "object",
+        "properties" => %{
+          "days" => %{"type" => "integer", "description" => "Look-back window in days."},
+          "repo" => %{"type" => "string", "description" => "Only this repo."},
+          "task_id" => %{"type" => "string", "description" => "Only this ticket."},
+          "state" => %{
+            "type" => "string",
+            "description" => "running | captured | skipped | failed | superseded."
+          },
+          "limit" => %{"type" => "integer", "description" => "Row cap (default 100, max 1000)."}
+        },
+        "additionalProperties" => false
+      },
+      handler: &Tools.screenshot_captures_list/2
+    },
+    %{
+      name: "screenshot_captures_summary",
+      tiers: @coordinator,
+      description:
+        "Per-repo screenshot capture summary over the last `days` (default 7, max 365): " <>
+          "captured, delivered (captured with at least one ticket attachment), failed by code " <>
+          "and stage, and skipped by kind. Optional `repo`; omitting `workspace` covers all " <>
+          "workspaces.",
+      input_schema: %{
+        "type" => "object",
+        "properties" => %{
+          "days" => %{"type" => "integer", "description" => "Look-back window in days."},
+          "repo" => %{"type" => "string", "description" => "Only this repo."}
+        },
+        "additionalProperties" => false
+      },
+      handler: &Tools.screenshot_captures_summary/2
     },
 
     # ---- board scheduler (autopilot) pause/resume --------------------------
