@@ -23,7 +23,7 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotAlert do
 
   @kind :screenshot_capture_failed
   @causes ~w(deps_failed services_failed boot_failed app_not_ready checkout_failed diff_failed
-             shot_failed budget_exceeded config_invalid no_checkout)
+             step_failed shot_failed budget_exceeded config_invalid no_checkout)
 
   @doc "The alert kind."
   @spec kind() :: :screenshot_capture_failed
@@ -49,9 +49,9 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotAlert do
           "UI screenshot capture failing for #{repo_label} (#{cause})" <> error_suffix(failure),
         detail:
           "UI screenshots could not be captured for #{repo_label} (ticket #{task_id}): " <>
-            "#{failure.message}. The review went ahead without screenshots; this is not the " <>
-            "worker's or the change's doing. Fix the repo's `screenshots` config or the capture " <>
-            "host (docs/screenshots.md); the alert clears when a capture works.",
+            "#{failure.message}. The review was not held for the missing screenshots; this " <>
+            "is not the worker's or the change's doing. Fix the repo's `screenshots` config or " <>
+            "the capture host (docs/screenshots.md); the alert clears when a capture works.",
         owner: :coordinator
       })
 

@@ -55,6 +55,8 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
   alias Archeto.Worker.ReleaseEnv
 
   @fixed_time "2026-01-01T12:00:00Z"
+  @max_matched 6
+  @max_matched_chars 250
 
   @impl true
   def shoot(spec) do
@@ -377,9 +379,33 @@ defmodule Archeto.Screenshots.Capture.Shooter.Cdp do
     {:error, {:http_status, status}}
   end
 
-  defp failed_answer(answer, _spec) do
-    {:error, {:shot, to_string(answer["reason"] || "the capture runner failed")}}
+  # bd-vfpug2: a failure the runner placed (`stage`, a step's index and selector, the elements a
+  # strict-mode error matched). The runner runs beside an untrusted page, so every field is
+  # type-checked and bounded here too.
+  defp failed_answer(%{"stage" => stage} = answer, _spec) when is_binary(stage) do
+    {:error,
+     {:shot,
+      %{
+        reason: reason_text(answer),
+        stage: stage,
+        step: if(is_integer(answer["step"]), do: answer["step"]),
+        selector: if(is_binary(answer["selector"]), do: answer["selector"]),
+        matched: matched(answer["matched"])
+      }}}
   end
+
+  defp failed_answer(answer, _spec), do: {:error, {:shot, reason_text(answer)}}
+
+  defp reason_text(answer), do: to_string(answer["reason"] || "the capture runner failed")
+
+  defp matched(lines) when is_list(lines) do
+    lines
+    |> Enum.filter(&is_binary/1)
+    |> Enum.take(@max_matched)
+    |> Enum.map(&String.slice(&1, 0, @max_matched_chars))
+  end
+
+  defp matched(_), do: []
 
   defp answer(out) do
     out

@@ -121,7 +121,7 @@ defmodule Archeto.Screenshots.Captures do
 
   @doc """
   Whether captures in `workspace_id` work (bd-5eegxz), from the newest three attempts of the last
-  week that say something about the capture itself (a capture, a route error, a boot or deps
+  week that say something about the capture itself (a capture, a route or step error, a boot or deps
   failure, a `deps_changed` or `no_sandbox` skip; a worker's own skip or bad manifest, and a
   capture the gate could not attempt, say nothing): `:working` (one of them produced a set),
   `:failing` (two or more did not, and none did) or `:unknown`. The ReviewGate does not spend a
@@ -157,8 +157,9 @@ defmodule Archeto.Screenshots.Captures do
 
   defp signal({"captured", _, _}), do: :ok
   defp signal({"failed", code, _}) when code in @no_boot_codes, do: nil
-  # Both apps booted and answered: the capture itself works, the manifest's route is wrong.
-  defp signal({"failed", "route_error", _}), do: :ok
+
+  # Both apps booted and answered: the capture itself works, the manifest's route or step is wrong.
+  defp signal({"failed", code, _}) when code in ["route_error", "step_failed"], do: :ok
   defp signal({"failed", _, _}), do: :bad
 
   defp signal({"skipped", _, reason}) when is_binary(reason) do
@@ -185,11 +186,22 @@ defmodule Archeto.Screenshots.Captures do
 
   defp sha(bin), do: Base.encode16(:crypto.hash(:sha256, bin), case: :lower)
 
+  defp lost_shots(changes, []), do: changes
+
+  defp lost_shots(changes, failures) do
+    reason =
+      "#{length(failures)} shot failure(s): " <> Enum.map_join(failures, "; ", & &1.message)
+
+    Map.put(changes, :reason, reason)
+  end
+
   defp fields,
     do: [:task_id, :workspace_id, :head_sha, :base_sha, :plan_hash, :config_hash, :out_dir]
 
-  defp outcome_changes({:ok, result}),
-    do: %{state: "captured", pair_count: length(Map.get(result, :pairs, []))}
+  defp outcome_changes({:ok, result}) do
+    %{state: "captured", pair_count: length(Map.get(result, :pairs, []))}
+    |> lost_shots(Map.get(result, :failures, []))
+  end
 
   defp outcome_changes({:skipped, {kind, reason}}),
     do: %{state: "skipped", reason: "#{kind}: #{reason}"}

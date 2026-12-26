@@ -3268,19 +3268,29 @@ defmodule Archeto.Worker.ReviewGate do
   defp screenshot_notice(state, outcome) do
     case ScreenshotGate.infrastructure_failure(outcome) do
       {:ok, failure} ->
+        {subject, lost} = screenshot_loss(outcome)
+
         record_thread(
           state,
           :system,
-          "Round #{state.round}: no UI screenshots (#{failure.code})",
-          "UI screenshots could not be captured for this round: #{failure.message}. The " <>
-            "review went ahead without them: this is a capture-infrastructure failure, not " <>
-            "the worker's doing."
+          "Round #{state.round}: #{subject} (#{failure.code})",
+          "#{lost}: #{failure.message}. This is a capture-infrastructure failure, not the " <>
+            "worker's doing."
         )
 
       :none ->
         state
     end
   end
+
+  # bd-vfpug2: a captured set that lost some shots still reaches the reviewer.
+  defp screenshot_loss({:ok, _result}),
+    do: {"some UI screenshots are missing", "Some UI screenshots could not be captured"}
+
+  defp screenshot_loss(_outcome),
+    do:
+      {"no UI screenshots",
+       "The review went ahead without UI screenshots, which could not be captured for this round"}
 
   # The ledger is bookkeeping: a database hiccup must never take the gate (or a review) down.
   defp screenshot_db(fun) do
@@ -3324,8 +3334,9 @@ defmodule Archeto.Worker.ReviewGate do
 
   defp screenshot_send_back(state, findings) do
     Logger.warning(
-      "ReviewGate: no usable screenshots manifest for task=#{state.task_id} " <>
-        "(round #{state.round}/#{state.max_rounds}); sending it back to the worker"
+      "ReviewGate: the screenshot manifest or a shot it names needs a fix for " <>
+        "task=#{state.task_id} (round #{state.round}/#{state.max_rounds}); sending it back to " <>
+        "the worker"
     )
 
     if state.round >= state.max_rounds do

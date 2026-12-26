@@ -10,7 +10,7 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   | pairs were captured, or the worker declared a `skip` | proceeds, the pairs (file paths) or the skip reason go into the reviewer's brief |
   | this host cannot sandbox the capture ("capture needs a sandbox", bd-bhrsdv) | proceeds; the reviewer is told no screenshots were taken and why, and that it is not the worker's doing. Nothing was booted |
   | the change edits `mix.lock` (`deps_changed`, bd-3glf2a: the offline deps cache only trusts a default-branch lockfile) | proceeds; the reviewer is told why there are none. Nothing was booted |
-  | a **worker fault**: no manifest, an invalid manifest, a named route that errors | sends the change back to the worker with an instruction (`{:send_back, findings}`) |
+  | a **worker fault**: no manifest, an invalid manifest, a named route that errors, a step that fails at the head (bd-vfpug2), even beside shots that worked | sends the change back to the worker with an instruction (`{:send_back, findings}`) |
   | a failure the **change itself caused** (bd-ur1zty): its app does not boot at the head, which the base's did, and not for a service | parks (`{:escalate, message}`: `screenshot_capture_failed`) and does **not** loop the worker |
   | an **infrastructure fault**: the deps cache, a service, the base's own boot, no Chromium, the checkout or diff failed, the budget ran out | **proceeds** (bd-ur1zty): the reviewer's brief says `No screenshots: capture failed: <reason>`; the gate raises one soft `ScreenshotAlert` per repo and cause and puts the reason on the ticket's thread (bd-bimkot). A failed capture never fails a merge |
 
@@ -24,10 +24,12 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   `plan/2` and `route/1` are pure; `run/2` is what the gate runs in a task, because a capture boots the
   app twice and can take minutes.
 
-  Classification lives in `classify/1`: `:manifest_missing`, `:manifest_invalid` and `:route_error`
-  are the worker's (it wrote the plan); a head `:boot_failed` outside the `:services` phase is the
-  change's; every other `Archeto.Screenshots.Capture.Failure` is infrastructure. `:shot_failed` is infrastructure because it cannot tell a bad selector from a
-  browser crash, and looping a worker over a crash is the worse mistake.
+  Classification lives in `classify/1`: `:manifest_missing`, `:manifest_invalid`, `:route_error`
+  and a head `:step_failed` are the worker's (it wrote the plan); a head `:boot_failed` outside
+  the `:services` phase is the change's; every other `Archeto.Screenshots.Capture.Failure` is
+  infrastructure. `:shot_failed` (a login, a navigation, a crash or a hang) is infrastructure
+  because looping a worker over one is the worse mistake. A captured set that lost shots
+  (`result.failures`) is classified shot by shot.
   """
 
   require Logger
@@ -233,16 +235,18 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   defp reuse(checked, %{head_sha: from}, reason, hashes),
     do: {:reuse, checked.outcome, Map.merge(hashes, %{reason: reason, from: from})}
 
-  # The set to keep must be on hand, be the last captured head's, rest on the plan now in force,
-  # and the diff since it must provably miss `ui_paths` (a failing diff re-captures).
+  # The set to keep must be on hand, be the last captured head's, have lost no shot (bd-vfpug2),
+  # rest on the plan now in force, and the diff since it must provably miss `ui_paths` (a failing
+  # diff re-captures).
   defp reusable?(_state, _config, _head, nil, _last), do: false
   defp reusable?(_state, _config, _head, _checked, nil), do: false
 
-  defp reusable?(state, config, head, %{outcome: {:ok, %{head_sha: from}}}, %{
+  defp reusable?(state, config, head, %{outcome: {:ok, %{head_sha: from} = result}}, %{
          head_sha: from,
          plan_hash: plan_hash
        }) do
-    plan_hash == Captures.plan_hash(plan_path(state, state.worktree_path)) and
+    Map.get(result, :failures, []) == [] and
+      plan_hash == Captures.plan_hash(plan_path(state, state.worktree_path)) and
       Config.diff_touches_ui_paths?(config, state.worktree_path, from, head) == {:ok, false}
   end
 
@@ -330,8 +334,18 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   pair count, a skip's reason, or a failure's code, side and message.
   """
   @spec describe_outcome(term()) :: String.t()
-  def describe_outcome({:ok, %{} = result}),
-    do: "captured #{length(Map.get(result, :pairs) || [])} pair(s)"
+  def describe_outcome({:ok, %{} = result}) do
+    captured = "captured #{length(Map.get(result, :pairs) || [])} pair(s)"
+
+    case Map.get(result, :failures, []) do
+      [] ->
+        captured
+
+      failures ->
+        lost = Enum.map_join(failures, ", ", &"#{&1.shot} #{&1.role} (#{&1.code})")
+        "#{captured}, #{length(failures)} shot failure(s): #{lost}"
+    end
+  end
 
   def describe_outcome({:skipped, :no_ui_paths}),
     do: "skipped: the change touches none of the repo's ui_paths"
@@ -380,13 +394,17 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
   defp deliver(_outcome, _delivery), do: :ok
 
   @doc """
-  Whose a capture failure is (bd-ur1zty): `:worker` (it wrote the plan), `:change` (the change
-  itself broke it: its own app does not boot, at a head whose base did, and not for a service)
-  or `:infrastructure` (anything else: the deps cache, a service, a checkout, the browser, the
-  budget, the base's own boot).
+  Whose a capture failure is (bd-ur1zty): `:worker` (it wrote the plan: the manifest, a route
+  that errors, or a step, `wait_for` or `target` that fails at the head, bd-vfpug2), `:change`
+  (the change itself broke it: its own app does not boot, at a head whose base did, and not for a
+  service) or `:infrastructure` (anything else: the deps cache, a service, a checkout, a login or
+  a crash in the browser, the budget, the base's own boot).
   """
   @spec classify(Failure.t()) :: :worker | :change | :infrastructure
   def classify(%Failure{code: code}) when code in @worker_codes, do: :worker
+
+  # A step that fails at the base alone is a control the change adds, never the worker's fault.
+  def classify(%Failure{code: :step_failed, role: "after"}), do: :worker
 
   # Captures boot the base first and stop at the first failure, so a head that fails to boot has a
   # base that booted. A service that did not come up is the host's (podman, the image), whichever
@@ -400,14 +418,23 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
 
   @doc """
   The infrastructure failure in a capture outcome, for the gate to alert on: `{:ok, failure}`, or
-  `:none` for an outcome that is not one (a success, a skip, a worker's or the change's own fault).
+  `:none` for an outcome that has none (a success, a skip, a worker's or the change's own fault).
+  A set that was captured but lost some shots reports the first of those.
   """
   @spec infrastructure_failure(outcome()) :: {:ok, Failure.t()} | :none
-  def infrastructure_failure({:error, %Failure{} = failure}) do
-    if classify(failure) == :infrastructure, do: {:ok, failure}, else: :none
-  end
+  def infrastructure_failure({:error, %Failure{} = failure}), do: first_infrastructure([failure])
+
+  def infrastructure_failure({:ok, %{} = result}),
+    do: first_infrastructure(Map.get(result, :failures, []))
 
   def infrastructure_failure(_outcome), do: :none
+
+  defp first_infrastructure(failures) do
+    case Enum.find(failures, &(classify(&1) == :infrastructure)) do
+      nil -> :none
+      failure -> {:ok, failure}
+    end
+  end
 
   @doc """
   Route a capture outcome. See the moduledoc table.
@@ -460,7 +487,15 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
        "diff alone."}
   end
 
-  def route({:ok, result}, _opts), do: {:proceed, render_result(result)}
+  def route({:ok, result}, _opts) do
+    failures = Map.get(result, :failures, [])
+
+    # bd-vfpug2: a set that lost a shot to the worker's own plan goes back, as a capture that
+    # failed for it does; the shots that did work are still published.
+    if Enum.any?(failures, &(classify(&1) == :worker)),
+      do: {:send_back, send_back_all(failures)},
+      else: {:proceed, render_result(result)}
+  end
 
   def route({:error, %Failure{} = failure}, opts) do
     case classify(failure) do
@@ -480,7 +515,8 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
        "Judge the visual result from the diff alone."}
   end
 
-  defp route_worker_fault(failure, _health), do: {:send_back, send_back_findings(failure)}
+  defp route_worker_fault(failure, _health),
+    do: {:send_back, send_back_all([failure | failure.others])}
 
   @doc """
   Route a set kept from an earlier head (`plan/3`'s `{:reuse, outcome, meta}`): `route/1`'s answer
@@ -521,6 +557,27 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
 
   # ── rendering ───────────────────────────────────────────────────────────
 
+  @max_findings 8
+
+  # bd-vfpug2: one finding per distinct fault (a shot fails the same way at every viewport and
+  # theme), so a send-back names each thing to fix once.
+  defp send_back_all(failures) do
+    faults =
+      failures
+      |> Enum.filter(&(classify(&1) == :worker))
+      |> Enum.uniq_by(&{&1.code, &1.message})
+
+    {shown, rest} = Enum.split(faults, @max_findings)
+
+    more =
+      case rest do
+        [] -> ""
+        _ -> "- #{length(rest)} more shot failure(s) not listed.\n"
+      end
+
+    Enum.map_join(shown, &send_back_findings/1) <> more
+  end
+
   defp render_result(result) do
     rows = Enum.map_join(result.pairs, "\n", &pair_line/1)
 
@@ -531,7 +588,24 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
       end
 
     "Captured by Arbiter from the running app at the merge-base (before) and the head (after). " <>
-      "Open each image file to look at it.\n\n#{rows}\n#{notes}"
+      "Open each image file to look at it.\n\n#{rows}\n#{notes}" <>
+      lost_shots(Map.get(result, :failures, []))
+  end
+
+  # Only infrastructure failures reach a reviewer (a worker's own are sent back).
+  defp lost_shots([]), do: ""
+
+  defp lost_shots(failures) do
+    lines =
+      failures
+      |> Enum.map(fn f ->
+        "- " <> (f.message |> String.split("\n") |> hd() |> String.slice(0, 400))
+      end)
+      |> Enum.uniq()
+      |> Enum.join("\n")
+
+    "\nSome shots could not be captured. That is a capture-infrastructure failure, not the " <>
+      "worker's doing, so do not hold them against the change:\n#{lines}\n"
   end
 
   defp pair_line(p) do
@@ -540,6 +614,7 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
 
   defp side(%{status: :ok, file: file}), do: file
   defp side(%{status: :absent, reason: reason}), do: reason
+  defp side(%{status: :failed, reason: reason}), do: reason
   defp side(%{status: :redirected} = side), do: Capture.redirect_text(side)
 
   defp side(%{status: :withheld, rule: rule}),
@@ -574,6 +649,19 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
     """
   end
 
+  defp send_back_findings(%Failure{code: :step_failed} = f) do
+    """
+    - **High**: a step of your screenshots manifest `#{@plan_file}` failed at the head commit:
+    #{indent(f.message)}
+      Make the plan and the page your change renders agree: correct the `steps`, `wait_for` or
+      `target` selector (a strict-mode violation means it matched more than one element, so make it
+      match exactly one), or, if the page itself is broken, fix the code. A step that fails only
+      at the merge-base is expected for something your change adds and is not reported.
+      If your fix is only in the manifest, it moves no commit: print a line starting
+      `#{@no_file_change}` saying what you changed in `#{@plan_file}`.
+    """
+  end
+
   defp send_back_findings(%Failure{} = f) do
     """
     - **High**: the screenshots manifest `#{@plan_file}` names a route that did not render: #{f.message}
@@ -582,6 +670,8 @@ defmodule Archeto.Worker.ReviewGate.ScreenshotGate do
       #{no_file_note()}
     """
   end
+
+  defp indent(text), do: text |> String.split("\n") |> Enum.map_join("\n", &("  " <> &1))
 
   defp error_list(%Failure{detail: errors}) when is_list(errors) and errors != [],
     do: Enum.map_join(errors, "\n", &"      * #{&1}")

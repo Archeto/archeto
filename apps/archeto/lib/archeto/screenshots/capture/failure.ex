@@ -14,14 +14,31 @@ defmodule Archeto.Screenshots.Capture.Failure do
   | `:fixture_marker_mismatch` | the booted app did not pass `fixture_check.marker` (it may be running on real data); nothing was shot (bd-995svb) |
   | `:app_not_ready` | the booted app stopped answering before the side's first navigation (`server_log` has its output tail) |
   | `:route_error` | a route answered with an error status (or was missing at both commits) |
-  | `:shot_failed` | the browser step failed (a selector, a timeout, a crash) |
+  | `:step_failed` | a `steps`, `wait_for` or `target` selector of the plan failed in the browser at `role` (bd-vfpug2); at the head it is the worker's to fix, at the base alone the shot is new |
+  | `:shot_failed` | the browser failed some other way (login, navigation, a crash, a hang) |
   | `:budget_exceeded` | the pass ran out of its `budget_seconds` |
   | `:config_invalid` | the repo's `screenshots` config does not validate, so nothing was attempted (`detail` = the errors; bd-bimkot) |
   | `:no_checkout` | the ReviewGate had no worktree, head or merge-base to capture from, so nothing was attempted (bd-bimkot) |
+
+  A browser failure the runner could place also carries `stage` (`login`, `tenant`, `marker`,
+  `navigate`, `step`, `wait_for`, `capture`), the 1-based `step` index and the `selector`.
+  A capture that ran to the end records each failed shot in the result's `failures`; `others` holds
+  the further failures when the whole capture fails.
   """
 
   @enforce_keys [:code, :message]
-  defstruct [:code, :message, :role, :shot, :detail, :server_log]
+  defstruct [
+    :code,
+    :message,
+    :role,
+    :shot,
+    :detail,
+    :server_log,
+    :stage,
+    :step,
+    :selector,
+    others: []
+  ]
 
   @type code ::
           :manifest_missing
@@ -33,6 +50,7 @@ defmodule Archeto.Screenshots.Capture.Failure do
           | :app_not_ready
           | :fixture_marker_mismatch
           | :route_error
+          | :step_failed
           | :shot_failed
           | :budget_exceeded
           | :config_invalid
@@ -44,10 +62,14 @@ defmodule Archeto.Screenshots.Capture.Failure do
           role: String.t() | nil,
           shot: String.t() | nil,
           detail: term(),
-          server_log: String.t() | nil
+          server_log: String.t() | nil,
+          stage: String.t() | nil,
+          step: pos_integer() | nil,
+          selector: String.t() | nil,
+          others: [t()]
         }
 
-  @doc "Build a failure; `fields` are `:role`, `:shot`, `:detail`."
+  @doc "Build a failure; `fields` are `:role`, `:shot`, `:detail`, `:stage`, `:step`, `:selector`."
   @spec new(code(), String.t(), keyword()) :: t()
   def new(code, message, fields \\ []),
     do: struct!(__MODULE__, [code: code, message: message] ++ fields)
@@ -55,7 +77,7 @@ defmodule Archeto.Screenshots.Capture.Failure do
   @doc "A JSON-safe map of the failure."
   @spec to_map(t()) :: map()
   def to_map(%__MODULE__{} = f) do
-    %{
+    base = %{
       "code" => Atom.to_string(f.code),
       "message" => String.replace_invalid(f.message),
       "role" => f.role,
@@ -63,6 +85,10 @@ defmodule Archeto.Screenshots.Capture.Failure do
       "detail" => json(f.detail),
       "server_log" => json(f.server_log)
     }
+
+    [{"stage", f.stage}, {"step", f.step}, {"selector", f.selector}]
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+    |> Enum.into(base)
   end
 
   @error_line_regex ~r/\*\* \(|\(EXIT\)|\berror\b|\bfailed\b|eaddrinuse|econnrefused|connection refused|socket closed|exited with status/i
