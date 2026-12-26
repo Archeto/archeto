@@ -311,7 +311,8 @@ async function visitOnce(page, spec, path, what, timeoutMs) {
 // ── fixture marker ───────────────────────────────────────────────────────
 
 // bd-ckriya: `fixture_check.marker` checked in THIS logged-in session, after the login, its
-// post-login path and any tenant visit, and before the shot's own navigation, so a marker path behind the login (an
+// post-login path and any tenant visit, and before the shot's own navigation, so a marker path
+// behind the login (an
 // anonymous GET only ever bounces to sign-in) can be verified. Nothing is shot if it fails. The
 // answer carries a problem CODE (`status` / `redirected` / `missing` / `failed`) and the status,
 // never the page's content or the needle: the host words the reason from the configured path.
