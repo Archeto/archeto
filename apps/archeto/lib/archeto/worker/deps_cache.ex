@@ -65,30 +65,23 @@ defmodule Archeto.Worker.DepsCache do
   alias Archeto.Worker.Image
   alias Archeto.Worker.PortableCp
   alias Archeto.Worker.PrivateClone
+  alias Archeto.Worker.Profile
   alias Archeto.Worker.ReleaseEnv
 
   require Logger
 
   @complete ".complete"
   @marker "arbiter-deps-cache"
-  @artifacts ["deps", "_build"]
+  # The Elixir profile's constants (bd-8pqw6x, `Archeto.Worker.Profile`).
+  @artifacts Profile.Elixir.artifact_dirs()
+  @lockfile hd(Profile.Elixir.lockfiles())
+  @seed_script Profile.Elixir.deps_seed_script()
   # The seed job's `MIX_HOME`: the Hex archive and rebar3 it installed. Both are
   # compiled for the image's OTP, so they are as ABI-bound as `_build`.
   @mix_home "mix_home"
   @seed_timeout_ms 30 * 60_000
   @git_timeout_ms 60_000
   @reserved_env ~w(PATH LANG MIX_ENV HEX_HOME MIX_HOME HOME)
-
-  # Hex and rebar are installed per run into the scratch HOME; the image carries
-  # only Elixir. Both envs, because workers compile in `test` and some in `dev`.
-  @seed_script """
-  set -e
-  mix local.hex --force
-  mix local.rebar --force
-  mix deps.get
-  MIX_ENV=test mix deps.compile
-  MIX_ENV=dev mix deps.compile
-  """
 
   # SI12 [S10]: the seed job runs with the image's own environment dropped (`--unsetenv-all`)
   # and only this allowlist set: PATH, LANG, MIX_ENV, HEX_HOME, MIX_HOME. A prebuilt image
@@ -136,7 +129,7 @@ defmodule Archeto.Worker.DepsCache do
   defp check_image(tag), do: {:error, {:bad_image, tag}}
 
   defp read_lock(repo_path, ref) do
-    case git(repo_path, ["cat-file", "blob", ref <> ":mix.lock"]) do
+    case git(repo_path, ["cat-file", "blob", ref <> ":" <> @lockfile]) do
       {body, 0} -> {:ok, body}
       _ -> {:error, :no_lockfile}
     end

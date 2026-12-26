@@ -108,6 +108,8 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
       `Archeto.Worker.PrepushCheck.Recipe`) adds `"pre_push_checks"` (`"arbiter"`
       or a list of `{name, cmd, timeout_s, scope}` steps), `"pre_push_budget_seconds"`
       (a positive integer) and `"pre_push_max_attempts"` (a non-negative integer).
+    * `"worker.repos.<repo>.profile"` is a registered toolchain profile name or a custom
+      object with `"extends"` (bd-8pqw6x, `Archeto.Worker.Profile.validate_config/1`).
     * `"worker.screenshots"` / `"worker.repos.<repo>.screenshots"` are validated key by key
       (unknown keys and bad values refused) by `Archeto.Screenshots.Config.validate_partial/2`.
     * `"worker.visual_baselines"` / `"worker.repos.<repo>.visual_baselines"` must be a
@@ -302,6 +304,7 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
         |> validate_repo_cap(block, "worker.repos.#{repo}")
         |> validate_ci_backpressure(Map.fetch(block, "ci_backpressure"), "worker.repos.#{repo}")
         |> validate_image(Map.get(block, "image"), "worker.repos.#{repo}.image", :repo)
+        |> validate_profile(Map.fetch(block, "profile"), "worker.repos.#{repo}.profile")
 
       {repo, _}, cs ->
         Changeset.add_error(cs,
@@ -313,6 +316,19 @@ defmodule Archeto.Tasks.Workspace.Changes.ValidateConfig do
 
   defp validate_worker_repos(changeset, _) do
     Changeset.add_error(changeset, field: :config, message: "worker.repos must be a map")
+  end
+
+  # bd-8pqw6x: the repo's toolchain profile (`Archeto.Worker.Profile`), a per-repo key.
+  defp validate_profile(changeset, :error, _label), do: changeset
+
+  defp validate_profile(changeset, {:ok, value}, label) do
+    case Archeto.Worker.Profile.validate_config(value) do
+      :ok ->
+        changeset
+
+      {:error, message} ->
+        Changeset.add_error(changeset, field: :config, message: label <> message)
+    end
   end
 
   # DC9 (bd-7oy77e, `docs/design/provider-dynamic-concurrency.md` §5.2): the
