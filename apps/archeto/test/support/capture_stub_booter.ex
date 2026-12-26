@@ -3,7 +3,8 @@ defmodule Archeto.Test.CaptureStubBooter do
   An `Archeto.Screenshots.Capture.Booter` that boots nothing. `ctx` (the `:ctx` capture option)
   carries `:test_pid` (every boot/stop is sent there, and the sandbox each boot was given) and
   optionally `:boot_failures`, a `%{role => detail}` of roles whose boot fails, and
-  `:boot_delay_ms`. Each boot also reports the services and the deps cache it was handed. A boot hands the
+  `:boot_delay_ms`. `:base_url` is where the "booted" app answers (`:base_urls`, a `%{role => url}`,
+  overrides it per role). Each boot also reports the services and the deps cache it was handed. A boot hands the
   shooter `app: %{port: 1, role: role}`.
   """
   @behaviour Archeto.Screenshots.Capture.Booter
@@ -27,7 +28,8 @@ defmodule Archeto.Test.CaptureStubBooter do
         {:ok,
          %{
            handle: {spec.role, spec.seed},
-           base_url: ctx[:base_url] || "http://127.0.0.1:1",
+           base_url:
+             get_in(ctx, [:base_urls, spec.role]) || ctx[:base_url] || "http://127.0.0.1:1",
            app: %{port: 1, role: spec.role}
          }}
 

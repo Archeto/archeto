@@ -152,6 +152,26 @@ defmodule Archeto.Screenshots.CapturesTest do
       finish!({:error, Failure.new(:config_invalid, "screenshots.start_cmd is required")}, 3)
       assert Captures.health("ws-1") == :unknown
     end
+
+    # bd-vfpug2: a step that failed, like a route that errored, means both apps booted and the
+    # capture works; the plan is what is wrong.
+    test "a failed step counts as a working capture" do
+      finish!({:error, Failure.new(:boot_failed, "x")}, 1)
+      finish!({:error, Failure.new(:step_failed, "step 1 failed", role: "after")}, 2)
+      assert Captures.health("ws-1") == :working
+    end
+
+    test "a set that lost a shot records why on its row" do
+      {:ok, rec} = Captures.begin_attempt(%{@attrs | task_id: "bd-lost", head_sha: "h9"})
+      failure = Failure.new(:shot_failed, "home: login failed (at the head)", role: "after")
+
+      {:ok, row} = Captures.finish(rec, {:ok, %{pairs: [%{}], failures: [failure]}})
+
+      assert row.state == "captured"
+      assert row.pair_count == 1
+      assert row.reason =~ "1 shot failure"
+      assert row.reason =~ "login failed"
+    end
   end
 
   describe "hashes" do

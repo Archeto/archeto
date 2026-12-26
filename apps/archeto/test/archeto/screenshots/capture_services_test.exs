@@ -191,11 +191,16 @@ defmodule Archeto.Screenshots.CaptureServicesTest do
       assert {:error, %{code: :shot_failed}} =
                run(dir, plan, ctx: %{shoot_error: {:shot, "browser crashed"}})
 
+      # bd-vfpug2: a failed shot does not end the pass, so the head is booted too.
       assert [
                {:services_start, "before", h},
                {:boot, "before"},
                {:stop, "before"},
-               {:services_stop, h}
+               {:services_stop, h},
+               {:services_start, "after", h2},
+               {:boot, "after"},
+               {:stop, "after"},
+               {:services_stop, h2}
              ] = lifecycle()
     end
 

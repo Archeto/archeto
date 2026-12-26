@@ -25,6 +25,10 @@ defmodule Archeto.Test.CaptureStubShooter do
       err = ctx[:shoot_error] ->
         {:error, err}
 
+      # `ctx.shoot_errors` is `%{{role, path} => error}`: only those shots fail.
+      err = get_in(ctx, [:shoot_errors, {spec.role, spec.path}]) ->
+        {:error, err}
+
       # `ctx.shoot_error_on` is `{path, error}`: only the shot of that path fails.
       match?({path, _} when path == spec.path, ctx[:shoot_error_on]) ->
         {:error, elem(ctx.shoot_error_on, 1)}
