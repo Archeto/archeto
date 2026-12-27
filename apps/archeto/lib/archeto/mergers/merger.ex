@@ -270,7 +270,8 @@ defmodule Archeto.Mergers.Merger do
   # uploads API. GitHub (no upload API): an orphan assets branch, images
   # referenced by commit-pinned `blob/<sha>/…?raw=true` URLs. Returns a
   # per-image `{:ok, url} | {:error, reason}` map, or `{:error, reason}` when
-  # the whole set cannot be hosted (`:public_repo_blocked` for a public/unknown
+  # the whole set cannot be hosted (`:public_repo_blocked`, or GitLab's
+  # `{:public_repo_blocked, why}`, for a public/unknown
   # repo without `opts.public_repo_ok`; a refused push). Optional — see
   # `Archeto.Mergers.host_images/4`. `opts`: `:public_repo_ok`, `:task_id`,
   # `:head_sha`, `:assets_branch` (GitHub).

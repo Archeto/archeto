@@ -160,10 +160,13 @@ defmodule Archeto.Screenshots.Poster do
   defp describe(reason) when is_binary(reason), do: reason
 
   defp describe(:public_repo_blocked),
-    do:
-      "public_repo_blocked (the repository is public or its visibility could not be read; " <>
-        "set hosting.public_repo_ok to post images)"
+    do: blocked("the repository is public or its visibility could not be read")
+
+  defp describe({:public_repo_blocked, why}), do: blocked(why)
 
   defp describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp describe(reason), do: inspect(reason)
+
+  defp blocked(why),
+    do: "public_repo_blocked (#{why}; set hosting.public_repo_ok to post images)"
 end

@@ -999,17 +999,69 @@ defmodule Archeto.Mergers.Gitlab do
 
   # Public (or unknown/unreadable) projects fail closed: an uploaded image is
   # world-readable and irrevocable in practice (design §7.4). `internal` is
-  # treated like `private`.
+  # treated like `private`. The block carries why, since "public" and "the
+  # visibility could not be read" need different fixes. GitLab always exposes
+  # `visibility` on a project entity, so a 200 without it is not a project.
   defp check_upload_visibility(cfg, opts) do
     if Map.get(opts, :public_repo_ok, false) do
       :ok
     else
-      case cfg |> request(:get, "", []) |> handle_json() do
-        {:ok, %{"visibility" => v}} when v in ["private", "internal"] -> :ok
-        _ -> {:error, :public_repo_blocked}
+      case cfg |> read_project_once_more_if_transient() |> visibility_verdict() do
+        :ok -> :ok
+        {:blocked, why} -> {:error, {:public_repo_blocked, why}}
       end
     end
   end
+
+  # One failed read would cost the whole screenshot set, so a failure that a
+  # second attempt can fix (transport, 429, 5xx) gets one. A 429 also arms
+  # `Budget`'s cooldown, which the retry waits out.
+  defp read_project_once_more_if_transient(cfg) do
+    case request(cfg, :get, "", []) do
+      {:ok, %Req.Response{status: status}} when status == 429 or status >= 500 ->
+        retry_project_read(cfg)
+
+      {:error, %Req.TransportError{}} ->
+        retry_project_read(cfg)
+
+      result ->
+        result
+    end
+  end
+
+  defp retry_project_read(cfg) do
+    Process.sleep(Application.get_env(:archeto, :gitlab_visibility_retry_ms, 1_000))
+    request(cfg, :get, "", [])
+  end
+
+  defp visibility_verdict({:ok, %Req.Response{status: status, body: body}})
+       when status in 200..299 do
+    case body do
+      %{"visibility" => v} when v in ["private", "internal"] ->
+        :ok
+
+      %{"visibility" => v} ->
+        {:blocked, "the project's visibility is #{inspect(v)}"}
+
+      %{} ->
+        {:blocked, "the project response (HTTP #{status}) has no `visibility` field"}
+
+      _ ->
+        {:blocked, "the project response (HTTP #{status}) was not a JSON object"}
+    end
+  end
+
+  defp visibility_verdict({:ok, %Req.Response{status: status, body: body}}) do
+    message = String.slice(http_error(status, body).message, 0, 200)
+    {:blocked, "reading the project returned HTTP #{status}: #{message}"}
+  end
+
+  # The decode error's own message quotes the body, so it is not repeated.
+  defp visibility_verdict({:error, %Jason.DecodeError{}}),
+    do: {:blocked, "the project response could not be decoded as JSON"}
+
+  defp visibility_verdict({:error, exception}),
+    do: {:blocked, "reading the project failed: #{Exception.message(exception)}"}
 
   # `POST /projects/:id/uploads` (multipart `file`). The client's default
   # `content-type: application/json` would clobber the multipart boundary, so
