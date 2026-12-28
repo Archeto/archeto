@@ -2535,18 +2535,42 @@ defmodule Archeto.Worker.Dispatch do
 
       true ->
         task
-        |> constrain_unrouted(workspace, opts)
+        |> exclude_unrouted(workspace, opts)
+        |> then(&constrain_unrouted(task, workspace, &1))
         |> then(&guardrail_unrouted(task, workspace, &1))
     end
   end
 
   defp grok_routed?(task, workspace, opts) do
     Keyword.get(opts, :routing_role, :main) == :main and is_nil(caller_override(opts)) and
+      :grok not in exclude_providers(opts) and
       GrokRouting.route?(workspace, ByDifficulty.effective_difficulty(task.difficulty),
         task: task,
         security: routing_security(workspace, opts)
       ) and
       match?(%{type: :grok}, Keyword.get(opts, :routing_choice))
+  end
+
+  defp exclude_providers(opts), do: Keyword.get(opts, :exclude_providers, [])
+
+  defp exclude_unrouted(task, workspace, opts) do
+    excluded = exclude_providers(opts)
+
+    with [_ | _] <- excluded,
+         nil <- caller_override(opts),
+         choice = Keyword.get(opts, :routing_choice),
+         true <- not is_nil(choice) and choice.type in excluded,
+         pool =
+           ProviderConstraint.filter(ProviderConstraint.from(task), Agents.agent_pool(workspace)),
+         remaining = Enum.reject(pool, &(&1 in excluded)),
+         alt when not is_nil(alt) <- ProviderPool.pick(remaining) do
+      opts
+      |> Keyword.put(:agent_type, alt)
+      |> Keyword.put(:routed_agent_type, alt)
+      |> Keyword.put(:routing_choice, apply_agent_type_override(choice, alt))
+    else
+      _ -> opts
+    end
   end
 
   defp route_by_provider(task, workspace, opts) do
@@ -2561,7 +2585,8 @@ defmodule Archeto.Worker.Dispatch do
       # DC8 (§4.4): the scheduler walk's planned pair, preferred while available,
       # and the admission seams routing's seat check shares with `Admission`.
       planned: Keyword.get(opts, :planned),
-      seat_opts: Keyword.get(opts, :seat_opts, [])
+      seat_opts: Keyword.get(opts, :seat_opts, []),
+      exclude_providers: exclude_providers(opts)
     ]
 
     case ProviderRouting.select(workspace, task, role, routing_opts) do
@@ -2604,7 +2629,10 @@ defmodule Archeto.Worker.Dispatch do
              workspace
            ),
          constraint = ProviderConstraint.from(task),
-         pool = ProviderConstraint.filter(constraint, Agents.agent_pool(workspace)),
+         pool =
+           constraint
+           |> ProviderConstraint.filter(Agents.agent_pool(workspace))
+           |> Enum.reject(&(&1 in exclude_providers(opts))),
          allowed =
            Enum.filter(
              pool,
@@ -2779,7 +2807,9 @@ defmodule Archeto.Worker.Dispatch do
          provider = quota_gate_provider(task, workspace, opts),
          {:error, _} <- guardrail_check(task, workspace, provider, opts),
          pool =
-           ProviderConstraint.filter(ProviderConstraint.from(task), Agents.agent_pool(workspace)),
+           ProviderConstraint.from(task)
+           |> ProviderConstraint.filter(Agents.agent_pool(workspace))
+           |> Enum.reject(&(&1 in exclude_providers(opts))),
          {[_ | _] = eligible, _} <-
            Gate.partition(
              task,
@@ -6864,6 +6894,7 @@ defmodule Archeto.Worker.Dispatch do
             # provisioned. The Driver owns its teardown because it is the
             # component that outlives the agent session.
             review_checkout_path: review_checkout_path(opts),
+            retry_opts: retry_dispatch_opts(opts),
             claude_driven: claude_driven
           ]
           |> maybe_put_opt(opts, :interval_ms)
@@ -6881,5 +6912,24 @@ defmodule Archeto.Worker.Dispatch do
       {:ok, val} -> Keyword.put(driver_opts, key, val)
       :error -> driver_opts
     end
+  end
+
+  defp retry_dispatch_opts(opts) do
+    Keyword.drop(opts, [
+      :adopt,
+      :planned,
+      :node,
+      :resolved_policy,
+      :auto_placed,
+      :reference_mounts,
+      :arb_token,
+      :mcp_config,
+      :mcp_worktree,
+      :resolved_skills,
+      :skills_materialized?,
+      :review_checkout,
+      :claude_port,
+      :placement_note
+    ])
   end
 end

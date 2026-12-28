@@ -67,6 +67,7 @@ defmodule Archeto.Worker.Driver do
   alias Archeto.Tasks.Verification
   alias Archeto.Worker
   alias Archeto.Worker.AuthDeath
+  alias Archeto.Worker.ModelUnavailableRetry
   alias Archeto.Worker.PrimarySync
   alias Archeto.Worker.Worktree
   alias Archeto.Workflows.Machine
@@ -135,6 +136,7 @@ defmodule Archeto.Worker.Driver do
       # force-removed on the way out rather than run through the
       # dirty/ahead-of-base guards `maybe_cleanup_worktree/1` applies.
       review_checkout_path: Keyword.get(opts, :review_checkout_path),
+      retry_opts: Keyword.get(opts, :retry_opts, []),
       ticks: 0,
       overrun_logged: false
     }
@@ -156,20 +158,32 @@ defmodule Archeto.Worker.Driver do
   # (behind the provider's AuthHold). Every other failure keeps the task
   # :active. Shared by the in-budget and past-budget (#372) paths.
   defp handle_failed_worker(state, worker_state) do
-    case AuthDeath.handle(
-           state.task_id,
-           state.worker_pid,
-           worker_state,
-           blocking_workers(state)
-         ) do
-      :not_auth ->
-        Logger.warning(
-          "Worker.Driver (claude_driven): worker failed for task=#{state.task_id}; leaving task :active"
-        )
+    blocking = blocking_workers(state)
 
-      {:auth, _outcome} ->
-        :ok
-    end
+    state =
+      case AuthDeath.handle(state.task_id, state.worker_pid, worker_state, blocking) do
+        {:auth, _outcome} ->
+          state
+
+        :not_auth ->
+          case ModelUnavailableRetry.handle(
+                 state.task_id,
+                 state.worker_pid,
+                 worker_state,
+                 blocking,
+                 state.retry_opts
+               ) do
+            {:retried, _provider} ->
+              %{state | cleanup_worktree: false}
+
+            _ ->
+              Logger.warning(
+                "Worker.Driver (claude_driven): worker failed for task=#{state.task_id}; leaving task :active"
+              )
+
+              state
+          end
+      end
 
     maybe_cleanup_worktree(state)
     {:stop, :normal, state}

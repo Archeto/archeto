@@ -4979,6 +4979,7 @@ defmodule Archeto.Worker do
       state.meta
       |> Map.put(:failure_reason, reason.summary)
       |> Map.put(:stop_reason, Archeto.Worker.StopReason.to_map(reason))
+      |> Map.put(:tool_call_count, Map.get(session, :tool_call_count, 0))
 
     new_state = %State{state | state: :finished, outcome: :failed, waiting_on: nil, meta: meta}
     record_run_finished(new_state)

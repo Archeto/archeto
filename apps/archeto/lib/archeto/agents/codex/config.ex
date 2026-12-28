@@ -49,9 +49,9 @@ defmodule Archeto.Agents.Codex.Config do
   # applies to a custom `model_provider` backend.
   @default_tier_models %{
     "economy" => "gpt-5.6-luna",
-    "standard" => "gpt-5.6-terra",
-    "premium" => "gpt-5.6-terra",
-    "flagship" => "gpt-5.6-terra"
+    "standard" => "gpt-6.1-terra",
+    "premium" => "gpt-6.1-terra",
+    "flagship" => "gpt-6.1-terra"
   }
 
   @doc "Set the active Codex agent config for the current process."
@@ -184,10 +184,11 @@ defmodule Archeto.Agents.Codex.Config do
     {:ok, cfg} = resolve()
     ctx = validation_context()
     default = if ctx.backend == :custom, do: nil, else: Map.get(@default_tier_models, tier)
+    override = Map.get(ProviderConfig.first_models(Map.get(cfg.raw, "tier_models")), tier)
 
-    case Map.get(ProviderConfig.first_models(Map.get(cfg.raw, "tier_models")), tier) || default do
+    case override || default do
       nil -> nil
-      model -> usable_for_tier(tier, model, default, ctx)
+      model -> usable_for_tier(tier, model, default, not is_nil(override), ctx)
     end
   end
 
@@ -202,16 +203,28 @@ defmodule Archeto.Agents.Codex.Config do
   def validate_model(model) when is_binary(model),
     do: ModelCatalog.check(model, validation_context())
 
+  @doc "True when `model` is in the ChatGPT catalog with `visibility != \"list\"`."
+  @spec hidden_model?(String.t()) :: boolean()
+  def hidden_model?(model) when is_binary(model),
+    do: ModelCatalog.hidden?(model, validation_context())
+
   @doc "Built-in default tier → model map (testing / introspection)."
   def default_tier_models, do: @default_tier_models
 
-  defp usable_for_tier(tier, model, default, ctx) do
-    case ModelCatalog.usable(model, List.wrap(default), ctx) do
+  defp usable_for_tier(tier, model, default, explicit?, ctx) do
+    case ModelCatalog.usable(model, List.wrap(default), ctx, explicit?: explicit?) do
       ^model ->
+        if explicit? and ModelCatalog.hidden?(model, ctx) do
+          Logger.warning(
+            "Codex tier #{tier}: model #{model} is hidden in #{ModelCatalog.cache_file()}; " <>
+              "trying it as configured"
+          )
+        end
+
         model
 
       substitute ->
-        {:error, why} = ModelCatalog.check(model, ctx)
+        {:error, why} = ModelCatalog.check(model, ctx, allow_hidden: explicit?)
 
         Logger.warning(
           "Codex tier #{tier}: model #{model} #{why}; using #{substitute || "the CLI default"}"

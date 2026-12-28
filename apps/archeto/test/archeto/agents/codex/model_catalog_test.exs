@@ -13,7 +13,7 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
   # visibility and priority only.
   @host_free_models [
     {"gpt-reserve", "hide", 4},
-    {"gpt-5.6-terra", "list", 8},
+    {"gpt-6.1-terra", "list", 8},
     {"gpt-5.6-luna", "list", 9},
     {"gpt-5.5", "list", 13},
     {"codex-auto-review", "hide", 43}
@@ -60,7 +60,7 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
 
       assert {:ok, catalog} = ModelCatalog.read(home)
       assert Enum.sort(catalog.slugs) == Enum.sort(Enum.map(@host_free_models, &elem(&1, 0)))
-      assert catalog.listed == ["gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"]
+      assert catalog.listed == ["gpt-6.1-terra", "gpt-5.6-luna", "gpt-5.5"]
     end
 
     test "is :missing without a cache file", %{home: home} do
@@ -148,9 +148,9 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
       # gpt-5.4-mini is absent from the catalog (400 on a ChatGPT account);
       # gpt-5.5 is listed but 404s on the free plan.
       assert Config.model_for_tier("economy") == "gpt-5.6-luna"
-      assert Config.model_for_tier("standard") == "gpt-5.6-terra"
-      assert Config.model_for_tier("premium") == "gpt-5.6-terra"
-      assert Config.model_for_tier("flagship") == "gpt-5.6-terra"
+      assert Config.model_for_tier("standard") == "gpt-6.1-terra"
+      assert Config.model_for_tier("premium") == "gpt-6.1-terra"
+      assert Config.model_for_tier("flagship") == "gpt-6.1-terra"
     end
 
     test "a paid plan keeps a catalog model the free plan cannot use" do
@@ -168,16 +168,18 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
       Config.put_active(ws)
 
       assert Config.model_for_tier("economy") == "gpt-5.6-luna"
-      assert Config.model_for_tier("flagship") == "gpt-5.6-terra"
+      assert Config.model_for_tier("standard") == "gpt-6.1-terra"
+      assert Config.model_for_tier("premium") == "gpt-6.1-terra"
+      assert Config.model_for_tier("flagship") == "gpt-6.1-terra"
     end
 
     test "falls back to the best listed model when the tier default is missing", %{home: home} do
-      write_cache!(home, [{"gpt-5.6-terra", "list", 8}, {"gpt-5.5", "list", 13}])
+      write_cache!(home, [{"gpt-6.1-terra", "list", 8}, {"gpt-5.5", "list", 13}])
       ws = Ash.create!(Workspace, %{name: "free-no-luna"})
       record_quota!(ws, "free")
       Config.put_active(ws)
 
-      assert Config.model_for_tier("economy") == "gpt-5.6-terra"
+      assert Config.model_for_tier("economy") == "gpt-6.1-terra"
     end
 
     test "a missing cache skips catalog validation but keeps the plan check", %{home: home} do
@@ -188,7 +190,106 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
 
       # Unknowable without the cache — the first turn's 400 is classified.
       assert Config.model_for_tier("economy") == "gpt-5.4-mini"
-      assert Config.model_for_tier("standard") == "gpt-5.6-terra"
+      assert Config.model_for_tier("standard") == "gpt-6.1-terra"
+    end
+
+    test "falls back to a listed model of the same family when the default is hidden", %{
+      home: home
+    } do
+      write_cache!(home, [
+        {"gpt-5.6-luna", "list", 4},
+        {"gpt-6.1-terra", "hide", 8},
+        {"gpt-6.2-terra", "list", 10}
+      ])
+
+      ws = Ash.create!(Workspace, %{name: "free-hidden-terra"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert Config.model_for_tier("standard") == "gpt-6.2-terra"
+          assert Config.model_for_tier("premium") == "gpt-6.2-terra"
+          assert Config.model_for_tier("flagship") == "gpt-6.2-terra"
+          assert Config.model_for_tier("economy") == "gpt-5.6-luna"
+        end)
+
+      assert log =~ "gpt-6.1-terra"
+      assert log =~ "gpt-6.2-terra"
+    end
+
+    test "economy hidden default picks a listed luna model over a higher-priority terra model",
+         %{home: home} do
+      write_cache!(home, [
+        {"gpt-6.1-terra", "list", 4},
+        {"gpt-5.6-luna", "hide", 8},
+        {"gpt-6.0-luna", "list", 10}
+      ])
+
+      ws = Ash.create!(Workspace, %{name: "free-hidden-luna"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert Config.model_for_tier("economy") == "gpt-6.0-luna"
+        end)
+
+      assert log =~ "gpt-5.6-luna"
+      assert log =~ "gpt-6.0-luna"
+    end
+
+    test "hidden default with no same-line model listed falls back to a listed OpenAI model", %{
+      home: home
+    } do
+      write_cache!(home, [
+        {"gpt-6.1-terra", "hide", 8},
+        {"gpt-5.6-luna", "list", 9}
+      ])
+
+      ws = Ash.create!(Workspace, %{name: "free-hidden-no-terra"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      assert Config.model_for_tier("standard") == "gpt-5.6-luna"
+    end
+
+    test "keeps an explicit workspace override to a hidden model and logs a warning", %{
+      home: home
+    } do
+      write_cache!(home, [
+        {"gpt-5.6-terra", "hide", 4},
+        {"gpt-6.1-terra", "list", 8},
+        {"gpt-5.6-luna", "list", 9}
+      ])
+
+      ws = workspace_with_override!("explicit-hidden", %{"standard" => "gpt-5.6-terra"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert Config.model_for_tier("standard") == "gpt-5.6-terra"
+        end)
+
+      assert log =~ "gpt-5.6-terra"
+      assert log =~ "hidden"
+    end
+
+    test "an absent explicit override does not fall back to a hidden built-in default", %{
+      home: home
+    } do
+      write_cache!(home, [
+        {"gpt-5.6-luna", "list", 4},
+        {"gpt-6.1-terra", "hide", 8},
+        {"gpt-6.2-terra", "list", 10}
+      ])
+
+      ws = workspace_with_override!("absent-and-hidden-default", %{"standard" => "gpt-5.4-mini"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      assert Config.model_for_tier("standard") == "gpt-6.2-terra"
     end
   end
 
@@ -255,6 +356,21 @@ defmodule Archeto.Agents.Codex.ModelCatalogTest do
                Codex.default_argv("hi", model: "gpt-5.5")
 
       assert reason =~ "free"
+    end
+
+    test "keeps an explicitly requested hidden model with a warning" do
+      ws = Ash.create!(Workspace, %{name: "argv-hidden"})
+      record_quota!(ws, "free")
+      Config.put_active(ws)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, argv} = Codex.default_argv("hi", model: "gpt-reserve")
+          assert ["-m", "gpt-reserve"] == Enum.drop_while(argv, &(&1 != "-m")) |> Enum.take(2)
+        end)
+
+      assert log =~ "gpt-reserve"
+      assert log =~ "hidden"
     end
 
     test "passes a tier's substituted model as -m" do

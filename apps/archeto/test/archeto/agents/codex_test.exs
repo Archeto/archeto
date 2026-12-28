@@ -108,10 +108,10 @@ defmodule Archeto.Agents.CodexTest do
     end
 
     test "resolves a :model_tier to a concrete model via the default tier map" do
-      assert Codex.resolved_model(model_tier: "premium") == "gpt-5.6-terra"
-      assert Codex.resolved_model(model_tier: "standard") == "gpt-5.6-terra"
+      assert Codex.resolved_model(model_tier: "premium") == "gpt-6.1-terra"
+      assert Codex.resolved_model(model_tier: "standard") == "gpt-6.1-terra"
       assert Codex.resolved_model(model_tier: "economy") == "gpt-5.6-luna"
-      assert Codex.resolved_model(model_tier: "flagship") == "gpt-5.6-terra"
+      assert Codex.resolved_model(model_tier: "flagship") == "gpt-6.1-terra"
     end
 
     test "returns nil when nothing is configured (CLI picks its own default)" do
@@ -1235,14 +1235,16 @@ defmodule Archeto.Agents.CodexTest do
 
       assert Codex.Config.model_for_tier("economy") == "custom-mini"
       assert Codex.Config.model_for_tier("flagship") == "custom-pro"
-      assert Codex.Config.model_for_tier("standard") == "gpt-5.6-terra"
+      assert Codex.Config.model_for_tier("standard") == "gpt-6.1-terra"
     end
 
     test "falls back to the built-in defaults" do
       Codex.Config.put_active(%{})
 
       assert Codex.Config.model_for_tier("economy") == "gpt-5.6-luna"
-      assert Codex.Config.model_for_tier("flagship") == "gpt-5.6-terra"
+      assert Codex.Config.model_for_tier("standard") == "gpt-6.1-terra"
+      assert Codex.Config.model_for_tier("premium") == "gpt-6.1-terra"
+      assert Codex.Config.model_for_tier("flagship") == "gpt-6.1-terra"
     end
   end
 

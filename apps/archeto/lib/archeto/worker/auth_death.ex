@@ -83,7 +83,36 @@ defmodule Archeto.Worker.AuthDeath do
 
   # ---- 1. debris -----------------------------------------------------------
 
-  defp reclaim_debris(task_id, meta, blocking) do
+  @doc false
+  def worktree_clean?(meta) when is_map(meta) do
+    case Map.get(meta, :worktree_path) do
+      path when is_binary(path) and path != "" ->
+        if File.dir?(path) do
+          uncommitted_clean = Worktree.has_uncommitted?(path) == {:ok, false}
+
+          ahead_clean =
+            case Map.get(meta, :target_branch) do
+              target when is_binary(target) and target != "" ->
+                Worktree.has_commits_ahead?(path, "origin/" <> target) == {:ok, false}
+
+              _ ->
+                true
+            end
+
+          uncommitted_clean and ahead_clean
+        else
+          true
+        end
+
+      _ ->
+        true
+    end
+  end
+
+  def worktree_clean?(_), do: true
+
+  @doc false
+  def reclaim_debris(task_id, meta, blocking) do
     with {:ok, path, repo_path, branch, base} <- worktree_facts(meta),
          :ok <- no_live_workers(blocking),
          :ok <- remove_worktree(path, base) do
@@ -202,14 +231,15 @@ defmodule Archeto.Worker.AuthDeath do
   # so the failed worker has to go for the card to be Ready. Its run row is
   # already stamped `:failed`, and `terminate/2` does not rewrite a terminal
   # row. The worker is `restart: :temporary`, so this is not a restart.
-  defp stop_failed_worker(pid) when is_pid(pid) do
+  @doc false
+  def stop_failed_worker(pid) when is_pid(pid) do
     _ = Worker.stop(pid, :normal, 5_000)
     :ok
   catch
     :exit, _ -> :ok
   end
 
-  defp stop_failed_worker(_), do: :ok
+  def stop_failed_worker(_), do: :ok
 
   defp truthy(meta, key), do: Map.get(meta, key) == true or Map.get(meta, to_string(key)) == true
 end

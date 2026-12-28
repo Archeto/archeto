@@ -23,9 +23,9 @@ defmodule Archeto.SeedsTest do
 
     assert cfg.raw["tier_models"] == %{
              "economy" => "gpt-5.6-luna",
-             "standard" => "gpt-5.6-terra",
-             "premium" => "gpt-5.6-terra",
-             "flagship" => "gpt-5.6-terra"
+             "standard" => "gpt-6.1-terra",
+             "premium" => "gpt-6.1-terra",
+             "flagship" => "gpt-6.1-terra"
            }
   end
 
