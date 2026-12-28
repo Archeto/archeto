@@ -1462,7 +1462,7 @@ defmodule Archeto.Worker.ClaudeSession do
       occurred_at: DateTime.utc_now()
     })
 
-    session
+    bump_tool_call_count(session)
   end
 
   # bd-25ivqe: a `:strict` policy auto-denies any tool call `permissions.allow`
@@ -1496,6 +1496,8 @@ defmodule Archeto.Worker.ClaudeSession do
       output_summary: StepSummary.output_summary(error, redact_values(session)),
       occurred_at: DateTime.utc_now()
     })
+
+    session = bump_tool_call_count(session)
 
     if permission_denial?(error) do
       session
@@ -1798,7 +1800,10 @@ defmodule Archeto.Worker.ClaudeSession do
        when type in @codex_tool_types and is_binary(id) do
     pending = Map.get(session, :pending_tool_calls, %{})
     entry = %{started_at: System.monotonic_time(:millisecond)}
-    Map.put(session, :pending_tool_calls, Map.put(pending, id, entry))
+
+    session
+    |> Map.put(:pending_tool_calls, Map.put(pending, id, entry))
+    |> bump_tool_call_count()
   end
 
   defp remember_codex_item(session, _item), do: session
@@ -1829,7 +1834,7 @@ defmodule Archeto.Worker.ClaudeSession do
       occurred_at: DateTime.utc_now()
     })
 
-    session
+    if is_nil(call), do: bump_tool_call_count(session), else: session
   end
 
   defp record_codex_item(session, _item), do: session
@@ -1902,10 +1907,12 @@ defmodule Archeto.Worker.ClaudeSession do
     # read by the worker's no-progress resume guard.
     session
     |> Map.put(:pending_tool_calls, Map.put(pending, id, entry))
-    |> Map.update(:tool_call_count, 1, &(&1 + 1))
+    |> bump_tool_call_count()
   end
 
   defp remember_tool_use(_block, session), do: session
+
+  defp bump_tool_call_count(session), do: Map.update(session, :tool_call_count, 1, &(&1 + 1))
 
   defp record_tool_result(%{"type" => "tool_result", "tool_use_id" => id} = block, session)
        when is_binary(id) do

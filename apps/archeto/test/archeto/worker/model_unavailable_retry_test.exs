@@ -13,7 +13,7 @@ defmodule Archeto.Worker.ModelUnavailableRetryTest do
   alias Archeto.Quota.{AnthropicQuota, CodexQuota}
   alias Archeto.Tasks.{Issue, Workspace}
   alias Archeto.TestSandbox
-  alias Archeto.Worker.{BranchNamer, Dispatch, Worktree}
+  alias Archeto.Worker.{BranchNamer, Dispatch, ModelUnavailableRetry, StopReason, Worktree}
   alias Archeto.Workers.Run
 
   require Ash.Query
@@ -40,6 +40,15 @@ defmodule Archeto.Worker.ModelUnavailableRetryTest do
   git add result.txt
   git -c user.email=t@e.com -c user.name=T -c commit.gpgsign=false commit -q -m "work"
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"arb done"}]}}'
+  exit 0
+  """
+
+  @agy_commit_and_done_stub """
+  echo "agy $@" >> "$ARB_STUB_LOG"
+  echo "done" > result.txt
+  git add result.txt
+  git -c user.email=t@e.com -c user.name=T -c commit.gpgsign=false commit -q -m "work"
+  echo "arb done"
   exit 0
   """
 
@@ -185,6 +194,195 @@ defmodule Archeto.Worker.ModelUnavailableRetryTest do
       assert second.provider == "claude"
       assert second.stop_category == "model_unavailable"
     end
+
+    test "constrained ticket: retries on next allowed provider instead of re-picking failed codex",
+         %{sandbox: sandbox} do
+      write_stub!(sandbox, "agy", @agy_commit_and_done_stub)
+      write_stub!(sandbox, "gemini", @agy_commit_and_done_stub)
+
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-constrained-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["claude", "codex", "gemini"]}}
+        })
+
+      task =
+        ready_task!(ws, "constrained codex retries on gemini",
+          provider_constraint: %{"exclude" => ["claude"]}
+        )
+
+      assert {:ok, _} =
+               Dispatch.dispatch(task.id,
+                 force: true,
+                 repo: @repo,
+                 start_claude: true,
+                 interval_ms: 20
+               )
+
+      eventually(fn -> reload(task).state == :closed end)
+
+      assert [first, second] = runs(task.id)
+      assert first.provider == "codex"
+      assert first.stop_category == "model_unavailable"
+      assert second.provider == "gemini"
+      assert second.outcome == :succeeded
+    end
+
+    test "Dispatch.dispatch with :exclude_providers honors provider_constraint even when raw pool pick is constrained out",
+         %{sandbox: sandbox} do
+      write_stub!(sandbox, "agy", @agy_commit_and_done_stub)
+      write_stub!(sandbox, "gemini", @agy_commit_and_done_stub)
+
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-direct-exclude-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["claude", "codex", "gemini"]}}
+        })
+
+      task =
+        ready_task!(ws, "direct exclude_providers with constraint",
+          provider_constraint: %{"exclude" => ["claude"]}
+        )
+
+      assert {:ok, _} =
+               Dispatch.dispatch(task.id,
+                 force: true,
+                 repo: @repo,
+                 start_claude: true,
+                 interval_ms: 20,
+                 exclude_providers: [:codex]
+               )
+
+      eventually(fn -> reload(task).state == :closed end)
+
+      assert [only] = runs(task.id)
+      assert only.provider == "gemini"
+      assert only.outcome == :succeeded
+    end
+
+    test "AuthHold on second pool entry: skips held provider and retries on third healthy provider",
+         %{sandbox: sandbox} do
+      reason = StopReason.classify(1, ["401 Unauthorized"])
+      assert :counted = AuthHold.record_death(Archeto.Agents.Gemini, reason)
+      assert :opened = AuthHold.record_death(Archeto.Agents.Gemini, reason)
+      assert AuthHold.open?(Archeto.Agents.Gemini)
+
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-authhold-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["codex", "gemini", "claude"]}}
+        })
+
+      task = ready_task!(ws, "skips auth-held gemini")
+
+      assert {:ok, _} =
+               Dispatch.dispatch(task.id,
+                 force: true,
+                 repo: @repo,
+                 start_claude: true,
+                 interval_ms: 20
+               )
+
+      eventually(fn -> reload(task).state == :closed end)
+
+      assert [first, second] = runs(task.id)
+      assert first.provider == "codex"
+      assert first.stop_category == "model_unavailable"
+      assert second.provider == "claude"
+      assert second.outcome == :succeeded
+
+      log = File.read!(sandbox.log)
+      refute log =~ "agy "
+      refute log =~ "gemini "
+    end
+
+    test "explicit :model opt is dropped when retrying on a different provider",
+         %{sandbox: sandbox} do
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-model-opt-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["codex", "claude"]}}
+        })
+
+      task = ready_task!(ws, "explicit model dropped on provider switch")
+
+      assert {:ok, _} =
+               Dispatch.dispatch(task.id,
+                 force: true,
+                 repo: @repo,
+                 start_claude: true,
+                 interval_ms: 20,
+                 model: "gpt-5.6-terra"
+               )
+
+      eventually(fn -> reload(task).state == :closed end)
+
+      assert [first, second] = runs(task.id)
+      assert first.provider == "codex"
+      assert first.model == "gpt-5.6-terra"
+      assert first.stop_category == "model_unavailable"
+      assert second.provider == "claude"
+      assert second.outcome == :succeeded
+      assert second.model != "gpt-5.6-terra"
+
+      claude_calls =
+        sandbox.log
+        |> File.read!()
+        |> String.split("\n", trim: true)
+        |> Enum.filter(&String.starts_with?(&1, "claude "))
+
+      assert [_ | _] = claude_calls
+      refute Enum.any?(claude_calls, &String.contains?(&1, "gpt-5.6-terra"))
+    end
+
+    test "failed retry dispatch restores parked :active state and escalation instead of stranding :queued" do
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-restore-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["codex", "claude"]}}
+        })
+
+      task = ready_task!(ws, "restore parked state when retry dispatch fails")
+      {:ok, active} = Issue.start_work(task)
+
+      worker_state = %{
+        meta: %{
+          provider: "codex",
+          stop_reason: %{category: :model_unavailable, summary: "model unavailable"},
+          tool_call_count: 0
+        }
+      }
+
+      assert {:retried, :claude} =
+               ModelUnavailableRetry.handle(
+                 active.id,
+                 self(),
+                 worker_state,
+                 [],
+                 force: true,
+                 start_claude: true,
+                 repo: "nonexistent/repo"
+               )
+
+      eventually(fn ->
+        reloaded = reload(active)
+        reloaded.state == :active and reloaded.attention_cause == :run_crashed
+      end)
+
+      assert [escalation] =
+               Message
+               |> Ash.Query.filter(
+                 task_ref == ^active.id and kind == :escalation and is_nil(resolved_at)
+               )
+               |> Ash.read!()
+
+      assert escalation.escalation_kind == :worker_stopped
+    end
   end
 
   describe "when no other healthy provider exists, parks as today" do
@@ -293,6 +491,47 @@ defmodule Archeto.Worker.ModelUnavailableRetryTest do
 
       assert File.dir?(Worktree.worktree_path(BranchNamer.derive(task)))
     end
+
+    test "if codex executed a tool call before model_unavailable, parks as today",
+         %{sandbox: sandbox} do
+      write_stub!(sandbox, "codex", """
+      echo "codex $@" >> "$ARB_STUB_LOG"
+      echo '{"type":"item.started","item":{"id":"cmd-1","type":"command_execution","command":"echo hi","status":"in_progress"}}'
+      echo '{"type":"item.completed","item":{"id":"cmd-1","type":"command_execution","command":"echo hi","aggregated_output":"hi","exit_code":0,"status":"completed"}}'
+      echo '{"type":"turn.failed","error":{"message":"{\\"type\\":\\"error\\",\\"status\\":400,\\"error\\":{\\"type\\":\\"invalid_request_error\\",\\"message\\":\\"The '\''gpt-5.6-terra'\'' model is not supported when using Codex with a ChatGPT account.\\"}}"}}'
+      exit 1
+      """)
+
+      ws =
+        Ash.create!(Workspace, %{
+          name: "mu-codex-tool-#{System.unique_integer([:positive])}",
+          prefix: "mu",
+          config: %{"agent" => %{"type" => ["codex", "claude"]}}
+        })
+
+      task = ready_task!(ws, "codex tool call before model unavailable parks")
+
+      assert {:ok, _} =
+               Dispatch.dispatch(task.id,
+                 force: true,
+                 repo: @repo,
+                 start_claude: true,
+                 interval_ms: 20
+               )
+
+      eventually(fn ->
+        match?([%{outcome: :failed, stop_category: "model_unavailable"}], runs(task.id))
+      end)
+
+      assert_stays(fn ->
+        reload(task).state == :active and length(runs(task.id)) == 1
+      end)
+
+      assert [%{escalation_kind: :worker_stopped, resolved_at: nil}] =
+               Message
+               |> Ash.Query.filter(task_ref == ^task.id and kind == :escalation)
+               |> Ash.read!()
+    end
   end
 
   # ---- helpers --------------------------------------------------------------
@@ -303,10 +542,14 @@ defmodule Archeto.Worker.ModelUnavailableRetryTest do
     File.chmod!(path, 0o755)
   end
 
-  defp ready_task!(ws, title) do
-    {:ok, task} =
-      Ash.create(Issue, %{title: title, workspace_id: ws.id, acceptance: "It works."})
+  defp ready_task!(ws, title, extra_attrs \\ %{}) do
+    attrs =
+      Map.merge(
+        %{title: title, workspace_id: ws.id, acceptance: "It works."},
+        Map.new(extra_attrs)
+      )
 
+    {:ok, task} = Ash.create(Issue, attrs)
     {:ok, task} = Ash.update(task, %{}, action: :promote_to_ready)
     task
   end

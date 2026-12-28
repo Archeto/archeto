@@ -27,8 +27,9 @@ defmodule Archeto.Worker.ModelUnavailableRetry do
   alias Archeto.Agents.{AuthHold, ProviderConstraint, ProviderPool, ProviderRouting}
   alias Archeto.Guardrails
   alias Archeto.Guardrails.Gate, as: GuardrailGate
+  alias Archeto.Messages.Escalation
   alias Archeto.Providers.Pause
-  alias Archeto.Tasks.{Issue, Workspace}
+  alias Archeto.Tasks.{Attention, Issue, Workspace}
   alias Archeto.Worker.{AuthDeath, Dispatch, ReviewGate}
   alias Archeto.Workers.Run
 
@@ -244,6 +245,9 @@ defmodule Archeto.Worker.ModelUnavailableRetry do
         next_opts =
           retry_opts
           |> Dispatch.unroute()
+          |> maybe_drop_model(failed, next_provider)
+          |> Keyword.put(:agent_type, next_provider)
+          |> Keyword.put(:routed_agent_type, next_provider)
           |> Keyword.put(:exclude_providers, exclude)
           |> Keyword.put(
             :provider_fallback,
@@ -257,7 +261,13 @@ defmodule Archeto.Worker.ModelUnavailableRetry do
 
         {:ok, _} =
           Task.Supervisor.start_child(Archeto.TaskSupervisor, fn ->
-            Dispatch.dispatch(task.id, next_opts)
+            case Dispatch.dispatch(task.id, next_opts) do
+              {:ok, _} ->
+                :ok
+
+              {:error, reason} ->
+                handle_retry_dispatch_error(task, next_provider, reason)
+            end
           end)
 
         {:retried, next_provider}
@@ -268,6 +278,72 @@ defmodule Archeto.Worker.ModelUnavailableRetry do
         )
 
         :not_eligible
+    end
+  end
+
+  defp maybe_drop_model(opts, failed, next_provider) when next_provider != failed,
+    do: Keyword.delete(opts, :model)
+
+  defp maybe_drop_model(opts, _failed, _next_provider), do: opts
+
+  defp handle_retry_dispatch_error(task, next_provider, reason) do
+    if deliberate_hold?(reason) do
+      Logger.info(
+        "ModelUnavailableRetry: task=#{task.id} retry dispatch on #{next_provider} held: #{inspect(reason)}"
+      )
+    else
+      Logger.warning(
+        "ModelUnavailableRetry: task=#{task.id} retry dispatch on #{next_provider} failed: #{inspect(reason)}"
+      )
+
+      restore_parked_state(task, next_provider, reason)
+    end
+  end
+
+  defp deliberate_hold?({:quota_held, _}), do: true
+  defp deliberate_hold?({:account_at_capacity, _}), do: true
+  defp deliberate_hold?({:repo_at_capacity, _}), do: true
+  defp deliberate_hold?({:no_node_capacity, _}), do: true
+  defp deliberate_hold?({:slot_cap_full, _}), do: true
+  defp deliberate_hold?(_), do: false
+
+  defp restore_parked_state(task, next_provider, reason) do
+    case Ash.get(Issue, task.id) do
+      {:ok, %Issue{state: state} = current} when state in [:queued, :backlog] ->
+        case Issue.start_work(current) do
+          {:ok, active} ->
+            repark_attention(active, next_provider, reason)
+
+          {:error, err} ->
+            Logger.warning(
+              "ModelUnavailableRetry: task=#{task.id} could not restore :active state: #{inspect(err)}"
+            )
+        end
+
+      _ ->
+        :ok
+    end
+  rescue
+    e ->
+      Logger.warning(
+        "ModelUnavailableRetry: task=#{task.id} failed to restore parked state: #{Exception.message(e)}"
+      )
+  end
+
+  defp repark_attention(%Issue{id: task_id, workspace_id: ws_id}, next_provider, reason) do
+    summary = "retry dispatch on #{next_provider} failed: #{inspect(reason)}"
+
+    if is_binary(ws_id) do
+      Escalation.post(%{
+        kind: :worker_stopped,
+        workspace_id: ws_id,
+        task_ref: task_id,
+        subject: "Worker retry failed for #{task_id} (#{next_provider})",
+        body: summary,
+        detail: summary
+      })
+    else
+      Attention.raise_cause(task_id, :run_crashed, summary)
     end
   end
 

@@ -2558,8 +2558,6 @@ defmodule Archeto.Worker.Dispatch do
 
     with [_ | _] <- excluded,
          nil <- caller_override(opts),
-         choice = Keyword.get(opts, :routing_choice),
-         true <- not is_nil(choice) and choice.type in excluded,
          pool =
            ProviderConstraint.filter(ProviderConstraint.from(task), Agents.agent_pool(workspace)),
          remaining = Enum.reject(pool, &(&1 in excluded)),
@@ -2567,15 +2565,26 @@ defmodule Archeto.Worker.Dispatch do
       opts
       |> Keyword.put(:agent_type, alt)
       |> Keyword.put(:routed_agent_type, alt)
-      |> Keyword.put(:routing_choice, apply_agent_type_override(choice, alt))
+      |> maybe_override_routing_choice(alt)
     else
       _ -> opts
     end
   end
 
+  defp maybe_override_routing_choice(opts, alt) do
+    case Keyword.get(opts, :routing_choice) do
+      nil -> opts
+      choice -> Keyword.put(opts, :routing_choice, apply_agent_type_override(choice, alt))
+    end
+  end
+
   defp route_by_provider(task, workspace, opts) do
     role = Keyword.get(opts, :routing_role, :main)
-    override = caller_override(opts)
+
+    override =
+      if Keyword.get(opts, :routed_agent_type) == caller_override(opts),
+        do: nil,
+        else: caller_override(opts)
 
     routing_opts = [
       override: override,
@@ -2727,7 +2736,8 @@ defmodule Archeto.Worker.Dispatch do
   defp constrain_unrouted(task, workspace, opts) do
     with constraint when not is_nil(constraint) <- ProviderConstraint.from(task),
          nil <- caller_override(opts),
-         {:ok, provider} <- ProviderConstraint.pick(workspace, task) do
+         {:ok, provider} <- ProviderConstraint.pick(workspace, task),
+         false <- provider in exclude_providers(opts) do
       opts
       |> Keyword.put(:agent_type, provider)
       |> Keyword.put(:routed_agent_type, provider)
@@ -2801,7 +2811,7 @@ defmodule Archeto.Worker.Dispatch do
 
   defp guardrail_unrouted(task, workspace, opts) do
     with true <- Guardrails.guarded?(),
-         nil <- caller_override(opts),
+         true <- unrouted_or_routed_pick?(opts),
          false <- Keyword.get(opts, :review, false) == true,
          true <- Archeto.Worker.ReviewGate.base_task_id(task.id) == task.id,
          provider = quota_gate_provider(task, workspace, opts),
@@ -2829,6 +2839,11 @@ defmodule Archeto.Worker.Dispatch do
     else
       _ -> opts
     end
+  end
+
+  defp unrouted_or_routed_pick?(opts) do
+    override = caller_override(opts)
+    is_nil(override) or Keyword.get(opts, :routed_agent_type) == override
   end
 
   defp guardrail_repo(task, opts), do: Keyword.get(opts, :repo) || task.repo
