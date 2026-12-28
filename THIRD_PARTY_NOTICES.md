@@ -75,7 +75,7 @@ do not edit it by hand.
 | spark | 2.7.12 | MIT |
 | splode | 0.3.3 | MIT |
 | stream_data | 1.4.0 | Apache-2.0 |
-| tailwind | 0.4.1 | MIT |
+| tailwind | 0.5.3 | MIT |
 | telemetry | 1.4.3 | Apache-2.0 |
 | telemetry_metrics | 1.1.0 | Apache-2.0 |
 | telemetry_poller | 1.3.0 | Apache-2.0 |
