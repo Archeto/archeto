@@ -961,7 +961,8 @@ defmodule Archeto.Agents.ProviderRouting do
       guardrails: guardrail_gate(task, opts),
       gate: Archeto.Quota.gate_for_workspace(ws),
       walk?: walk?(opts),
-      seat_opts: Keyword.get(opts, :seat_opts, [])
+      seat_opts: Keyword.get(opts, :seat_opts, []),
+      exclude_providers: opts |> Keyword.get(:exclude_providers, []) |> Enum.map(&to_string/1)
     }
   end
 
@@ -1180,6 +1181,7 @@ defmodule Archeto.Agents.ProviderRouting do
 
   defp checks(_ctx) do
     [
+      &check_excluded/2,
       &check_guardrails/2,
       &check_constraint/2,
       &check_sandbox_backend/2,
@@ -1199,6 +1201,14 @@ defmodule Archeto.Agents.ProviderRouting do
 
   defp drop(entry, reason, detail, extra \\ %{}),
     do: entry |> Map.merge(extra) |> Map.merge(%{reason: reason, detail: detail})
+
+  defp check_excluded(%{agent_type: type} = entry, %{exclude_providers: [_ | _] = excluded}) do
+    if type in excluded,
+      do: {:drop, "model_unavailable", "previous attempt stopped: model unavailable"},
+      else: {:ok, entry}
+  end
+
+  defp check_excluded(entry, _ctx), do: {:ok, entry}
 
   # G13 (bd-atll60, design §5.4, §8): the guardrail eligibility of the
   # (provider, model) subject this candidate would run as — first, so that a

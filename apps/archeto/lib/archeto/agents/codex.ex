@@ -927,9 +927,26 @@ defmodule Archeto.Agents.Codex do
 
       model when is_binary(model) ->
         case Config.validate_model(model) do
-          :ok -> {:ok, ["-m", model]}
-          {:error, why} -> {:error, {:model_unavailable, model, why}}
+          :ok ->
+            if explicit_model_opt?(opts) and Config.hidden_model?(model) do
+              Logger.warning(
+                "Codex model #{model} is hidden in #{ModelCatalog.cache_file()}; " <>
+                  "trying it as configured"
+              )
+            end
+
+            {:ok, ["-m", model]}
+
+          {:error, why} ->
+            {:error, {:model_unavailable, model, why}}
         end
+    end
+  end
+
+  defp explicit_model_opt?(opts) do
+    case Keyword.get(opts, :model) do
+      m when is_binary(m) and m != "" -> true
+      _ -> is_nil(Keyword.get(opts, :model_tier)) or Keyword.get(opts, :model_tier) == ""
     end
   end
 

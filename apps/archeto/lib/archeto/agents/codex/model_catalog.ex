@@ -45,6 +45,10 @@ defmodule Archeto.Agents.Codex.ModelCatalog do
           plan: String.t() | nil
         }
 
+  @doc "The models cache filename under `$CODEX_HOME`."
+  @spec cache_file() :: String.t()
+  def cache_file, do: @cache_file
+
   @doc "The codex home the CLI reads: test/app config, then `$CODEX_HOME`, then `~/.codex`."
   @spec codex_home() :: String.t()
   def codex_home do
@@ -171,9 +175,30 @@ defmodule Archeto.Agents.Codex.ModelCatalog do
     end
   end
 
-  @doc "Is `model` usable under `ctx`? Anything off the ChatGPT backend is."
-  @spec check(String.t(), context()) :: :ok | {:error, String.t()}
-  def check(model, %{backend: :chatgpt} = ctx) do
+  @doc """
+  True when `model` is present in a fresh ChatGPT `models_cache.json` as a
+  non-listed entry (e.g. `visibility: "hide"`).
+  """
+  @spec hidden?(String.t(), context()) :: boolean()
+  def hidden?(model, %{backend: :chatgpt, catalog: {:ok, catalog}}) when is_binary(model),
+    do: model in catalog.slugs and model not in catalog.listed
+
+  def hidden?(_model, _ctx), do: false
+
+  @doc """
+  Is `model` usable under `ctx`? Anything off the ChatGPT backend is.
+
+  Options:
+    * `:allow_hidden` — whether a model in `models_cache.json` with
+      `visibility != "list"` is accepted (default `true` for operator-set
+      models; built-in tier defaults pass `false`).
+  """
+  @spec check(String.t(), context(), keyword()) :: :ok | {:error, String.t()}
+  def check(model, ctx, opts \\ [])
+
+  def check(model, %{backend: :chatgpt} = ctx, opts) do
+    allow_hidden? = Keyword.get(opts, :allow_hidden, true)
+
     cond do
       model in Map.get(@unavailable_by_plan, ctx.plan, []) ->
         {:error, "not available on the Codex #{ctx.plan} plan"}
@@ -181,25 +206,80 @@ defmodule Archeto.Agents.Codex.ModelCatalog do
       match?({:ok, _}, ctx.catalog) and model not in elem(ctx.catalog, 1).slugs ->
         {:error, "not in this account's #{@cache_file}"}
 
+      not allow_hidden? and hidden?(model, ctx) ->
+        {:error, "hidden in this account's #{@cache_file}"}
+
       true ->
         :ok
     end
   end
 
-  def check(_model, _ctx), do: :ok
+  def check(_model, _ctx, _opts), do: :ok
 
   @doc """
-  `model` when `check/2` accepts it, else the first usable of `preferred`
-  then the catalog's listed models; nil when nothing is usable.
-  """
-  @spec usable(String.t(), [String.t()], context()) :: String.t() | nil
-  def usable(model, preferred, ctx) do
-    listed =
-      case ctx.catalog do
-        {:ok, catalog} -> catalog.listed
-        _ -> []
-      end
+  `model` when `check/3` accepts it, else the first usable of `preferred`
+  then the catalog's listed models (preferring the same model family); nil
+  when nothing is usable.
 
-    Enum.find([model | preferred] ++ listed, &(check(&1, ctx) == :ok))
+  Options:
+    * `:explicit?` — `true` when `model` was set explicitly by the operator
+      (hidden catalog models remain usable); `false` (default) when `model`
+      came from built-in defaults (hidden models are rejected).
+  """
+  @spec usable(String.t(), [String.t()], context(), keyword()) :: String.t() | nil
+  def usable(model, preferred, ctx, opts \\ []) do
+    explicit? = Keyword.get(opts, :explicit?, false)
+
+    if check(model, ctx, allow_hidden: explicit?) == :ok do
+      model
+    else
+      listed =
+        case ctx.catalog do
+          {:ok, catalog} -> rank_by_family(catalog.listed, [model | preferred])
+          _ -> []
+        end
+
+      preferred
+      |> Enum.reject(&(&1 == model))
+      |> Enum.find(&(check(&1, ctx, allow_hidden: false) == :ok)) ||
+        Enum.find(listed, &(check(&1, ctx) == :ok))
+    end
   end
+
+  # Prefer listed models from the same model line (e.g. `terra`, `luna`) first,
+  # then the same `ModelFamily` (e.g. `:openai`), preserving `catalog.listed`
+  # priority order within each tier.
+  defp rank_by_family(listed, targets) do
+    lines = targets |> Enum.map(&model_line/1) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+    families =
+      targets
+      |> Enum.map(&Archeto.Agents.ModelFamily.classify("codex", &1).family)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    listed
+    |> Enum.with_index()
+    |> Enum.sort_by(fn {slug, idx} -> {family_rank(slug, lines, families), idx} end)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  defp family_rank(slug, lines, families) do
+    cond do
+      model_line(slug) in lines -> 0
+      Archeto.Agents.ModelFamily.classify("codex", slug).family in families -> 1
+      true -> 2
+    end
+  end
+
+  defp model_line(slug) when is_binary(slug) do
+    stripped = Regex.replace(~r/-\d{4}-\d{2}-\d{2}$/, slug, "")
+
+    case Regex.run(~r/^(?:gpt-\d+(?:\.\d+)*|o\d+)-([a-z][a-z0-9-]*)$/i, stripped) do
+      [_, line] -> String.downcase(line)
+      _ -> nil
+    end
+  end
+
+  defp model_line(_), do: nil
 end

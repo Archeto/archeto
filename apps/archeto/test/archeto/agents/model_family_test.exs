@@ -37,7 +37,7 @@ defmodule Archeto.Agents.ModelFamilyTest do
     test "codex family follows the resolved model, not the provider string (bd-5sfn7v)" do
       pool = "codex"
       assert ModelFamily.classify(:codex, nil) == %{family: :openai, pool: pool}
-      assert ModelFamily.classify("codex", "gpt-5.6-terra").family == :openai
+      assert ModelFamily.classify("codex", "gpt-6.1-terra").family == :openai
       assert ModelFamily.classify("codex", "o4-mini").family == :openai
 
       assert ModelFamily.classify("codex", "claude-sonnet-4-5") == %{
@@ -81,7 +81,9 @@ defmodule Archeto.Agents.ModelFamilyTest do
       assert ModelFamily.model_for_tier(:claude, "economy", %{}) == "haiku"
       assert ModelFamily.model_for_tier(:claude, "premium", %{}) == "opus"
       assert ModelFamily.model_for_tier(:codex, "economy", %{}) == "gpt-5.6-luna"
-      assert ModelFamily.model_for_tier(:codex, "premium", %{}) == "gpt-5.6-terra"
+      assert ModelFamily.model_for_tier(:codex, "standard", %{}) == "gpt-6.1-terra"
+      assert ModelFamily.model_for_tier(:codex, "premium", %{}) == "gpt-6.1-terra"
+      assert ModelFamily.model_for_tier(:codex, "flagship", %{}) == "gpt-6.1-terra"
       assert ModelFamily.model_for_tier(:antigravity, "premium", %{}) == "gemini-3.8-flash-high"
 
       assert ModelFamily.model_for_tier(:antigravity, "flagship", %{}) ==

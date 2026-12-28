@@ -248,7 +248,7 @@ defmodule Archeto.Worker.ProviderRoutingDispatchTest do
 
     for {difficulty, codex_model, claude_model} <- [
           {1, "gpt-5.6-luna", "haiku"},
-          {4, "gpt-5.6-terra", "opus"}
+          {4, "gpt-6.1-terra", "opus"}
         ] do
       test "D#{difficulty}: the tier's model is spawned within whichever family wins", %{
         sandbox: sandbox

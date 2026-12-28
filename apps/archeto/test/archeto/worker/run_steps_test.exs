@@ -279,6 +279,37 @@ defmodule Archeto.Worker.RunStepsTest do
 
       assert steps_for(task_id) == []
     end
+
+    test "codex tool items bump :tool_call_count without double counting started+completed" do
+      task_id = "bd-runsteps-#{System.unique_integer([:positive])}"
+
+      session =
+        new_session(task_id, provider: "codex")
+        |> feed([
+          codex_item("item.started", %{
+            "id" => "c1",
+            "type" => "command_execution",
+            "command" => "ls",
+            "status" => "in_progress"
+          }),
+          codex_item("item.completed", %{
+            "id" => "c1",
+            "type" => "command_execution",
+            "command" => "ls",
+            "exit_code" => 0,
+            "status" => "completed"
+          }),
+          codex_item("item.completed", %{
+            "id" => "c2",
+            "type" => "file_change",
+            "changes" => [%{"kind" => "update", "path" => "a.ex"}],
+            "status" => "completed"
+          }),
+          codex_item("item.completed", %{"id" => "m", "type" => "agent_message", "text" => "hi"})
+        ])
+
+      assert session.tool_call_count == 2
+    end
   end
 
   # agy's tool step (bd-7y3mm9): fixture copied verbatim from a live `agy
@@ -306,10 +337,11 @@ defmodule Archeto.Worker.RunStepsTest do
     task_id = "bd-runsteps-#{System.unique_integer([:positive])}"
     run_id = Ash.UUID.generate()
 
-    _session =
+    session =
       new_session(task_id, run_id: run_id, provider: "gemini")
       |> feed([agy_tool_done_event(2)])
 
+    assert session.tool_call_count == 1
     assert [step] = steps_for(task_id)
     assert step.run_id == run_id
     assert step.tool_use_id == "2"
@@ -378,10 +410,11 @@ defmodule Archeto.Worker.RunStepsTest do
     task_id = "bd-runsteps-#{System.unique_integer([:positive])}"
     run_id = Ash.UUID.generate()
 
-    _session =
+    session =
       new_session(task_id, run_id: run_id, provider: "gemini")
       |> feed([agy_tool_error_event(3)])
 
+    assert session.tool_call_count == 1
     assert [step] = steps_for(task_id)
     assert step.run_id == run_id
     assert step.tool_use_id == "3"

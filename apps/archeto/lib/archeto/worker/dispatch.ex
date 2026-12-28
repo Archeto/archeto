@@ -2535,13 +2535,15 @@ defmodule Archeto.Worker.Dispatch do
 
       true ->
         task
-        |> constrain_unrouted(workspace, opts)
+        |> exclude_unrouted(workspace, opts)
+        |> then(&constrain_unrouted(task, workspace, &1))
         |> then(&guardrail_unrouted(task, workspace, &1))
     end
   end
 
   defp grok_routed?(task, workspace, opts) do
     Keyword.get(opts, :routing_role, :main) == :main and is_nil(caller_override(opts)) and
+      :grok not in exclude_providers(opts) and
       GrokRouting.route?(workspace, ByDifficulty.effective_difficulty(task.difficulty),
         task: task,
         security: routing_security(workspace, opts)
@@ -2549,9 +2551,40 @@ defmodule Archeto.Worker.Dispatch do
       match?(%{type: :grok}, Keyword.get(opts, :routing_choice))
   end
 
+  defp exclude_providers(opts), do: Keyword.get(opts, :exclude_providers, [])
+
+  defp exclude_unrouted(task, workspace, opts) do
+    excluded = exclude_providers(opts)
+
+    with [_ | _] <- excluded,
+         nil <- caller_override(opts),
+         pool =
+           ProviderConstraint.filter(ProviderConstraint.from(task), Agents.agent_pool(workspace)),
+         remaining = Enum.reject(pool, &(&1 in excluded)),
+         alt when not is_nil(alt) <- ProviderPool.pick(remaining) do
+      opts
+      |> Keyword.put(:agent_type, alt)
+      |> Keyword.put(:routed_agent_type, alt)
+      |> maybe_override_routing_choice(alt)
+    else
+      _ -> opts
+    end
+  end
+
+  defp maybe_override_routing_choice(opts, alt) do
+    case Keyword.get(opts, :routing_choice) do
+      nil -> opts
+      choice -> Keyword.put(opts, :routing_choice, apply_agent_type_override(choice, alt))
+    end
+  end
+
   defp route_by_provider(task, workspace, opts) do
     role = Keyword.get(opts, :routing_role, :main)
-    override = caller_override(opts)
+
+    override =
+      if Keyword.get(opts, :routed_agent_type) == caller_override(opts),
+        do: nil,
+        else: caller_override(opts)
 
     routing_opts = [
       override: override,
@@ -2561,7 +2594,8 @@ defmodule Archeto.Worker.Dispatch do
       # DC8 (§4.4): the scheduler walk's planned pair, preferred while available,
       # and the admission seams routing's seat check shares with `Admission`.
       planned: Keyword.get(opts, :planned),
-      seat_opts: Keyword.get(opts, :seat_opts, [])
+      seat_opts: Keyword.get(opts, :seat_opts, []),
+      exclude_providers: exclude_providers(opts)
     ]
 
     case ProviderRouting.select(workspace, task, role, routing_opts) do
@@ -2604,7 +2638,10 @@ defmodule Archeto.Worker.Dispatch do
              workspace
            ),
          constraint = ProviderConstraint.from(task),
-         pool = ProviderConstraint.filter(constraint, Agents.agent_pool(workspace)),
+         pool =
+           constraint
+           |> ProviderConstraint.filter(Agents.agent_pool(workspace))
+           |> Enum.reject(&(&1 in exclude_providers(opts))),
          allowed =
            Enum.filter(
              pool,
@@ -2699,7 +2736,8 @@ defmodule Archeto.Worker.Dispatch do
   defp constrain_unrouted(task, workspace, opts) do
     with constraint when not is_nil(constraint) <- ProviderConstraint.from(task),
          nil <- caller_override(opts),
-         {:ok, provider} <- ProviderConstraint.pick(workspace, task) do
+         {:ok, provider} <- ProviderConstraint.pick(workspace, task),
+         false <- provider in exclude_providers(opts) do
       opts
       |> Keyword.put(:agent_type, provider)
       |> Keyword.put(:routed_agent_type, provider)
@@ -2773,13 +2811,15 @@ defmodule Archeto.Worker.Dispatch do
 
   defp guardrail_unrouted(task, workspace, opts) do
     with true <- Guardrails.guarded?(),
-         nil <- caller_override(opts),
+         true <- unrouted_or_routed_pick?(opts),
          false <- Keyword.get(opts, :review, false) == true,
          true <- Archeto.Worker.ReviewGate.base_task_id(task.id) == task.id,
          provider = quota_gate_provider(task, workspace, opts),
          {:error, _} <- guardrail_check(task, workspace, provider, opts),
          pool =
-           ProviderConstraint.filter(ProviderConstraint.from(task), Agents.agent_pool(workspace)),
+           ProviderConstraint.from(task)
+           |> ProviderConstraint.filter(Agents.agent_pool(workspace))
+           |> Enum.reject(&(&1 in exclude_providers(opts))),
          {[_ | _] = eligible, _} <-
            Gate.partition(
              task,
@@ -2799,6 +2839,11 @@ defmodule Archeto.Worker.Dispatch do
     else
       _ -> opts
     end
+  end
+
+  defp unrouted_or_routed_pick?(opts) do
+    override = caller_override(opts)
+    is_nil(override) or Keyword.get(opts, :routed_agent_type) == override
   end
 
   defp guardrail_repo(task, opts), do: Keyword.get(opts, :repo) || task.repo
@@ -6864,6 +6909,7 @@ defmodule Archeto.Worker.Dispatch do
             # provisioned. The Driver owns its teardown because it is the
             # component that outlives the agent session.
             review_checkout_path: review_checkout_path(opts),
+            retry_opts: retry_dispatch_opts(opts),
             claude_driven: claude_driven
           ]
           |> maybe_put_opt(opts, :interval_ms)
@@ -6881,5 +6927,24 @@ defmodule Archeto.Worker.Dispatch do
       {:ok, val} -> Keyword.put(driver_opts, key, val)
       :error -> driver_opts
     end
+  end
+
+  defp retry_dispatch_opts(opts) do
+    Keyword.drop(opts, [
+      :adopt,
+      :planned,
+      :node,
+      :resolved_policy,
+      :auto_placed,
+      :reference_mounts,
+      :arb_token,
+      :mcp_config,
+      :mcp_worktree,
+      :resolved_skills,
+      :skills_materialized?,
+      :review_checkout,
+      :claude_port,
+      :placement_note
+    ])
   end
 end
