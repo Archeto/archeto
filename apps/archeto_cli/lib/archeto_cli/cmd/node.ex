@@ -11,7 +11,7 @@ defmodule ArchetoCli.Cmd.Node do
       archeto node add    --kind cluster --name N [--namespace NS] [--max-workers N]
                       [--cpu Q] [--memory Q] [--node-selector k=v,k=v]
                       [--pull-secret NAME] [--registries PREFIX=SECRET,...]
-                      [--reach direct|tailscale|proxy]
+                      [--reach direct|tailscale|proxy] [--tailscale-tag tag:NAME]
                       [--primary-cidrs CIDR,CIDR] [--proxy-url URL]
                       [--proxy-cidrs CIDR,CIDR] [--api-cidrs CIDR,CIDR]
                       [--admission policy] [--self-upgrade on|off] [--ttl 15m]
@@ -85,6 +85,7 @@ defmodule ArchetoCli.Cmd.Node do
     pull_secret: :string,
     registries: :string,
     reach: :string,
+    tailscale_tag: :string,
     primary_cidrs: :string,
     api_cidrs: :string,
     proxy_url: :string,
@@ -95,7 +96,7 @@ defmodule ArchetoCli.Cmd.Node do
     cacert: :string,
     format: :string
   ]
-  @cluster_only ~w(namespace cpu memory node_selector pull_secret registries reach primary_cidrs api_cidrs proxy_url proxy_cidrs admission self_upgrade output format cacert)a
+  @cluster_only ~w(namespace cpu memory node_selector pull_secret registries reach tailscale_tag primary_cidrs api_cidrs proxy_url proxy_cidrs admission self_upgrade output format cacert)a
   @set_switches [
     name: :string,
     label: [:string, :keep],
@@ -226,6 +227,7 @@ defmodule ArchetoCli.Cmd.Node do
       |> put(:pull_secret, opts[:pull_secret])
       |> put(:registries, opts[:registries])
       |> put(:reach, opts[:reach])
+      |> put(:tailscale_tag, opts[:tailscale_tag])
       |> put(:primary_cidrs, opts[:primary_cidrs])
       |> put(:api_cidrs, opts[:api_cidrs])
       |> put(:proxy_url, opts[:proxy_url])

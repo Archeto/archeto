@@ -109,6 +109,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
           pull_secret: String.t() | nil,
           registries: [%{prefix: String.t(), pull_secret: String.t() | nil}],
           reach: ControllerManifest.reach(),
+          tailscale_tag: String.t(),
           admission: boolean(),
           self_upgrade: boolean(),
           api_cidrs: [String.t()],
@@ -133,7 +134,8 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
   (`placement.runtime_class` / `placement.runtime_handler`; a `runsc*` handler marks a kernel
   sandbox and relaxes the admission policy's `hostUsers` rule for that class), `pull_secret`, `registries`
   (KH13: `prefix=secret,prefix=secret`, each prefix ending in `/`; a bare prefix pulls anonymously), `reach`
-  (`direct|tailscale|proxy`), `primary_cidrs` (required for `direct`), `proxy_url` and
+  (`direct|tailscale|proxy`), `tailscale_tag` (the sidecar's advertised tag, default
+  `tag:arbiter-node`; the auth key and the ACL must use it), `primary_cidrs` (required for `direct`), `proxy_url` and
   `proxy_cidrs` (required for `proxy`), `admission` (`policy` or none), `self_upgrade`
   (`on|off`), `api_cidrs` (the API server's node addresses, added to the ClusterIP),
   `cluster_cidrs` (comma separated) and `part`. Unknown keys are
@@ -153,6 +155,13 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
       pull_secret: field(params, "pull_secret", &subdomain/1, nil),
       registries: field(params, "registries", &registries/1, []),
       reach: field(params, "reach", &reach/1, :direct),
+      tailscale_tag:
+        field(
+          params,
+          "tailscale_tag",
+          &tailscale_tag/1,
+          ControllerManifest.default_tailscale_tag()
+        ),
       admission: field(params, "admission", &admission/1, false),
       self_upgrade: field(params, "self_upgrade", &self_upgrade/1, true),
       api_cidrs: field(params, "api_cidrs", &bounded_cidrs/1, []),
@@ -187,6 +196,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
       pull_secret: v.pull_secret,
       registries: v.registries,
       reach: v.reach,
+      tailscale_tag: v.tailscale_tag,
       admission: v.admission,
       self_upgrade: v.self_upgrade,
       api_cidrs: v.api_cidrs,
@@ -323,6 +333,12 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
     end
   end
 
+  defp tailscale_tag(value) do
+    if ControllerManifest.tailscale_tag?(value),
+      do: {:ok, value},
+      else: {:error, "must be tag:<name> (a letter, then letters, digits and -)"}
+  end
+
   defp admission(value) when value in ["policy", "on", "true"], do: {:ok, true}
   defp admission(value) when value in ["none", "off", "false"], do: {:ok, false}
   defp admission(_), do: {:error, "must be policy or none"}
@@ -400,6 +416,7 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
              node_name: spec.node_name,
              namespace: spec.namespace,
              reach: spec.reach,
+             tailscale_tag: spec.tailscale_tag,
              proxy_url: spec.proxy_url,
              self_upgrade: spec.self_upgrade
            ) do
@@ -560,6 +577,14 @@ defmodule Archeto.NodeAgent.K8s.InstallManifest do
 
   defp reach_values(%{reach: :proxy} = spec),
     do: %{"mode" => "proxy", "proxy" => %{"url" => spec.proxy_url, "cidrs" => spec.proxy_cidrs}}
+
+  # The tag is only a value when it is not the chart's default, so a later chart default
+  # still applies to an install that never chose one.
+  defp reach_values(%{reach: :tailscale} = spec) do
+    if spec.tailscale_tag == ControllerManifest.default_tailscale_tag(),
+      do: %{"mode" => "tailscale"},
+      else: %{"mode" => "tailscale", "tailscale" => %{"tag" => spec.tailscale_tag}}
+  end
 
   defp reach_values(spec), do: %{"mode" => to_string(spec.reach)}
 
