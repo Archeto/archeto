@@ -123,7 +123,7 @@ spec:
             - name: TS_OUTBOUND_HTTP_PROXY_LISTEN
               value: 127.0.0.1:1055
             - name: TS_EXTRA_ARGS
-              value: --advertise-tags=tag:arbiter-node
+              value: --advertise-tags={{ .Values.reach.tailscale.tag }}
             - name: TS_STATE_DIR
               value: /tmp/tailscale
             - name: TS_KUBE_SECRET

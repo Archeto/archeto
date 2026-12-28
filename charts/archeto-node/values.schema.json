@@ -243,6 +243,11 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "tag": {
+              "description": "The tag the sidecar advertises; the auth key and the ACL must use it.",
+              "type": "string",
+              "pattern": "^tag:[A-Za-z][A-Za-z0-9-]*$"
+            },
             "authKeySecret": {"$ref": "#/definitions/dnsName"},
             "image": {
               "type": "object",

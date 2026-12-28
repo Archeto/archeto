@@ -75,6 +75,8 @@ refuse "catch-all primary CIDR" --set primary.url=https://arbiter.example.test \
 refuse "proxy without cidrs" --set primary.url=https://arbiter.example.test --set reach.mode=proxy \
   --set reach.proxy.url=http://proxy.example.test:3128
 refuse "admission policy without registries" $direct --set admissionPolicy.enabled=true
+refuse "tailscale tag without the tag: prefix" --set primary.url=https://arbiter.example.test \
+  --set reach.mode=tailscale --set reach.tailscale.tag=arbiter-node
 
 # ---- charts/archeto (the server, K8S-6 bd-2n3eur) --------------------------------------------
 server="$(cd "$(dirname "$0")/.." && pwd)/charts/archeto"

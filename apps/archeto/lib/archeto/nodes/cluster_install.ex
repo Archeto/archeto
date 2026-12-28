@@ -28,7 +28,7 @@ defmodule Archeto.Nodes.ClusterInstall do
   alias Archeto.Worker.Image.Publisher
   alias Archeto.Worker.Image.PublishLedger
 
-  @form_keys ~w(name namespace max cpu memory node_selector pull_secret registries reach admission self_upgrade api_cidrs cluster_cidrs primary_cidrs proxy_url proxy_cidrs)
+  @form_keys ~w(name namespace max cpu memory node_selector pull_secret registries reach admission self_upgrade api_cidrs cluster_cidrs primary_cidrs proxy_url proxy_cidrs tailscale_tag)
 
   @default_chart "oci://ghcr.io/archeto/charts/archeto-node"
   # Where release CI publishes the controller image (`.github/workflows/release.yml`).

@@ -65,6 +65,10 @@ nothing inbound is opened on either machine.
    ]
    ```
 
+   `tag:arbiter-node` is only the default. A cluster node advertises the tag in the chart value
+   `reach.tailscale.tag`, so if you use another one, put it in `tagOwners` and the rule above in
+   place of `tag:arbiter-node`, and see "The node's tailscale tag" below.
+
    **Node egress.** A machine node needs outbound HTTPS only to:
 
    * the **primary** (`nodes.public_url`, port 443 over the tailnet above) — the WebSocket
@@ -222,7 +226,8 @@ click **Add node → Kubernetes cluster** on the Nodes page, or:
 ```sh
 arb node add --kind cluster --name my-cluster-k3s --namespace wardmast-workers --max-workers 2 \
   --primary-cidrs 100.64.0.10/32 \
-  [--reach tailscale|proxy] [--admission policy] [--self-upgrade on|off] -o manifests.yaml
+  [--reach tailscale|proxy] [--tailscale-tag tag:NAME] [--admission policy] [--self-upgrade on|off] \
+  -o manifests.yaml
 ```
 
 The controller's NetworkPolicy lets it out to the API server, cluster DNS and **one more
@@ -239,12 +244,33 @@ Both print the same three steps: apply the manifests with a cluster-admin kubeco
 diff them freely), create the join Secret with the token read from the terminal
 (`read -rs T && printf %s "$T" | kubectl -n wardmast-workers create secret generic wardmast-join
 --from-file=token=/dev/stdin`), and wait for the node to connect. With `--reach tailscale` also
-create the `wardmast-tailscale` Secret (`authkey`: ephemeral, pre-authorised, `tag:arbiter-node`).
+create the `wardmast-tailscale` Secret (`authkey`: ephemeral, pre-authorised, carrying the node's
+tag, `tag:arbiter-node` unless you set another; see below).
 The join Secret is spent after first boot: delete it.
 
 A cluster node that is `outdated` after a server deploy upgrades itself when its Role allows it
 (`--self-upgrade on`, the default). Otherwise `arb node show <name>` and the node's page print
 the exact `kubectl -n NS set image deployment/wardmast-controller controller=IMAGE` to run.
+
+#### The node's tailscale tag
+
+With `reach=tailscale` the sidecar logs in with `--advertise-tags=<tag>`. The tag is the chart
+value **`reach.tailscale.tag`** (default `tag:arbiter-node`, format `tag:<name>`); for raw
+manifests and generated values it is `arb node add --tailscale-tag tag:<name>`. **The auth key in
+the `wardmast-tailscale` Secret and the tailnet ACL must use the same tag**: a key that does not
+carry it cannot log in, and the node goes offline.
+
+Do not patch `TS_EXTRA_ARGS` on the Deployment by hand: the next `helm upgrade` puts the value
+back. On an install that was patched, or that moves to another tag, pass the value on the next
+upgrade to a chart that has it (`--reset-then-reuse-values` keeps it from then on):
+
+```sh
+helm upgrade <release> oci://ghcr.io/archeto/charts/archeto-node --version <VERSION> -n <namespace> \
+  --reset-then-reuse-values --set image.tag=v<VERSION> --set reach.tailscale.tag=tag:<name>
+```
+
+An older chart rejects the value as an unknown key. The raw manifests have no upgrade step that
+remembers it: render them again with `--tailscale-tag`.
 
 ### Pull credentials and their reach
 

@@ -398,6 +398,35 @@ defmodule Archeto.NodeAgent.K8s.HelmChartTest do
              )
     end
 
+    # bd-pxmyx9: an auth key that carries another tag cannot log in with a fixed tag.
+    test "reach.tailscale.tag sets the advertised tag; unset it is tag:arbiter-node" do
+      extra_args = fn sets ->
+        render!(["primary.url=https://arbiter.example.test", "reach.mode=tailscale"] ++ sets)
+        |> find!("Deployment", "wardmast-controller")
+        |> get_in(["spec", "template", "spec", "containers"])
+        |> Enum.find(&(&1["name"] == "tailscale"))
+        |> Map.fetch!("env")
+        |> Enum.find(&(&1["name"] == "TS_EXTRA_ARGS"))
+        |> Map.fetch!("value")
+      end
+
+      assert extra_args.([]) == "--advertise-tags=tag:arbiter-node"
+      assert extra_args.(["reach.tailscale.tag=tag:archeto"]) == "--advertise-tags=tag:archeto"
+    end
+
+    test "a reach.tailscale.tag that is not tag:<name> is an install error" do
+      for bad <- ["archeto", "tag:", "tag:1abc", "tag:a b", "tag:a --ssh", ""] do
+        sets = [
+          "primary.url=https://arbiter.example.test",
+          "reach.mode=tailscale",
+          "reach.tailscale.tag=#{bad}"
+        ]
+
+        assert {:error, out} = helm_template(sets), "#{inspect(bad)} rendered"
+        assert out =~ "tag"
+      end
+    end
+
     test "direct and proxy egress never contain a catch-all" do
       for sets <- [
             @direct,

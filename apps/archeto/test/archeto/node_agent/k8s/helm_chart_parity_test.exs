@@ -56,6 +56,9 @@ defmodule Archeto.NodeAgent.K8s.HelmChartParityTest do
        "reach.proxy.url=http://proxy.example.test:3128",
        "reach.proxy.cidrs={10.9.0.5/32}"
      ]},
+    {"tailscale with another tag",
+     %{"reach" => "tailscale", "tailscale_tag" => "tag:archeto", "self_upgrade" => "off"},
+     ["reach.mode=tailscale", "reach.tailscale.tag=tag:archeto"]},
     {"admission policy and a registry pull secret",
      %{
        "admission" => "policy",
