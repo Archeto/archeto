@@ -183,7 +183,11 @@ reach:
   # proxy      ARB_NODE_PROXY is your own HTTP proxy; egress is that proxy only
   mode: direct
   tailscale:
-    # Secret with key `authkey`: ephemeral, pre-authorised, tagged tag:arbiter-node.
+    # The tag the sidecar advertises (`--advertise-tags`). The auth key in authKeySecret and
+    # your tailnet ACL (tagOwners and the rule that lets the node reach the primary) must
+    # use this same tag: a key that does not carry it cannot log in.
+    tag: tag:arbiter-node
+    # Secret with key `authkey`: ephemeral, pre-authorised, tagged with `tag` above.
     authKeySecret: wardmast-tailscale
     image:
       repository: ghcr.io/tailscale/tailscale

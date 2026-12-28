@@ -65,6 +65,33 @@ defmodule Archeto.NodeAgent.K8s.ControllerManifestTest do
     end
   end
 
+  describe "deployment/1 tailscale tag (bd-pxmyx9)" do
+    defp extra_args(deployment) do
+      container(deployment, "tailscale")["env"]
+      |> Enum.find(&(&1["name"] == "TS_EXTRA_ARGS"))
+      |> Map.fetch!("value")
+    end
+
+    test "advertises the configured tag instead of the default" do
+      {:ok, d} =
+        ControllerManifest.deployment([reach: :tailscale, tailscale_tag: "tag:archeto"] ++ @opts)
+
+      assert extra_args(d) == "--advertise-tags=tag:archeto"
+    end
+
+    test "nil means the default tag" do
+      {:ok, d} = ControllerManifest.deployment([reach: :tailscale, tailscale_tag: nil] ++ @opts)
+      assert extra_args(d) == "--advertise-tags=tag:arbiter-node"
+    end
+
+    test "refuses a value that is not tag:<name>" do
+      for bad <- ["archeto", "tag:", "tag:1abc", "tag:a b", "tag:a,tag:b", "tag:a\n", ""] do
+        assert {:error, {:bad_tailscale_tag, ^bad}} =
+                 ControllerManifest.deployment([reach: :tailscale, tailscale_tag: bad] ++ @opts)
+      end
+    end
+  end
+
   describe "deployment/1 reach: :tailscale" do
     setup do
       {:ok, d} = ControllerManifest.deployment([reach: :tailscale] ++ @opts)

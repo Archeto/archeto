@@ -225,6 +225,19 @@ defmodule ArchetoCli.Cmd.NodeTest do
       assert body["primary_cidrs"] == "100.64.0.10/32"
     end
 
+    test "--tailscale-tag is sent as tailscale_tag (bd-pxmyx9)" do
+      tty(true)
+      capture_request(:post, "/api/nodes/join-tokens", 201, @cluster_minted)
+
+      {_out, _err, 0} =
+        capture(fn ->
+          Node.run(@cluster_argv ++ ~w(--reach tailscale --tailscale-tag tag:archeto))
+        end)
+
+      assert_receive {:request, "POST", "/api/nodes/join-tokens", raw}
+      assert Jason.decode!(raw)["tailscale_tag"] == "tag:archeto"
+    end
+
     test "--registries is sent and each registry's pull-Secret command is printed (KH13)" do
       tty(true)
 

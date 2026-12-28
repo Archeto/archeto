@@ -974,6 +974,26 @@ defmodule Archeto.NodeAgent.K8s.InstallManifestTest do
       assert values["networkPolicy"]["apiServerCIDRs"] == ["10.43.0.1/32", "192.168.5.10/32"]
     end
 
+    test "tailscale_tag reaches the values only when it is not the chart's default" do
+      tailscale = %{"name" => "mesaana", "reach" => "tailscale"}
+
+      assert values!(tailscale)["reach"] == %{"mode" => "tailscale"}
+
+      assert values!(Map.put(tailscale, "tailscale_tag", "tag:archeto"))["reach"] == %{
+               "mode" => "tailscale",
+               "tailscale" => %{"tag" => "tag:archeto"}
+             }
+    end
+
+    test "a tailscale_tag that is not tag:<name> is refused" do
+      for bad <- ["archeto", "tag:", "tag:1abc", "tag:a,tag:b"] do
+        params = %{"name" => "mesaana", "reach" => "tailscale", "tailscale_tag" => bad}
+
+        assert {:error, errors} = InstallManifest.parse(params)
+        assert Enum.any?(errors, &String.starts_with?(&1, "tailscale_tag")), bad
+      end
+    end
+
     test "no worker registry is not an error unless the values need one" do
       server = Keyword.delete(@values_server, :registry)
 
