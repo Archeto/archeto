@@ -24,10 +24,15 @@ defmodule Archeto.Mergers.GitlabHostImagesTest do
     })
 
     Archeto.Mergers.Gitlab.Budget.reset()
+    Application.put_env(:archeto, :gitlab_visibility_retry_ms, 0)
+    Application.put_env(:archeto, :gitlab_budget_sleep, fn _ -> :ok end)
 
     on_exit(fn ->
       Config.clear()
       System.delete_env(@env_var)
+      Application.delete_env(:archeto, :gitlab_visibility_retry_ms)
+      Application.delete_env(:archeto, :gitlab_budget_sleep)
+      Archeto.Mergers.Gitlab.Budget.reset()
     end)
 
     :ok
@@ -35,6 +40,11 @@ defmodule Archeto.Mergers.GitlabHostImagesTest do
 
   defp stub(fun), do: Req.Test.stub(Archeto.Mergers.Gitlab.HTTP, fun)
   defp json(conn, status, body), do: conn |> Plug.Conn.put_status(status) |> Req.Test.json(body)
+
+  defp blocked_why do
+    assert {:error, {:public_repo_blocked, why}} = Gitlab.host_images(@ref, @images, %{})
+    why
+  end
 
   defp visibility_stub(visibility, upload) do
     test = self()
@@ -96,16 +106,89 @@ defmodule Archeto.Mergers.GitlabHostImagesTest do
   test "a public project is blocked unless public_repo_ok is set" do
     visibility_stub("public", fn conn, _ -> json(conn, 201, %{"url" => "/uploads/x/a.png"}) end)
 
-    assert {:error, :public_repo_blocked} = Gitlab.host_images(@ref, @images, %{})
+    assert blocked_why() == ~s(the project's visibility is "public")
     refute_received {:upload, _, _, _}
 
     assert {:ok, %{"edit__after.png" => {:ok, _}}} =
              Gitlab.host_images(@ref, @images, %{public_repo_ok: true})
   end
 
-  test "an unreadable visibility fails closed" do
+  test "a project-qualified ref reads that project, URL-encoded, with no trailing slash" do
+    stub(fn conn ->
+      case {conn.method, conn.request_path} do
+        {"GET", "/api/v4/projects/grp%2Fproj"} -> json(conn, 200, %{"visibility" => "private"})
+        {"POST", "/api/v4/projects/grp%2Fproj/uploads"} -> json(conn, 201, %{"url" => "/u/a"})
+      end
+    end)
+
+    assert {:ok, _} = Gitlab.host_images("grp/proj!42", @images, %{})
+  end
+
+  test "a non-200 response fails closed and names the status" do
     stub(fn conn -> json(conn, 403, %{"message" => "403 Forbidden"}) end)
-    assert {:error, :public_repo_blocked} = Gitlab.host_images(@ref, @images, %{})
+    assert blocked_why() == "reading the project returned HTTP 403: 403 Forbidden"
+  end
+
+  test "a body with no visibility fails closed and names the missing field" do
+    stub(fn conn -> json(conn, 200, %{"id" => 12_345}) end)
+    assert blocked_why() == "the project response (HTTP 200) has no `visibility` field"
+  end
+
+  test "a non-object body fails closed" do
+    stub(fn conn -> Plug.Conn.send_resp(conn, 200, "<html>sign in</html>") end)
+    assert blocked_why() == "the project response (HTTP 200) was not a JSON object"
+  end
+
+  test "an undecodable body fails closed and names the decode error" do
+    stub(fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(200, "{not json")
+    end)
+
+    assert blocked_why() == "the project response could not be decoded as JSON"
+  end
+
+  test "a transport error fails closed and names it" do
+    stub(fn conn -> Req.Test.transport_error(conn, :timeout) end)
+    assert blocked_why() == "reading the project failed: timeout"
+  end
+
+  for failure <- [502, 429, :timeout] do
+    test "#{failure} on the visibility read is retried once" do
+      {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+      stub(fn conn ->
+        case conn.method do
+          "GET" ->
+            case {Agent.get_and_update(reads, &{&1, &1 + 1}), unquote(failure)} do
+              {0, :timeout} -> Req.Test.transport_error(conn, :timeout)
+              {0, status} -> json(conn, status, %{"message" => "nope"})
+              _ -> json(conn, 200, %{"visibility" => "private"})
+            end
+
+          "POST" ->
+            json(conn, 201, %{"url" => "/u/a"})
+        end
+      end)
+
+      assert {:ok, _} = Gitlab.host_images(@ref, @images, %{})
+      assert Agent.get(reads, & &1) == 2
+    end
+  end
+
+  for {status, expected_reads} <- [{404, 1}, {503, 2}] do
+    test "a lasting #{status} fails closed after #{expected_reads} read(s)" do
+      {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+      stub(fn conn ->
+        Agent.update(reads, &(&1 + 1))
+        json(conn, unquote(status), %{"message" => "nope"})
+      end)
+
+      assert blocked_why() == "reading the project returned HTTP #{unquote(status)}: nope"
+      assert Agent.get(reads, & &1) == unquote(expected_reads)
+    end
   end
 
   test "an internal project is treated like private" do

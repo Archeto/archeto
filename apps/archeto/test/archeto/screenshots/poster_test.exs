@@ -128,6 +128,25 @@ defmodule Archeto.Screenshots.PosterTest do
     assert recorded =~ "public_repo_blocked"
   end
 
+  test "a blocked set names why in the recorded detail, the table and the log", %{
+    agent: a,
+    record: rec
+  } do
+    why = "reading the project returned HTTP 502: bad gateway"
+    Agent.update(a, &%{&1 | hosting: {:error, {:public_repo_blocked, why}}})
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:ok, _} = Poster.post(FakeForge, "#1", pairs(), %{record: rec})
+      end)
+
+    assert_received {:recorded, recorded}
+
+    for text <- [recorded, description(a), log] do
+      assert text =~ "public_repo_blocked (#{why};"
+    end
+  end
+
   test "an adapter without host_images is a recorded failure, not a skip", %{record: rec} do
     assert {:ok, %{failures: [_ | _]}} = Poster.post(NoHosting, "#1", pairs(), %{record: rec})
     assert_received {:recorded, recorded}
