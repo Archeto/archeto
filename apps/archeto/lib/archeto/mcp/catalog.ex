@@ -1943,7 +1943,9 @@ defmodule Archeto.MCP.Catalog do
       tiers: @coordinator,
       description:
         "Stop the worker currently working a ticket (`arb worker stop`). Scoped to the coordinator's " <>
-          "workspace; a ticket with no live worker is reported not-found. Teardown only — does not dispatch.",
+          "workspace; a ticket with no live worker is reported not-found. Teardown only — does not dispatch. " <>
+          "`task_id` may be a ReviewGate synthetic id (`<base>#review`, `#review#impl1`, …), " <>
+          "authorized as its base ticket.",
       input_schema: %{
         "type" => "object",
         "properties" => %{
