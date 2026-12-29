@@ -10,6 +10,11 @@ on:
 # the base branch's workflow file, not the PR's. It must never check out,
 # build, or execute the PR head's code — this workflow only reads PR/comment
 # metadata and posts a status check + comment.
+#
+# GitHub blocks `pull_request_target` on public repositories by default: every
+# such run ends in `startup_failure` with no jobs, whatever this file says. A
+# repository (or organization) Actions policy has to allow it for this file.
+# See the CLA setup note in CONTRIBUTING.md.
 permissions:
   actions: write
   contents: write
