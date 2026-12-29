@@ -4,21 +4,27 @@ defmodule Archeto.Worker.CliFetcher.Status do
   per CLI the pinned version, the latest version upstream last reported, whether
   the pinned bytes are in the verified cache, whether the pin is `manual`, and the
   last `cli_version_bumped` row; plus the `worker.cli_set.hold` token and when the
-  daily job last ran.
+  daily job last ran; and the free space on the data home's disk (`disk`), which
+  the cache and the database share (`nil` when it cannot be measured).
 
   Reads settings, the audit table, the local cache and the scheduler's last
   report. It never touches the network: the "latest" it shows is whatever the
   scheduler saw on its last run.
 
-  Option `:scheduler_status` replaces the scheduler read (tests).
+  Options `:scheduler_status`, `:data_home` and `:df` replace those reads (tests).
   """
 
+  alias Archeto.NodeAgent.ImageGC
   alias Archeto.Settings
   alias Archeto.Worker.CliFetcher
   alias Archeto.Worker.CliFetcher.Cache
   alias Archeto.Worker.CliFetcher.Scheduler
   alias Archeto.Worker.CliSet.Watcher
   alias Archeto.Worker.Image.LocalPublished
+
+  # "Nearly full": under 5 GiB, or under 5 % of the disk.
+  @low_disk_bytes 5 * 1024 * 1024 * 1024
+  @low_disk_ratio 0.05
 
   @spec build(keyword()) :: map()
   def build(opts \\ []) do
@@ -35,8 +41,28 @@ defmodule Archeto.Worker.CliFetcher.Status do
         checked_at: iso(Map.get(scheduler, :checked_at))
       },
       republish: republish(watcher),
-      clis: Enum.map(CliFetcher.names(), &cli(&1, latest, manual, opts))
+      clis: Enum.map(CliFetcher.names(), &cli(&1, latest, manual, opts)),
+      disk: disk(opts)
     }
+  end
+
+  defp disk(opts) do
+    path = Keyword.get_lazy(opts, :data_home, &Archeto.Env.data_home/0)
+    df = Keyword.get(opts, :df, &df/1)
+
+    with {out, 0} <- df.(path),
+         {total, avail} when total > 0 <- ImageGC.parse_df(out) do
+      low? = avail < @low_disk_bytes or avail / total < @low_disk_ratio
+      %{path: path, total_bytes: total, avail_bytes: avail, low: low?}
+    else
+      _ -> nil
+    end
+  end
+
+  defp df(path) do
+    System.cmd("df", ["-Pk", path], stderr_to_stdout: true)
+  rescue
+    ErlangError -> {"", 127}
   end
 
   defp republish(watcher) do

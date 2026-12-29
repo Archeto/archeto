@@ -9,7 +9,10 @@ defmodule Archeto.Worker.CliFetcher.Cache do
 
   A file shared by two versions (codex's `rg`, `bwrap`) is stored once. An entry
   is written only after every file has been verified and stored, atomically, so
-  a half-fetched version has no manifest and is fetched again.
+  a half-fetched version has no manifest and is fetched again. Old versions are
+  removed by `Archeto.Worker.CliFetcher.Prune`; `put/6` and it serialize on
+  `locked/2`, because a new version's objects are unreferenced until its
+  manifest is written.
 
   This module only reads and writes the local disk. It never touches the
   network: it is the one part of `Archeto.Worker.CliFetcher` that publish and
@@ -42,6 +45,16 @@ defmodule Archeto.Worker.CliFetcher.Cache do
   @spec root(keyword()) :: Path.t()
   def root(opts \\ []),
     do: Keyword.get_lazy(opts, :root, fn -> Path.join(Paths.image_root(), "cli-cache") end)
+
+  @doc """
+  Run `fun` while holding this VM's write lock on the cache at `root`: what keeps
+  a prune from seeing the objects of a `put/6` that has not written its manifest
+  yet. Another VM (`mix archeto.fetch_clis`, `bin/archeto eval`) does not take
+  part, which is why the prune also spares recent files.
+  """
+  @spec locked(Path.t(), (-> result)) :: result when result: var
+  def locked(root, fun),
+    do: :global.trans({{__MODULE__, Path.expand(root)}, self()}, fun, [node()])
 
   @doc "The stored bytes of `rel_path` in `entry`."
   @spec object_path(entry(), String.t()) :: Path.t()
@@ -102,7 +115,10 @@ defmodule Archeto.Worker.CliFetcher.Cache do
   def put(name, version, staged, members, meta, opts \\ []) do
     root = root(opts)
     platform = platform(opts)
+    locked(root, fn -> do_put(root, {name, version, platform}, staged, members, meta) end)
+  end
 
+  defp do_put(root, {name, version, platform}, staged, members, meta) do
     files =
       for {rel, mode} <- members do
         src = Path.join(staged, rel)
@@ -125,9 +141,7 @@ defmodule Archeto.Worker.CliFetcher.Cache do
 
     path = manifest_path(root, name, version, platform)
     File.mkdir_p!(Path.dirname(path))
-    tmp = path <> ".tmp#{System.unique_integer([:positive])}"
-    File.write!(tmp, Jason.encode!(manifest(entry)))
-    File.rename!(tmp, path)
+    via_tmp(path, &File.write!(&1, Jason.encode!(manifest(entry))))
     {:ok, entry}
   rescue
     e in [File.Error, File.CopyError, File.RenameError] ->
@@ -191,13 +205,32 @@ defmodule Archeto.Worker.CliFetcher.Cache do
 
   # An object already stored under its hash is kept only if it still hashes to it;
   # a damaged one is replaced, so a refetch repairs the cache.
+  # A kept object is touched: until the manifest is written it may be
+  # unreferenced, and the prune only spares unreferenced files that are recent.
   defp store(src, target, sha) do
-    unless hash_ok?(target, sha) do
+    if hash_ok?(target, sha) do
+      File.touch!(target)
+    else
       File.mkdir_p!(Path.dirname(target))
-      tmp = target <> ".tmp#{System.unique_integer([:positive])}"
-      File.cp!(src, tmp)
-      File.chmod!(tmp, 0o444)
+
+      via_tmp(target, fn tmp ->
+        File.cp!(src, tmp)
+        File.chmod!(tmp, 0o444)
+      end)
+    end
+  end
+
+  # `write` a temp file beside `target`, then rename it into place; on any
+  # failure the temp file (possibly hundreds of MB) is removed.
+  defp via_tmp(target, write) do
+    tmp = target <> ".tmp#{System.unique_integer([:positive])}"
+
+    try do
+      write.(tmp)
       File.rename!(tmp, target)
+    after
+      # Gone already once the rename has happened.
+      File.rm(tmp)
     end
   end
 
