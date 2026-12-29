@@ -83,7 +83,8 @@ defmodule ArchetoWeb.Api.ServerController do
     * `GET /api/server/cli_versions` — the pinned upstream CLI versions
       (SI1a, OD13, `Archeto.Worker.CliFetcher.Status`): per CLI the `pinned` and
       last-seen `latest` version, whether the pin is `cached`, `manual`, and the
-      `last_bump`; plus the `worker.cli_set.hold` token. `arb server doctor`
+      `last_bump`; plus the `worker.cli_set.hold` token and `disk` (free space
+      under the data home, #2024). `arb server doctor`
       reports it. Never touches the network.
     * `GET /api/server/podman_sandbox` — rootless-podman sandbox readiness
       checks (`arb server doctor`)

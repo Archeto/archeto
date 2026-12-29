@@ -1052,6 +1052,36 @@ defmodule ArchetoCli.Cmd.DoctorSeverityTest do
       assert by_id(rows, "cli_versions.cli_codex").detail =~ "not yet in the verified cache"
     end
 
+    test "warns when the data home's disk is nearly full" do
+      body = fn disk ->
+        %{"hold" => nil, "scheduler" => %{}, "clis" => [cli(%{})], "disk" => disk}
+      end
+
+      row = fn disk ->
+        stub_healthy([{{"get", "/api/server/cli_versions"}, {body.(disk), 200}}])
+        by_id(Checks.run(), "cli_versions.data_disk")
+      end
+
+      low =
+        row.(%{
+          "path" => "/data",
+          "total_bytes" => 75_000_000_000,
+          "avail_bytes" => 20_480,
+          "low" => true
+        })
+
+      assert low.status == :warn
+      assert low.detail =~ "/data: 0.0 GB free of 75.0 GB"
+      assert low.hint =~ "image prune"
+
+      assert row.(%{
+               "path" => "/data",
+               "total_bytes" => 75_000_000_000,
+               "avail_bytes" => 40_000_000_000,
+               "low" => false
+             }).status == :ok
+    end
+
     test "warns when a CLI set republish has a persistent failure" do
       body = %{
         "hold" => nil,

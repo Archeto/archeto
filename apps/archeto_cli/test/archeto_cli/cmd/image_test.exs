@@ -156,6 +156,61 @@ defmodule ArchetoCli.Cmd.ImageTest do
       assert out =~ "Removed 1"
       assert out =~ @base
     end
+
+    test "prune reports the CLI cache versions removed and the space freed" do
+      stub_post(
+        "/api/images/prune",
+        %{
+          "removed" => [],
+          "failed" => [],
+          "cli_cache" => %{
+            "versions" => [
+              %{"name" => "claude", "version" => "2.1.1", "platform" => "linux-x64"}
+            ],
+            "objects" => 1,
+            "temp_files" => 2,
+            "freed_bytes" => 214_000_000,
+            "objects_skipped" => nil
+          }
+        },
+        200
+      )
+
+      {out, _err, 0} = capture(fn -> ArchetoCli.Cmd.Image.run(["prune"]) end)
+      assert out =~ "1 cached CLI version(s), 1 object(s), 2 temp file(s)"
+      assert out =~ "freed 214 MB"
+      assert out =~ "claude 2.1.1 (linux-x64)"
+    end
+
+    test "prune says why the CLI cache was not pruned, or kept its objects" do
+      stub_post(
+        "/api/images/prune",
+        %{"removed" => [], "failed" => [], "cli_cache" => %{"error" => "database is down"}},
+        200
+      )
+
+      {out, _err, 0} = capture(fn -> ArchetoCli.Cmd.Image.run(["prune"]) end)
+      assert out =~ "CLI cache not pruned: database is down"
+
+      stub_post(
+        "/api/images/prune",
+        %{
+          "removed" => [],
+          "failed" => [],
+          "cli_cache" => %{
+            "versions" => [],
+            "objects" => 0,
+            "temp_files" => 0,
+            "freed_bytes" => 0,
+            "objects_skipped" => "cannot read x.json: eacces"
+          }
+        },
+        200
+      )
+
+      {out, _err, 0} = capture(fn -> ArchetoCli.Cmd.Image.run(["prune"]) end)
+      assert out =~ "no object removed: cannot read x.json: eacces"
+    end
   end
 
   test "an unknown subcommand is a usage error" do

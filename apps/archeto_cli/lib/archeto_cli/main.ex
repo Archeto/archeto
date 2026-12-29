@@ -227,7 +227,7 @@ defmodule ArchetoCli.Main do
       archeto image build     <repo> [--workspace <id|name>] [--json]
                                    build <repo>'s image from its DEFAULT BRANCH
       archeto image refresh   [--json]            re-pin base images now, then prune
-      archeto image prune     [--json]
+      archeto image prune     [--json]            drop stale image tags and old cached CLI versions
 
       archeto install cli     [--json]
       archeto install mcp     --migrate [--from <name>] [--to <name>] [--project-dir <dir>]... [--dry-run] [--json]

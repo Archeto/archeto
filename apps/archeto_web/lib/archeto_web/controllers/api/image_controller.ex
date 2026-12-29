@@ -12,6 +12,8 @@ defmodule ArchetoWeb.Api.ImageController do
       what is missing (single-flight; returns once the tag exists)
     * `POST /api/images/refresh` — re-resolve every base pin now and prune
     * `POST /api/images/prune` — remove stale tags (newest two per name stay)
+      and the cached CLI versions no longer needed
+      (`Archeto.Worker.CliFetcher.Prune`), reported under `cli_cache`
 
   A request can name a repo, never a branch or a path: the checkout and the
   default branch come from `Archeto.Worker.Image.RepoSource`.
@@ -19,6 +21,7 @@ defmodule ArchetoWeb.Api.ImageController do
 
   use ArchetoWeb, :controller
 
+  alias Archeto.Worker.CliFetcher.Prune, as: CliPrune
   alias Archeto.Worker.Image
   alias Archeto.Worker.Image.Builder
   alias Archeto.Worker.Image.Pins
@@ -75,13 +78,27 @@ defmodule ArchetoWeb.Api.ImageController do
   end
 
   def prune(conn, _params) do
+    # The cache first: it needs no podman, and a full disk is why it is asked.
+    cache = CliPrune.run()
+
     case Image.prune() do
-      {:ok, result} -> json(conn, serialize_prune(result))
-      {:error, message} -> {:error, {:conflict, message}}
+      {:ok, result} ->
+        json(conn, Map.put(serialize_prune(result), :cli_cache, serialize_cache_prune(cache)))
+
+      {:error, message} ->
+        {:error, {:conflict, message <> cache_note(cache)}}
     end
   end
 
   # -- helpers -----------------------------------------------------------------
+
+  defp serialize_cache_prune({:ok, report}), do: report
+  defp serialize_cache_prune({:error, reason}), do: %{error: inspect(reason)}
+
+  defp cache_note({:ok, %{freed_bytes: bytes}}),
+    do: " (the CLI cache was pruned: freed #{div(bytes, 1_000_000)} MB)"
+
+  defp cache_note({:error, reason}), do: " (the CLI cache was not pruned: #{inspect(reason)})"
 
   defp image_list do
     case Image.list() do

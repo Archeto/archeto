@@ -176,6 +176,9 @@ defmodule Archeto.Worker.ReleaseEnvGuardTest do
     # it never reads ROOTDIR/BINDIR nor boots a BEAM.
     "apps/archeto_cli/lib/archeto_cli/cmd/release_deploy/app_update/install_guard.ex" =>
       :pure_tool,
+    # bd-c7v2wg: `df` on the data home's disk for the doctor's disk check, via
+    # `ReleaseEnv.cmd/3`.
+    "apps/archeto/lib/archeto/worker/cli_fetcher/status.ex" => :scrubbed,
     # bd-pc2vz2: the start time of a pid the desktop shell recorded
     # (`ps -o lstart=` where there is no /proc).
     "apps/archeto_cli/lib/archeto_cli/process_probe.ex" => :pure_tool,

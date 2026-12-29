@@ -232,4 +232,74 @@ defmodule ArchetoWeb.Api.ImageControllerTest do
     resp = conn |> post("/api/images/prune", %{}) |> json_response(200)
     assert resp["removed"] == []
   end
+
+  # #2024: the verified CLI cache is pruned by the same command.
+  defp cli_cache_with_old_version do
+    dir = tmp_dir()
+    root = Path.join(dir, "cli-cache")
+    staged = Path.join(dir, "staged")
+    File.mkdir_p!(staged)
+
+    for v <- ~w(2.1.1 2.1.2 2.1.3 2.1.4) do
+      File.write!(Path.join(staged, "claude"), "claude-#{v}")
+
+      {:ok, _} =
+        Archeto.Worker.CliFetcher.Cache.put(
+          "claude",
+          v,
+          staged,
+          [{"claude", 0o755}],
+          %{source: "s", integrity: "i", main: "claude"},
+          root: root,
+          platform: "linux-x64"
+        )
+    end
+
+    for path <- Path.wildcard(Path.join(root, "**")), File.regular?(path) do
+      File.touch!(path, System.os_time(:second) - 7200)
+    end
+
+    prior = Application.get_env(:archeto, :cli_prune_opts)
+
+    Application.put_env(:archeto, :cli_prune_opts,
+      root: root,
+      sets_root: Path.join(dir, "cli-sets"),
+      pins: %{"claude" => "2.1.4"}
+    )
+
+    on_exit(fn ->
+      if prior == nil,
+        do: Application.delete_env(:archeto, :cli_prune_opts),
+        else: Application.put_env(:archeto, :cli_prune_opts, prior)
+    end)
+
+    root
+  end
+
+  test "POST /api/images/prune prunes the CLI cache and reports the space freed", %{conn: conn} do
+    root = cli_cache_with_old_version()
+
+    resp = conn |> post("/api/images/prune", %{}) |> json_response(200)
+
+    assert %{"versions" => [%{"name" => "claude", "version" => "2.1.1"}], "objects" => 1} =
+             resp["cli_cache"]
+
+    assert resp["cli_cache"]["freed_bytes"] > 0
+    refute File.exists?(Path.join(root, "entries/claude/2.1.1-linux-x64.json"))
+  end
+
+  test "POST /api/images/prune still prunes the CLI cache when the image prune fails", %{
+    conn: conn
+  } do
+    root = cli_cache_with_old_version()
+
+    Application.put_env(:archeto, :worker_image_runner, fn "podman", ["images" | _], _ ->
+      {"podman: not found", 127}
+    end)
+
+    resp = conn |> post("/api/images/prune", %{}) |> json_response(409)
+
+    assert Jason.encode!(resp) =~ "CLI cache was pruned: freed"
+    refute File.exists?(Path.join(root, "entries/claude/2.1.1-linux-x64.json"))
+  end
 end
