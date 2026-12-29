@@ -6,7 +6,7 @@ do not edit it by hand.
 
 | Package | Version | License(s) |
 | --- | --- | --- |
-| ash | 3.42.1 | MIT |
+| ash | 3.43.0 | MIT |
 | ash_cloak | 0.5.0 | MIT |
 | ash_paper_trail | 0.8.1 | MIT |
 | ash_phoenix | 2.3.27 | MIT |
@@ -48,7 +48,7 @@ do not edit it by hand.
 | mdex_native | 0.3.6 | MIT |
 | meck | 1.2.0 | Apache-2.0 |
 | mime | 2.0.7 | Apache-2.0 |
-| mint | 1.12.0 | Apache-2.0 |
+| mint | 1.12.2 | Apache-2.0 |
 | mint_web_socket | 1.0.6 | Apache-2.0 |
 | multigraph | 0.16.1-mg.5 | MIT |
 | nimble_options | 1.2.0 | Apache-2.0 |
@@ -62,7 +62,7 @@ do not edit it by hand.
 | phoenix_live_view | 1.1.36 | MIT |
 | phoenix_pubsub | 2.4.1 | MIT |
 | phoenix_template | 1.1.0 | MIT |
-| plug | 1.20.6 | Apache-2.0 |
+| plug | 1.21.0 | Apache-2.0 |
 | plug_crypto | 2.2.1 | Apache-2.0 |
 | postgrex | 0.23.1 | Apache-2.0 |
 | quantum | 3.5.3 | Apache-2.0 |

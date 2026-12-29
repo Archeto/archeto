@@ -117,8 +117,11 @@ defmodule Archeto.Worker.NudgePlacementNonblockingTest do
       pid: pid,
       placer: placer
     } do
+      ref = Process.monitor(placer)
       send(placer, :go)
-      _ = :sys.get_state(pid)
+      # The helper sends its reply to the worker before it exits, so once it is down the
+      # call below queues behind that reply.
+      assert_receive {:DOWN, ^ref, :process, ^placer, _}, 5_000
       snap = Worker.state(pid)
       assert snap.session_opened
       refute match?(%{remote: %{prepared: {:remote, _}}}, snap.meta.claude_spawn)

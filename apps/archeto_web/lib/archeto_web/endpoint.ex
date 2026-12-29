@@ -105,8 +105,12 @@ defmodule ArchetoWeb.Endpoint do
   # The Anthropic proxy (bd-5boun6) forwards raw request bodies verbatim to
   # api.anthropic.com, so it must NOT have its body parsed/consumed here. Every
   # other route parses as usual.
+  #
+  # The JSON limit is explicit because Plug 1.21 lowered its default to 1 MB and
+  # attachment uploads send base64 batches well above that (`arb ticket attach`
+  # sends up to 4 MiB of file bytes per request).
   @parsers_opts Plug.Parsers.init(
-                  parsers: [:urlencoded, :multipart, :json],
+                  parsers: [:urlencoded, :multipart, {:json, length: 8_000_000}],
                   pass: ["*/*"],
                   json_decoder: Phoenix.json_library()
                 )
