@@ -62,6 +62,9 @@ defmodule Archeto.NodeAgent.Connection do
     attaches it and answers `run.ready{adopted: true, acked}`, or
     `adopt.refused{run, reason}`) or asks for it to be quiesced (`quiesce{run}`).
     `hello.caps.run_adopt` says this agent understands `adopt`.
+  * **Frame size (bd-z516ip).** `hello`, `hb` and every run push go through
+    `Archeto.NodeAgent.PushGuard`, so one the primary will not take (1009) is not sent again
+    on each reconnect, closing the socket for every run.
   * Events the later children own (`drain`, `rotate`) are logged and ignored.
   """
   use GenServer
@@ -70,6 +73,7 @@ defmodule Archeto.NodeAgent.Connection do
   alias Archeto.NodeAgent.Bridge
   alias Archeto.NodeAgent.Config
   alias Archeto.NodeAgent.Protocol
+  alias Archeto.NodeAgent.PushGuard
   alias Archeto.NodeAgent.RegistryProbe
   alias Archeto.NodeAgent.Retained
   alias Archeto.NodeAgent.Status
@@ -124,7 +128,9 @@ defmodule Archeto.NodeAgent.Connection do
       held: MapSet.new(),
       grace_timer: nil,
       # bd-7tjl2e: this outage has been fenced already; only a `hello_ok` clears it
-      fenced?: false
+      fenced?: false,
+      # bd-z516ip: outlives the connection, which is what it has to
+      push_guard: PushGuard.new()
     }
 
     put_status(state, %{
@@ -157,6 +163,7 @@ defmodule Archeto.NodeAgent.Connection do
   def handle_info({:ws, pid, :open}, %{client: pid} = state), do: {:noreply, state}
 
   def handle_info({:ws, pid, :closed, reason}, %{client: pid} = state) do
+    state = %{state | push_guard: PushGuard.closed(state.push_guard, reason)}
     {:noreply, lost(state, "closed: #{inspect(reason)}")}
   end
 
@@ -179,10 +186,11 @@ defmodule Archeto.NodeAgent.Connection do
 
   # -- runs (RW9) ----------------------------------------------------------------------
 
-  def handle_info({:run_push, _run, event, payload}, %{phase: :ready, client: client} = state)
+  def handle_info({:run_push, run, event, payload}, %{phase: :ready, client: client} = state)
       when is_pid(client) do
-    WsClient.push(client, Protocol.topic(state.config), event, payload)
-    {:noreply, state}
+    {guard, payloads} = PushGuard.check(state.push_guard, run, event, payload)
+    Enum.each(payloads, &WsClient.push(client, Protocol.topic(state.config), event, &1))
+    {:noreply, %{state | push_guard: guard}}
   end
 
   # Not connected: the run keeps its output and resends on the next attach.
@@ -576,9 +584,10 @@ defmodule Archeto.NodeAgent.Connection do
   defp send_hello(%{client: client, phase: phase} = state, report)
        when is_pid(client) and phase == :hello do
     payload = backend(state).hello(state.config, jsonable(report))
+    {guard, [payload]} = PushGuard.check(state.push_guard, nil, "hello", payload)
     ref = client |> WsClient.push(Protocol.topic(state.config), "hello", payload) |> ref_or_nil()
     put_status(state, %{state: "hello_sent", readiness_ready: report_ready(report)})
-    %{state | hello_ref: ref}
+    %{state | hello_ref: ref, push_guard: guard}
   end
 
   # The connection was lost while the probe ran: the next connection sends hello.
@@ -768,13 +777,9 @@ defmodule Archeto.NodeAgent.Connection do
     else
       seq = state.hb_seq + 1
 
-      ref =
-        WsClient.push(
-          state.client,
-          Protocol.topic(config),
-          "hb",
-          state |> registry_fields(backend(state).heartbeat(config, seq))
-        )
+      beat = registry_fields(state, backend(state).heartbeat(config, seq))
+      {guard, [beat]} = PushGuard.check(state.push_guard, nil, "hb", beat)
+      ref = WsClient.push(state.client, Protocol.topic(config), "hb", beat)
 
       if rem(seq, @registry_reprobe_every) == 0, do: probe_registries(state.registry_hosts)
 
@@ -783,6 +788,7 @@ defmodule Archeto.NodeAgent.Connection do
       %{
         state
         | hb_seq: seq,
+          push_guard: guard,
           hb_refs: state.hb_refs |> MapSet.put(ref) |> bound(),
           hb_timer: Process.send_after(self(), :heartbeat, config.hb_interval_ms)
       }
@@ -839,7 +845,9 @@ defmodule Archeto.NodeAgent.Connection do
         hello_timer: nil,
         hb_refs: MapSet.new(),
         hello_ok: nil,
-        held: MapSet.new()
+        held: MapSet.new(),
+        # nothing more of this connection is in flight
+        push_guard: PushGuard.closed(state.push_guard, :lost)
     }
 
     state |> arm_restart_grace() |> schedule_retry(reason)

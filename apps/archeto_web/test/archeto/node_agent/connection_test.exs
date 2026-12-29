@@ -638,6 +638,97 @@ defmodule Archeto.NodeAgent.ConnectionTest do
     end
   end
 
+  # bd-z516ip: the second barrier. Whatever produced it, a frame the primary will not take
+  # must not be sent again on every reconnect, closing the socket for every run each time.
+  defmodule ResendingBackend do
+    @moduledoc false
+    # Like the cluster's followers: on every attach each run sends again what it holds.
+    alias Archeto.NodeAgent.Backend.Podman
+
+    def attach_all(_skip) do
+      for {run, frame} <- Application.get_env(:archeto_web, :resend_frames, []),
+          do: send(self(), {:run_push, run, "stdout", {:binary, frame}})
+
+      :ok
+    end
+
+    defdelegate hello(config, readiness), to: Podman
+    defdelegate heartbeat(config, seq), to: Podman
+    defdelegate detach_all(), to: Podman
+    defdelegate fence_all(), to: Podman
+    defdelegate inventory(), to: Podman
+    defdelegate readiness(), to: Podman
+    defdelegate capacity(), to: Podman
+  end
+
+  describe "a frame the primary will not take" do
+    alias Archeto.Nodes.StdoutFrame
+
+    setup do
+      on_exit(fn -> Application.delete_env(:archeto_web, :resend_frames) end)
+    end
+
+    defp stdout_from_primary(timeout \\ 5_000) do
+      assert_receive {:fake_node, :unexpected, {"stdout", {:binary, frame}}},
+                     ArchetoWeb.Test.Timing.scale(timeout)
+
+      {:ok, run, position, bytes} = StdoutFrame.decode(frame)
+      {run, position, bytes}
+    end
+
+    test "over the 1 MiB limit is never sent: a marker goes in its place", ctx do
+      {conn, _config} = start_agent(ctx)
+      assert_receive {:fake_node, :hello, _}, ArchetoWeb.Test.Timing.scale(5_000)
+      wait_until(fn -> Connection.info(conn).phase == :ready end)
+      client = :sys.get_state(conn).client
+      big = StdoutFrame.encode_cursor("run-big", "c1", :binary.copy("x", 1_300_000))
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          send(conn, {:run_push, "run-big", "stdout", {:binary, big}})
+
+          assert {"run-big", {:cursor, "c1"}, marker} = stdout_from_primary()
+          assert marker =~ "dropped 1300000 bytes"
+          assert byte_size(marker) < 1_000
+        end)
+
+      assert log =~ "run-big"
+      assert log =~ ~r/13\d{5} bytes/
+
+      ok = StdoutFrame.encode_cursor("run-ok", "c2", "still here\n")
+      send(conn, {:run_push, "run-ok", "stdout", {:binary, ok}})
+      assert {"run-ok", {:cursor, "c2"}, "still here\n"} = stdout_from_primary()
+      assert :sys.get_state(conn).client == client
+    end
+
+    test "closed with 1009 for it, is sent three times and then replaced", ctx do
+      start_supervised!(FakeNode.endpoint_spec(endpoint: FakeNode.SmallEndpoint))
+
+      Application.put_env(:archeto_web, :resend_frames, [
+        {"run-big", StdoutFrame.encode_cursor("run-big", "c1", :binary.copy("x", 300_000))},
+        {"run-ok", StdoutFrame.encode_cursor("run-ok", "c2", "still here\n")}
+      ])
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          start_agent(%{ctx | port: FakeNode.port(FakeNode.SmallEndpoint)},
+            backend: ResendingBackend
+          )
+
+          assert {"run-big", {:cursor, "c1"}, marker} = stdout_from_primary(15_000)
+          assert marker =~ "dropped 300000 bytes"
+          assert {"run-ok", {:cursor, "c2"}, "still here\n"} = stdout_from_primary()
+        end)
+
+      # three closes, then the connection that carries the marker stays up
+      for _ <- 1..4, do: assert_received({:fake_node, :joined, _})
+      refute_receive {:fake_node, :joined, _}, 500
+
+      assert length(Regex.scan(~r/closed the socket \(1009/, log)) == 3
+      assert log =~ ~r/1009.*run-big.*3000\d\d bytes/
+    end
+  end
+
   defp flush_fake_node do
     receive do
       {:fake_node, _, _} -> flush_fake_node()
