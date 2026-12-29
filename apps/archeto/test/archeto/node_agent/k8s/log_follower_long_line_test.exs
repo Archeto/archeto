@@ -197,7 +197,10 @@ defmodule Archeto.NodeAgent.K8s.LogFollowerLongLineTest do
       shipper = Task.async(fn -> ship(pid, bytes, next) end)
 
       tail = through_newline(pid)
-      after_frames = if String.ends_with?(joined(tail), "after\n"), do: [], else: through_newline(pid)
+
+      after_frames =
+        if String.ends_with?(joined(tail), "after\n"), do: [], else: through_newline(pid)
+
       Task.await(shipper, 30_000)
 
       assert_same!(joined(head ++ tail ++ after_frames), bytes)
