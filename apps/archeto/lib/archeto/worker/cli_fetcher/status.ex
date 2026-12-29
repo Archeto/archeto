@@ -21,6 +21,7 @@ defmodule Archeto.Worker.CliFetcher.Status do
   alias Archeto.Worker.CliFetcher.Scheduler
   alias Archeto.Worker.CliSet.Watcher
   alias Archeto.Worker.Image.LocalPublished
+  alias Archeto.Worker.ReleaseEnv
 
   # "Nearly full": under 5 GiB, or under 5 % of the disk.
   @low_disk_bytes 5 * 1024 * 1024 * 1024
@@ -60,7 +61,7 @@ defmodule Archeto.Worker.CliFetcher.Status do
   end
 
   defp df(path) do
-    System.cmd("df", ["-Pk", path], stderr_to_stdout: true)
+    ReleaseEnv.cmd("df", ["-Pk", path], stderr_to_stdout: true)
   rescue
     ErlangError -> {"", 127}
   end
