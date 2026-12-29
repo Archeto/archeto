@@ -9,7 +9,9 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
     2. makes sure every pinned version, and the running release's `arb`, is in
        the verified cache (`Archeto.Worker.CliFetcher.ensure_pinned/1`), so a pin
        an operator set by hand, or a wiped cache, is fetched here and never on a
-       dispatch.
+       dispatch, then
+    3. removes the cached versions no longer needed
+       (`Archeto.Worker.CliFetcher.Prune`).
 
   The work runs in a task so `status/1` (the doctor's read) stays answerable
   while a 160 MB download is in flight. A failure is recorded in the report and
@@ -40,6 +42,7 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
   alias Archeto.BoundaryMode
   alias Archeto.Worker.CliFetcher
   alias Archeto.Worker.CliFetcher.Bump
+  alias Archeto.Worker.CliFetcher.Prune
 
   require Logger
 
@@ -165,10 +168,12 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
 
   defp start_run(state, _mode), do: state
 
-  # `:full` bumps the pins and fills the cache; `:fill` (the boot run) only fills it.
+  # `:full` bumps the pins, fills the cache and prunes it; `:fill` (the boot run)
+  # only fills it.
   defp run(fetch_opts, mode) do
     checks = if mode == :full, do: Bump.check(fetch_opts), else: %{}
     ensured = ensure(fetch_opts)
+    if mode == :full, do: prune(fetch_opts, ensured)
 
     case mode do
       :fill ->
@@ -205,6 +210,19 @@ defmodule Archeto.Worker.CliFetcher.Scheduler do
     end)
 
     ensured
+  end
+
+  # Only a CLI whose pinned version is cached loses older ones (#2024). A failure
+  # here costs disk, not the report.
+  defp prune(fetch_opts, ensured) do
+    cached = for {name, :ok} <- ensured, do: name
+
+    case Prune.run(Keyword.put(fetch_opts, :only, cached)) do
+      {:ok, _} -> :ok
+      {:error, reason} -> Logger.warning("CliFetcher: cache not pruned: #{inspect(reason)}")
+    end
+  rescue
+    e -> Logger.warning("CliFetcher: cache prune raised: #{Exception.message(e)}")
   end
 
   defp unpinned_clis?(ensured),

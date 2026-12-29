@@ -14,7 +14,8 @@ defmodule ArchetoCli.Cmd.Image do
       archeto image refresh [--json]  re-resolve every base-image pin now (the
                                   weekly refresh does this on its own) and prune
       archeto image prune [--json]    remove stale tags (the newest two per image
-                                  name stay)
+                                  name stay) and old versions in the verified CLI
+                                  cache, reporting the space freed
 
   Tags are content hashes (`localhost/arbiter-dev/<name>:<hash12>`): a changed
   `.tool-versions`, `.arbiter/Containerfile` or base digest is a new tag, a
@@ -165,6 +166,25 @@ defmodule ArchetoCli.Cmd.Image do
     IO.puts("Removed #{length(removed)} stale image(s).")
     Enum.each(removed, &IO.puts("  #{&1}"))
     Enum.each(resp["failed"] || [], &IO.puts("  kept #{&1["tag"]} (#{&1["reason"]})"))
+    print_cache_prune(resp["cli_cache"])
+  end
+
+  # Absent from a `refresh`, and from a server that predates #2024.
+  defp print_cache_prune(nil), do: :ok
+
+  defp print_cache_prune(%{"error" => reason}), do: IO.puts("CLI cache not pruned: #{reason}")
+
+  defp print_cache_prune(cache) do
+    versions = cache["versions"] || []
+
+    IO.puts(
+      "Removed #{length(versions)} cached CLI version(s), #{cache["objects"]} object(s), " <>
+        "#{cache["temp_files"]} temp file(s); freed #{megabytes(cache["freed_bytes"])}."
+    )
+
+    Enum.each(versions, &IO.puts("  #{&1["name"]} #{&1["version"]} (#{&1["platform"]})"))
+
+    if reason = cache["objects_skipped"], do: IO.puts("  no object removed: #{reason}")
   end
 
   defp megabytes(bytes) when is_integer(bytes), do: "#{div(bytes, 1_000_000)} MB"

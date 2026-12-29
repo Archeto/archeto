@@ -2803,7 +2803,8 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
   # that is behind, unpinned or uncached costs a stale image, not the deploy.
 
   @doc """
-  The upstream CLI rows: `cli claude`, `cli codex`, `cli arb` and `cli set hold`.
+  The upstream CLI rows: `cli claude`, `cli codex`, `cli arb` and `cli set hold`,
+  plus `data disk` (the server's data home, #2024).
   """
   @spec check_cli_versions() :: [Result.t()]
   def check_cli_versions do
@@ -2811,7 +2812,7 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
       {:ok, %{"clis" => clis, "hold" => hold} = resp} when is_list(clis) ->
         Enum.map(clis, &cli_row/1) ++
           [cli_hold_row(hold, resp["scheduler"]), local_published_row(resp)] ++
-          cli_republish_rows(resp["republish"])
+          cli_republish_rows(resp["republish"]) ++ data_disk_rows(resp["disk"])
 
       {:error, %Client.Error{kind: :http, status: status} = err} when status >= 500 ->
         [server_error_result("cli versions", err)]
@@ -2896,6 +2897,29 @@ defmodule ArchetoCli.Cmd.Doctor.Checks do
 
   defp cli_scheduler_note(%{"checked_at" => at}) when is_binary(at), do: " (last checked #{at})"
   defp cli_scheduler_note(_), do: ""
+
+  # Absent from a server that predates #2024, or when `df` failed there.
+  defp data_disk_rows(%{"path" => path, "total_bytes" => total, "avail_bytes" => avail} = disk) do
+    detail = "#{path}: #{gigabytes(avail)} GB free of #{gigabytes(total)} GB"
+
+    if disk["low"] == true do
+      [
+        nodes_result(
+          "data disk",
+          :warn,
+          detail,
+          "Free space on the server host: `archeto image prune` removes stale images and old " <>
+            "cached CLI versions; large logs are the other usual cause."
+        )
+      ]
+    else
+      [nodes_result("data disk", :ok, detail)]
+    end
+  end
+
+  defp data_disk_rows(_), do: []
+
+  defp gigabytes(bytes), do: Float.round(bytes / 1.0e9, 1)
 
   defp cli_republish_rows(%{"failed" => [_ | _] = failed}) do
     for %{"repo" => repo} = entry <- failed do

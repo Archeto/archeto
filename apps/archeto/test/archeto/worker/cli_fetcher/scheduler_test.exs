@@ -25,6 +25,7 @@ defmodule Archeto.Worker.CliFetcher.SchedulerTest do
     fetch_opts =
       Fixtures.base_opts(Path.join(ctx.tmp_dir, "cli-cache"),
         work_dir: ctx.tmp_dir,
+        sets_root: Path.join(ctx.tmp_dir, "cli-sets"),
         arb_version: "1.2.3",
         agy_releases: %{
           "1.5.9" => %{
@@ -162,6 +163,72 @@ defmodule Archeto.Worker.CliFetcher.SchedulerTest do
     assert {:error, _} = report.bump["claude"]
     assert Process.alive?(pid)
     assert Scheduler.status(pid).latest == %{"claude" => nil, "codex" => nil}
+  end
+
+  # #2024: versions the bump replaced are removed, so the cache stops growing.
+  defp cache_old!(ctx, name, versions) do
+    for version <- versions do
+      staged = Path.join(ctx.tmp_dir, "old-#{name}-#{version}")
+      File.mkdir_p!(staged)
+      File.write!(Path.join(staged, name), "#{name}-#{version}")
+
+      {:ok, _} =
+        Cache.put(
+          name,
+          version,
+          staged,
+          [{name, 0o755}],
+          %{source: "s", integrity: "i", main: name},
+          ctx.fetch_opts
+        )
+    end
+
+    old = System.os_time(:second) - 7200
+
+    for path <- Path.wildcard(Path.join(ctx.fetch_opts[:root], "**")), File.regular?(path) do
+      File.touch!(path, old)
+    end
+  end
+
+  defp cached?(ctx, name, version),
+    do: match?({:ok, _}, Cache.lookup(name, version, ctx.fetch_opts))
+
+  test "a full run prunes the versions rollback does not need", ctx do
+    {:ok, _} = Settings.set_worker_cli_versions(%{"claude" => "2.1.308", "codex" => "0.164.0"})
+    cache_old!(ctx, "claude", ~w(2.1.301 2.1.302 2.1.303))
+    pid = start(ctx)
+
+    Scheduler.run_now(pid)
+
+    refute cached?(ctx, "claude", "2.1.301")
+    for v <- ~w(2.1.302 2.1.303 2.1.310), do: assert(cached?(ctx, "claude", v))
+  end
+
+  test "a CLI whose pinned version could not be cached keeps every version", ctx do
+    {:ok, _} = Settings.set_worker_cli_versions(%{"claude" => "2.1.999", "codex" => "0.164.0"})
+    {:ok, _} = Settings.set_worker_cli_set_hold("a1b2c3d4")
+    cache_old!(ctx, "claude", ~w(2.1.301 2.1.302 2.1.303 2.1.304))
+    cache_old!(ctx, "codex", ~w(0.1.1 0.1.2 0.1.3))
+    pid = start(ctx)
+
+    report = Scheduler.run_now(pid)
+
+    assert {:error, _} = report.ensured["claude"]
+    for v <- ~w(2.1.301 2.1.302 2.1.303 2.1.304), do: assert(cached?(ctx, "claude", v))
+    refute cached?(ctx, "codex", "0.1.1")
+  end
+
+  test "the boot fill does not prune", ctx do
+    {:ok, _} = Settings.set_worker_cli_versions(%{"claude" => "2.1.308", "codex" => "0.164.0"})
+    cache_old!(ctx, "claude", ~w(2.1.301 2.1.302 2.1.303))
+    pid = start(ctx)
+
+    send(pid, :fill)
+    %Task{pid: task} = :sys.get_state(pid).task
+    ref = Process.monitor(task)
+    assert_receive {:DOWN, ^ref, :process, ^task, _}, 5_000
+
+    assert cached?(ctx, "claude", "2.1.301")
   end
 
   test "status/1 of a scheduler that is not running

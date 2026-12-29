@@ -20,6 +20,41 @@ defmodule Archeto.Worker.CliFetcher.StatusTest do
 
   defp row(status, name), do: Enum.find(status.clis, &(&1.name == name))
 
+  # #2024: the data home's disk reached 20 KB free without anyone noticing.
+  test "measures a real disk with df", %{opts: opts, tmp_dir: tmp_dir} do
+    assert %{path: ^tmp_dir, total_bytes: total, avail_bytes: avail, low: low?} =
+             Status.build(opts ++ [data_home: tmp_dir]).disk
+
+    assert total > 0 and avail >= 0 and is_boolean(low?)
+    assert Status.build(opts ++ [data_home: Path.join(tmp_dir, "absent")]).disk == nil
+  end
+
+  test "reports the data home's disk and flags it when nearly full", %{opts: opts} do
+    df = fn total_kb, avail_kb ->
+      fn path ->
+        {"Filesystem 1024-blocks Used Available Capacity Mounted on\n" <>
+           "/dev/x #{total_kb} #{total_kb - avail_kb} #{avail_kb} 1% #{path}\n", 0}
+      end
+    end
+
+    disk = fn total_kb, avail_kb ->
+      Status.build(opts ++ [data_home: "/data", df: df.(total_kb, avail_kb)]).disk
+    end
+
+    assert disk.(75_000_000, 40_000_000) == %{
+             path: "/data",
+             total_bytes: 75_000_000 * 1024,
+             avail_bytes: 40_000_000 * 1024,
+             low: false
+           }
+
+    # Under 5 GiB free.
+    assert disk.(75_000_000, 20).low
+    # Under 5 % free, though more than 5 GiB.
+    assert disk.(1_000_000_000, 20_000_000).low
+    assert Status.build(opts ++ [data_home: "/data", df: fn _ -> {"no df", 1} end]).disk == nil
+  end
+
   test "reports pinned and latest-available versions, cache state, last bump and hold", %{
     opts: opts
   } do
