@@ -88,6 +88,19 @@ defmodule Archeto.NodeAgent.K8s.LogFollowerTest do
     refute_receive {:frame, _}, 50
   end
 
+  test "an attach that frees the window sends each frame once", %{api: api} = env do
+    for text <- ~w(aa bb cc dd), do: FakeK8sApi.push_log(api, @pod, text)
+    pid = follower(env, frame_bytes: 3, window_bytes: 6)
+    {c1, "aa\n"} = frame!()
+    {_c2, "bb\n"} = frame!()
+
+    # the primary holds the first (its ack went nowhere): the attach makes room for one more
+    LogFollower.attach(pid, c1)
+    assert {_, "bb\n"} = frame!()
+    assert {_, "cc\n"} = frame!()
+    refute_receive {:frame, _}, 100
+  end
+
   test "resumes after the cursor it is started with", %{api: api} = env do
     c1 = FakeK8sApi.push_log(api, @pod, "one") <> " 1"
     FakeK8sApi.push_log(api, @pod, "two")

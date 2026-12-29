@@ -197,10 +197,12 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
   def handle_cast({:ack, cursor}, state),
     do: {:noreply, state |> trim(cursor) |> release_reader() |> maybe_drain()}
 
+  # What is retained goes first, then the frames the freed window lets out: released first,
+  # they would be sent twice (and out of order, which the primary cannot tell from new).
   def handle_cast({:attach, cursor}, state) do
-    state = state |> trim(cursor) |> release_reader() |> maybe_drain()
+    state = trim(state, cursor)
     for {_cursor, frame, _size} <- :queue.to_list(state.queue), do: state.emit.(frame)
-    {:noreply, state}
+    {:noreply, state |> release_reader() |> maybe_drain()}
   end
 
   # The worker has ended: whatever follow is open is cut (a stream that outlived its
