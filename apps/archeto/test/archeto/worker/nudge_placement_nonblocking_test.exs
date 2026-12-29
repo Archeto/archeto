@@ -73,6 +73,15 @@ defmodule Archeto.Worker.NudgePlacementNonblockingTest do
     assert_receive {:DOWN, ^pref, :process, ^placer, _}, 5_000
   end
 
+  # Lets the placement go and waits for the helper to exit: it sends its result to the
+  # worker before that, so the `get_state` returns only once the result has been handled.
+  defp await_placement(pid, placer) do
+    ref = Process.monitor(placer)
+    send(placer, :go)
+    assert_receive {:DOWN, ^ref, :process, ^placer, :normal}, 5_000
+    _ = :sys.get_state(pid)
+  end
+
   describe "gate nudge relaunch" do
     setup %{task: task, spawn_args: spawn_args} do
       pid =
@@ -117,11 +126,7 @@ defmodule Archeto.Worker.NudgePlacementNonblockingTest do
       pid: pid,
       placer: placer
     } do
-      ref = Process.monitor(placer)
-      send(placer, :go)
-      # The helper sends its reply to the worker before it exits, so once it is down the
-      # call below queues behind that reply.
-      assert_receive {:DOWN, ^ref, :process, ^placer, _}, 5_000
+      await_placement(pid, placer)
       snap = Worker.state(pid)
       assert snap.session_opened
       refute match?(%{remote: %{prepared: {:remote, _}}}, snap.meta.claude_spawn)

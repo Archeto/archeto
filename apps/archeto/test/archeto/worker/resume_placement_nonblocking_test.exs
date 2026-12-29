@@ -68,6 +68,15 @@ defmodule Archeto.Worker.ResumePlacementNonblockingTest do
     result
   end
 
+  # Lets the placement go and waits for the helper to exit: it sends its result to the
+  # worker before that, so the `get_state` returns only once the result has been handled.
+  defp await_placement(pid, placer) do
+    ref = Process.monitor(placer)
+    send(placer, :go)
+    assert_receive {:DOWN, ^ref, :process, ^placer, :normal}, 5_000
+    _ = :sys.get_state(pid)
+  end
+
   test "state/1 and the worker list answer promptly during the placement", %{
     pid: pid,
     task: task
@@ -97,8 +106,7 @@ defmodule Archeto.Worker.ResumePlacementNonblockingTest do
     pid: pid,
     placer: placer
   } do
-    send(placer, :go)
-    _ = :sys.get_state(pid)
+    await_placement(pid, placer)
     snap = Worker.state(pid)
     assert snap.session_opened
     # a re-open must place afresh: the consumed handle is not stashed
