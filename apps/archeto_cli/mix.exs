@@ -101,7 +101,7 @@ defmodule ArchetoCli.MixProject do
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
       # Test-only: Req.Test stubs run a Plug under the hood.
-      {:plug, "~> 1.15", only: :test},
+      {:plug, "~> 1.21", only: :test},
       # Test-only: lets CLI tests assert against the real server-side modules
       # (e.g. the parity manifest guard). Never shipped in the escript build
       # (only: :test).
