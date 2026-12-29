@@ -100,7 +100,7 @@ defmodule Archeto.NodeAgent.K8s.LogFollowerTest do
   test "once the worker has ended it drains the tail and reports the final cursor",
        %{api: api} = env do
     FakeK8sApi.push_log(api, @pod, "one")
-    pid = follower(env, frame_bytes: 4)
+    pid = follower(env, frame_bytes: 5)
     {c1, "one\n"} = frame!()
 
     FakeK8sApi.push_log(api, @pod, "last")
