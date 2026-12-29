@@ -21,6 +21,23 @@ defmodule ArchetoCli.Cmd.AttachTest do
     ])
   end
 
+  # `Req.Test` parses the request with Plug's default parsers, whose JSON limit
+  # is 1 MB since Plug 1.21 (the server's endpoint raises it to 8 MB). A request
+  # above that is captured at the adapter instead.
+  defp record_large_posts(response_fun) do
+    test = self()
+
+    Process.put(:bd2_req_options,
+      retry: false,
+      adapter: fn request ->
+        raw = IO.iodata_to_binary(request.body)
+        body = Jason.decode!(raw)
+        send(test, {:posted, body, byte_size(raw)})
+        {request, Req.Response.new(status: 201, body: response_fun.(body))}
+      end
+    )
+  end
+
   defp ok_batch(body) do
     %{
       "attachments" =>
@@ -82,12 +99,13 @@ defmodule ArchetoCli.Cmd.AttachTest do
     kit = Path.join(dir, "big")
     File.mkdir_p!(kit)
     for i <- 1..3, do: File.write!(Path.join(kit, "f#{i}.bin"), :binary.copy("x", 1_500_000))
-    record_posts(&ok_batch/1)
+    record_large_posts(&ok_batch/1)
 
     {out, _err, 0} = capture(fn -> Attach.run(["bd-1", kit]) end)
 
-    assert_receive {:posted, %{"files" => first}}
-    assert_receive {:posted, %{"files" => second}}
+    assert_receive {:posted, %{"files" => first}, first_bytes}
+    assert_receive {:posted, %{"files" => second}, second_bytes}
+    assert max(first_bytes, second_bytes) < 8_000_000
     assert length(first) + length(second) == 3
     assert length(first) < 3
     assert out =~ "3 file"

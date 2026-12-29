@@ -120,7 +120,7 @@ defmodule ArchetoWeb.MixProject do
       {:finch, "~> 0.19"},
       {:bandit, "~> 1.5"},
       # finch pins mint "~> 1.8"; force the patched line to clear known CVEs.
-      {:mint, "~> 1.9", override: true}
+      {:mint, ">= 1.12.2 and < 2.0.0", override: true}
     ]
   end
 

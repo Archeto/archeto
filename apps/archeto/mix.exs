@@ -88,7 +88,7 @@ defmodule Archeto.MixProject do
       # the flavour picks one at compile time.
       {:ash_postgres, "~> 2.16"},
       {:postgrex, "~> 0.23"},
-      {:ash, "~> 3.42"},
+      {:ash, "~> 3.43"},
 
       # Encrypt sensitive Workspace attributes (tracker/merger secrets) at rest.
       # ash_cloak wires the Cloak vault into the Ash resource; cloak provides the
@@ -122,7 +122,7 @@ defmodule Archeto.MixProject do
       # the same Bandit/Plug the web app serves with, so the controller does not hand-roll
       # an HTTP parser on a port strangers can reach.
       {:bandit, "~> 1.5"},
-      {:plug, "~> 1.15"},
+      {:plug, "~> 1.21"},
 
       # The k8s controller's operator config (ConfigMap `wardmast-controller-config`,
       # Archeto.NodeAgent.K8s.ControllerConfig): YAML, parsed into a closed schema.
