@@ -9,6 +9,9 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
       `sinceTime` = the position's timestamp) hands the lines of each chunk to this process,
       which packs them into frames of at most `:frame_bytes` and `:emit`s them. A stream that
       ends or fails is re-opened from the position after `:retry_ms`.
+    * **Long lines (bd-z516ip).** No frame carries more than `:frame_bytes` of output, so
+      none comes near the node socket's frame limit: a longer line is cut into pieces with a
+      cursor each (`LogLines`, `EventLines`), and a resume in the middle of one is exact.
     * **Backpressure is TCP's.** A frame is kept until the primary acknowledges its cursor
       (`ack/2`). With `:window_bytes` unacknowledged the reader's hand-over blocks, so it
       stops reading and the kubelet stops being drained.
@@ -127,7 +130,8 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
       drained?: false,
       reader: nil,
       source: Keyword.get(opts, :source, :log),
-      events: EventLines.new(Keyword.get(opts, :cursor)),
+      events:
+        EventLines.new(Keyword.get(opts, :cursor), Keyword.get(opts, :frame_bytes, @frame_bytes)),
       feed_final?: false,
       final_wait_ms: Keyword.get(opts, :final_wait_ms, @final_wait_ms),
       feed_seen?: false
@@ -193,10 +197,12 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
   def handle_cast({:ack, cursor}, state),
     do: {:noreply, state |> trim(cursor) |> release_reader() |> maybe_drain()}
 
+  # What is retained goes first, then the frames the freed window lets out: released first,
+  # they would be sent twice (and out of order, which the primary cannot tell from new).
   def handle_cast({:attach, cursor}, state) do
-    state = state |> trim(cursor) |> release_reader() |> maybe_drain()
+    state = trim(state, cursor)
     for {_cursor, frame, _size} <- :queue.to_list(state.queue), do: state.emit.(frame)
-    {:noreply, state}
+    {:noreply, state |> release_reader() |> maybe_drain()}
   end
 
   # The worker has ended: whatever follow is open is cut (a stream that outlived its
@@ -304,8 +310,8 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
     }
   end
 
-  # Lines into `{cursor of the last line, bytes}` frames of at most `max` bytes (one longer
-  # line is a frame of its own: the primary cuts lines itself).
+  # Lines (and the pieces of a long one, already at most `max`) into
+  # `{cursor of the last one, bytes}` frames of at most `max` bytes.
   defp pack(lines, max) do
     lines
     |> Enum.reduce([], fn {cursor, text}, acc ->
@@ -358,7 +364,7 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
   defp start_reader(state) do
     follower = self()
     {client, pod} = {state.client, state.pod}
-    opts = [container: state.container, retry_ms: state.retry_ms]
+    opts = [container: state.container, retry_ms: state.retry_ms, max: state.frame_bytes]
     spawn_link(fn -> read(follower, client, pod, opts) end)
   end
 
@@ -371,7 +377,7 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
       since_time: LogLines.since_time(cursor)
     ]
 
-    case attempt(follower, client, pod, cursor, final?, log_opts) do
+    case attempt(follower, client, pod, LogLines.new(cursor, opts[:max]), final?, log_opts) do
       :drained ->
         GenServer.call(follower, :drained, :infinity)
 
@@ -382,10 +388,10 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
   end
 
   # The worker is gone: one read from the position to EOF, then the partial line.
-  defp attempt(follower, client, pod, cursor, true, log_opts) do
+  defp attempt(follower, client, pod, reader, true, log_opts) do
     case Client.read_log(client, pod, log_opts) do
       {:ok, body} ->
-        {reader, lines} = LogLines.feed(LogLines.new(cursor), body)
+        {reader, lines} = LogLines.feed(reader, body)
         hand_over(follower, lines ++ LogLines.flush(reader))
         :drained
 
@@ -397,14 +403,14 @@ defmodule Archeto.NodeAgent.K8s.LogFollower do
     end
   end
 
-  defp attempt(follower, client, pod, cursor, false, log_opts) do
+  defp attempt(follower, client, pod, reader, false, log_opts) do
     fun = fn chunk, reader ->
       {reader, lines} = LogLines.feed(reader, chunk)
       hand_over(follower, lines)
       {:cont, reader}
     end
 
-    _ = Client.follow_log(client, pod, LogLines.new(cursor), fun, log_opts)
+    _ = Client.follow_log(client, pod, reader, fun, log_opts)
     :retry
   end
 

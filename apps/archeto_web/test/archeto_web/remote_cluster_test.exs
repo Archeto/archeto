@@ -163,7 +163,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
     })
   end
 
-  # `opts`: `:version`, `:canary_from_primary`, `:env` (more of the pod's environment) and
+  # `opts`: `:version`, `:event_feed`, `:canary_from_primary`, `:env` (more of the pod's environment) and
   # `:controller` (more `Controller` options, such as its clock).
   defp boot_agent(ctx, opts \\ []) do
     readiness = [interval_ms: nil, poll_ms: 5, timeout_ms: 2_000]
@@ -196,7 +196,7 @@ defmodule ArchetoWeb.RemoteClusterTest do
          token_file: ctx.token_file,
          backoff: [base: 20, max: 80],
          tree: [
-           event_feed: false,
+           event_feed: Keyword.get(opts, :event_feed, false),
            config_loader: [path: ctx.config_path, interval_ms: nil],
            informer: [backoff_ms: {5, 20}],
            pod_channel: [ip: {127, 0, 0, 1}, bridge_port: 0, boot_port: 0],
@@ -567,6 +567,183 @@ defmodule ArchetoWeb.RemoteClusterTest do
       Archeto.NodeAgent.PodChannel.Runs.live_runs(Archeto.NodeAgent.PodChannel.Runs)
     catch
       :exit, _ -> []
+    end
+  end
+
+  # bd-z516ip: a worker printed a 1.3 MB stdout line, the controller sent it in one frame,
+  # and the node socket closed with 1009, over and over, taking every run on the node with
+  # it. The primary's socket here has the production frame limit (1 MiB).
+  describe "a stdout line over the node socket's frame limit" do
+    test "arrives whole and once, and the other run keeps its output and bridge", ctx do
+      node_id = boot_agent(ctx)
+      lease_held!()
+      proxy = echo_listener!()
+      long = place!(ctx, node_id, "run-long")
+
+      other =
+        place!(ctx, node_id, "run-other", %{
+          "bridges" => [%{"name" => "proxy", "path" => proxy}]
+        })
+
+      client = agent_client()
+      pod_sock = open_bridge!("run-other", "proxy")
+      echo!(pod_sock, "before the long line")
+
+      line = long_line()
+      FakeK8sApi.push_log(ctx.api, "arb-run-long", line)
+      FakeK8sApi.push_log(ctx.api, "arb-run-other", "from the other run")
+      echo!(pod_sock, "during the long line")
+
+      assert_same!(receive_line(long), line)
+
+      assert_receive {^other, {:data, {:eol, "from the other run"}}},
+                     ArchetoWeb.Test.Timing.scale(10_000)
+
+      FakeK8sApi.push_log(ctx.api, "arb-run-long", "the next line")
+
+      assert_receive {^long, {:data, {:eol, "the next line"}}},
+                     ArchetoWeb.Test.Timing.scale(10_000)
+
+      echo!(pod_sock, "after the long line")
+      # the socket that was up before the line is the one that is up after it
+      assert agent_client() == client
+      refute_received {^long, {:data, _}}
+    end
+
+    test "a disconnect in the middle of it loses and repeats no byte", ctx do
+      node_id = boot_agent(ctx)
+      lease_held!()
+      handle = place!(ctx, node_id, "run-cut")
+      session = Registry.lookup(node_id)
+      client = agent_client()
+      line = long_line()
+
+      # the primary stops taking frames: the node sends its window and stops mid-line
+      :ok = :sys.suspend(session)
+      FakeK8sApi.push_log(ctx.api, "arb-run-cut", line)
+
+      wait_until(fn ->
+        {:message_queue_len, n} = Process.info(session, :message_queue_len)
+        n >= 16
+      end)
+
+      ArchetoWeb.NodeSocket.disconnect(node_id)
+      wait_until(fn -> agent_client() != client end)
+      :ok = :sys.resume(session)
+
+      assert_same!(receive_line(handle), line)
+
+      FakeK8sApi.push_log(ctx.api, "arb-run-cut", "the next line")
+
+      assert_receive {^handle, {:data, {:eol, "the next line"}}},
+                     ArchetoWeb.Test.Timing.scale(15_000)
+
+      refute_received {^handle, {:data, _}}
+    end
+
+    test "from the event feed arrives whole and once", ctx do
+      alias Archeto.NodeAgent.K8s.{Controller, LogFollower}
+
+      node_id = boot_agent(ctx, event_feed: true)
+      lease_held!()
+      handle = place!(ctx, node_id, "run-ev")
+      client = agent_client()
+      wait_until(fn -> match?({:ok, _}, Controller.event_feed("run-ev")) end)
+      {:ok, follower} = Controller.event_feed("run-ev")
+
+      line = long_line()
+      bytes = line <> "\nthe next line\n"
+      chunk = 64 * 1024
+
+      shipper =
+        Task.async(fn ->
+          for at <- 0..(byte_size(bytes) - 1)//chunk do
+            part = binary_part(bytes, at, min(chunk, byte_size(bytes) - at))
+            {:ok, _} = LogFollower.push_events(follower, at, part, false)
+          end
+        end)
+
+      assert_same!(receive_line(handle), line)
+
+      assert_receive {^handle, {:data, {:eol, "the next line"}}},
+                     ArchetoWeb.Test.Timing.scale(10_000)
+
+      Task.await(shipper, ArchetoWeb.Test.Timing.scale(30_000))
+      assert agent_client() == client
+    end
+
+    # 3 MiB, distinct all the way through, so a lost, repeated or reordered piece shows.
+    defp long_line do
+      1..600_000
+      |> Enum.map_join(",", &Integer.to_string/1)
+      |> binary_part(0, 3 * 1024 * 1024)
+    end
+
+    # One whole line, from the `{:noeol, chunk}` messages the primary cuts it into.
+    defp receive_line(handle, acc \\ []) do
+      receive do
+        {^handle, {:data, {:noeol, part}}} -> receive_line(handle, [acc, part])
+        {^handle, {:data, {:eol, rest}}} -> IO.iodata_to_binary([acc, rest])
+      after
+        ArchetoWeb.Test.Timing.scale(20_000) ->
+          flunk("no whole line: #{IO.iodata_length(acc)} bytes of it arrived")
+      end
+    end
+
+    # `==` on megabytes would have ExUnit diff them on a failure.
+    defp assert_same!(got, want) do
+      assert got == want,
+             "got #{byte_size(got)} bytes, want #{byte_size(want)}; " <>
+               "they agree on the first #{:binary.longest_common_prefix([got, want])}"
+    end
+
+    defp agent_client, do: :sys.get_state(Archeto.NodeAgent.Connection).client
+
+    # The primary's own end of a run's bridge (its egress proxy socket): an echo.
+    defp echo_listener! do
+      dir = Path.join(System.tmp_dir!(), "e#{System.unique_integer([:positive])}")
+      File.mkdir_p!(dir)
+      on_exit(fn -> File.rm_rf(dir) end)
+      path = Path.join(dir, "p.sock")
+
+      {:ok, listener} =
+        :gen_tcp.listen(0, [:binary, packet: :raw, active: false, ifaddr: {:local, path}])
+
+      start_supervised!({Task, fn -> echo_accept(listener) end})
+      path
+    end
+
+    defp echo_accept(listener) do
+      with {:ok, sock} <- :gen_tcp.accept(listener) do
+        echo_loop(sock)
+        echo_accept(listener)
+      end
+    end
+
+    defp echo_loop(sock) do
+      with {:ok, bytes} <- :gen_tcp.recv(sock, 0),
+           :ok <- :gen_tcp.send(sock, bytes),
+           do: echo_loop(sock)
+    end
+
+    # What the pod's bridge client holds: its connection is handed to the agent's bridge,
+    # as the pod channel's `:9443` listener does once it has authorized it.
+    defp open_bridge!(run, name) do
+      {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, ip: {127, 0, 0, 1}])
+      {:ok, port} = :inet.port(listener)
+      {:ok, pod} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false])
+      {:ok, agent} = :gen_tcp.accept(listener)
+      :gen_tcp.close(listener)
+      :ok = :gen_tcp.controlling_process(agent, Process.whereis(Archeto.NodeAgent.Bridge))
+      :ok = Archeto.NodeAgent.Bridge.adopt(run, name, agent, :tcp)
+      pod
+    end
+
+    defp echo!(pod, text) do
+      :ok = :gen_tcp.send(pod, text)
+
+      assert {:ok, ^text} =
+               :gen_tcp.recv(pod, byte_size(text), ArchetoWeb.Test.Timing.scale(10_000))
     end
   end
 

@@ -23,6 +23,13 @@ defmodule Archeto.Nodes.RunStreams do
   up after a primary restart (`adopt/7`) never begins mid-line. The held part is
   under 64 KiB, well inside the node's 256 KiB window.
 
+  An opaque-cursor stream (`ARB2`, a cluster node) keeps the same rule without offsets
+  (bd-z516ip: a long line arrives as several frames, so a frame can end mid-line): a
+  cursor is acked only once every byte up to it has gone to the owner. Until then the node
+  keeps the frame, and a replay of it is dropped. `hello_ok`'s `stdout_cursors` still
+  names the last frame *taken*, so a reconnect to the same session resumes in the middle
+  of the line, after exactly the bytes held here.
+
   ## Adoption (bd-4p1vui)
 
   `adopt/7` registers a run the node kept running across a primary restart for a
@@ -67,6 +74,11 @@ defmodule Archeto.Nodes.RunStreams do
       state: :assigned,
       stage: :assigned,
       cursor: nil,
+      # opaque-cursor streams: bytes taken, the cursors not yet acked (with the byte count
+      # each ends at, oldest first) and the one acked last
+      received: 0,
+      unacked: [],
+      acked: nil,
       next: 0,
       partial: "",
       exit: nil,
@@ -269,7 +281,8 @@ defmodule Archeto.Nodes.RunStreams do
   An `ARB2` frame (A4): the cursor is an opaque, backend-defined string naming the resume
   point *after* these bytes. It is stored and echoed in the `ack`, never interpreted, so the
   backend (the cluster's RFC 3339 timestamps) does its own de-duplication. The one thing the
-  table does is drop a frame whose cursor equals the last one it took (a replay of it).
+  table does is drop a frame it has already taken: the last one, or any not yet acked (the
+  ack waits for the end of the line, see "stdout" above).
   """
   @spec data_cursor(t(), String.t(), String.t(), binary()) :: {t(), [effect()]}
   def data_cursor(table, run, cursor, bytes) when is_binary(cursor) do
@@ -277,17 +290,38 @@ defmodule Archeto.Nodes.RunStreams do
       %{state: :done} = s ->
         {s, []}
 
-      %{cursor: ^cursor} = s ->
-        {s, [cursor_ack(run, cursor)]}
-
       s ->
-        {frames, partial} = LineSplitter.split(s.partial, bytes)
-        s = %{s | cursor: cursor, partial: partial}
-        sends = for frame <- frames, do: {:send, s.owner, {s.handle, {:data, frame}}}
-        {s, sends ++ [cursor_ack(run, cursor)]}
+        if taken?(s, cursor),
+          do: {s, reack(run, s.acked)},
+          else: take_cursor(s, run, cursor, bytes)
     end)
     |> finish_if_complete(run)
   end
+
+  defp taken?(%{cursor: last, acked: acked, unacked: unacked}, cursor),
+    do: cursor == last or cursor == acked or List.keymember?(unacked, cursor, 1)
+
+  defp take_cursor(s, run, cursor, bytes) do
+    {frames, partial} = LineSplitter.split(s.partial, bytes)
+    received = s.received + byte_size(bytes)
+    sent = received - byte_size(partial)
+
+    {settled, unacked} =
+      Enum.split_while(s.unacked ++ [{received, cursor}], fn {stop, _} -> stop <= sent end)
+
+    {acked, acks} =
+      case List.last(settled) do
+        nil -> {s.acked, []}
+        {_, last} -> {last, reack(run, last)}
+      end
+
+    s = %{s | cursor: cursor, partial: partial, received: received}
+    sends = for frame <- frames, do: {:send, s.owner, {s.handle, {:data, frame}}}
+    {%{s | unacked: unacked, acked: acked}, sends ++ acks}
+  end
+
+  defp reack(_run, nil), do: []
+  defp reack(run, cursor), do: [cursor_ack(run, cursor)]
 
   @doc """
   The last opaque cursor taken for each run whose stream is still open (`hello_ok`'s

@@ -173,11 +173,15 @@ defmodule Archeto.MCP.Tools.Worker do
   stop workers for tasks in its own workspace; a task with no live worker is
   reported as not-found. Stopping is teardown — it never spawns — so it does not
   require `can_dispatch`. Backs onto `Archeto.Worker.stop/2`.
+
+  `task_id` may be a ReviewGate synthetic id (`<base>#review`, `#review#impl1`,
+  …), as `POST /api/workers/:task_id/stop` takes it (bd-z516ip): the base ticket
+  is what is authorized, the exact id is what is stopped.
   """
   @spec worker_stop(Scope.t(), map()) :: {:ok, map()} | {:error, {atom(), String.t()}}
   def worker_stop(%Scope{} = scope, args) do
     with {:ok, task_id} <- Tools.resolve_task_id(scope, args, "task_id"),
-         {:ok, _task} <- Tools.fetch_task(scope, args, task_id) do
+         {:ok, _task} <- Tools.fetch_task(scope, args, ReviewGate.base_task_id(task_id)) do
       case Worker.operator_stop(task_id) do
         :ok -> {:ok, %{task_id: task_id, stopped: true}}
         {:error, :not_found} -> {:error, {:not_found, "no running worker for task #{task_id}"}}

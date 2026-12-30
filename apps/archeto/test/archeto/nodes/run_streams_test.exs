@@ -359,11 +359,12 @@ defmodule Archeto.Nodes.RunStreamsTest do
   describe "A4: opaque stdout cursors" do
     test "an opaque frame is delivered and acked with its own cursor, uninterpreted" do
       {t, _} = S.ready(table(), "r1")
-      {t, e} = S.data_cursor(t, "r1", "2026-10-06T10:00:00.000000001Z", "ab\ncd")
+      {t, e} = S.data_cursor(t, "r1", "2026-10-06T10:00:00.000000001Z", "ab\n")
       assert data_msgs(e) == [{:eol, "ab"}]
 
       assert {:push, "ack", %{"run" => "r1", "cursor" => "2026-10-06T10:00:00.000000001Z"}} in e
 
+      {t, _} = S.data_cursor(t, "r1", "2026-10-06T10:00:01Z", "cd")
       {_t, e} = S.data_cursor(t, "r1", "2026-10-06T10:00:01.5Z", "e\n")
       assert data_msgs(e) == [{:eol, "cde"}]
       assert {:push, "ack", %{"run" => "r1", "cursor" => "2026-10-06T10:00:01.5Z"}} in e
@@ -401,6 +402,59 @@ defmodule Archeto.Nodes.RunStreamsTest do
 
       {t, _} = S.exit(t, "r1", %{"status" => 0, "cursor" => "c2"})
       assert S.cursors(t) == %{}
+    end
+
+    # bd-z516ip: a long line arrives as several frames, so a frame can end mid-line.
+    defp acks(effects), do: for({:push, "ack", %{"cursor" => c}} <- effects, do: c)
+
+    test "a frame that ends mid-line is not acked until the line it is part of ends" do
+      {t, _} = S.ready(table(), "r1")
+      {t, e} = S.data_cursor(t, "r1", "c1", "one\ntw")
+      assert data_msgs(e) == [{:eol, "one"}]
+      assert acks(e) == []
+      # the stream still stands at the last frame taken (`hello_ok`'s `stdout_cursors`)
+      assert S.cursors(t) == %{"r1" => "c1"}
+
+      {_t, e} = S.data_cursor(t, "r1", "c2", "o\n")
+      assert data_msgs(e) == [{:eol, "two"}]
+      assert acks(e) == ["c2"]
+    end
+
+    test "a line past the splitter's 64 KiB is acked as its chunks reach the owner" do
+      {t, _} = S.ready(table(), "r1")
+      piece = String.duplicate("x", 16 * 1024)
+
+      {t, effects} =
+        Enum.reduce(1..12, {t, []}, fn n, {t, acc} ->
+          {t, e} = S.data_cursor(t, "r1", "c#{n}", piece)
+          {t, acc ++ [{n, acks(e), length(data_msgs(e))}]}
+        end)
+
+      # a chunk goes out with the 5th and the 9th piece; everything before it is settled
+      assert for({n, [c], 1} <- effects, do: {n, c}) == [{5, "c4"}, {9, "c8"}]
+      assert Enum.all?(effects, fn {n, a, _} -> n in [5, 9] or a == [] end)
+
+      {_t, e} = S.data_cursor(t, "r1", "c13", "\n")
+      assert acks(e) == ["c13"]
+    end
+
+    test "a replayed piece of an unfinished line is dropped" do
+      {t, _} = S.ready(table(), "r1")
+      {t, _} = S.data_cursor(t, "r1", "c0", "a\n")
+      {t, _} = S.data_cursor(t, "r1", "c1", "one ")
+      {t, _} = S.data_cursor(t, "r1", "c2", "two ")
+
+      # the node resends what was not acked: everything after c0
+      {t, e} = S.data_cursor(t, "r1", "c1", "one ")
+      assert data_msgs(e) == []
+      assert acks(e) == ["c0"]
+
+      {t, e} = S.data_cursor(t, "r1", "c2", "two ")
+      assert data_msgs(e) == []
+
+      {_t, e2} = S.data_cursor(t, "r1", "c3", "three\n")
+      assert data_msgs(e) == []
+      assert data_msgs(e2) == [{:eol, "one two three"}]
     end
 
     test "an integer-offset stream is untouched by the opaque path" do

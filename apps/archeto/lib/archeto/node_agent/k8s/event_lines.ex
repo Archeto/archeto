@@ -2,8 +2,9 @@ defmodule Archeto.NodeAgent.K8s.EventLines do
   @moduledoc """
   The pure half of the event feed (bd-1nl506): the bytes of a run's NDJSON event file
   (the agent's stdio, which the worker's entry wrapper tees to a file and the pod ships
-  to the controller) in, `{cursor, line}` pairs out. The counterpart of `LogLines`, for a
-  source that cannot lose, reorder or re-stamp a line the way the kubelet's log can.
+  to the controller) in, `{cursor, bytes}` pairs out: one per line, or several for a line
+  longer than the reader's `max`. The counterpart of `LogLines`, for a source that cannot
+  lose, reorder or re-stamp a line the way the kubelet's log can.
 
   Every chunk carries the **byte offset in the file** of its first byte. The reader keeps
   the offset it has consumed up to (`next/1`), so:
@@ -18,15 +19,21 @@ defmodule Archeto.NodeAgent.K8s.EventLines do
 
   The cursor after a line is `"e<offset after the line>"`: opaque to the primary (`ARB2`
   frames), unique per line, and exactly the offset to resume the file from.
+
+  A line longer than `max` bytes (bd-z516ip) is cut into pieces of at most `max`, each with
+  the offset after it, so a resume in the middle of a line is the same as any other.
   """
 
   @type cursor :: String.t()
   @type line :: {cursor(), binary()}
-  @type t :: %{next: non_neg_integer(), partial: binary()}
+  @type t :: %{next: non_neg_integer(), partial: binary(), max: pos_integer() | :infinity}
 
-  @doc "A reader that resumes after `cursor` (`nil` or an unreadable one: from the start)."
-  @spec new(cursor() | nil) :: t()
-  def new(cursor), do: %{next: offset(cursor), partial: ""}
+  @doc """
+  A reader that resumes after `cursor` (`nil` or an unreadable one: from the start), cutting
+  a line longer than `max` bytes into pieces.
+  """
+  @spec new(cursor() | nil, pos_integer() | :infinity) :: t()
+  def new(cursor, max \\ :infinity), do: %{next: offset(cursor), partial: "", max: max}
 
   @doc "The file offset the reader has consumed up to (and so the next byte it wants)."
   @spec next(t()) :: non_neg_integer()
@@ -59,12 +66,21 @@ defmodule Archeto.NodeAgent.K8s.EventLines do
     start = next - byte_size(partial)
 
     {lines, _} =
-      Enum.map_reduce(complete, start, fn text, from ->
-        upto = from + byte_size(text) + 1
-        {{"e" <> Integer.to_string(upto), text <> "\n"}, upto}
+      Enum.flat_map_reduce(complete, start, fn text, from ->
+        line = text <> "\n"
+        {cut(from, line, reader.max), from + byte_size(line)}
       end)
 
     {%{reader | next: next + byte_size(fresh), partial: rest}, {:ok, lines}}
+  end
+
+  # The pieces of `line`, which starts at file offset `from`.
+  defp cut(from, line, max) when max == :infinity or byte_size(line) <= max,
+    do: [{"e" <> Integer.to_string(from + byte_size(line)), line}]
+
+  defp cut(from, line, max) do
+    <<piece::binary-size(^max), rest::binary>> = line
+    [{"e" <> Integer.to_string(from + max), piece} | cut(from + max, rest, max)]
   end
 
   @doc """

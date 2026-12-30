@@ -141,12 +141,28 @@ defmodule ArchetoWeb.FakeNode do
     plug ArchetoWeb.FakeNode.Router
   end
 
+  defmodule SmallEndpoint do
+    @moduledoc false
+    # bd-z516ip: a primary (or a proxy before it) that takes smaller frames than the agent
+    # expects, so a frame the agent sends in good faith closes the socket with 1009.
+    use Phoenix.Endpoint, otp_app: :archeto_web
+
+    socket "/node/socket", ArchetoWeb.FakeNode.Socket,
+      websocket: [connect_info: [:peer_data], max_frame_size: 200_000, timeout: 60_000],
+      longpoll: false
+
+    plug ArchetoWeb.FakeNode.Router
+  end
+
   @doc """
   Configure and return the endpoint child. Pass `port:` to rebind a port a
-  previous run used (the reconnect tests restart the server on the same one).
+  previous run used (the reconnect tests restart the server on the same one), and
+  `endpoint:` for `SmallEndpoint`.
   """
   def endpoint_spec(opts \\ []) do
-    Application.put_env(:archeto_web, Endpoint,
+    endpoint = Keyword.get(opts, :endpoint, Endpoint)
+
+    Application.put_env(:archeto_web, endpoint,
       http: [ip: {127, 0, 0, 1}, port: Keyword.get(opts, :port, 0)],
       server: true,
       adapter: Bandit.PhoenixAdapter,
@@ -155,11 +171,11 @@ defmodule ArchetoWeb.FakeNode do
       check_origin: false
     )
 
-    Endpoint
+    endpoint
   end
 
-  def port do
-    {:ok, {_ip, port}} = Endpoint.server_info(:http)
+  def port(endpoint \\ Endpoint) do
+    {:ok, {_ip, port}} = endpoint.server_info(:http)
     port
   end
 end

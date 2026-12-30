@@ -23,6 +23,10 @@ defmodule Archeto.NodeAgent.Protocol do
   alias Archeto.NodeAgent.Retained
   alias Archeto.Worker.TestServices
 
+  # bd-z516ip: a manifest report is a few hundred bytes, so `hello` stays well inside the
+  # socket's frame limit; the rest are reported once these are pulled or dropped.
+  @max_retained 1_000
+
   @doc "The topic a node joins: `node:<node_id>`."
   @spec topic(Config.t()) :: String.t()
   def topic(%Config{node_id: node_id}), do: "node:" <> node_id
@@ -70,7 +74,8 @@ defmodule Archeto.NodeAgent.Protocol do
       "capacity" => capacity(config),
       "inventory" => %{
         "runs" => live_runs(config),
-        "retained" => Enum.map(Retained.list(config), &Retained.report/1)
+        "retained" =>
+          config |> Retained.list() |> Enum.take(@max_retained) |> Enum.map(&Retained.report/1)
       },
       "readiness" => readiness
     }
